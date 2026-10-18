@@ -1,6 +1,7 @@
 package com.blazify.video.core
 
 import com.blazify.video.core.browse.CaptionService
+import com.blazify.video.core.browse.Channels
 import com.blazify.video.core.browse.Search
 import com.blazify.video.core.browse.VideoPages
 import com.blazify.video.core.net.Http
@@ -32,6 +33,7 @@ class Engine internal constructor(private val http: Http) {
 
     val search = Search(web)
     val videos = VideoPages(web)
+    val channels = Channels(web)
     val captions = CaptionService(http, players, scripts, visitor)
 
     /** What to play for a pasted [link] or id, or null when it isn't a video. */

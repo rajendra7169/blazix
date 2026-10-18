@@ -34,12 +34,14 @@ import kotlin.system.exitProcess
  * the current player script takes to solve a throttling challenge. With
  * `through <door> <link>` it resolves the video through that door alone, the
  * way the app would. With `captions <link> [language]` it shows the caption
- * tracks and the first lines, translated when a language code is given.
+ * tracks and the first lines, translated when a language code is given. With
+ * `channel <id>` it shows a channel's header, tabs, uploads and playlists.
  */
 fun main(args: Array<String>) = runBlocking {
     if (args.firstOrNull() == "search") return@runBlocking search(args.drop(1).joinToString(" "))
     if (args.firstOrNull() == "page") return@runBlocking page(args.getOrNull(1).orEmpty())
     if (args.firstOrNull() == "challenge") return@runBlocking challenge()
+    if (args.firstOrNull() == "channel") return@runBlocking channel(args.getOrNull(1).orEmpty())
     if (args.firstOrNull() == "captions") return@runBlocking captions(args.getOrNull(1).orEmpty(), args.getOrNull(2))
     if (args.firstOrNull() == "through") return@runBlocking through(args.getOrNull(1).orEmpty(), args.getOrNull(2).orEmpty())
     val id = args.firstOrNull()?.let(VideoId::fromLink) ?: run {
@@ -175,5 +177,28 @@ private suspend fun captions(link: String, translateTo: String?) {
     val lines = engine.captions.lines(track, translateTo)
     println("${lines?.size} lines${translateTo?.let { " in $it" }.orEmpty()}:")
     lines?.take(4)?.forEach { println("  ${it.startMs / 1000.0}s  ${it.text}") }
+    engine.close()
+}
+
+private suspend fun channel(id: String) {
+    val engine = Engine()
+    val page = engine.channels.get(id) ?: return println("No channel.")
+    println("${page.name} ${page.handle} · ${page.subscribersText} · ${page.videosText}")
+    println("description: ${page.description?.take(70)}")
+    println("avatar ${page.avatar.firstOrNull()?.width}px, banner ${page.banner.firstOrNull()?.width}px")
+    println("tabs: ${page.tabs.joinToString { it.title }}; opens on ${page.opening.items.size} items")
+    for (title in listOf("Videos", "Playlists")) {
+        val tab = page.tabs.firstOrNull { it.title == title } ?: continue
+        val first = engine.channels.tab(id, tab)
+        println("$title: ${first?.items?.size} items, more: ${first?.next != null}")
+        first?.items?.take(3)?.forEach { item ->
+            println("  " + when (item) {
+                is Item.Video -> "${item.id} ${item.lengthSeconds}s ${item.title.take(50)} · ${item.viewsText} · ${item.publishedText}"
+                is Item.Playlist -> "${item.id} ${item.title.take(50)} (${item.sizeText})"
+                is Item.Channel -> item.name
+            })
+        }
+        first?.next?.let { println("  next page: ${engine.channels.more(it)?.items?.size} items") }
+    }
     engine.close()
 }

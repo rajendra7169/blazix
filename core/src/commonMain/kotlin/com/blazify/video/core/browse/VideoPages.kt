@@ -92,13 +92,7 @@ private fun readRelatedMore(answer: JsonElement): Page {
 private fun readRelated(entries: List<JsonElement>): Page {
     // Related videos come either straight in the list or wrapped in a section.
     val flat = entries.flatMap { entry -> entry.arr("itemSectionRenderer", "contents") ?: listOf(entry) }
-    val items = flat.flatMap(::readItems).distinctBy { item ->
-        when (item) {
-            is Item.Video -> item.id.value
-            is Item.Channel -> item.id
-            is Item.Playlist -> item.id
-        }
-    }
+    val items = flat.flatMap(::readItems).distinctBy(::itemKey)
     val next = flat.firstNotNullOfOrNull {
         it.str("continuationItemRenderer", "continuationEndpoint", "continuationCommand", "token")
     }

@@ -35,12 +35,5 @@ internal fun readSearchPage(answer: JsonElement): Page {
     val next = sections.firstNotNullOfOrNull {
         it.str("continuationItemRenderer", "continuationEndpoint", "continuationCommand", "token")
     }
-    return Page(items.distinctBy(::key), next)
-}
-
-/** Results can repeat across shelves; one entry per thing is enough. */
-private fun key(item: Item) = when (item) {
-    is Item.Video -> "v:${item.id.value}"
-    is Item.Channel -> "c:${item.id}"
-    is Item.Playlist -> "p:${item.id}"
+    return Page(items.distinctBy(::itemKey), next)
 }

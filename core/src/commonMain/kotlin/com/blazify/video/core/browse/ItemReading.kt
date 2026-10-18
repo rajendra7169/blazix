@@ -7,6 +7,7 @@ import com.blazify.video.core.net.obj
 import com.blazify.video.core.net.str
 import com.blazify.video.core.net.text
 import com.blazify.video.core.video.Image
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -18,6 +19,8 @@ import kotlinx.serialization.json.JsonPrimitive
  */
 internal fun readItems(entry: JsonElement): List<Item> {
     entry.obj("videoRenderer")?.let { return listOfNotNull(readVideo(it)) }
+    entry.obj("gridVideoRenderer")?.let { return listOfNotNull(readVideo(it)) }
+    entry.obj("compactVideoRenderer")?.let { return listOfNotNull(readVideo(it)) }
     entry.obj("channelRenderer")?.let { return listOfNotNull(readChannel(it)) }
     entry.obj("lockupViewModel")?.let { return listOfNotNull(readLockup(it)) }
     entry.obj("shortsLockupViewModel")?.let { return listOfNotNull(readShort(it)) }
@@ -79,6 +82,12 @@ private fun readVideoLockup(node: JsonObject): Item.Video? {
     val metadata = node.obj("metadata", "lockupMetadataViewModel")
     val rows = metadata.arr("metadata", "contentMetadataViewModel", "metadataRows").orEmpty()
         .map { row -> row.arr("metadataParts").orEmpty().mapNotNull { it.obj("text").text() } }
+        .filter { it.isNotEmpty() }
+    // The stats row (views, then when) is found by what it says, not where it
+    // is: on a channel's own tab a solo upload has no channel row above it.
+    val statsRow = rows.indexOfLast { row -> row.size >= 2 || row.any { VIEWS.containsMatchIn(it) } }
+    val stats = rows.getOrNull(statsRow).orEmpty()
+    val channelName = rows.take(if (statsRow >= 0) statsRow else rows.size).firstOrNull { it.size == 1 }?.single()
     val image = node.obj("contentImage", "thumbnailViewModel")
     val badges = image.arr("overlays").orEmpty()
         .flatMap { it.arr("thumbnailBottomOverlayViewModel", "badges").orEmpty() }
@@ -88,11 +97,11 @@ private fun readVideoLockup(node: JsonObject): Item.Video? {
     return Item.Video(
         id = id,
         title = metadata.obj("title").text().orEmpty(),
-        channelName = rows.getOrNull(0)?.firstOrNull(),
+        channelName = channelName,
         channelId = metadata.obj("image").find("browseId")?.let { (it as? JsonPrimitive)?.content },
         lengthSeconds = length,
-        viewsText = rows.getOrNull(1)?.getOrNull(0),
-        publishedText = rows.getOrNull(1)?.getOrNull(1),
+        viewsText = stats.getOrNull(0),
+        publishedText = stats.getOrNull(1),
         thumbnails = readImages(image.arr("image", "sources")),
         isLive = live,
         isShort = false,
@@ -135,6 +144,51 @@ private fun readShort(node: JsonObject): Item.Video? {
         isShort = true,
         badges = emptyList(),
     )
+}
+
+private val VIEWS = Regex("""\b(views?|watching)\b""", RegexOption.IGNORE_CASE)
+
+/** The result shapes [readItems] understands, so a walk can stop at them instead of looking inside. */
+private val ITEM_KEYS = setOf(
+    "videoRenderer", "gridVideoRenderer", "compactVideoRenderer", "channelRenderer",
+    "lockupViewModel", "shortsLockupViewModel",
+)
+
+/**
+ * Every item anywhere under [node], in order, and the first next-page key.
+ * Channel tabs nest their results differently from one tab to the next (grids,
+ * sections, shelves), so instead of following each nesting this walks the
+ * whole tree and stops at every shape it knows.
+ */
+internal fun collectItems(node: JsonElement?): Page {
+    val items = mutableListOf<Item>()
+    var next: String? = null
+
+    fun walk(element: JsonElement?) {
+        when (element) {
+            is JsonObject -> {
+                if (element.keys.any { it in ITEM_KEYS }) {
+                    items += readItems(element)
+                    return
+                }
+                if (next == null) {
+                    next = element.str("continuationItemRenderer", "continuationEndpoint", "continuationCommand", "token")
+                }
+                element.values.forEach(::walk)
+            }
+            is JsonArray -> element.forEach(::walk)
+            else -> Unit
+        }
+    }
+
+    walk(node)
+    return Page(items.distinctBy(::itemKey), next)
+}
+
+internal fun itemKey(item: Item) = when (item) {
+    is Item.Video -> "v:${item.id.value}"
+    is Item.Channel -> "c:${item.id}"
+    is Item.Playlist -> "p:${item.id}"
 }
 
 internal fun readImages(list: List<JsonElement>?): List<Image> = list.orEmpty()

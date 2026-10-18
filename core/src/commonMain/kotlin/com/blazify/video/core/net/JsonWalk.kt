@@ -39,3 +39,8 @@ internal fun JsonElement?.find(key: String): JsonElement? = when (this) {
     is JsonArray -> firstNotNullOfOrNull { it.find(key) }
     else -> null
 }
+
+internal fun JsonElement?.bool(vararg path: String): Boolean? {
+    val parent = if (path.size > 1) obj(*path.dropLast(1).toTypedArray()) else this as? JsonObject
+    return (parent?.get(path.last()) as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toBooleanStrictOrNull()
+}
