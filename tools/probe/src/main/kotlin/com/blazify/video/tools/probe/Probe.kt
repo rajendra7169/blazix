@@ -44,6 +44,7 @@ import kotlin.system.exitProcess
  * the shelves on every topic page, with `shorts <words>` a Shorts feed started
  * from a search, with `suggest <words>` what people search for, and with
  * `home [video id] [channel id]` Home as someone who watched and follows those.
+ * With `time <ids…>` it times finding each video the way the app does.
  * With `comments <id>` it shows the first comments, a reply page, the dislike
  * count and the marked sponsor parts.
  */
@@ -54,6 +55,7 @@ fun main(args: Array<String>) = runBlocking {
     if (args.firstOrNull() == "playlist") return@runBlocking playlist(args.getOrNull(1).orEmpty())
     if (args.firstOrNull() == "channel") return@runBlocking channel(args.getOrNull(1).orEmpty())
     if (args.firstOrNull() == "captions") return@runBlocking captions(args.getOrNull(1).orEmpty(), args.getOrNull(2))
+    if (args.firstOrNull() == "time") return@runBlocking time(args.drop(1))
     if (args.firstOrNull() == "comments") return@runBlocking comments(args.getOrNull(1).orEmpty())
     if (args.firstOrNull() == "topics") return@runBlocking topics()
     if (args.firstOrNull() == "shorts") return@runBlocking shorts(args.drop(1).joinToString(" "))
@@ -284,5 +286,16 @@ private suspend fun comments(id: String) {
     first.next?.let { println("next page: ${engine.comments.page(it)?.comments?.size}") }
     println("votes: ${engine.community.votes(id)}")
     println("sponsor parts: ${engine.community.segments(id, listOf("sponsor", "selfpromo", "intro", "outro"))}")
+    engine.close()
+}
+
+private suspend fun time(ids: List<String>) {
+    val engine = Engine()
+    engine.warmUp()
+    ids.forEach { id ->
+        val began = System.currentTimeMillis()
+        val result = engine.resolve(id, PlaybackWish())
+        println("$id: ${System.currentTimeMillis() - began} ms, ${(result as? Resolution.Playable)?.door?.key ?: result}")
+    }
     engine.close()
 }

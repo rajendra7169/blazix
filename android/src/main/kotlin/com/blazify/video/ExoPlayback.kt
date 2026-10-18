@@ -99,6 +99,11 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
                 askedAt = 0
             }
 
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                val asked = askedAt
+                if (playbackState == Player.STATE_READY && asked > 0) Log.i(LOG_TAG, "ready after ${System.currentTimeMillis() - asked} ms")
+            }
+
             override fun onPlayerError(error: PlaybackException) {
                 current.update { it.copy(problem = "This video stopped playing.", playing = false, loading = false) }
                 asked?.let { found.remove(it.id) }
@@ -223,6 +228,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         player.setMediaSource(source, positionMs)
         player.prepare()
         player.playWhenReady = true
+        if (askedAt > 0) Log.i(LOG_TAG, "streams set after ${System.currentTimeMillis() - askedAt} ms: ${choice.describe()}")
     }
 
     private fun playLocal(id: String, local: LocalMedia, positionMs: Long) {
@@ -347,6 +353,13 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         const val KEEP_FOUND_MS = 30 * 60 * 1000L
         const val KEEP_FOUND = 40
     }
+}
+
+/** Which streams were chosen, for the log. */
+private fun FormatChoice.describe(): String = when (this) {
+    is FormatChoice.Separate -> "video ${video.itag} ${video.height}p ${video.container}, audio ${audio.itag} ${audio.container}"
+    is FormatChoice.Combined -> "combined ${stream.itag} ${stream.height}p"
+    is FormatChoice.AudioOnly -> "audio ${audio.itag}"
 }
 
 private fun FormatChoice.height(): Int? = when (this) {
