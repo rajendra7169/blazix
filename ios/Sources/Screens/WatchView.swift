@@ -363,13 +363,17 @@ struct PlayerBox: View {
     @State private var jump: (seconds: Int, count: Int) = (0, 0)
     /// While a finger holds the picture it plays at twice the speed; this is the speed to go back to.
     @State private var hurried: Float?
+    /// In full screen, two fingers spread fill the screen with the picture, cropping its edges; pinched, it fits again.
+    @State private var zoomed = false
+    /// True while two fingers pinch the picture, so the pinch isn't also taken for a swipe or a hold.
+    @GestureState private var pinching = false
 
     var body: some View {
         let mine = playback.id == id
         ZStack {
             Color.black
             // Always the same picture, so it never goes black as the player changes form.
-            VideoSurface(player: playback.player, fill: fill, main: true)
+            VideoSurface(player: playback.player, fill: fill || (fullscreen && zoomed), main: true)
             if bare {
                 if !mine || playback.loading { ProgressView().tint(colors.accent) }
             } else {
@@ -462,13 +466,14 @@ struct PlayerBox: View {
                     height = now.height
                 }
         })
+        .simultaneousGesture(fullscreen && !bare ? pinch : nil)
         .simultaneousGesture(fullscreen && !bare ? adjusting : nil)
         // Holding the picture plays at twice the speed until it is let go.
         .simultaneousGesture(
             LongPressGesture(minimumDuration: 0.45)
                 .sequenced(before: DragGesture(minimumDistance: 0))
                 .onChanged { value in
-                    guard case .second(true, _) = value, hurried == nil, mine, !playback.live else { return }
+                    guard case .second(true, _) = value, hurried == nil, mine, !playback.live, !pinching else { return }
                     hurried = playback.speed
                     playback.setSpeed(prefs.current.holdSpeed)
                     withAnimation(.easeOut(duration: 0.2)) { controls = false }
@@ -498,11 +503,25 @@ struct PlayerBox: View {
         }
     }
 
+    /// In full screen: two fingers spread fill the screen with the picture, and pinched fit it again.
+    private var pinch: some Gesture {
+        MagnifyGesture()
+            .updating($pinching) { _, now, _ in now = true }
+            .onChanged { value in
+                // A pinch is not a swipe: whatever a finger started to change stops.
+                swipe = nil
+                level = nil
+                if value.magnification > pinchToFill { zoomed = true }
+                if value.magnification < 1 / pinchToFill { zoomed = false }
+            }
+    }
+
     /// In full screen: the left half sets the brightness and the right half the
     /// volume; a swipe down from the top leaves full screen.
     private var adjusting: some Gesture {
         DragGesture(minimumDistance: 12)
             .onChanged { drag in
+                guard !pinching else { return }
                 if swipe == nil {
                     let kind = drag.startLocation.y < height * 0.25 ? "leave" : (drag.startLocation.x < width / 2 ? "Brightness" : "Volume")
                     swipe = (kind, kind == "Brightness" ? Double(UIScreen.main.brightness) : SystemVolume.shared.level)
@@ -529,6 +548,9 @@ struct PlayerBox: View {
         withAnimation(.easeOut(duration: 0.15)) { jump = (seconds, jump.count + 1) }
     }
 }
+
+/// How far two fingers must spread, or close, to fill the screen or fit the picture again.
+private let pinchToFill: CGFloat = 1.15
 
 /// The system's own AirPlay picker, for sending the video to a TV or speaker.
 struct AirPlayButton: UIViewRepresentable {
