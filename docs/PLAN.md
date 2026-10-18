@@ -102,12 +102,19 @@ Android and iPhone together, and on desktop as soon as it has a window.
   parts. Choices are kept in the shared engine, so every platform reads the
   same ones and builds the same colours. The player, mini player, popup and
   seek bar get their own choices here as each of them is built.
-- [ ] **Explore and search** on real results.
-- [ ] **Watch**: the player, its controls with chapters, and the video page.
-- [ ] **Channel** and **playlist**.
-- [ ] **Home** on real feeds.
-- [ ] **Shorts**.
-- [ ] **Offline**: downloads inside the app.
+- [x] **Explore and search** on real results: suggestions, recent searches,
+  results by kind (the service sorts them), and the topic pages as tiles.
+- [x] **Watch**: the player with our own controls and seek bar, the video
+  page, like, watch later, follow, description and an endless up next. It
+  resumes where the person stopped. Chapters come with the seek-bar styles.
+- [x] **Channel** and **playlist**, with channel tabs and saving.
+- [x] **Home** on real feeds. The service gives a signed-out visitor an empty
+  home page, so Home is built on the device from history, follows and the
+  topic pages.
+- [x] **Shorts**: an endless swipe-up feed, started from what the person watches.
+- [x] **Library**: continue watching, history, likes, watch later, follows and
+  saved playlists, all on the device with no account.
+- [ ] **Offline**: the screen is in; downloading inside the app is next.
 - [ ] **Settings**.
 - [ ] **Popup player** and background play.
 - [ ] **Desktop window** on the same screens.
