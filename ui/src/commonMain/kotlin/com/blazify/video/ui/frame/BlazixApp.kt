@@ -65,6 +65,8 @@ fun BlazixApp(
 ) {
     CompositionLocalProvider(LocalServices provides services) {
         NoteProgress(services, navigator)
+        // Signed in, the account's library joins the device's once each time the app opens.
+        LaunchedEffect(services) { if (services.engine.signedIn) services.engine.syncAccount(services.library) }
         val density = LocalDensity.current
         var barHeight by remember { mutableStateOf(0.dp) }
         Box(Modifier.fillMaxSize().background(Blazix.colors.ground)) {

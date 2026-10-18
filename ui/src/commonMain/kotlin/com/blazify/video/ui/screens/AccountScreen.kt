@@ -59,6 +59,8 @@ fun AccountScreen(navigator: Navigator) {
     val account = rememberAccount()
     val library = rememberLibrary()
     var leaving by remember { mutableStateOf(false) }
+    var syncing by remember { mutableStateOf(Sync.Idle) }
+    val scope = rememberCoroutineScope()
     // Fills in the name and picture when they aren't known yet, such as right after signing in.
     LaunchedEffect(account?.cookies) {
         if (account != null && account.name == null) services.engine.describeAccount()
@@ -107,7 +109,20 @@ fun AccountScreen(navigator: Navigator) {
                     "Your recommendations and the latest from your subscriptions come first on Home. The sign-in stays on this device, and videos still play without it.",
                     Modifier.riseIn(2),
                 )
-                PrimaryButton("Sign out", onClick = { leaving = true }, modifier = Modifier.riseIn(3))
+                Note(
+                    "Your library comes along",
+                    syncText(syncing),
+                    Modifier.riseIn(3),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.riseIn(4)) {
+                    PrimaryButton(if (syncing == Sync.Running) "Bringing it over…" else "Sync now", onClick = {
+                        if (syncing != Sync.Running) {
+                            syncing = Sync.Running
+                            scope.launch { syncing = if (services.engine.syncAccount(services.library)) Sync.Done else Sync.Failed }
+                        }
+                    })
+                    PrimaryButton("Sign out", onClick = { leaving = true })
+                }
             }
         }
     }
@@ -124,6 +139,15 @@ fun AccountScreen(navigator: Navigator) {
             onDismiss = { leaving = false },
         )
     }
+}
+
+private enum class Sync { Idle, Running, Done, Failed }
+
+private fun syncText(state: Sync) = when (state) {
+    Sync.Idle -> "Your subscriptions, liked videos, Watch later, history and playlists from YouTube join the ones on this device. It happens each time the app opens."
+    Sync.Running -> "Bringing your YouTube library over…"
+    Sync.Done -> "Done. Your YouTube library is on this device too."
+    Sync.Failed -> "YouTube didn't answer. Try again in a moment."
 }
 
 /** The service's own sign-in page, full screen. Once the person is in, it returns to Account. */
@@ -144,7 +168,10 @@ fun SignInScreen(navigator: Navigator) {
                 page != null -> page(
                     { cookies ->
                         if (services.account.signIn(cookies)) {
-                            scope.launch { services.engine.describeAccount() }
+                            scope.launch {
+                                services.engine.describeAccount()
+                                services.engine.syncAccount(services.library)
+                            }
                             navigator.back()
                         } else {
                             failed = true
