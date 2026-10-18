@@ -33,12 +33,14 @@ import kotlin.system.exitProcess
  * with `page <link>` the page under the player, and with `challenge` how long
  * the current player script takes to solve a throttling challenge. With
  * `through <door> <link>` it resolves the video through that door alone, the
- * way the app would.
+ * way the app would. With `captions <link> [language]` it shows the caption
+ * tracks and the first lines, translated when a language code is given.
  */
 fun main(args: Array<String>) = runBlocking {
     if (args.firstOrNull() == "search") return@runBlocking search(args.drop(1).joinToString(" "))
     if (args.firstOrNull() == "page") return@runBlocking page(args.getOrNull(1).orEmpty())
     if (args.firstOrNull() == "challenge") return@runBlocking challenge()
+    if (args.firstOrNull() == "captions") return@runBlocking captions(args.getOrNull(1).orEmpty(), args.getOrNull(2))
     if (args.firstOrNull() == "through") return@runBlocking through(args.getOrNull(1).orEmpty(), args.getOrNull(2).orEmpty())
     val id = args.firstOrNull()?.let(VideoId::fromLink) ?: run {
         System.err.println("Give a video link or id.")
@@ -161,4 +163,17 @@ private suspend fun through(doorKey: String, link: String) {
         }
     }
     http.close()
+}
+
+private suspend fun captions(link: String, translateTo: String?) {
+    val engine = Engine()
+    val id = VideoId.fromLink(link) ?: return println("Give a video link or id.")
+    val info = engine.captions.forVideo(id) ?: return println("No answer.")
+    println("tracks: ${info.captionTracks.joinToString { "${it.languageCode} (${it.name})" }}")
+    println("translatable into ${info.translationLanguages.size} languages")
+    val track = info.captionTracks.firstOrNull() ?: return engine.close()
+    val lines = engine.captions.lines(track, translateTo)
+    println("${lines?.size} lines${translateTo?.let { " in $it" }.orEmpty()}:")
+    lines?.take(4)?.forEach { println("  ${it.startMs / 1000.0}s  ${it.text}") }
+    engine.close()
 }

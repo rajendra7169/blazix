@@ -69,3 +69,12 @@ calls it in the embedded engine with a few browser stand-ins.
 
 So there are now two independent ways to play a video: `vision` (no
 challenges) and `tv` (challenges solved).
+
+### 2026-10-18, later: captions
+
+- The `vision` door's answer has no caption list, even for videos with
+  captions. The `web` and `tv` answers do, so the list is asked for through
+  `web`.
+- A track downloads in the JSON timed-text form with no token.
+- Asking for an automatic translation (`tlang`) gets a 429 "Sorry…" page. That
+  request wants a proof-of-origin token.

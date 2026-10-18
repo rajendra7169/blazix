@@ -1,5 +1,6 @@
 package com.blazify.video.core
 
+import com.blazify.video.core.browse.CaptionService
 import com.blazify.video.core.browse.Search
 import com.blazify.video.core.browse.VideoPages
 import com.blazify.video.core.net.Http
@@ -24,13 +25,14 @@ class Engine internal constructor(private val http: Http) {
 
     private val visitor = Visitor(http)
     private val runner = ScriptRunner()
-    private val resolver = StreamResolver(
-        PlayerService(http), PlayerScripts(http), StreamCheck(http), visitor, Challenges(runner),
-    )
+    private val players = PlayerService(http)
+    private val scripts = PlayerScripts(http)
+    private val resolver = StreamResolver(players, scripts, StreamCheck(http), visitor, Challenges(runner))
     private val web = WebApi(http, visitor)
 
     val search = Search(web)
     val videos = VideoPages(web)
+    val captions = CaptionService(http, players, scripts, visitor)
 
     /** What to play for a pasted [link] or id, or null when it isn't a video. */
     suspend fun resolve(link: String, wish: PlaybackWish, audioOnly: Boolean = false): Resolution? =

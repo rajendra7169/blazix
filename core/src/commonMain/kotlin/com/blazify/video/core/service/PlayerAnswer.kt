@@ -12,7 +12,37 @@ internal data class PlayerAnswer(
     val videoDetails: VideoDetails? = null,
     val streamingData: StreamingData? = null,
     val playerConfig: PlayerConfig? = null,
+    val captions: Captions? = null,
 )
+
+@Serializable
+internal data class Captions(val playerCaptionsTracklistRenderer: CaptionList? = null)
+
+@Serializable
+internal data class CaptionList(
+    val captionTracks: List<WireCaptionTrack> = emptyList(),
+    val translationLanguages: List<WireTranslationLanguage> = emptyList(),
+)
+
+@Serializable
+internal data class WireCaptionTrack(
+    val baseUrl: String,
+    val languageCode: String,
+    val name: WireText? = null,
+    val kind: String? = null,
+    val isTranslatable: Boolean? = null,
+)
+
+@Serializable
+internal data class WireTranslationLanguage(val languageCode: String, val languageName: WireText? = null)
+
+@Serializable
+internal data class WireText(val simpleText: String? = null, val runs: List<WireRun> = emptyList()) {
+    val text get() = simpleText ?: runs.joinToString("") { it.text }
+}
+
+@Serializable
+internal data class WireRun(val text: String = "")
 
 @Serializable
 internal data class PlayabilityStatus(

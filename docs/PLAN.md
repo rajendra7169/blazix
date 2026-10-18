@@ -43,7 +43,9 @@ two tracks, one step of each in turn.
 - [x] **Search**: videos, channels, playlists and short videos, page by page.
 - [x] **Video page**: likes, upload date, full description, the channel, and
   related videos.
-- [ ] **Captions**: the list of tracks, and one track's lines with their times.
+- [x] **Captions**: the list of tracks, and one track's lines with their times.
+  Automatic translation is refused (429) without a proof-of-origin token, so
+  it waits on the token step.
 - [ ] **Channel**: header, tabs, and uploads page by page.
 - [ ] **Playlist**: details and items page by page.
 - [ ] **Home and charts** without an account.
@@ -58,7 +60,8 @@ children are one known case):
 - [x] **Signature challenge**: our own solver, run through the script runner.
 - [x] **Throttling challenge**: the same for the `n` parameter. With both
   solved, the TV door plays whole 4K files on its own.
-- [ ] **Proof-of-origin token**: made in each platform's web engine.
+- [ ] **Proof-of-origin token**: made in each platform's web engine. Also
+  needed for translated captions.
 - [ ] **Adaptive protocol**: the service's own streaming protocol, for the
   doors that use nothing else.
 
