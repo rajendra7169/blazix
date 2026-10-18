@@ -1,0 +1,237 @@
+import BlazixCore
+import SwiftUI
+
+/// The short videos to swipe through: a starting point, then more as the person nears the end.
+@MainActor
+final class ShortsQueue: ObservableObject {
+    @Published private(set) var ids: [String] = []
+    @Published private(set) var failed = false
+    private var next: String?
+    private var busy = false
+    private let startId: String?
+
+    init(startId: String?) {
+        self.startId = startId
+    }
+
+    func start(interests: [String]) async {
+        guard ids.isEmpty, !busy else { return }
+        busy = true
+        failed = false
+        defer { busy = false }
+        var seed = startId
+        if seed == nil {
+            for words in interests {
+                if let found = ((try? await Services.engine.shorts.seeds(query: words)) ?? []).first {
+                    seed = found
+                    break
+                }
+            }
+        }
+        guard let seed else {
+            failed = true
+            return
+        }
+        let page = (try? await Services.engine.shorts.after(seed: seed)) ?? nil
+        var all = [seed]
+        for id in page?.ids ?? [] where !all.contains(id) { all.append(id) }
+        ids = all
+        next = page?.next
+    }
+
+    func more() async {
+        guard let key = next, !busy else { return }
+        busy = true
+        defer { busy = false }
+        if let page = (try? await Services.engine.shorts.more(next: key)) ?? nil {
+            var all = ids
+            for id in page.ids where !all.contains(id) { all.append(id) }
+            ids = all
+            next = page.next
+        }
+    }
+}
+
+/// Short videos, one screen each, swiped upwards. The one showing plays and
+/// loops; the ones beside it wait as pictures. Black in every theme.
+struct ShortsView: View {
+    @EnvironmentObject private var playback: PlaybackModel
+    @EnvironmentObject private var library: LibraryModel
+    @Environment(\.tabShowing) private var showing
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colors) private var colors
+    let startId: String?
+    @StateObject private var queue: ShortsQueue
+    @State private var current: String?
+
+    init(startId: String?) {
+        self.startId = startId
+        _queue = StateObject(wrappedValue: ShortsQueue(startId: startId))
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.black
+            if !queue.ids.isEmpty {
+                ScrollView(.vertical) {
+                    LazyVStack(spacing: 0) {
+                        ForEach(queue.ids, id: \.self) { id in
+                            ShortPage(id: id, active: id == current && showing)
+                                .containerRelativeFrame([.horizontal, .vertical])
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .scrollTargetBehavior(.paging)
+                .scrollPosition(id: $current)
+                .scrollIndicators(.hidden)
+            } else if queue.failed {
+                VStack(spacing: 14) {
+                    Text("Couldn't find short videos right now.").font(TextStyle.body).foregroundStyle(.white)
+                    PrimaryButton(label: "Try again") { Task { await queue.start(interests: interests) } }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ProgressView().tint(colors.accent).scaleEffect(1.4).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            if startId != nil {
+                Button { dismiss() } label: {
+                    SwiftUI.Image(systemName: "chevron.left")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 40, height: 40)
+                        .background(Color.black.opacity(0.45), in: Circle())
+                }
+                .padding(12)
+                .accessibilityLabel("Back")
+            }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .task(id: showing) {
+            guard showing else { return pauseMine() }
+            await queue.start(interests: interests)
+            if current == nil { current = queue.ids.first }
+            play()
+        }
+        .onChange(of: current) { _, _ in
+            play()
+            if let current, let index = queue.ids.firstIndex(of: current), queue.ids.count - index <= 4 {
+                Task { await queue.more() }
+            }
+        }
+        .onDisappear { pauseMine() }
+    }
+
+    /// Start from what the person watched last, else from short videos anyone might like.
+    private var interests: [String] {
+        var names: [String] = []
+        for video in library.state.history {
+            if let name = video.channelName, !names.contains(name) { names.append(name) }
+            if names.count == 2 { break }
+        }
+        return names + ["shorts", "funny shorts", "satisfying"]
+    }
+
+    private func play() {
+        guard showing, let current else { return }
+        playback.load(current, start: 0, loop: true)
+    }
+
+    private func pauseMine() {
+        if let id = playback.id, queue.ids.contains(id) { playback.pause() }
+    }
+}
+
+/// One short video filling the screen, with its words and actions over it.
+struct ShortPage: View {
+    @EnvironmentObject private var playback: PlaybackModel
+    @EnvironmentObject private var library: LibraryModel
+    @Environment(\.colors) private var colors
+    let id: String
+    let active: Bool
+    @State private var noted = false
+
+    var body: some View {
+        let mine = active && playback.id == id
+        ZStack {
+            Color.black.overlay {
+                AsyncImage(url: picture) { image in image.resizable().scaledToFill() } placeholder: { Color.black }
+            }
+            .clipped()
+            // The picture stays until the video starts, so swiping never shows a black screen.
+            if mine && (playback.playing || playback.position > 0) {
+                VideoSurface(player: playback.player, fill: true)
+            }
+            if mine, let problem = playback.problem {
+                VStack(spacing: 12) {
+                    Text(problem).font(TextStyle.body).foregroundStyle(.white).multilineTextAlignment(.center)
+                    PrimaryButton(label: "Try again") { playback.retry() }
+                }
+                .padding(32)
+            } else if active && (!mine || playback.loading) {
+                ProgressView().tint(colors.accent).scaleEffect(1.3)
+            } else if mine && !playback.playing {
+                SwiftUI.Image(systemName: "play.fill")
+                    .font(.system(size: 28, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 64, height: 64)
+                    .background(Color.black.opacity(0.45), in: Circle())
+            }
+            VStack {
+                Spacer()
+                HStack(alignment: .bottom, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if mine, let name = playback.channelName {
+                            Text(name).font(TextStyle.label).foregroundStyle(.white).lineLimit(1)
+                        }
+                        if mine, let title = playback.title {
+                            Text(title).font(TextStyle.body).foregroundStyle(.white).lineLimit(3)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    VStack(spacing: 16) {
+                        let liked = library.state.isLiked(id: id)
+                        sideButton(liked ? "heart.fill" : "heart", liked ? "Liked" : "Like") { library.store.toggleLike(video: saved) }
+                        let later = library.state.isInWatchLater(id: id)
+                        sideButton(later ? "checkmark" : "clock", "Watch later") { library.store.toggleWatchLater(video: saved) }
+                    }
+                }
+                .padding(EdgeInsets(top: 48, leading: 16, bottom: 20, trailing: 12))
+                .background(LinearGradient(colors: [.clear, Color.black.opacity(0.7)], startPoint: .top, endPoint: .bottom))
+                if mine && playback.duration > 0 {
+                    GeometryReader { geometry in
+                        ZStack(alignment: .leading) {
+                            Rectangle().fill(Color.white.opacity(0.25))
+                            Rectangle().fill(colors.accent).frame(width: geometry.size.width * min(max(playback.position / playback.duration, 0), 1))
+                        }
+                    }
+                    .frame(height: 3)
+                }
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { if mine { playback.toggle() } }
+        .onChange(of: playback.title) { _, title in
+            guard mine, let title, !noted else { return }
+            noted = true
+            library.store.watched(video: SavedVideo(id: id, title: title, channelName: playback.channelName, channelId: nil, lengthSeconds: nil, picture: picture?.absoluteString, isShort: true, positionSeconds: 0, at: 0), positionSeconds: nil)
+        }
+    }
+
+    private var picture: URL? { URL(string: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg") }
+
+    private var saved: SavedVideo {
+        SavedVideo(id: id, title: playback.id == id ? playback.title ?? "" : "", channelName: playback.id == id ? playback.channelName : nil, channelId: nil, lengthSeconds: nil, picture: picture?.absoluteString, isShort: true, positionSeconds: 0, at: 0)
+    }
+
+    private func sideButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            SwiftUI.Image(systemName: symbol)
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 52, height: 52)
+                .background(Color.black.opacity(0.45), in: Circle())
+        }
+        .accessibilityLabel(label)
+    }
+}
