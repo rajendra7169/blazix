@@ -8,6 +8,7 @@ import SwiftUI
 /// watch next, which gets most of the room. Signed in, likes and subscriptions
 /// also go to the person's account.
 struct WatchPage: View {
+    @EnvironmentObject private var playback: PlaybackModel
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var prefs: PreferencesModel
     @EnvironmentObject private var downloads: DownloadsModel
@@ -69,6 +70,8 @@ struct WatchPage: View {
         .onChange(of: related.items.count) { _, _ in
             sheet.upNext = related.items.compactMap { $0 as? ItemVideo }.filter { !$0.isShort && "\($0.id)" != video.id }.map(VideoData.init)
         }
+        // What plays next is found while this one plays, so autoplay and Next start at once.
+        .onChange(of: sheet.next?.id) { _, id in if let id { playback.prefetch(id) } }
         .sheet(isPresented: $saving) { if let saved { SaveSheet(video: saved) } }
         .sheet(isPresented: $downloading) { if let item = video.item { DownloadSheet(video: item) } }
         .sheet(isPresented: $showComments) { if let comments { CommentsSheet(list: comments) } }
