@@ -121,7 +121,8 @@ private fun TestScreen(engine: Engine) {
         pressedAt = System.currentTimeMillis()
         startedIn = null
         scope.launch {
-            val resolution = engine.resolve(link, PlaybackWish(videoCodecs = codecs, decodeLimits = limits))
+            val wish = PlaybackWish(videoCodecs = codecs, decodeLimits = limits)
+            val resolution = resolveThroughOneDoor(link, wish) ?: engine.resolve(link, wish)
             report = describe(resolution)
             if (resolution is Resolution.Playable) player.play(resolution)
             busy = false

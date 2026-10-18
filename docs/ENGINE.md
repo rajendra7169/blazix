@@ -134,3 +134,11 @@ data. Until then, playback relies on `vision` and `tv`, which need no token.
   size comes from the link's own `clen` parameter, so the last piece is exact.
 - On the phone, 25 s after pressing play: before, playback stalled at 5.2 s;
   after, it was at 24.1 s with 75.7 s buffered.
+
+### 2026-10-18, later: the TV door on the phone
+
+Typing `tv <link>` in the Android test app resolves through the TV door
+alone. On the Redmi Note 8 the embedded JavaScript engine loaded (arm64) and
+solved the real player script's challenges. Playback started in 4.8 s against
+2.2 s for `vision`, the difference being the player script's first download,
+and ran with 78.6 s buffered, 0 dropped frames and 0 errors.
