@@ -3,12 +3,14 @@ package com.blazify.video.core.browse
 import com.blazify.video.core.VideoId
 import com.blazify.video.core.net.EngineJson
 import com.blazify.video.core.net.Http
+import com.blazify.video.core.net.Recent
 import com.blazify.video.core.service.ClientProfiles
 import com.blazify.video.core.service.PlayerResult
 import com.blazify.video.core.service.PlayerScripts
 import com.blazify.video.core.service.PlayerService
 import com.blazify.video.core.service.Visitor
 import com.blazify.video.core.video.CaptionTrack
+import com.blazify.video.core.video.Storyboard
 import com.blazify.video.core.video.VideoInfo
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -33,12 +35,23 @@ class CaptionService(
     private val visitor: Visitor,
 ) {
 
+    // Captions, their tracks and the seek-bar pictures all come from one answer, asked for once per video.
+    private val answers = Recent<String, VideoInfo>(ANSWERS_KEPT, ANSWER_KEEP_MS, ::nowMillis)
+
     /** Everything needed to offer captions: the tracks and the languages they translate into. */
-    suspend fun forVideo(id: VideoId): VideoInfo? {
+    suspend fun forVideo(id: VideoId): VideoInfo? = answers.get(id.value) {
         val timestamp = scripts.current()?.signatureTimestamp
         val result = players.fetch(id, ClientProfiles.web, signatureTimestamp = timestamp, visitorData = visitor.id())
-        return (result as? PlayerResult.Answered)?.info
+        (result as? PlayerResult.Answered)?.info
     }
+
+    private companion object {
+        const val ANSWERS_KEPT = 20
+        const val ANSWER_KEEP_MS = 10 * 60_000L
+    }
+
+    /** The small pictures of the video [id] for its seek bar, or null when the service offers none. */
+    suspend fun storyboard(id: String): Storyboard? = VideoId.of(id)?.let { forVideo(it) }?.storyboard
 
     /** The caption tracks of the video [id], for choosing a language: the written ones first. */
     suspend fun tracks(id: String): List<CaptionTrack> =
@@ -100,3 +113,6 @@ internal fun readCaptionLines(text: String): List<CaptionLine>? {
         if (words.isEmpty()) null else CaptionLine(event.tStartMs, event.dDurationMs, words)
     }
 }
+
+@OptIn(kotlin.time.ExperimentalTime::class)
+private fun nowMillis(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()

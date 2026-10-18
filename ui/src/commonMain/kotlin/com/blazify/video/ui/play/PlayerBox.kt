@@ -16,6 +16,15 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import coil3.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxWithConstraints
+import com.blazify.video.core.video.StoryboardFrame
+import com.blazify.video.core.video.Storyboard
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -116,6 +125,7 @@ fun PlayerBox(
     bare: Boolean = false,
     fill: Boolean = false,
     holdSpeed: Float = 2f,
+    storyboard: Storyboard? = null,
 ) {
     var controls by remember { mutableStateOf(true) }
     // In full screen, what a vertical swipe is changing and its level now, for the marker.
@@ -274,6 +284,7 @@ fun PlayerBox(
                 state, actions, fullscreen, chapters, segments, replays, mostReplayedMs,
                 onToggle = playback::toggle,
                 onSeek = playback::seekTo,
+                storyboard = storyboard,
             )
         }
     }
@@ -299,6 +310,7 @@ internal fun ControlsLayer(
     modifier: Modifier = Modifier,
     style: PlayerStyle = Blazix.appearance.player,
     seekStyle: SeekBarStyle = Blazix.appearance.seekBar,
+    storyboard: Storyboard? = null,
 ) {
     val playIcon = if (state.playing) BlazixIcons.Pause else BlazixIcons.Play
     val playLabel = if (state.playing) "Pause" else "Play"
@@ -323,7 +335,7 @@ internal fun ControlsLayer(
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
             if (style == PlayerStyle.Cinema) {
                 // The bar first, then one row of controls under it, as on a big screen.
-                if (state.live) Spacer(Modifier.height(8.dp)) else SeekBar(state, onSeek, segments = segments, chapters = chapters, replays = replays, style = seekStyle)
+                if (state.live) Spacer(Modifier.height(8.dp)) else SeekBar(state, onSeek, segments = segments, chapters = chapters, replays = replays, style = seekStyle, storyboard = storyboard)
                 Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (!state.loading) Glyph(playIcon, playLabel, onToggle)
                     actions.onPrevious?.let { Glyph(BlazixIcons.Previous, "Previous", it) }
@@ -353,7 +365,7 @@ internal fun ControlsLayer(
                         Glyph(if (fullscreen) BlazixIcons.ExitFullscreen else BlazixIcons.Fullscreen, if (fullscreen) "Leave full screen" else "Full screen", it)
                     }
                 }
-                if (state.live) Spacer(Modifier.height(12.dp)) else SeekBar(state, onSeek, segments = segments, chapters = chapters, replays = replays, style = seekStyle)
+                if (state.live) Spacer(Modifier.height(12.dp)) else SeekBar(state, onSeek, segments = segments, chapters = chapters, replays = replays, style = seekStyle, storyboard = storyboard)
             }
         }
     }
@@ -394,6 +406,7 @@ fun SeekBar(
     replays: List<Float> = emptyList(),
     style: SeekBarStyle = Blazix.appearance.seekBar,
     onPage: Boolean = false,
+    storyboard: Storyboard? = null,
 ) {
     var dragging by remember { mutableStateOf<Float?>(null) }
     // Over a picture the track is white; on a page, such as the music player's, it takes the text colour.
@@ -412,11 +425,13 @@ fun SeekBar(
     } else {
         0f
     }
+    BoxWithConstraints(modifier.fillMaxWidth().height(28.dp)) {
+    val inset = if (onPage) 0.dp else 14.dp
     Box(
-        modifier
+        Modifier
             .fillMaxWidth()
             .height(28.dp)
-            .padding(horizontal = if (onPage) 0.dp else 14.dp)
+            .padding(horizontal = inset)
             .pointerInput(duration) {
                 detectTapGestures { at -> onSeek((at.x / size.width * duration).toLong().coerceIn(0, duration)) }
             }
@@ -487,7 +502,50 @@ fun SeekBar(
                 if (dot > 0f) drawCircle(accent, dot, Offset(played, size.height / 2))
             },
     )
+    // While dragging, the picture of where the finger is rides above it, with its time.
+    val held = dragging
+    if (held != null && storyboard != null && state.durationMs > 0) {
+        val at = (held * duration).toLong()
+        val track = maxWidth - inset * 2
+        val left = (inset + track * held - PREVIEW_WIDTH / 2).coerceIn(0.dp, (maxWidth - PREVIEW_WIDTH).coerceAtLeast(0.dp))
+        StoryboardPreview(
+            storyboard.frameAt(at, duration),
+            durationText(at / 1000),
+            // Its own size, not the bar's, standing on the bar's foot and lifted clear of the finger.
+            Modifier.align(Alignment.BottomStart).wrapContentSize(Alignment.BottomStart, unbounded = true).offset(x = left, y = -PREVIEW_LIFT),
+        )
+    }
+    }
 }
+
+/** One picture of the video's storyboard, cut from its sheet, with the time it shows. */
+@Composable
+private fun StoryboardPreview(frame: StoryboardFrame, time: String, modifier: Modifier) {
+    val scale = PREVIEW_WIDTH.value / frame.width
+    val shape = RoundedCornerShape(8.dp)
+    Column(modifier.width(PREVIEW_WIDTH), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.requiredSize(PREVIEW_WIDTH, PREVIEW_HEIGHT).clip(shape).background(Color.Black).border(2.dp, WHITE, shape)) {
+            AsyncImage(
+                frame.url,
+                null,
+                contentScale = ContentScale.FillBounds,
+                modifier = Modifier
+                    .wrapContentSize(Alignment.TopStart, unbounded = true)
+                    .offset(x = (-frame.x * scale).dp, y = (-frame.y * scale).dp)
+                    .requiredSize((frame.sheetWidth * scale).dp, (frame.sheetHeight * scale).dp),
+            )
+        }
+        Text(
+            time,
+            style = Blazix.type.label.copy(color = WHITE),
+            modifier = Modifier.padding(top = 4.dp).clip(BlazixShapes.pill).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+    }
+}
+
+private val PREVIEW_WIDTH = 160.dp
+private val PREVIEW_HEIGHT = 90.dp
+private val PREVIEW_LIFT = 30.dp
 
 /** How each seek bar style is drawn: its thickness at rest and held, its dot, its chapter gaps and its replay hill. */
 private class SeekLook(val rest: Dp, val held: Dp, val dotRest: Dp, val dotHeld: Dp, val gaps: Boolean, val hill: Boolean) {

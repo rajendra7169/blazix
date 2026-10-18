@@ -70,6 +70,7 @@ fun main(args: Array<String>) = runBlocking {
     if (args.firstOrNull() == "picks") return@runBlocking picks(args.getOrNull(1))
     if (args.firstOrNull() == "music") return@runBlocking music(args.drop(1).joinToString(" "))
     if (args.firstOrNull() == "subs") return@runBlocking subs(args.drop(1))
+    if (args.firstOrNull() == "storyboard") return@runBlocking storyboard(args.getOrNull(1).orEmpty())
     if (args.firstOrNull() == "through") return@runBlocking through(args.getOrNull(1).orEmpty(), args.getOrNull(2).orEmpty())
     val id = args.firstOrNull()?.let(VideoId::fromLink) ?: run {
         System.err.println("Give a video link or id.")
@@ -408,4 +409,12 @@ private suspend fun subs(ids: List<String>) {
     val latest = Engine().subscriptionFeed.latest(channels)
     println("${latest.size} videos in ${System.currentTimeMillis() - started} ms")
     latest.take(8).forEach { println("  ${it.id} ${it.lengthSeconds ?: "-"}s ${if (it.isShort) "short " else ""}${it.title.take(50)} · ${it.viewsText} · ${it.publishedText}") }
+}
+
+
+/** The seek-bar pictures of a video, and where the one at a minute in sits. */
+private suspend fun storyboard(id: String) {
+    val board = Engine().captions.storyboard(id)
+    println("storyboard: $board")
+    board?.let { println("at 1:00 -> ${it.frameAt(60_000, 600_000)}") }
 }

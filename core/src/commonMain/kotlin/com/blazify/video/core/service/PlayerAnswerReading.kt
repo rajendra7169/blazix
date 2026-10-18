@@ -9,6 +9,7 @@ import com.blazify.video.core.video.Playability
 import com.blazify.video.core.video.Stream
 import com.blazify.video.core.video.StreamKind
 import com.blazify.video.core.video.StreamLink
+import com.blazify.video.core.video.Storyboard
 import com.blazify.video.core.video.VideoInfo
 import io.ktor.http.parseQueryString
 
@@ -53,8 +54,37 @@ internal fun PlayerAnswer.toVideoInfo(id: VideoId): VideoInfo? {
         translationLanguages = captions?.playerCaptionsTracklistRenderer?.translationLanguages.orEmpty().map {
             Language(it.languageCode, it.languageName?.text.orEmpty().ifEmpty { it.languageCode })
         },
+        storyboard = storyboards?.playerStoryboardSpecRenderer?.spec?.let(::readStoryboard),
     )
 }
+
+/**
+ * The storyboard spec: a link pattern, then one level per `|`, each
+ * `width#height#count#columns#rows#interval#name#signature`, smallest first.
+ * The level chosen is the largest no wider than [PREVIEW_WIDTH], so the picture
+ * shown over the seek bar is sharp without fetching big sheets.
+ */
+internal fun readStoryboard(spec: String): Storyboard? {
+    val parts = spec.split('|')
+    val pattern = parts.firstOrNull()?.takeIf { it.startsWith("http") } ?: return null
+    val levels = parts.drop(1).mapIndexedNotNull { level, text ->
+        val fields = text.split('#')
+        if (fields.size < 8) return@mapIndexedNotNull null
+        val width = fields[0].toIntOrNull() ?: return@mapIndexedNotNull null
+        val height = fields[1].toIntOrNull() ?: return@mapIndexedNotNull null
+        val count = fields[2].toIntOrNull()?.takeIf { it > 0 } ?: return@mapIndexedNotNull null
+        val columns = fields[3].toIntOrNull()?.takeIf { it > 0 } ?: return@mapIndexedNotNull null
+        val rows = fields[4].toIntOrNull()?.takeIf { it > 0 } ?: return@mapIndexedNotNull null
+        val interval = fields[5].toLongOrNull() ?: 0
+        val name = fields[6]
+        val signature = fields[7]
+        val sheet = pattern.replace("\$L", level.toString()).replace("\$N", name) + "&sigh=" + signature
+        Storyboard(sheet, width, height, count, columns, rows, interval)
+    }
+    return levels.lastOrNull { it.width <= PREVIEW_WIDTH } ?: levels.firstOrNull()
+}
+
+private const val PREVIEW_WIDTH = 200
 
 /** `video/mp4; codecs="avc1.640028, mp4a.40.2"` split into its type, container and codecs. */
 internal data class MimeParts(val type: String, val container: String, val codecs: List<String>)

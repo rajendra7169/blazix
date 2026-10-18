@@ -26,7 +26,44 @@ data class VideoInfo(
     val captionTracks: List<CaptionTrack> = emptyList(),
     /** The languages any translatable track can be turned into automatically. */
     val translationLanguages: List<Language> = emptyList(),
+    /** Small pictures of the video every few seconds, for showing where a drag on the seek bar lands. */
+    val storyboard: Storyboard? = null,
 )
+
+/**
+ * Small pictures of a video every few seconds, laid out in a grid on sheets, as
+ * the service offers them for its seek bar. [sheet] has `$M` where a sheet's number goes.
+ */
+data class Storyboard(
+    internal val sheet: String,
+    val width: Int,
+    val height: Int,
+    val count: Int,
+    val columns: Int,
+    val rows: Int,
+    /** How far apart the pictures are; 0 means spread evenly over the video. */
+    val intervalMs: Long,
+) {
+    /** The picture for the moment [positionMs] of a video [durationMs] long: its sheet and its place on it. */
+    fun frameAt(positionMs: Long, durationMs: Long): StoryboardFrame {
+        val step = if (intervalMs > 0) intervalMs else (durationMs / count.coerceAtLeast(1)).coerceAtLeast(1)
+        val index = (positionMs / step).toInt().coerceIn(0, count - 1)
+        val perSheet = (columns * rows).coerceAtLeast(1)
+        val place = index % perSheet
+        return StoryboardFrame(
+            url = sheet.replace("\$M", (index / perSheet).toString()),
+            x = (place % columns) * width,
+            y = (place / columns) * height,
+            width = width,
+            height = height,
+            sheetWidth = columns * width,
+            sheetHeight = rows * height,
+        )
+    }
+}
+
+/** Where one picture of a [Storyboard] sits: on the sheet at [url], [x] and [y] from its top left. */
+data class StoryboardFrame(val url: String, val x: Int, val y: Int, val width: Int, val height: Int, val sheetWidth: Int, val sheetHeight: Int)
 
 data class CaptionTrack(
     val languageCode: String,

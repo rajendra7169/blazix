@@ -13,7 +13,14 @@ internal data class PlayerAnswer(
     val streamingData: StreamingData? = null,
     val playerConfig: PlayerConfig? = null,
     val captions: Captions? = null,
+    val storyboards: Storyboards? = null,
 )
+
+@Serializable
+internal data class Storyboards(val playerStoryboardSpecRenderer: StoryboardSpec? = null)
+
+@Serializable
+internal data class StoryboardSpec(val spec: String? = null)
 
 @Serializable
 internal data class Captions(val playerCaptionsTracklistRenderer: CaptionList? = null)

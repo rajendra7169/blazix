@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.lerp
 import com.blazify.video.core.browse.CaptionLine
 import com.blazify.video.core.browse.Segment
 import com.blazify.video.core.browse.SkipKind
+import com.blazify.video.core.video.Storyboard
 import com.blazify.video.core.music.isSong
 import com.blazify.video.core.library.SavedVideo
 import com.blazify.video.core.settings.MiniPlayer
@@ -186,6 +187,8 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
     }
     val caption = lines?.lastOrNull { it.startMs <= state.positionMs && state.positionMs < it.startMs + it.durationMs }?.text
 
+    // The small pictures for the seek bar, found once per video.
+    val storyboard by produceState<Storyboard?>(null, id) { value = offScreen { services.engine.captions.storyboard(id) } }
     val mine = state.takeIf { it.id == id } ?: state.copy(loading = true, positionMs = 0, durationMs = 0)
     val actions = PlayerActions(
         onMinimize = { sheet.minimize() },
@@ -207,7 +210,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
                 mine, playback, videoModifier, actions,
                 fullscreen = sheet.fullscreen, segments = segments, seekSeconds = prefs.seekSeconds, caption = caption,
                 chapters = sheet.chapters, upNext = upNext, replays = sheet.replays, mostReplayedMs = sheet.mostReplayedMs,
-                bare = bare, fill = fill, holdSpeed = prefs.holdSpeed,
+                bare = bare, fill = fill, holdSpeed = prefs.holdSpeed, storyboard = storyboard,
             )
         }
         if (!pictureInPicture) {
