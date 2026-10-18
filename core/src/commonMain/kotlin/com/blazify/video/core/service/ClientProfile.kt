@@ -109,6 +109,18 @@ object ClientProfiles {
         needsPoToken = true,
     )
 
+    /** The mobile web page. Its links stop early without a proof-of-origin token. */
+    val mweb = ClientProfile(
+        key = "mweb",
+        clientName = "MWEB",
+        clientVersion = "2.20260708.05.00",
+        clientNameId = 2,
+        userAgent = "Mozilla/5.0 (iPad; CPU OS 16_7_10 like Mac OS X) AppleWebKit/605.1.15 " +
+            "(KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1",
+        needsPlayerScript = true,
+        needsPoToken = true,
+    )
+
     val android = ClientProfile(
         key = "android",
         clientName = "ANDROID",
@@ -127,8 +139,8 @@ object ClientProfiles {
      * no token (checked 2026-10-18).
      */
     val defaults = ClientProfileTable(
-        version = 3,
-        profiles = listOf(vision, phone, vr, tv, web, android),
+        version = 4,
+        profiles = listOf(vision, phone, vr, tv, mweb, web, android),
     )
 
     /**
