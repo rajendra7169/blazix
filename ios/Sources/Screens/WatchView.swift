@@ -210,13 +210,11 @@ struct SeekBar: View {
         let thick: CGFloat = dragging == nil ? 4 : 6
         let dot: CGFloat = dragging == nil ? 12 : 18
         VStack(spacing: 2) {
-            HStack {
-                Text(durationText(Int64(shown * duration)))
-                Spacer()
-                Text(duration > 0 ? durationText(Int64(duration)) : "")
-            }
-            .font(TextStyle.caption)
-            .foregroundStyle(.white)
+            let now = durationText(Int64(shown * duration))
+            Text(duration > 0 ? "\(now) / \(durationText(Int64(duration)))" : now)
+                .font(TextStyle.label)
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, alignment: .leading)
             GeometryReader { geometry in
                 let width = geometry.size.width
                 ZStack(alignment: .leading) {

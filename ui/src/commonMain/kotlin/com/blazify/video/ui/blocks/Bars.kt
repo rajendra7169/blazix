@@ -115,12 +115,11 @@ fun ContinueRail(videos: List<SavedVideo>, onOpen: (SavedVideo) -> Unit, modifie
                         .clickable(interactionSource = press, indication = null) { onOpen(video) },
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    val left = video.lengthSeconds?.let { (it - video.positionSeconds).coerceAtLeast(0) }
                     Thumbnail(
                         video.pictureOrFallback,
                         Modifier.fillMaxWidth().aspectRatio(16f / 9f),
                         shape = BlazixShapes.small,
-                        corner = left?.let { "${durationText(it)} left" },
+                        corner = video.lengthSeconds?.let(::durationText),
                         progress = video.progress?.toFloat(),
                     )
                     Text(video.title, style = Blazix.type.label, maxLines = 2, overflow = TextOverflow.Ellipsis)

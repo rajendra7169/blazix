@@ -108,10 +108,11 @@ fun SeekBar(state: PlayerState, onSeek: (Long) -> Unit, modifier: Modifier = Mod
     val accent = Blazix.colors.accent
     val active = dragging != null
     Column(modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(durationText((shown * duration / 1000).toLong()), style = Blazix.type.caption.copy(color = WHITE))
-            Text(if (state.durationMs > 0) durationText(state.durationMs / 1000) else "", style = Blazix.type.caption.copy(color = WHITE))
-        }
+        val now = durationText((shown * duration / 1000).toLong())
+        Text(
+            if (state.durationMs > 0) "$now / ${durationText(state.durationMs / 1000)}" else now,
+            style = Blazix.type.label.copy(color = WHITE),
+        )
         Box(
             Modifier
                 .fillMaxWidth()
