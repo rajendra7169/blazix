@@ -62,6 +62,17 @@ private struct TabRoot: View {
             Text("This screen is built in a later step.").font(TextStyle.caption).foregroundStyle(Palette.muted)
             if tab == .library {
                 NavigationLink {
+                    BuildingBlocksView()
+                } label: {
+                    Text("See the building blocks")
+                        .font(TextStyle.label)
+                        .foregroundStyle(Palette.onAccent)
+                        .padding(.horizontal, 20)
+                        .frame(height: 48)
+                        .background(Palette.accent, in: Capsule())
+                }
+                .padding(.top, 8)
+                NavigationLink {
                     TestScreen()
                 } label: {
                     Text("Open the engine test screen")
@@ -120,14 +131,5 @@ private struct BottomBar: View {
             }
         }
         .background(Color(hex: 0x0F0F11).ignoresSafeArea(edges: .bottom))
-    }
-}
-
-/// Buttons shrink a little while pressed.
-struct PressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.92 : 1)
-            .animation(Motion.quick, value: configuration.isPressed)
     }
 }

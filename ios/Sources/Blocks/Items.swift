@@ -1,0 +1,198 @@
+import SwiftUI
+
+/// What a video card or row shows, taken from the engine's items.
+struct VideoData: Identifiable {
+    let id: String
+    let title: String
+    let channel: String?
+    let meta: String
+    let picture: URL?
+    /// The duration, or LIVE, shown in the picture's corner.
+    let corner: String?
+    let badge: String?
+}
+
+/// A video's picture: a shimmer while it loads, a fade when it arrives, and its
+/// labels on top. `progress` (0 to 1) draws how much has been watched.
+struct Thumbnail: View {
+    let url: URL?
+    var corner: String?
+    var badge: String?
+    var progress: Double?
+    var radius: CGFloat = Corners.thumbnail
+
+    var body: some View {
+        ZStack {
+            AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.3))) { phase in
+                if let image = phase.image {
+                    image.resizable().scaledToFill().transition(.opacity)
+                } else {
+                    Shimmer()
+                }
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if let corner { PictureLabel(corner).padding(.trailing, 8).padding(.bottom, progress == nil ? 8 : 12) }
+        }
+        .overlay(alignment: .topLeading) {
+            if let badge { PictureLabel(badge).padding(8) }
+        }
+        .overlay(alignment: .bottom) {
+            if let progress {
+                GeometryReader { geometry in
+                    ZStack(alignment: .leading) {
+                        Rectangle().fill(Color.black.opacity(0.55))
+                        Rectangle().fill(Palette.accent).frame(width: geometry.size.width * min(max(progress, 0), 1))
+                    }
+                }
+                .frame(height: 4)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+    }
+}
+
+/// A small dark label over a picture, such as a duration or "4K".
+struct PictureLabel: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(Typeface.sans(12, weight: 600))
+            .foregroundStyle(Palette.text)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(Color(hex: 0x0A0A0B).opacity(0.85), in: RoundedRectangle(cornerRadius: 6))
+    }
+}
+
+/// A video given the whole width: big picture, then its title and details.
+struct VideoCard: View {
+    let video: VideoData
+    var why: String?
+    var action: () -> Void = {}
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 10) {
+                Thumbnail(url: video.picture, corner: video.corner, badge: video.badge, radius: Corners.card)
+                    .aspectRatio(16 / 9, contentMode: .fit)
+                HStack(alignment: .top, spacing: 12) {
+                    Initial(name: video.channel).frame(width: 36, height: 36)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(video.title).font(TextStyle.title).foregroundStyle(Palette.text).lineLimit(2)
+                        Text(video.meta).font(TextStyle.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                        if let why {
+                            Text("Why this? \(why)")
+                                .font(TextStyle.caption)
+                                .foregroundStyle(Palette.text.opacity(0.85))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(Palette.raised, in: Capsule())
+                                .padding(.top, 4)
+                        }
+                    }
+                }
+            }
+            .multilineTextAlignment(.leading)
+        }
+        .buttonStyle(PressStyle(pressed: 0.98))
+    }
+}
+
+/// A video in a list: picture on the left, words on the right.
+struct VideoRow: View {
+    let video: VideoData
+    var action: () -> Void = {}
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .top, spacing: 12) {
+                Thumbnail(url: video.picture, corner: video.corner, radius: Corners.small)
+                    .frame(width: 160, height: 90)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(video.title).font(Typeface.sans(14, weight: 600)).foregroundStyle(Palette.text).lineLimit(2)
+                    if let channel = video.channel {
+                        Text(channel).font(TextStyle.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                    }
+                    Text(video.meta).font(TextStyle.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                }
+                .padding(.top, 2)
+                Spacer(minLength: 0)
+            }
+            .multilineTextAlignment(.leading)
+        }
+        .buttonStyle(PressStyle(pressed: 0.98))
+    }
+}
+
+/// A channel in a list, with its picture, handle and size, and room for an action.
+struct ChannelRow<Action: View>: View {
+    let name: String
+    let detail: String
+    let picture: URL?
+    @ViewBuilder var trailing: () -> Action
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ZStack {
+                Initial(name: name)
+                AsyncImage(url: picture) { image in image.resizable().scaledToFill() } placeholder: { Color.clear }
+                    .clipShape(Circle())
+            }
+            .frame(width: 56, height: 56)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(name).font(TextStyle.title).foregroundStyle(Palette.text).lineLimit(1)
+                Text(detail).font(TextStyle.caption).foregroundStyle(Palette.muted).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            trailing()
+        }
+        .padding(14)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
+    }
+}
+
+/// A playlist in a list: its picture with the number of videos on it.
+struct PlaylistRow: View {
+    let title: String
+    let detail: String
+    let picture: URL?
+    let size: String?
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Thumbnail(url: picture, corner: size, radius: Corners.small).frame(width: 160, height: 90)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).font(Typeface.sans(14, weight: 600)).foregroundStyle(Palette.text).lineLimit(2)
+                Text(detail).font(TextStyle.caption).foregroundStyle(Palette.muted).lineLimit(1)
+            }
+            .padding(.top, 2)
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+/// A circle with the first letter of a name, standing in until a picture arrives.
+struct Initial: View {
+    let name: String?
+
+    var body: some View {
+        Circle()
+            .fill(nameColor(name))
+            .overlay {
+                Text(name.flatMap { $0.trimmingCharacters(in: .whitespaces).first.map { String($0).uppercased() } } ?? "")
+                    .font(Typeface.display(15))
+                    .foregroundStyle(Palette.ground)
+            }
+    }
+}
+
+/// The same colour the Android app picks for the same name: the plain sum of
+/// its UTF-16 units decides.
+func nameColor(_ name: String?) -> Color {
+    let palette: [UInt32] = [0x9FD3C7, 0xC3B6F2, 0xF2C9A0, 0xB8D99A, 0xF2A7B8, 0xA7C7F2]
+    let sum = (name ?? "").utf16.reduce(0) { $0 + Int($1) }
+    return Color(hex: palette[sum % palette.count])
+}
