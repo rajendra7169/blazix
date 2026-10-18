@@ -67,6 +67,8 @@ class ShortsQueue internal constructor(private val engine: Engine, private val s
                 failed = true
                 return
             }
+            // The first one plays as soon as it is known, while the rest of the feed is still on its way.
+            ids = listOf(seed)
             val page = engine.shorts.after(seed)
             ids = (listOf(seed) + page?.ids.orEmpty()).distinct()
             next = page?.next
@@ -112,7 +114,21 @@ fun ShortsScreen(startId: String?, navigator: Navigator) {
     val pager = rememberPagerState { queue.ids.size }
     val active = queue.ids.getOrNull(pager.settledPage)
 
-    LaunchedEffect(active) { active?.let { playback.load(it, 0, loop = true) } }
+    LaunchedEffect(active) {
+        val id = active ?: return@LaunchedEffect
+        // Short videos take the one player, so the video in the mini player gives way, as it does in the service's own app.
+        if (navigator.player.video != null) navigator.player.close()
+        playback.load(id, 0, loop = true)
+        playback.setMuted(false)
+        playback.setSpeed(1f)
+        // The next ones are found while this one plays, so a swipe starts at once.
+        val at = queue.ids.indexOf(id)
+        queue.ids.drop(at + 1).take(PREFETCH).forEach(playback::prefetch)
+    }
+    LaunchedEffect(queue.ids.size) {
+        val at = active?.let { queue.ids.indexOf(it) } ?: return@LaunchedEffect
+        queue.ids.drop(at + 1).take(PREFETCH).forEach(playback::prefetch)
+    }
     LaunchedEffect(pager.settledPage, queue.ids.size) {
         if (queue.ids.size - pager.settledPage <= LOAD_MORE_WITHIN) queue.more()
     }
@@ -215,3 +231,6 @@ private val WHITE = Color(0xFFF7F4EF)
 private val DEFAULT_INTERESTS = listOf("shorts", "funny shorts", "satisfying")
 
 private const val LOAD_MORE_WITHIN = 4
+
+/** How many short videos ahead are found while one plays. */
+private const val PREFETCH = 2
