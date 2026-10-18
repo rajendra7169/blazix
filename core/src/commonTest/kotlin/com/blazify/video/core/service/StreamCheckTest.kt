@@ -30,6 +30,12 @@ class StreamCheckTest {
     }
 
     @Test
+    fun canCheckFurtherIn() = test {
+        answering(HttpStatusCode.PartialContent).check("https://media.example/1", "agent", fromByte = 5_000_000)
+        assertEquals("bytes=5000000-5000001", sent!!.headers[HttpHeaders.Range])
+    }
+
+    @Test
     fun aRefusedLinkSaysHow() = test {
         assertEquals(
             StreamCheck.Outcome.Refused(403),

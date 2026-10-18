@@ -15,7 +15,7 @@ import kotlin.system.exitProcess
 /**
  * Asks every door about one video and reports what came back from this
  * network: whether it plays, which formats, what kind of links, and whether the
- * best plain video and audio links really answer.
+ * best plain video and audio links really answer, at the start and halfway in.
  *
  *     ./gradlew :tools:probe:run --args="<video link or id>"
  */
@@ -55,7 +55,9 @@ fun main(args: Array<String>) = runBlocking {
                         .filter { it.kind == kind && it.link is StreamLink.Plain }
                         .maxByOrNull { it.bitrate ?: 0 } ?: continue
                     val url = (best.link as StreamLink.Plain).url
-                    println("             ${kind.name.lowercase()} itag ${best.itag}: ${check.check(url, door.userAgent)}")
+                    val start = check.check(url, door.userAgent)
+                    val middle = best.sizeBytes?.let { check.check(url, door.userAgent, fromByte = it / 2) }
+                    println("             ${kind.name.lowercase()} itag ${best.itag}: start $start, middle ${middle ?: "size unknown"}")
                 }
             }
         }
