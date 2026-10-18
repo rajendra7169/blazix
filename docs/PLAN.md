@@ -39,10 +39,12 @@ comes first. The UI is designed in parallel and built in phase 2.
 
 ### Apps
 
-- [ ] **Android test app**: paste a link, and it plays with video and audio
-  together.
+- [x] **Android test app**: paste a link, and it plays with video and audio
+  together. Checked on an Android 15 emulator on 2026-10-18: a 4K VP9 + Opus
+  film played through the `vision` door with no errors.
 - [ ] **iPhone test app**: the same in SwiftUI, linked to the engine framework.
-  It is the first iPhone build.
+  It is the first iPhone build. The code and the Codemagic recipe are written;
+  it waits for the first cloud build.
 - [ ] **Tested on both phones**: plays, seeks, keeps playing in the background,
   and no crashes in the logs.
 
