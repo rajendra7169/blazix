@@ -72,6 +72,7 @@ struct PictureLabel: View {
 /// feeds; the words keep the page's margin.
 struct VideoCard: View {
     @Environment(\.colors) private var colors
+    @EnvironmentObject private var library: LibraryModel
     @Environment(\.preview) private var preview
     let video: VideoData
     var why: String?
@@ -82,7 +83,8 @@ struct VideoCard: View {
     var body: some View {
         Button { if !menuOpen { action() } } label: {
             VStack(alignment: .leading, spacing: 10) {
-                Thumbnail(url: video.picture, corner: preview == video.id ? nil : video.corner, badge: video.badge, radius: edgeToEdge ? 0 : Corners.card)
+                Thumbnail(url: video.picture, corner: preview == video.id ? nil : video.corner, badge: video.badge,
+                          progress: preview == video.id ? nil : library.part(video.id), radius: edgeToEdge ? 0 : Corners.card)
                     .overlay { if preview == video.id { PreviewLayer(id: video.id) } }
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .padding(.horizontal, edgeToEdge ? -Gutter : 0)
@@ -116,6 +118,7 @@ struct VideoCard: View {
 /// A video in a list: picture on the left, words on the right.
 struct VideoRow: View {
     @Environment(\.colors) private var colors
+    @EnvironmentObject private var library: LibraryModel
     let video: VideoData
     var action: () -> Void = {}
     @State private var menuOpen = false
@@ -123,7 +126,7 @@ struct VideoRow: View {
     var body: some View {
         Button { if !menuOpen { action() } } label: {
             HStack(alignment: .top, spacing: 12) {
-                Thumbnail(url: video.picture, corner: video.corner, radius: Corners.small)
+                Thumbnail(url: video.picture, corner: video.corner, progress: library.part(video.id), radius: Corners.small)
                     .frame(width: 160, height: 90)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(video.title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text).lineLimit(2)
@@ -145,6 +148,7 @@ struct VideoRow: View {
 /// A video in a grid: picture on top, two lines of title under it.
 struct VideoTile: View {
     @Environment(\.colors) private var colors
+    @EnvironmentObject private var library: LibraryModel
     let video: VideoData
     var action: () -> Void = {}
     @State private var menuOpen = false
@@ -152,7 +156,7 @@ struct VideoTile: View {
     var body: some View {
         Button { if !menuOpen { action() } } label: {
             VStack(alignment: .leading, spacing: 6) {
-                Thumbnail(url: video.picture, corner: video.corner, radius: Corners.small)
+                Thumbnail(url: video.picture, corner: video.corner, progress: library.part(video.id), radius: Corners.small)
                     .aspectRatio(16 / 9, contentMode: .fit)
                 Text(video.title).font(Typeface.sans(13, weight: 600)).foregroundStyle(colors.text).lineLimit(2)
                 Text(video.meta).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)

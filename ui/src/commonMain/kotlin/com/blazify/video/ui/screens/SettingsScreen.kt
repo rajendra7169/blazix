@@ -94,6 +94,9 @@ fun SettingsScreen(navigator: Navigator) {
                     ToggleRow("Pick up where you left off", "Start videos you didn't finish from where you stopped", prefs.resume, { on -> update { it.copy(resume = on) } }, icon = BlazixIcons.Later)
                     ToggleRow("Original audio", "Play videos in the language they were made in, not a dubbed version", prefs.originalAudio, { on -> update { it.copy(originalAudio = on) } }, icon = BlazixIcons.Globe)
                     ToggleRow("Even volume", "Quieten videos mastered louder than the rest", prefs.evenVolume, { on -> update { it.copy(evenVolume = on) } }, icon = BlazixIcons.Volume)
+                    ValueRow(BlazixIcons.Bolt, "Hold to speed up", speedText(prefs.holdSpeed)) {
+                        picker = Picker("Hold to speed up", listOf(1.5f, 2f, 2.5f, 3f, 4f).map { Choice(it, speedText(it), null) }, prefs.holdSpeed) { s -> update { it.copy(holdSpeed = s) } }
+                    }
                     ValueRow(BlazixIcons.Touch, "Double tap jumps", "${prefs.seekSeconds} seconds") {
                         picker = Picker("Double tap jumps", listOf(5, 10, 15, 30).map { Choice(it, "$it seconds", null) }, prefs.seekSeconds) { s -> update { it.copy(seekSeconds = s) } }
                     }
@@ -118,6 +121,8 @@ fun SettingsScreen(navigator: Navigator) {
                     ToggleRow("Previews", "Play a video silently in the feed when it stops scrolling", prefs.previews, { on -> update { it.copy(previews = on) } }, icon = BlazixIcons.Eye)
                     ToggleRow("Previews on mobile data", "Off saves data", prefs.previewsOnMobile, { on -> update { it.copy(previewsOnMobile = on) } }, icon = BlazixIcons.Signal)
                     ToggleRow("Hide members-only videos", "Leave out videos only a channel's paying members can watch", prefs.hideMembersOnly, { on -> update { it.copy(hideMembersOnly = on) } }, icon = BlazixIcons.Lock)
+                    ToggleRow("Hide watched videos", "Leave out videos you have already watched to the end", prefs.hideWatched, { on -> update { it.copy(hideWatched = on) } }, icon = BlazixIcons.Check)
+                    ToggleRow("Short videos move on", "When a short video ends, the next one plays, instead of the same one again", prefs.shortsAutoAdvance, { on -> update { it.copy(shortsAutoAdvance = on) } }, icon = BlazixIcons.Shorts)
                     ValueRow(BlazixIcons.Block, "Blocked words", if (prefs.blockedWords.isEmpty()) "None" else prefs.blockedWords.joinToString()) { blocking = true }
                 }
             }
@@ -227,7 +232,7 @@ private val QUALITIES = listOf(
     Choice(Quality.P360, "360p", "Saves the most data"),
 )
 
-private val SPEEDS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+private val SPEEDS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f, 4f)
 
 fun speedText(speed: Float): String = if (speed == 1f) "Normal" else "${speed.toString().removeSuffix(".0")}×"
 

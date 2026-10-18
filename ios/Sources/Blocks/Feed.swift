@@ -74,7 +74,7 @@ struct FeedView: View {
     var body: some View {
         let layout = appearance.cards
         let rules = prefs.current.feedRules()
-        let rows = feedRows(items.filter { !library.state.hides($0, rules: rules) }, layout: layout)
+        let rows = feedRows(items.filter { !library.hides($0, rules: rules, hideWatched: prefs.current.hideWatched) }, layout: layout)
         LazyVStack(alignment: .leading, spacing: layout == CardLayout.large ? 22 : 14) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 FeedRowView(row: row).riseIn(min(startIndex + index, 6))
@@ -226,7 +226,7 @@ struct ShelvesView: View {
             )
             .padding(.top, 8)
             .id("h:\(index)")
-            ForEach(feedRows(Array(shelf.items.filter { !library.state.hides($0, rules: rules) }.prefix(shown)), layout: appearance.cards)) { row in
+            ForEach(feedRows(Array(shelf.items.filter { !library.hides($0, rules: rules, hideWatched: prefs.current.hideWatched) }.prefix(shown)), layout: appearance.cards)) { row in
                 FeedRowView(row: row).id(index == 0 || !row.id.hasPrefix("v:") ? row.id : "\(row.id)#\(index)")
             }
         }

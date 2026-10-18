@@ -51,7 +51,11 @@ extension Preferences {
         downloadOnMobile: Bool? = nil,
         pauseHistory: Bool? = nil,
         keepSearches: Bool? = nil,
-        breakMinutes: Int32? = nil
+        breakMinutes: Int32? = nil,
+        hideWatched: Bool? = nil,
+        shortsAutoAdvance: Bool? = nil,
+        holdSpeed: Float? = nil,
+        captionLanguage: String?? = nil
     ) -> Preferences {
         doCopy(
             autoplay: autoplay ?? self.autoplay,
@@ -77,7 +81,11 @@ extension Preferences {
             downloadOnMobile: downloadOnMobile ?? self.downloadOnMobile,
             pauseHistory: pauseHistory ?? self.pauseHistory,
             keepSearches: keepSearches ?? self.keepSearches,
-            breakMinutes: breakMinutes ?? self.breakMinutes
+            breakMinutes: breakMinutes ?? self.breakMinutes,
+            hideWatched: hideWatched ?? self.hideWatched,
+            shortsAutoAdvance: shortsAutoAdvance ?? self.shortsAutoAdvance,
+            holdSpeed: holdSpeed ?? self.holdSpeed,
+            captionLanguage: captionLanguage ?? self.captionLanguage
         )
     }
 }

@@ -84,6 +84,14 @@ data class Preferences(
     // Wellbeing
     /** After this many minutes of watching, pause and suggest a break; 0 never does. */
     val breakMinutes: Int = 0,
+    /** Leave videos already watched to the end out of feeds. */
+    val hideWatched: Boolean = false,
+    /** A short video that ends moves on to the next one, instead of playing again. */
+    val shortsAutoAdvance: Boolean = false,
+    /** The speed a held finger plays at. */
+    val holdSpeed: Float = 2f,
+    /** The language captions are shown in when a video has it, such as "en"; null takes the video's own. */
+    val captionLanguage: String? = null,
 )
 
 /** Keeps the person's settings, shared by every platform. */

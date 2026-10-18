@@ -335,6 +335,7 @@ struct PlayerActions {
 /// Black in every theme, as films are.
 struct PlayerBox: View {
     @EnvironmentObject private var playback: PlaybackModel
+    @EnvironmentObject private var prefs: PreferencesModel
     @Environment(\.colors) private var colors
     let id: String
     var actions = PlayerActions()
@@ -394,7 +395,7 @@ struct PlayerBox: View {
                 ProgressView().tint(colors.accent).scaleEffect(1.4)
             }
             if hurried != nil {
-                Text("2×  ▸▸")
+                Text("\(speedText(prefs.current.holdSpeed))  ▸▸")
                     .font(TextStyle.label)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16)
@@ -466,7 +467,7 @@ struct PlayerBox: View {
                 .onChanged { value in
                     guard case .second(true, _) = value, hurried == nil, mine, !playback.live else { return }
                     hurried = playback.speed
-                    playback.setSpeed(2)
+                    playback.setSpeed(prefs.current.holdSpeed)
                     withAnimation(.easeOut(duration: 0.2)) { controls = false }
                 }
                 .onEnded { _ in

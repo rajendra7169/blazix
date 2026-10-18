@@ -42,10 +42,23 @@ internal val hiddenChannels = mutableStateOf(emptySet<String>())
 /** What the settings leave out of feeds: blocked words and members-only videos. Kept in step by the app frame. */
 internal val feedRules = mutableStateOf(FeedRules())
 
+/** How far each video in the history has been watched, from 0 to 1, for the bar under its picture. Kept in step by the app frame. */
+internal val watchedProgress = mutableStateOf(emptyMap<String, Float>())
+
+/** Leave videos watched to the end out of feeds. Kept in step with the settings by the app frame. */
+internal val hideWatched = mutableStateOf(false)
+
+/** How far [id] has been watched, or null when it hasn't been started. */
+internal fun watchedPart(id: String): Float? = watchedProgress.value[id]?.takeIf { it >= 0.02f }
+
 /** Whether a feed should leave [item] out. */
 internal fun isHidden(item: Item): Boolean =
     (item is Item.Video && (item.id.value in hiddenVideos.value || item.channelId?.let { it in hiddenChannels.value } == true)) ||
+        (item is Item.Video && hideWatched.value && (watchedProgress.value[item.id.value] ?: 0f) >= WATCHED) ||
         !feedRules.value.allows(item)
+
+/** Watched this far, a video counts as seen. */
+private const val WATCHED = 0.9f
 
 /**
  * What can be done with a video without opening it: play it next, save it,

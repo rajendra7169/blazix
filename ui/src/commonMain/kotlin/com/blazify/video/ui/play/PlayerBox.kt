@@ -71,6 +71,7 @@ import com.blazify.video.ui.blocks.durationText
 import com.blazify.video.ui.blocks.picture
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
+import com.blazify.video.ui.screens.speedText
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixMotion
 import com.blazify.video.ui.theme.BlazixShapes
@@ -114,6 +115,7 @@ fun PlayerBox(
     mostReplayedMs: List<Long> = emptyList(),
     bare: Boolean = false,
     fill: Boolean = false,
+    holdSpeed: Float = 2f,
 ) {
     var controls by remember { mutableStateOf(true) }
     // In full screen, what a vertical swipe is changing and its level now, for the marker.
@@ -150,7 +152,7 @@ fun PlayerBox(
                     onLongPress = {
                         if (!state.live && hurried == null) {
                             hurried = playback.state.value.speed
-                            playback.setSpeed(2f)
+                            playback.setSpeed(holdSpeed)
                             controls = false
                         }
                     },
@@ -244,7 +246,7 @@ fun PlayerBox(
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp),
         ) {
             Text(
-                "2×  ▸▸",
+                "${speedText(holdSpeed)}  ▸▸",
                 style = Blazix.type.label.copy(color = WHITE),
                 modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 16.dp, vertical = 8.dp),
             )

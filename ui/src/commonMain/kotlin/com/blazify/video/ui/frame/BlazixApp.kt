@@ -38,6 +38,8 @@ import com.blazify.video.ui.blocks.LocalItemMenu
 import com.blazify.video.ui.blocks.feedRules
 import com.blazify.video.ui.blocks.hiddenChannels
 import com.blazify.video.ui.blocks.hiddenVideos
+import com.blazify.video.ui.blocks.hideWatched
+import com.blazify.video.ui.blocks.watchedProgress
 import com.blazify.video.ui.looks.LookAndFeel
 import com.blazify.video.ui.play.MiniRoom
 import com.blazify.video.ui.play.PlayerOverlay
@@ -94,6 +96,10 @@ fun BlazixApp(
         }
         val prefs = rememberPreferences()
         LaunchedEffect(prefs.blockedWords, prefs.hideMembersOnly) { feedRules.value = prefs.feedRules() }
+        LaunchedEffect(prefs.hideWatched) { hideWatched.value = prefs.hideWatched }
+        LaunchedEffect(library.history) {
+            watchedProgress.value = library.history.mapNotNull { saved -> saved.progress?.let { saved.id to it.toFloat() } }.toMap()
+        }
         WatchTime()
         var menu by remember { mutableStateOf<Item.Video?>(null) }
         // Signed in, the account's library joins the device's once each time the app opens.

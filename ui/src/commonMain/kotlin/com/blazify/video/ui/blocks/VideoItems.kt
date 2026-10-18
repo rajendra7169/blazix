@@ -52,6 +52,7 @@ fun VideoCard(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
             Modifier.fillMaxWidth().aspectRatio(16f / 9f),
             shape = if (edgeToEdge) RectangleShape else BlazixShapes.card,
             corner = video.cornerLabel().takeIf { !previewing },
+            progress = watchedPart(video.id.value).takeIf { !previewing },
             badge = video.badges.firstOrNull { it in HIGHLIGHT_BADGES },
         ) {
             if (previewing) PreviewLayer(video.id.value)
@@ -92,6 +93,7 @@ fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifi
             Modifier.width(160.dp).aspectRatio(16f / 9f),
             shape = BlazixShapes.small,
             corner = video.cornerLabel(),
+            progress = watchedPart(video.id.value),
         )
         Column(Modifier.padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(video.title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -187,7 +189,7 @@ fun VideoTile(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
             .combinedClickable(interactionSource = press, indication = null, onClick = onClick, onLongClick = LocalItemMenu.current?.let { menu -> { menu(video) } }),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Thumbnail(video.picture, Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = BlazixShapes.small, corner = video.cornerLabel())
+        Thumbnail(video.picture, Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = BlazixShapes.small, corner = video.cornerLabel(), progress = watchedPart(video.id.value))
         Text(video.title, style = Blazix.type.title.copy(fontSize = Blazix.type.label.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(video.metaLine(withChannel = false), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

@@ -58,6 +58,9 @@ struct SettingsView: View {
                         toggle(.later, "Pick up where you left off", "Start videos you didn't finish from where you stopped", current.resume) { on in prefs.update { $0.with(resume: on) } }
                         toggle(.globe, "Original audio", "Play videos in the language they were made in, not a dubbed version", current.originalAudio) { on in prefs.update { $0.with(originalAudio: on) } }
                         toggle(.volume, "Even volume", "Quieten videos mastered louder than the rest", current.evenVolume) { on in prefs.update { $0.with(evenVolume: on) } }
+                        ValueRow(glyph: .bolt, title: "Hold to speed up", value: speedText(current.holdSpeed)) {
+                            picking = Picking("Hold to speed up", [Float(1.5), 2, 2.5, 3, 4].map { Choice(value: $0, title: speedText($0), help: nil) }, current.holdSpeed) { s in prefs.update { $0.with(holdSpeed: s) } }
+                        }
                         ValueRow(glyph: .touch, title: "Double tap jumps", value: "\(current.seekSeconds) seconds") {
                             picking = Picking("Double tap jumps", [Int32(5), 10, 15, 30].map { Choice(value: $0, title: "\($0) seconds", help: nil) }, current.seekSeconds) { s in prefs.update { $0.with(seekSeconds: s) } }
                         }
@@ -74,6 +77,8 @@ struct SettingsView: View {
                         toggle(.eye, "Previews", "Play a video silently in the feed when it stops scrolling", current.previews) { on in prefs.update { $0.with(previews: on) } }
                         toggle(.signal, "Previews on mobile data", "Off saves data", current.previewsOnMobile) { on in prefs.update { $0.with(previewsOnMobile: on) } }
                         toggle(.lock, "Hide members-only videos", "Leave out videos only a channel's paying members can watch", current.hideMembersOnly) { on in prefs.update { $0.with(hideMembersOnly: on) } }
+                        toggle(.check, "Hide watched videos", "Leave out videos you have already watched to the end", current.hideWatched) { on in prefs.update { $0.with(hideWatched: on) } }
+                        toggle(.shorts, "Short videos move on", "When a short video ends, the next one plays, instead of the same one again", current.shortsAutoAdvance) { on in prefs.update { $0.with(shortsAutoAdvance: on) } }
                         ValueRow(glyph: .block, title: "Blocked words", value: current.blockedWords.isEmpty ? "None" : current.blockedWords.joined(separator: ", ")) { blocking = true }
                     }
                     SectionHeader(title: "Help from the community").padding(.top, 8)
@@ -141,7 +146,7 @@ private let qualities: [Choice<Quality>] = [
     Choice(value: Quality.p360, title: "360p", help: "Saves the most data"),
 ]
 
-private let speeds: [Float] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
+private let speeds: [Float] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4]
 
 private let leaveChoices: [Choice<LeaveAction>] = [
     Choice(value: LeaveAction.pictureinpicture, title: "Picture in picture", help: "The system's floating video window"),

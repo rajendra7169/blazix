@@ -204,7 +204,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
                 mine, playback, videoModifier, actions,
                 fullscreen = sheet.fullscreen, segments = segments, seekSeconds = prefs.seekSeconds, caption = caption,
                 chapters = sheet.chapters, upNext = upNext, replays = sheet.replays, mostReplayedMs = sheet.mostReplayedMs,
-                bare = bare, fill = fill,
+                bare = bare, fill = fill, holdSpeed = prefs.holdSpeed,
             )
         }
         if (!pictureInPicture) {

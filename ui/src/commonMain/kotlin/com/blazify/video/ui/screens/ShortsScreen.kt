@@ -20,6 +20,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -148,7 +149,7 @@ fun ShortsScreen(startId: String?, navigator: Navigator) {
         val id = active ?: return@LaunchedEffect
         // Short videos take the one player, so the video in the mini player gives way, as it does in the service's own app.
         if (navigator.player.video != null) navigator.player.close()
-        playback.load(id, 0, loop = true)
+        playback.load(id, 0, loop = !services.preferences.current.shortsAutoAdvance)
         navigator.shortPlaying = id
         playback.setMuted(false)
         playback.setSpeed(1f)
@@ -160,6 +161,13 @@ fun ShortsScreen(startId: String?, navigator: Navigator) {
     }
     LaunchedEffect(pager.settledPage, queue.ids.size) {
         if (queue.ids.size - pager.settledPage <= LOAD_MORE_WITHIN) queue.more()
+    }
+    // With "Short videos move on", the one that ends gives way to the next.
+    val ended by remember { playback.state.map { it.ended && it.id == active } }.collectAsState(false)
+    LaunchedEffect(ended) {
+        if (ended && services.preferences.current.shortsAutoAdvance && pager.currentPage + 1 < queue.ids.size) {
+            pager.animateScrollToPage(pager.currentPage + 1)
+        }
     }
     DisposableEffect(Unit) {
         onDispose {

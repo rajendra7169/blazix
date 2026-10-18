@@ -58,6 +58,7 @@ struct ShortsView: View {
     @EnvironmentObject private var sheet: PlayerSheetModel
     @EnvironmentObject private var playback: PlaybackModel
     @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var prefs: PreferencesModel
     @Environment(\.tabShowing) private var showing
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colors) private var colors
@@ -114,6 +115,12 @@ struct ShortsView: View {
             }
         }
         .onDisappear { pauseMine() }
+        // With "Short videos move on", the one that ends gives way to the next.
+        .onChange(of: playback.ended) { _, ended in
+            guard ended, prefs.current.shortsAutoAdvance, let current, playback.id == current,
+                  let index = queue.ids.firstIndex(of: current), index + 1 < queue.ids.count else { return }
+            withAnimation(.easeInOut(duration: 0.35)) { self.current = queue.ids[index + 1] }
+        }
     }
 
     /// Start from what the person watched last, else from short videos anyone might like.
@@ -130,7 +137,7 @@ struct ShortsView: View {
         guard showing, let current else { return }
         // Short videos take the one player, so the video in the mini player gives way.
         if sheet.video != nil { sheet.close() }
-        playback.load(current, start: 0, loop: true)
+        playback.load(current, start: 0, loop: !prefs.current.shortsAutoAdvance)
         playback.setMuted(false)
         playback.setSpeed(1)
         // The next ones are found while this one plays, so a swipe starts at once.
