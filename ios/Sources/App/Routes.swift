@@ -1,0 +1,116 @@
+import BlazixCore
+import SwiftUI
+
+/// Every screen that can be opened on top of a tab.
+enum Route: Hashable {
+    case watch(VideoData)
+    /// Short videos one at a time, starting at this id.
+    case shorts(String)
+    case channel(id: String, name: String?)
+    case playlist(id: String, title: String?)
+    case topic(Topic)
+    case shelf(ShelfData)
+    case saved(SavedKind)
+    case lookAndFeel
+    case buildingBlocks
+    case engineTest
+
+    /// The screen for whatever `item` is: a video (short ones in the short-video player), a channel or a playlist.
+    static func of(_ item: any Item) -> Route? {
+        if let video = item as? ItemVideo {
+            return video.isShort ? .shorts("\(video.id)") : .watch(VideoData(video))
+        }
+        if let channel = item as? ItemChannel {
+            return .channel(id: channel.id, name: channel.name)
+        }
+        if let playlist = item as? ItemPlaylist {
+            return .playlist(id: playlist.id, title: playlist.title)
+        }
+        return nil
+    }
+}
+
+/// One shelf's items, carried to its "See all" page.
+final class ShelfData: Hashable {
+    let id = UUID()
+    let reason: String?
+    let title: String
+    let items: [any Item]
+
+    init(reason: String?, title: String, items: [any Item]) {
+        self.reason = reason
+        self.title = title
+        self.items = items
+    }
+
+    static func == (left: ShelfData, right: ShelfData) -> Bool { left.id == right.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
+
+/// The library's lists.
+enum SavedKind: String, CaseIterable, Hashable {
+    case history = "History"
+    case liked = "Liked videos"
+    case watchLater = "Watch later"
+    case subscriptions = "Subscriptions"
+    case playlists = "Saved playlists"
+}
+
+/// Opens a screen on top of the current tab.
+struct OpenAction {
+    var go: (Route) -> Void = { _ in }
+
+    func callAsFunction(_ route: Route) { go(route) }
+
+    func callAsFunction(_ item: any Item) {
+        if let route = Route.of(item) { go(route) }
+    }
+}
+
+private struct OpenKey: EnvironmentKey {
+    static let defaultValue = OpenAction()
+}
+
+private struct ShowingKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    var open: OpenAction {
+        get { self[OpenKey.self] }
+        set { self[OpenKey.self] = newValue }
+    }
+
+    /// False while the tab a screen is in is hidden behind another tab.
+    var tabShowing: Bool {
+        get { self[ShowingKey.self] }
+        set { self[ShowingKey.self] = newValue }
+    }
+}
+
+extension VideoData {
+    /// A video from the engine, as the cards and rows show it.
+    init(_ video: ItemVideo) {
+        let id = "\(video.id)"
+        let meta = [video.viewsText, video.publishedText].compactMap { $0 }.filter { !$0.isEmpty }
+        self.init(
+            id: id,
+            title: video.title,
+            channel: video.channelName,
+            meta: meta.joined(separator: " · "),
+            picture: URL(string: video.thumbnails.first?.url ?? "https://i.ytimg.com/vi/\(id)/hqdefault.jpg"),
+            corner: video.isLive ? "LIVE" : video.lengthSeconds.map { durationText($0.int64Value) },
+            badge: video.badges.first { ["4K", "8K", "HDR", "LIVE", "New"].contains($0) }
+        )
+        item = video
+    }
+}
+
+/// 465 as "7:45", 3723 as "1:02:03".
+func durationText(_ seconds: Int64) -> String {
+    let hours = seconds / 3600
+    let minutes = (seconds % 3600) / 60
+    let rest = seconds % 60
+    let two = { (n: Int64) in n < 10 ? "0\(n)" : "\(n)" }
+    return hours > 0 ? "\(hours):\(two(minutes)):\(two(rest))" : "\(minutes):\(two(rest))"
+}

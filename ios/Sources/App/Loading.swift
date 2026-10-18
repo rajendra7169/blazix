@@ -1,0 +1,169 @@
+import BlazixCore
+import SwiftUI
+
+/// Where a load is: still going, done with a value, or failed.
+enum Loadable<Value> {
+    case loading
+    case ready(Value)
+    case failed
+
+    var value: Value? {
+        if case .ready(let value) = self { return value }
+        return nil
+    }
+}
+
+/// A list that loads one page at a time as the person scrolls.
+@MainActor
+final class PagedModel: ObservableObject {
+    @Published private(set) var items: [any Item] = []
+    @Published private(set) var loading = false
+    @Published private(set) var failed = false
+    private var next: String?
+    private var started = false
+    private let first: () async -> Page?
+    private let more: (String) async -> Page?
+
+    var hasMore: Bool { next != nil }
+
+    init(first: @escaping () async -> Page?, more: @escaping (String) async -> Page?) {
+        self.first = first
+        self.more = more
+    }
+
+    func start() async {
+        guard !started else { return }
+        started = true
+        await load(first)
+    }
+
+    /// Starts from a page already loaded, such as the related videos on a video's page.
+    func seed(_ page: Page) {
+        guard !started else { return }
+        started = true
+        items = page.items
+        next = page.next
+    }
+
+    func loadMore() async {
+        guard let key = next, !loading else { return }
+        await load { await self.more(key) }
+    }
+
+    func retry() async {
+        if items.isEmpty {
+            started = false
+            await start()
+        } else {
+            await loadMore()
+        }
+    }
+
+    private func load(_ fetch: () async -> Page?) async {
+        loading = true
+        failed = false
+        defer { loading = false }
+        guard let page = await fetch() else {
+            failed = true
+            return
+        }
+        let known = Set(items.map { $0.key })
+        items += page.items.filter { !known.contains($0.key) }
+        next = page.next
+    }
+}
+
+/// A paged list's items as a feed, then a footer that fetches the next page
+/// whenever it comes into view, a shimmer while the first page loads, and a
+/// retry when a page fails.
+struct PagedFeed<Empty: View>: View {
+    @ObservedObject var model: PagedModel
+    @ViewBuilder var empty: () -> Empty
+
+    var body: some View {
+        FeedView(items: model.items)
+        Group {
+            if model.failed {
+                ProblemView { Task { await model.retry() } }
+            } else if model.loading && model.items.isEmpty {
+                FeedSkeleton()
+            } else if model.hasMore || model.loading {
+                Shimmer().frame(height: 6).clipShape(Capsule())
+            } else if model.items.isEmpty {
+                empty()
+            }
+        }
+        .task { await model.start() }
+        .task(id: model.items.count) {
+            if model.hasMore && !model.failed { await model.loadMore() }
+        }
+    }
+}
+
+extension PagedFeed where Empty == EmptyView {
+    init(model: PagedModel) {
+        self.init(model: model) { EmptyView() }
+    }
+}
+
+/// A shimmering stand-in for a feed while it loads, shaped like the cards that will arrive.
+struct FeedSkeleton: View {
+    var count = 3
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            ForEach(0..<count, id: \.self) { _ in
+                VStack(alignment: .leading, spacing: 10) {
+                    Shimmer().aspectRatio(16 / 9, contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
+                    HStack(spacing: 12) {
+                        Shimmer().frame(width: 36, height: 36).clipShape(Circle())
+                        VStack(alignment: .leading, spacing: 8) {
+                            Shimmer().frame(height: 14).clipShape(Capsule())
+                            Shimmer().frame(width: 140, height: 12).clipShape(Capsule())
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A friendly empty screen: what would be here, and how it gets filled.
+struct EmptyStateView: View {
+    @Environment(\.colors) private var colors
+    let symbol: String
+    let title: String
+    let help: String
+
+    var body: some View {
+        VStack(spacing: 10) {
+            SwiftUI.Image(systemName: symbol)
+                .font(.system(size: 26, weight: .medium))
+                .foregroundStyle(colors.accent)
+                .frame(width: 64, height: 64)
+                .background(colors.accent.opacity(0.14), in: Circle())
+            Text(title).font(TextStyle.heading).foregroundStyle(colors.text).multilineTextAlignment(.center)
+            Text(help).font(TextStyle.caption).foregroundStyle(colors.muted).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 32)
+        .padding(.vertical, 48)
+    }
+}
+
+/// Shown when something could not be loaded, with a way to try again.
+struct ProblemView: View {
+    @Environment(\.colors) private var colors
+    var message = "Couldn't load this. Check the connection and try again."
+    let retry: () -> Void
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Text(message).font(TextStyle.body).foregroundStyle(colors.text).multilineTextAlignment(.center)
+            PrimaryButton(label: "Try again", action: retry)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(32)
+    }
+}

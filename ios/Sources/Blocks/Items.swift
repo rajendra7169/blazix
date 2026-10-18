@@ -2,7 +2,7 @@ import BlazixCore
 import SwiftUI
 
 /// What a video card or row shows, taken from the engine's items.
-struct VideoData: Identifiable {
+struct VideoData: Identifiable, Hashable {
     let id: String
     let title: String
     let channel: String?
@@ -12,6 +12,8 @@ struct VideoData: Identifiable {
     /// The duration, or LIVE, shown in the picture's corner.
     let corner: String?
     let badge: String?
+    /// The engine's own item, kept for saving it to the library.
+    var item: ItemVideo? = nil
 }
 
 /// A video's picture: a shimmer while it loads, a fade when it arrives, and its
