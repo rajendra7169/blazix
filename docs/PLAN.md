@@ -25,6 +25,9 @@ comes first. The UI is designed in parallel and built in phase 2.
   quality limit and the codecs the device can decode.
 - [x] **Stream check**: confirm the chosen link really answers before playing.
   If it doesn't, the next door is tried.
+- [x] **Door fallback**: try each door in order and keep the first one whose
+  links answer through to the middle. A door that only plays the start is the
+  last resort.
 - [x] **Player script**: fetch the service's player script and read its
   signature timestamp.
 - [ ] **Script runner**: one interface for running that script, backed on each

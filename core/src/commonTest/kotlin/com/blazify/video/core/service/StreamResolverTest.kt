@@ -1,0 +1,133 @@
+package com.blazify.video.core.service
+
+import com.blazify.video.core.VideoId
+import com.blazify.video.core.net.Http
+import com.blazify.video.core.video.FormatChoice
+import com.blazify.video.core.video.PlaybackWish
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.respondError
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
+import io.ktor.http.headersOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+class StreamResolverTest {
+
+    private val id = VideoId.of("Ab3_dE-6gH9")!!
+
+    private fun door(key: String, script: Boolean = false, token: Boolean = false) = ClientProfiles.vr.copy(
+        key = key, clientName = key.uppercase(), userAgent = "agent-$key",
+        needsPlayerScript = script, needsPoToken = token,
+    )
+
+    private val playable = """
+        {"playabilityStatus":{"status":"OK"},"videoDetails":{"title":"A test video"},
+         "streamingData":{"adaptiveFormats":[
+           {"itag":248,"url":"https://media.example/video","mimeType":"video/webm; codecs=\"vp9\"",
+            "height":1080,"contentLength":"8000000"},
+           {"itag":251,"url":"https://media.example/audio","mimeType":"audio/webm; codecs=\"opus\"",
+            "contentLength":"2000000"}
+         ]}}
+    """
+
+    private fun refused(reason: String) = """{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"$reason"}}"""
+
+    /** Which answer each door gets, by client name, and whether media links answer past the start. */
+    private class Service(val answers: Map<String, String>, val wholeFiles: Boolean = true) {
+        val timestampsSent = mutableMapOf<String, Boolean>()
+    }
+
+    private fun resolver(service: Service, doors: List<ClientProfile>): StreamResolver {
+        val http = Http(MockEngine { request -> respondTo(service, request) })
+        return StreamResolver(PlayerService(http), PlayerScripts(http), StreamCheck(http)) { doors }
+    }
+
+    private fun MockRequestHandleScope.respondTo(service: Service, request: HttpRequestData): HttpResponseData {
+        val path = request.url.encodedPath
+        return when {
+            request.method == HttpMethod.Post && path == "/youtubei/v1/player" -> {
+                val body = (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+                val client = Regex("\"clientName\":\"([A-Z-]+)\"").find(body)!!.groupValues[1]
+                service.timestampsSent[client] = "signatureTimestamp" in body
+                val answer = service.answers[client] ?: return respondError(HttpStatusCode.InternalServerError)
+                respond(answer, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+            path == "/iframe_api" -> respond("""'https:\/\/www.youtube.com\/s\/player\/1a2b3c4d\/x'""")
+            path.endsWith("/base.js") -> respond("""var p={signatureTimestamp:20727};""")
+            request.url.host == "media.example" -> {
+                val fromStart = request.headers[HttpHeaders.Range]!!.startsWith("bytes=0-")
+                if (fromStart || service.wholeFiles) respond("ab", HttpStatusCode.PartialContent) else respondError(HttpStatusCode.Forbidden)
+            }
+            else -> respondError(HttpStatusCode.NotFound)
+        }
+    }
+
+    private fun test(block: suspend () -> Unit) = runTest { withContext(Dispatchers.Default) { block() } }
+
+    @Test
+    fun movesPastARefusingDoorToOneThatPlays() = test {
+        val service = Service(mapOf("FIRST" to refused("Sign in to confirm"), "SECOND" to playable))
+        val result = assertIs<Resolution.Playable>(
+            resolver(service, listOf(door("first"), door("second"))).resolve(id, PlaybackWish()),
+        )
+        assertEquals("second", result.door.key)
+        assertEquals("agent-second", result.userAgent)
+        assertTrue(result.wholeFile)
+        assertIs<FormatChoice.Separate>(result.choice)
+        assertEquals(listOf("first"), result.attempts.map { it.door })
+    }
+
+    @Test
+    fun linksThatStopPartwayAreTheLastResort() = test {
+        val service = Service(mapOf("FIRST" to playable), wholeFiles = false)
+        val result = assertIs<Resolution.Playable>(resolver(service, listOf(door("first"))).resolve(id, PlaybackWish()))
+        assertFalse(result.wholeFile)
+        assertEquals("links stop partway", result.attempts.single().outcome)
+    }
+
+    @Test
+    fun everyDoorRefusingIsARefusalWithTheServicesWords() = test {
+        val service = Service(mapOf("FIRST" to refused("Private video"), "SECOND" to refused("Private video")))
+        val result = assertIs<Resolution.Refused>(
+            resolver(service, listOf(door("first"), door("second"))).resolve(id, PlaybackWish()),
+        )
+        assertEquals("Private video", result.reason)
+    }
+
+    @Test
+    fun aDoorThatNeedsTheScriptGetsItsTimestamp() = test {
+        val service = Service(mapOf("PLAIN" to refused("no"), "SCRIPTED" to playable))
+        resolver(service, listOf(door("plain"), door("scripted", script = true))).resolve(id, PlaybackWish())
+        assertEquals(false, service.timestampsSent["PLAIN"])
+        assertEquals(true, service.timestampsSent["SCRIPTED"])
+    }
+
+    @Test
+    fun aDoorThatNeedsATokenIsSkippedForNow() = test {
+        val service = Service(mapOf("TOKEN" to playable))
+        val result = assertIs<Resolution.NothingWorked>(
+            resolver(service, listOf(door("token", token = true))).resolve(id, PlaybackWish()),
+        )
+        assertTrue(result.attempts.single().outcome.startsWith("skipped"))
+        assertTrue(service.timestampsSent.isEmpty(), "nothing was asked")
+    }
+
+    @Test
+    fun deadConnectionsEverywhereIsNothingWorked() = test {
+        val result = resolver(Service(emptyMap()), listOf(door("first"), door("second"))).resolve(id, PlaybackWish())
+        assertEquals(2, assertIs<Resolution.NothingWorked>(result).attempts.size)
+    }
+}
