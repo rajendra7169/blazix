@@ -345,21 +345,19 @@ struct DownloadSheet: View {
     @Environment(\.colors) private var colors
     @Environment(\.dismiss) private var dismiss
     let video: ItemVideo
+    /// The heights this video really comes in, with their sizes, looked up as the sheet opens;
+    /// nil while looking, empty when they couldn't be found, when the usual list stands in.
+    @State private var choices: [DownloadChoice]?
 
     var body: some View {
         let id = "\(video.id)"
-        let best = prefs.current.downloadQuality.maxHeight?.int32Value ?? 0
-        let kinds: [(String, String, Int32, Bool)] = [
-            (best == 0 ? "Best available" : "\(best)p", best == 0 ? "The highest quality this phone plays" : "From your download settings", best, false),
-            ("1080p", "Full HD", 1080, false),
-            ("720p", "HD, smaller", 720, false),
-            ("480p", "Smaller still", 480, false),
-            ("360p", "The smallest picture", 360, false),
-            ("Sound only", "For listening, the smallest of all", 0, true),
-        ]
         VStack(alignment: .leading, spacing: 0) {
             Text("Download").font(TextStyle.heading).foregroundStyle(colors.text).padding(EdgeInsets(top: 20, leading: 20, bottom: 2, trailing: 20))
-            Text("Kept inside Blazix, to watch with no connection.").font(TextStyle.caption).foregroundStyle(colors.muted).padding(.horizontal, 20).padding(.bottom, 8)
+            Text(downloads.item(id) == nil && choices == nil ? "Looking up the sizes this video comes in…" : "Kept inside Blazix, to watch with no connection.")
+                .font(TextStyle.caption)
+                .foregroundStyle(colors.muted)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
             if let existing = downloads.item(id) {
                 HStack {
                     Text(downloads.label(id).0).font(TextStyle.title).foregroundStyle(colors.text)
@@ -375,14 +373,16 @@ struct DownloadSheet: View {
             } else {
                 ForEach(Array(kinds.enumerated()), id: \.offset) { _, kind in
                     Button {
-                        downloads.downloads.add(video: video, maxHeight: kind.2, audioOnly: kind.3)
+                        downloads.downloads.add(video: video, maxHeight: kind.maxHeight, audioOnly: kind.audioOnly)
                         dismiss()
                     } label: {
                         HStack(spacing: 14) {
                             LineIcon(.offline, size: 20).foregroundStyle(colors.accent)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(kind.0).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text)
-                                Text(kind.1).font(TextStyle.caption).foregroundStyle(colors.muted)
+                                Text(kind.title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text)
+                                if let help = kind.help {
+                                    Text(help).font(TextStyle.caption).foregroundStyle(colors.muted)
+                                }
                             }
                             Spacer()
                         }
@@ -398,6 +398,50 @@ struct DownloadSheet: View {
         .background(colors.surface)
         .presentationDetents([.medium, .large])
         .presentationBackground(colors.surface)
+        .task(id: id) {
+            guard choices == nil else { return }
+            if downloads.item(id) != nil {
+                choices = []
+                return
+            }
+            let found = ((try? await downloads.downloads.choices(id: id)) ?? nil) ?? []
+            if !Task.isCancelled { choices = found }
+        }
+    }
+
+    /// One way to download: a height (0 for the best) or the sound alone.
+    private struct Kind {
+        let title: String
+        let help: String?
+        let maxHeight: Int32
+        var audioOnly = false
+    }
+
+    /// The heights the video really comes in, tallest first, each with its size, then the sound alone;
+    /// the usual list while they are looked up, or when they can't be found.
+    private var kinds: [Kind] {
+        let best = prefs.current.downloadQuality.maxHeight?.int32Value
+        guard let found = choices, !found.isEmpty else {
+            let usual = [
+                Kind(title: best.map { "\($0)p" } ?? "Best available", help: best == nil ? "The highest quality this phone plays" : "From your download settings", maxHeight: best ?? 0),
+                Kind(title: "1080p", help: "Full HD", maxHeight: 1080),
+                Kind(title: "720p", help: "HD, smaller", maxHeight: 720),
+                Kind(title: "480p", help: "Smaller still", maxHeight: 480),
+                Kind(title: "360p", help: "The smallest picture", maxHeight: 360),
+                Kind(title: "Sound only", help: "For listening, the smallest of all", maxHeight: 0, audioOnly: true),
+            ]
+            var seen = Set<String>()
+            return usual.filter { seen.insert($0.title).inserted }
+        }
+        return found.map { (choice: DownloadChoice) -> Kind in
+            let size = choice.bytes.map { sizeText($0.int64Value) }
+            if choice.audioOnly {
+                return Kind(title: "Sound only", help: (["For listening"] + [size].compactMap { $0 }).joined(separator: " · "), maxHeight: 0, audioOnly: true)
+            }
+            let yours: String? = choice.height == best ? "Your download setting" : nil
+            let help = [qualityName(Int(choice.height)), size, yours].compactMap { $0 }.joined(separator: " · ")
+            return Kind(title: "\(choice.height)p", help: help.isEmpty ? nil : help, maxHeight: choice.height)
+        }
     }
 }
 
@@ -537,15 +581,16 @@ struct PlayerSettingsSheet: View {
         .buttonStyle(.plain)
     }
 
-    /// What a height is called, as on Android.
-    private func qualityName(_ height: Int) -> String? {
-        switch height {
-        case 2160...: return "4K"
-        case 1440...: return "2K"
-        case 1080...: return "Full HD"
-        case 720...: return "HD"
-        default: return nil
-        }
+}
+
+/// What a height is called: 2160 as "4K", 1080 as "Full HD"; nothing below HD.
+func qualityName(_ height: Int) -> String? {
+    switch height {
+    case 2160...: return "4K"
+    case 1440...: return "2K"
+    case 1080...: return "Full HD"
+    case 720...: return "HD"
+    default: return nil
     }
 }
 
