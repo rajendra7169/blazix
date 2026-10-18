@@ -1,0 +1,126 @@
+package com.blazify.video
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.media3.ui.compose.PlayerSurface
+import com.blazify.video.core.Engine
+import com.blazify.video.core.service.DoorAttempt
+import com.blazify.video.core.service.Resolution
+import com.blazify.video.core.service.streams
+import com.blazify.video.core.video.PlaybackWish
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+
+    private val engine = Engine()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                Surface(Modifier.fillMaxSize()) { TestScreen(engine) }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        engine.close()
+        super.onDestroy()
+    }
+}
+
+/** The phase-1 test screen: paste a link, see which door answered, watch it play. */
+@Composable
+private fun TestScreen(engine: Engine) {
+    val context = LocalContext.current
+    val player = remember { testPlayer(context) }
+    DisposableEffect(player) { onDispose { player.release() } }
+    val scope = rememberCoroutineScope()
+    val codecs = remember { deviceVideoCodecs() }
+
+    var link by remember { mutableStateOf("") }
+    var report by remember { mutableStateOf("Hardware video codecs: ${codecs.joinToString()}") }
+    var busy by remember { mutableStateOf(false) }
+
+    fun play() {
+        if (busy) return
+        busy = true
+        report = "Asking…"
+        scope.launch {
+            val resolution = engine.resolve(link, PlaybackWish(videoCodecs = codecs))
+            report = describe(resolution)
+            if (resolution is Resolution.Playable) player.play(resolution)
+            busy = false
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        PlayerSurface(player = player, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = link,
+                onValueChange = { link = it },
+                label = { Text("Video link or id") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { play() }),
+                modifier = Modifier.weight(1f),
+            )
+            Button(onClick = ::play, enabled = !busy, modifier = Modifier.padding(top = 8.dp)) { Text("Play") }
+        }
+        Text(report, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+private fun describe(resolution: Resolution?): String = when (resolution) {
+    null -> "That isn't a video link."
+    is Resolution.Playable -> buildString {
+        appendLine("Playing \"${resolution.info.title}\" through the ${resolution.door.key} door")
+        resolution.choice.streams().forEach { stream ->
+            appendLine("  ${stream.kind.name.lowercase()}: itag ${stream.itag} ${stream.height?.let { "${it}p " }.orEmpty()}${stream.codecs.joinToString()}")
+        }
+        if (!resolution.wholeFile) appendLine("Warning: these links stop partway, so playback will end early.")
+        append(attemptsText(resolution.attempts))
+    }
+    is Resolution.Refused -> "Refused: ${resolution.reason}\n" + attemptsText(resolution.attempts)
+    is Resolution.NothingWorked -> "No door worked.\n" + attemptsText(resolution.attempts)
+}
+
+private fun attemptsText(attempts: List<DoorAttempt>) =
+    attempts.joinToString("\n") { "  ${it.door}: ${it.outcome}" }

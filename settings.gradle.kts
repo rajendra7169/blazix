@@ -17,4 +17,5 @@ dependencyResolutionManagement {
 rootProject.name = "blazix"
 
 include(":core")
+include(":android")
 include(":tools:probe")
