@@ -41,6 +41,11 @@ struct PlayerOverlay: View {
             content(video)
                 .task(id: video.id) { await open(video) }
                 .task(id: video.id) { await fillRadio(after: video) }
+                // The song coming next is fetched ahead, whatever form the player is in, so songs follow without a gap.
+                .task(id: sheet.next?.id) {
+                    guard video.isSong, let coming = sheet.next?.id else { return }
+                    playback.preload(coming)
+                }
                 .task(id: video.id) {
                     storyboard = nil
                     let found = (try? await Services.engine.captions.storyboard(id: video.id)) ?? nil
