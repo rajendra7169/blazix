@@ -15,6 +15,7 @@ enum Route: Hashable {
     case myPlaylist(String)
     case account
     case signIn
+    case settings
     case lookAndFeel
     case buildingBlocks
     case engineTest

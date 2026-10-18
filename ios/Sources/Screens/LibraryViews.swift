@@ -70,6 +70,7 @@ struct LibraryView: View {
                 CardGroup {
                     PlaceRow(symbol: "person.crop.circle", title: "Account", detail: account.account.map { $0.name ?? "Signed in" } ?? "Not signed in") { open(.account) }
                     PlaceRow(symbol: "paintpalette", title: "Look & feel", detail: "Theme, colours, layout and motion") { open(.lookAndFeel) }
+                    PlaceRow(symbol: "gearshape", title: "Settings", detail: "Playing, feeds, downloads and privacy") { open(.settings) }
                 }
                 SectionHeader(title: "While Blazix is being built").padding(.top, 4)
                 CardGroup {
@@ -175,113 +176,111 @@ struct SavedListView: View {
 /// Offline: videos downloaded to watch without a connection. They stay inside
 /// Blazix and play at the quality chosen when downloading.
 struct OfflineView: View {
+    @EnvironmentObject private var downloads: DownloadsModel
     @Environment(\.colors) private var colors
+    @Environment(\.open) private var open
+    @State private var removing: DownloadItem?
 
     var body: some View {
+        let ready = downloads.items.filter { $0.isDone }
+        let waiting = downloads.items.filter { !$0.isDone }
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 18) {
+            LazyVStack(alignment: .leading, spacing: 16) {
                 Text("Offline").font(TextStyle.display).foregroundStyle(colors.text).padding(.top, 12).riseIn(0)
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("On this phone").font(TextStyle.title).foregroundStyle(colors.text)
-                        Text("0 videos · 0 MB").font(TextStyle.caption).foregroundStyle(colors.muted)
+                        Text("\(videosText(ready.count)) · \(sizeText(downloads.items.reduce(Int64(0)) { $0 + (downloads.live[$1.id] ?? $1.bytesDone) }))")
+                            .font(TextStyle.caption).foregroundStyle(colors.muted)
                     }
                     Spacer()
-                    Text("Max quality").font(TextStyle.label).foregroundStyle(colors.accent)
+                    Text("Inside Blazix").font(TextStyle.label).foregroundStyle(colors.accent)
                 }
                 .padding(16)
                 .background(colors.surface, in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
                 .riseIn(1)
-                SectionHeader(title: "Downloading")
-                Text("Nothing downloading.").font(TextStyle.caption).foregroundStyle(colors.muted)
+                if !waiting.isEmpty {
+                    SectionHeader(title: "Downloading")
+                    ForEach(waiting, id: \.id) { item in downloadRow(item) }
+                }
                 SectionHeader(title: "Ready to watch offline")
-                EmptyStateView(
-                    symbol: "arrow.down.to.line",
-                    title: "Nothing saved for offline yet",
-                    help: "Download any video from its page, up to the best quality it has. It plays here with no internet, and it stays inside Blazix."
-                )
-                .riseIn(2)
-            }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 32)
-        }
-        .background(colors.ground)
-    }
-}
-
-/// A playlist the person made: play it, rename it, take videos out, or delete it.
-struct MyPlaylistView: View {
-    @EnvironmentObject private var library: LibraryModel
-    @Environment(\.colors) private var colors
-    @Environment(\.open) private var open
-    @Environment(\.dismiss) private var dismiss
-    let id: String
-    @State private var editing = false
-    @State private var renaming = false
-    @State private var deleting = false
-    @State private var newName = ""
-
-    var body: some View {
-        let playlist = library.state.myPlaylist(id: id)
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
-                if let playlist {
-                    Thumbnail(url: playlist.picture.flatMap { URL(string: $0) }, corner: videosText(playlist.videos.count), radius: Corners.card)
-                        .aspectRatio(16 / 9, contentMode: .fit)
-                    Text(playlist.name).font(TextStyle.heading).foregroundStyle(colors.text)
-                    HStack(spacing: 8) {
-                        if let first = playlist.videos.first?.toItem() {
-                            ActionPill(symbol: "play.fill", label: "Play") { open(.watch(VideoData(first))) }
-                        }
-                        ActionPill(symbol: "pencil", label: "Rename") {
-                            newName = playlist.name
-                            renaming = true
-                        }
-                        ActionPill(symbol: "trash", label: "Delete") { deleting = true }
-                    }
-                    if playlist.videos.isEmpty {
-                        EmptyStateView(symbol: "bookmark", title: "Nothing here yet", help: "Tap Save under any video and pick this playlist.")
-                    } else if editing {
-                        ForEach(playlist.videos, id: \.id) { saved in
-                            HStack {
-                                if let item = saved.toItem() { VideoRow(video: VideoData(item)) }
-                                Button { library.store.removeFromPlaylist(id: id, videoId: saved.id) } label: {
-                                    SwiftUI.Image(systemName: "xmark").foregroundStyle(colors.muted).frame(width: 44, height: 44)
+                if ready.isEmpty {
+                    EmptyStateView(
+                        symbol: "arrow.down.to.line",
+                        title: "Nothing saved for offline yet",
+                        help: "Tap Download under any video or short video. It plays here with no internet, and it stays inside Blazix."
+                    )
+                    .riseIn(2)
+                } else {
+                    ForEach(ready, id: \.id) { item in
+                        HStack(alignment: .center, spacing: 8) {
+                            if let video = item.toItem() {
+                                VideoRow(video: VideoData(video)) {
+                                    if video.isShort { open(.shorts(item.id)) } else { open(.watch(VideoData(video))) }
                                 }
-                                .accessibilityLabel("Take out of this playlist")
+                            }
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Text(sizeText(item.bytesDone)).font(TextStyle.caption).foregroundStyle(colors.muted)
+                                Text(item.audioOnly ? "Sound" : (item.height > 0 ? "\(item.height)p" : "")).font(TextStyle.caption).foregroundStyle(colors.accent)
+                                Button { removing = item } label: {
+                                    SwiftUI.Image(systemName: "xmark").foregroundStyle(colors.muted).frame(width: 36, height: 36)
+                                }
+                                .accessibilityLabel("Remove download")
                             }
                         }
-                    } else {
-                        FeedView(items: playlist.videos.compactMap { $0.toItem() })
                     }
-                } else {
-                    EmptyStateView(symbol: "bookmark", title: "This playlist is gone", help: "It was deleted.")
                 }
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
         }
         .background(colors.ground)
-        .navigationTitle(playlist?.name ?? "Playlist")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if let playlist, !playlist.videos.isEmpty {
-                Button(editing ? "Done" : "Edit") { editing.toggle() }
+        .alert("Remove this download?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
+            Button("Remove", role: .destructive) {
+                if let item = removing { downloads.downloads.remove(id: item.id) }
+                removing = nil
             }
-        }
-        .alert("Rename playlist", isPresented: $renaming) {
-            TextField("Name", text: $newName)
-            Button("Save") { library.store.renamePlaylist(id: id, name: newName) }
-            Button("Cancel", role: .cancel) {}
-        }
-        .alert("Delete this playlist?", isPresented: $deleting) {
-            Button("Delete", role: .destructive) {
-                library.store.deletePlaylist(id: id)
-                dismiss()
-            }
-            Button("Cancel", role: .cancel) {}
+            Button("Cancel", role: .cancel) { removing = nil }
         } message: {
-            Text("The videos stay on the service; only this list goes.")
+            Text("It goes from this phone. You can download it again any time.")
+        }
+    }
+
+    private func downloadRow(_ item: DownloadItem) -> some View {
+        let done = downloads.live[item.id] ?? item.bytesDone
+        let fraction = item.bytesTotal > 0 ? min(max(Double(done) / Double(item.bytesTotal), 0), 1) : 0
+        let state: String
+        switch item.state {
+        case DownloadState.downloading: state = "\(Int(fraction * 100))% · \(sizeText(done)) of \(sizeText(item.bytesTotal))"
+        case DownloadState.queued: state = "Waiting its turn"
+        case DownloadState.paused: state = "Paused at \(Int(fraction * 100))%"
+        default: state = item.problem ?? "The download stopped"
+        }
+        let running = item.state == DownloadState.downloading || item.state == DownloadState.queued
+        return HStack(spacing: 12) {
+            Thumbnail(url: URL(string: item.picture ?? "https://i.ytimg.com/vi/\(item.id)/hqdefault.jpg"), radius: Corners.small)
+                .frame(width: 120, height: 120 * 9 / 16)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(item.title).font(TextStyle.label).foregroundStyle(colors.text).lineLimit(2)
+                GeometryReader { bar in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(colors.line)
+                        Capsule().fill(colors.accent).frame(width: bar.size.width * fraction)
+                    }
+                }
+                .frame(height: 4)
+                Text(state).font(TextStyle.caption).foregroundStyle(colors.muted)
+            }
+            Button {
+                if running { downloads.downloads.pause(id: item.id) } else { downloads.downloads.resume(id: item.id) }
+            } label: {
+                SwiftUI.Image(systemName: running ? "pause.fill" : "play.fill").foregroundStyle(colors.text).frame(width: 36, height: 36)
+            }
+            .accessibilityLabel(running ? "Pause" : "Carry on")
+            Button { removing = item } label: {
+                SwiftUI.Image(systemName: "xmark").foregroundStyle(colors.muted).frame(width: 36, height: 36)
+            }
+            .accessibilityLabel("Cancel")
         }
     }
 }
