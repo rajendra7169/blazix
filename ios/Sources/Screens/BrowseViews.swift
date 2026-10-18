@@ -95,6 +95,7 @@ private struct ChannelTabFeed: View {
 }
 
 struct PlaylistView: View {
+    @EnvironmentObject private var sheet: PlayerSheetModel
     @EnvironmentObject private var library: LibraryModel
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
@@ -135,8 +136,8 @@ struct PlaylistView: View {
             }
         }
         HStack(spacing: 8) {
-            if let first = videos.items.first as? ItemVideo {
-                ActionPill(symbol: "play.fill", label: "Play") { open(.watch(VideoData(first))) }
+            if videos.items.contains(where: { $0 is ItemVideo }) {
+                ActionPill(symbol: "play.fill", label: "Play all") { sheet.playAll(videos.items.compactMap { $0 as? ItemVideo }.map(VideoData.init)) }
             }
             let saved = library.state.isSaved(playlistId: playlist.id)
             ActionPill(symbol: saved ? "bookmark.fill" : "bookmark", label: saved ? "Saved" : "Save", on: saved) {

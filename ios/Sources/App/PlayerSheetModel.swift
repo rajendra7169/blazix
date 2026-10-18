@@ -54,6 +54,13 @@ final class PlayerSheetModel: ObservableObject {
         if self.video == nil { open(video) } else { queue = [video] + queue.filter { $0.id != video.id } }
     }
 
+    /// Plays `videos` in order from the first, as a playlist's Play does.
+    func playAll(_ videos: [VideoData]) {
+        guard let first = videos.first else { return }
+        open(first)
+        queue = Array(videos.dropFirst())
+    }
+
     /// Moves on to what plays next, keeping the player open or minimised as it is.
     func advance() {
         guard let coming = next else { return }

@@ -284,3 +284,81 @@ struct OfflineView: View {
         }
     }
 }
+
+/// A playlist the person made: play it, rename it, take videos out, or delete it.
+struct MyPlaylistView: View {
+    @EnvironmentObject private var sheet: PlayerSheetModel
+    @EnvironmentObject private var library: LibraryModel
+    @Environment(\.colors) private var colors
+    @Environment(\.open) private var open
+    @Environment(\.dismiss) private var dismiss
+    let id: String
+    @State private var editing = false
+    @State private var renaming = false
+    @State private var deleting = false
+    @State private var newName = ""
+
+    var body: some View {
+        let playlist = library.state.myPlaylist(id: id)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 16) {
+                if let playlist {
+                    Thumbnail(url: playlist.picture.flatMap { URL(string: $0) }, corner: videosText(playlist.videos.count), radius: Corners.card)
+                        .aspectRatio(16 / 9, contentMode: .fit)
+                    Text(playlist.name).font(TextStyle.heading).foregroundStyle(colors.text)
+                    HStack(spacing: 8) {
+                        if !playlist.videos.isEmpty {
+                            ActionPill(symbol: "play.fill", label: "Play all") { sheet.playAll(playlist.videos.compactMap { $0.toItem() }.map(VideoData.init)) }
+                        }
+                        ActionPill(symbol: "pencil", label: "Rename") {
+                            newName = playlist.name
+                            renaming = true
+                        }
+                        ActionPill(symbol: "trash", label: "Delete") { deleting = true }
+                    }
+                    if playlist.videos.isEmpty {
+                        EmptyStateView(symbol: "bookmark", title: "Nothing here yet", help: "Tap Save under any video and pick this playlist.")
+                    } else if editing {
+                        ForEach(playlist.videos, id: \.id) { saved in
+                            HStack {
+                                if let item = saved.toItem() { VideoRow(video: VideoData(item)) }
+                                Button { library.store.removeFromPlaylist(id: id, videoId: saved.id) } label: {
+                                    SwiftUI.Image(systemName: "xmark").foregroundStyle(colors.muted).frame(width: 44, height: 44)
+                                }
+                                .accessibilityLabel("Take out of this playlist")
+                            }
+                        }
+                    } else {
+                        FeedView(items: playlist.videos.compactMap { $0.toItem() })
+                    }
+                } else {
+                    EmptyStateView(symbol: "bookmark", title: "This playlist is gone", help: "It was deleted.")
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 32)
+        }
+        .background(colors.ground)
+        .navigationTitle(playlist?.name ?? "Playlist")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let playlist, !playlist.videos.isEmpty {
+                Button(editing ? "Done" : "Edit") { editing.toggle() }
+            }
+        }
+        .alert("Rename playlist", isPresented: $renaming) {
+            TextField("Name", text: $newName)
+            Button("Save") { library.store.renamePlaylist(id: id, name: newName) }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("Delete this playlist?", isPresented: $deleting) {
+            Button("Delete", role: .destructive) {
+                library.store.deletePlaylist(id: id)
+                dismiss()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The videos stay on the service; only this list goes.")
+        }
+    }
+}
