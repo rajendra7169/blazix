@@ -6,15 +6,18 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.put
 
-/** The service's own topic pages, which anyone can open without an account. */
-enum class Topic(val title: String, internal val browseId: String) {
-    Music("Music", "UC-9-kyTW8ZkZNDHQJ6FgpwQ"),
-    News("News", "UCYfdidRxbB8Qhf0Nx7ioOYw"),
-    Sports("Sports", "UCEgdi0XIXXZ-qJOFPf4JSKw"),
-    Live("Live", "UC4R8DWoMoI7CAwX8_LjQHig"),
-    Learning("Learning", "UCtFRv9O2AHqOZjjynzrv-xg"),
-    Gaming("Gaming", "UCOpNcN46UbXVtpKMrmU4Abg"),
-    Fashion("Fashion & beauty", "UCrpQ4p1Ql_hG8rKXIKM1MOQ"),
+/**
+ * The service's own topic pages, which anyone can open without an account.
+ * [argb] is the colour of the topic's tile, the same on every platform.
+ */
+enum class Topic(val title: String, internal val browseId: String, val argb: Long) {
+    Music("Music", "UC-9-kyTW8ZkZNDHQJ6FgpwQ", 0xFF7E57C2),
+    News("News", "UCYfdidRxbB8Qhf0Nx7ioOYw", 0xFF1E88E5),
+    Sports("Sports", "UCEgdi0XIXXZ-qJOFPf4JSKw", 0xFF43A047),
+    Live("Live", "UC4R8DWoMoI7CAwX8_LjQHig", 0xFFE53935),
+    Learning("Learning", "UCtFRv9O2AHqOZjjynzrv-xg", 0xFFF4511E),
+    Gaming("Gaming", "UCOpNcN46UbXVtpKMrmU4Abg", 0xFF3949AB),
+    Fashion("Fashion & beauty", "UCrpQ4p1Ql_hG8rKXIKM1MOQ", 0xFFD81B60),
 }
 
 /**

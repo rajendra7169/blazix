@@ -187,6 +187,8 @@ private struct BrowseView: View {
                         }
                         if start + 1 >= allTopics.count { Color.clear.frame(maxWidth: .infinity) }
                     }
+                    // Both tiles take the height of the taller one, so a two-line name leaves no ragged row.
+                    .fixedSize(horizontal: false, vertical: true)
                     .riseIn(start / 2)
                 }
             }
@@ -196,41 +198,60 @@ private struct BrowseView: View {
     }
 }
 
-/// A topic as a card: its colour, its name, and three of today's videos fanned
-/// out at the top, from small pictures.
+/// A topic as a tile: its own colour, its name, and three of today's videos
+/// fanned like a hand of cards off the bottom-right corner, the first in front
+/// and leaning out, the others spread behind it, the same as on Android.
 private struct TopicTile: View {
     let topic: Topic
     let action: () -> Void
     @State private var pictures: [URL] = []
 
+    /// Where each picture sits and how far it leans, measured from the tile's bottom-right corner, front first.
+    private static let fan: [(x: CGFloat, y: CGFloat, angle: Double)] = [
+        (x: 14, y: 14, angle: 16),
+        (x: -14, y: 10, angle: 2),
+        (x: -40, y: 16, angle: -12),
+    ]
+
     var body: some View {
-        let tone = nameColor(topic.title)
+        let rgb = UInt32(truncatingIfNeeded: topic.argb) & 0xFFFFFF
         Button(action: action) {
-            ZStack(alignment: .bottomLeading) {
-                LinearGradient(colors: [tone, tone.opacity(0.5)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                ZStack {
-                    ForEach(Array(pictures.prefix(3).enumerated()), id: \.offset) { index, url in
-                        let fan: [(CGFloat, Double)] = [(-16, -9), (16, 9), (0, 0)]
-                        AsyncImage(url: url) { image in image.resizable().scaledToFill() } placeholder: { Color.clear }
-                            .frame(width: 80, height: 45)
-                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            .rotationEffect(.degrees(fan[index].1))
-                            .offset(x: fan[index].0)
+            ZStack(alignment: .topLeading) {
+                LinearGradient(
+                    colors: [Self.mix(rgb, towards: 1, 0.24), Self.mix(rgb, towards: 0, 0), Self.mix(rgb, towards: 0, 0.18)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                // Drawn back to front, and trimmed by the tile's own corner.
+                ZStack(alignment: .bottomTrailing) {
+                    Color.clear
+                    ForEach(Array(pictures.prefix(3).enumerated()).reversed(), id: \.offset) { index, url in
+                        let place = Self.fan[index]
+                        AsyncImage(url: url) { image in image.resizable().scaledToFill() } placeholder: { Color.black.opacity(0.15) }
+                            .frame(width: 56, height: 56)
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            // A painted shadow, not a live one, so a screen of tilted pictures stays smooth.
+                            .background(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(Color.black.opacity(0.28))
+                                    .offset(x: 2, y: 4)
+                            )
+                            .rotationEffect(.degrees(place.angle))
+                            .offset(x: place.x, y: place.y)
                     }
                 }
-                .frame(width: 112, height: 64)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .padding(.top, 16)
-                .padding(.trailing, 14)
                 Text(topic.title)
-                    .font(TextStyle.title)
-                    // The tiles are pale in light and dark mode alike, so their words are dark ink.
-                    .foregroundStyle(Color(hex: 0x1A1A1C))
+                    .font(Typeface.sans(14, weight: 700))
+                    // Light tiles need dark words on them; the rest take white.
+                    .foregroundStyle(Self.isLight(rgb) ? Color.black : Color.white)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    // Clear of the pictures in the corner.
+                    .frame(maxWidth: pictures.isEmpty ? .infinity : 110, alignment: .leading)
                     .padding(14)
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: 132)
-            .clipShape(RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
+            .frame(maxWidth: .infinity, minHeight: 92, maxHeight: .infinity, alignment: .topLeading)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(PressStyle())
         .task {
@@ -238,5 +259,19 @@ private struct TopicTile: View {
             pictures = shelves.flatMap { $0.items }.compactMap { $0 as? ItemVideo }.filter { !$0.isShort }.prefix(3)
                 .compactMap { URL(string: "https://i.ytimg.com/vi/\($0.id)/mqdefault.jpg") }
         }
+    }
+
+    /// The colour `rgb` moved `amount` of the way towards white (1) or black (0), for the ends of the gradient.
+    private static func mix(_ rgb: UInt32, towards other: Double, _ amount: Double) -> Color {
+        func part(_ shift: UInt32) -> Double {
+            let value = Double((rgb >> shift) & 0xFF) / 255
+            return value + (other - value) * amount
+        }
+        return Color(red: part(16), green: part(8), blue: part(0))
+    }
+
+    private static func isLight(_ rgb: UInt32) -> Bool {
+        let red = Double((rgb >> 16) & 0xFF), green = Double((rgb >> 8) & 0xFF), blue = Double(rgb & 0xFF)
+        return (0.299 * red + 0.587 * green + 0.114 * blue) / 255 > 0.6
     }
 }

@@ -5,19 +5,22 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,19 +35,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
@@ -58,7 +68,6 @@ import com.blazify.video.ui.blocks.Load
 import com.blazify.video.ui.blocks.SectionHeader
 import com.blazify.video.ui.blocks.bakedCorners
 import com.blazify.video.ui.blocks.bakesCorners
-import com.blazify.video.ui.blocks.nameColor
 import com.blazify.video.ui.blocks.pagedFeed
 import com.blazify.video.ui.blocks.pressScale
 import com.blazify.video.ui.blocks.rememberLoad
@@ -240,8 +249,9 @@ private fun Browse(recent: List<String>, onPick: (String) -> Unit, navigator: Na
         item("topics-title") { SectionHeader("Browse", Modifier.padding(top = 8.dp)) }
         Topic.entries.chunked(2).forEachIndexed { row, pair ->
             item("topics$row") {
-                Row(Modifier.riseIn(row), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    pair.forEach { topic -> TopicTile(topic, { navigator.open(Screen.TopicPage(topic)) }, Modifier.weight(1f)) }
+                // Both tiles take the height of the taller one, so a two-line name leaves no ragged row.
+                Row(Modifier.riseIn(row).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    pair.forEach { topic -> TopicTile(topic, { navigator.open(Screen.TopicPage(topic)) }, Modifier.weight(1f).fillMaxHeight()) }
                     if (pair.size == 1) Box(Modifier.weight(1f))
                 }
             }
@@ -250,63 +260,100 @@ private fun Browse(recent: List<String>, onPick: (String) -> Unit, navigator: Na
 }
 
 /**
- * A topic as a card: its colour, its name, and three of today's videos fanned
- * out at the top. The pictures are small and their corners are cut once when
- * they load, so the tilted stack scrolls smoothly even on older phones.
+ * A topic as a tile: its own colour, its name, and three of today's videos
+ * fanned like a hand of cards off the bottom-right corner, the first in front
+ * and leaning out, the others spread behind it. The pictures' corners are cut
+ * once as they load and their shadows are painted, not live, so a screen of
+ * tilted pictures scrolls smoothly even on older phones.
  */
 @Composable
 private fun TopicTile(topic: Topic, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val services = services
     val press = rememberPress()
-    val tone = nameColor(topic.title)
+    val seed = Color(topic.argb)
+    // Light tiles need dark words on them; the rest take white.
+    val ink = if (seed.luminance() > 0.5f) Color.Black else Color.White
     val pictures = rememberLoad("pictures", topic) {
         services.engine.topics.get(topic)?.flatMap { it.items }?.filterIsInstance<Item.Video>()?.filter { !it.isShort }
-            ?.take(3)?.map { "https://i.ytimg.com/vi/${it.id.value}/mqdefault.jpg" }
+            ?.take(FAN.size)?.map { "https://i.ytimg.com/vi/${it.id.value}/mqdefault.jpg" }
     }
+    val art = (pictures.state as? Load.Ready)?.value.orEmpty()
     Box(
         modifier
-            .height(132.dp)
+            .heightIn(min = 92.dp)
             .pressScale(press, 0.96f)
-            .clip(BlazixShapes.card)
-            .background(Brush.linearGradient(listOf(tone, tone.copy(alpha = 0.5f))))
+            .clip(TileShape)
+            .background(Brush.linearGradient(listOf(seed.mix(Color.White, 0.24f), seed, seed.mix(Color.Black, 0.18f))))
             .clickable(interactionSource = press, indication = null, onClick = onClick),
     ) {
-        (pictures.state as? Load.Ready)?.value?.let { urls -> FannedPictures(urls, Modifier.align(Alignment.TopEnd).padding(top = 16.dp, end = 14.dp)) }
-        Text(topic.title, style = Blazix.type.title.copy(color = TILE_INK), modifier = Modifier.align(Alignment.BottomStart).padding(14.dp))
+        // Drawn back to front, so the first picture lies on top.
+        art.take(FAN.size).withIndex().reversed().forEach { (index, url) ->
+            FannedPicture(url, FAN[index], Modifier.align(Alignment.BottomEnd))
+        }
+        Text(
+            topic.title,
+            style = Blazix.type.title.copy(color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(14.dp)
+                // Clear of the pictures in the corner.
+                .fillMaxWidth(if (art.isNotEmpty()) 0.64f else 1f),
+        )
     }
 }
 
-/** Up to three pictures fanned like cards in a hand, back to front. */
+/** One picture of a tile's fan: square, tilted, with a painted shadow under it. */
 @Composable
-private fun FannedPictures(urls: List<String>, modifier: Modifier) {
+private fun FannedPicture(url: String, place: FanPlace, modifier: Modifier) {
     val context = LocalPlatformContext.current
     val density = LocalDensity.current
-    val corner = with(density) { 8.dp.toPx() }
-    Box(modifier.width(112.dp).height(64.dp)) {
-        urls.take(3).forEachIndexed { index, url ->
-            val (shift, angle) = FAN[index]
-            val request = remember(url) {
-                ImageRequest.Builder(context).data(url).size(240, 135).bakedCorners(corner).build()
+    val corner = with(density) { 6.dp.toPx() }
+    val side = with(density) { PictureSide.roundToPx() }
+    // Cut square from the middle of the frame, with its corners rounded once, as it loads.
+    val request = remember(url, side) { ImageRequest.Builder(context).data(url).size(side, side).bakedCorners(corner).build() }
+    AsyncImage(
+        model = request,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+            .offset(x = place.x, y = place.y)
+            .size(PictureSide)
+            .rotate(place.angle)
+            // A painted shadow, not an elevation one: a screen of tilted pictures with live
+            // shadows is what makes a page like this crawl on slower phones.
+            .drawBehind {
+                drawRoundRect(
+                    color = Color.Black.copy(alpha = 0.28f),
+                    topLeft = Offset(2.dp.toPx(), 4.dp.toPx()),
+                    size = size,
+                    cornerRadius = CornerRadius(6.dp.toPx()),
+                )
             }
-            AsyncImage(
-                model = request,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .offset(x = shift)
-                    .size(80.dp, 45.dp)
-                    .graphicsLayer { rotationZ = angle }
-                    .then(if (bakesCorners) Modifier else Modifier.clip(BlazixShapes.small)),
-            )
-        }
-    }
+            .then(if (bakesCorners) Modifier else Modifier.clip(PictureShape)),
+    )
 }
 
-/** Where each picture in the fan sits and how far it leans, back to front. */
-private val FAN = listOf((-16).dp to -9f, 16.dp to 9f, 0.dp to 0f)
+/** Where a picture sits in a tile's fan, measured from the bottom-right corner, and how far it leans. */
+private class FanPlace(val x: Dp, val y: Dp, val angle: Float)
 
-/** The tiles are pale in light and dark mode alike, so their words are dark ink. */
-private val TILE_INK = Color(0xFF1A1A1C)
+private val FAN = listOf(
+    FanPlace(x = 14.dp, y = 14.dp, angle = 16f),
+    FanPlace(x = (-14).dp, y = 10.dp, angle = 2f),
+    FanPlace(x = (-40).dp, y = 16.dp, angle = -12f),
+)
+
+private val PictureSide = 56.dp
+private val PictureShape = RoundedCornerShape(6.dp)
+private val TileShape = RoundedCornerShape(16.dp)
+
+/** This colour moved [amount] of the way towards [other], for the ends of a tile's gradient. */
+private fun Color.mix(other: Color, amount: Float) = Color(
+    red = red + (other.red - red) * amount,
+    green = green + (other.green - green) * amount,
+    blue = blue + (other.blue - blue) * amount,
+    alpha = alpha,
+)
 
 private const val SUGGEST_DELAY_MS = 150L
