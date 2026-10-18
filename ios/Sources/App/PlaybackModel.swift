@@ -15,7 +15,9 @@ import UIKit
 /// and hands the picture to picture-in-picture when the app is left.
 @MainActor
 final class PlaybackModel: NSObject, ObservableObject {
-    let player = AVPlayer()
+    /// The player playing now. A second one may stand by with the next short video ready,
+    /// and the two change places when it is played.
+    @Published private(set) var player = AVPlayer()
     private let engine: Engine
     private var finding: Task<Void, Never>?
     private var asked: (id: String, start: Double, loop: Bool)?
@@ -72,12 +74,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         super.init()
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
-        timeWatcher = player.addPeriodicTimeObserver(
-            forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in self?.readPlayer() }
-        }
+        watch(player)
         endWatcher = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime,
             object: nil,
@@ -95,6 +92,21 @@ final class PlaybackModel: NSObject, ObservableObject {
 
     /// True on a network that may cost money, such as mobile data.
     var meteredNetwork: Bool { expensive }
+
+    /// Reads where `watched` has got to, four times a second, while it is the one playing.
+    private func watch(_ watched: AVPlayer) {
+        timeWatcher = watched.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.readPlayer() }
+        }
+    }
+
+    private func unwatch(_ watched: AVPlayer) {
+        if let timeWatcher { watched.removeTimeObserver(timeWatcher) }
+        timeWatcher = nil
+    }
 
     /// The quality the settings ask for on the network in use now.
     private func wishNow() -> PlaybackWish {
@@ -152,12 +164,107 @@ final class PlaybackModel: NSObject, ObservableObject {
         }
     }
 
+    // MARK: The next short video, ready ahead
+
+    /// A short video got ready in the second player, its first picture drawn, with what was found for it.
+    struct Standby {
+        let id: String
+        let player: AVPlayer
+        let playable: ResolutionPlayable
+    }
+
+    @Published private(set) var standby: Standby?
+    private var spare: AVPlayer?
+    private var wanted: String?
+    private var readying: Task<Void, Never>?
+
+    /// Gets `id` ready in a second player while one plays, its first picture drawn, so that playing it
+    /// starts the moment it is asked for: the next short video. Nil lets it go.
+    func ready(_ id: String?) {
+        guard id != wanted else { return }
+        readying?.cancel()
+        wanted = id
+        if let gone = standby {
+            gone.player.pause()
+            gone.player.replaceCurrentItem(with: nil)
+            standby = nil
+        }
+        guard let id, id != self.id else { return }
+        let search = find(id)
+        readying = Task { @MainActor in
+            guard let playable = await search.value as? ResolutionPlayable, !Task.isCancelled, wanted == id else { return }
+            // An item made ahead for it is used; otherwise one is made now.
+            let made = prepared.firstIndex { $0.id == id }.map { prepared.remove(at: $0).item }
+            guard let item = made ?? (try? await Self.item(for: playable.choice, userAgent: playable.userAgent)),
+                  !Task.isCancelled, wanted == id
+            else { return }
+            let next = spare ?? AVPlayer()
+            spare = next
+            next.replaceCurrentItem(with: item)
+            // Paused, its picture still shows the first moment once the item can play.
+            next.pause()
+            standby = Standby(id: id, player: next, playable: playable)
+        }
+    }
+
+    /// The player holding `id`, playing or standing by ready, for its own picture on a short video's page.
+    func holder(of id: String) -> AVPlayer? {
+        if self.id == id { return player }
+        if let standby, standby.id == id { return standby.player }
+        return nil
+    }
+
+    /// Plays the short video standing by: the two players change places, the one that played left to stand by next.
+    private func swapIn(_ ready: Standby, loop: Bool) {
+        finding?.cancel()
+        readying?.cancel()
+        wanted = nil
+        let gone = player
+        gone.pause()
+        gone.replaceCurrentItem(with: nil)
+        unwatch(gone)
+        spare = gone
+        standby = nil
+        player = ready.player
+        watch(ready.player)
+        let playable = ready.playable
+        asked = (ready.id, 0, loop)
+        id = ready.id
+        nowPlaying = playable
+        title = playable.info.title
+        channelName = playable.info.channelName
+        duration = Double(playable.info.lengthSeconds)
+        qualities = FormatChoiceKt.qualitiesFor(streams: playable.info.streams, wish: baseWish).map { $0.intValue }
+        quality = Self.height(of: playable.choice)
+        qualityPicked = false
+        live = false
+        problem = nil
+        ended = false
+        position = 0
+        resolving = false
+        player.volume = gain(playable.info.loudnessDb)
+        player.isMuted = muted
+        player.play()
+        player.rate = speed
+        readPlayer()
+        updateNowPlaying()
+    }
+
     /// Plays `id` from `start` seconds. Loading the video already loaded keeps it playing.
     func load(_ id: String, start: Double = 0, loop: Bool = false) {
         self.loop = loop
         if self.id == id && problem == nil {
             player.play()
             return
+        }
+        if let ready = standby, ready.id == id, start == 0 {
+            swapIn(ready, loop: loop)
+            return
+        }
+        // Played before it was ready: it is found and started here instead, the usual way.
+        if wanted == id {
+            readying?.cancel()
+            wanted = nil
         }
         asked = (id, start, loop)
         finding?.cancel()

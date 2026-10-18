@@ -142,15 +142,19 @@ struct ShortsView: View {
         playback.setSpeed(1)
         // The next ones are found while this one plays, so a swipe starts at once.
         if let index = queue.ids.firstIndex(of: current) {
-            // The next ones are found, and the very next prepared, while this one plays, so a swipe starts at once.
-            for (offset, next) in queue.ids.dropFirst(index + 1).prefix(3).enumerated() {
-                if offset < (playback.meteredNetwork ? 1 : 2) { playback.preload(next) } else { playback.prefetch(next) }
+            // The very next one is got ready in a player of its own, its first picture already showing on its
+            // page, and the ones after are found and prepared, while this one plays, so a swipe starts at once.
+            let after = Array(queue.ids.dropFirst(index + 1).prefix(3))
+            playback.ready(after.first)
+            for (offset, next) in after.dropFirst().enumerated() {
+                if offset + 1 < (playback.meteredNetwork ? 1 : 2) { playback.preload(next) } else { playback.prefetch(next) }
             }
         }
     }
 
     private func pauseMine() {
         if let id = playback.id, queue.ids.contains(id) { playback.pause() }
+        playback.ready(nil)
     }
 }
 
@@ -177,9 +181,10 @@ struct ShortPage: View {
                 RemotePicture(url: URL(string: "https://i.ytimg.com/vi/\(id)/oardefault.jpg"), points: 900, placeholder: .black, fallback: picture)
             }
             .clipped()
-            // The picture stays until the video starts, so swiping never shows a black screen.
-            if mine && (playback.playing || playback.position > 0) {
-                VideoSurface(player: playback.player, fill: true)
+            // The video over it, already showing its first picture when it was got ready ahead; until
+            // the player has a picture its layer is clear, so swiping never shows a black screen.
+            if let holder = playback.holder(of: id) {
+                VideoSurface(player: holder, fill: true)
             }
             if mine, let problem = playback.problem {
                 VStack(spacing: 12) {
