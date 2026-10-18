@@ -64,6 +64,15 @@ class Engine internal constructor(private val http: Http, private val account: A
     /** The signed-in person's actions, sent to their account. Use only while someone is signed in. */
     val actions = AccountActions(web, playlists)
 
+    /**
+     * Does the one-time set-up the first video would otherwise wait for, such
+     * as getting a visitor id, so the first video starts sooner. Call it once
+     * when the app starts; it is quiet about failures.
+     */
+    suspend fun warmUp() {
+        visitor.id()
+    }
+
     /** Whether someone is signed in right now. */
     val signedIn: Boolean get() = account?.current != null
 

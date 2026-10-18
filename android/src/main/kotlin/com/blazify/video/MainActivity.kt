@@ -54,6 +54,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -70,6 +71,7 @@ import com.blazify.video.ui.frame.Services
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixTheme
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -84,6 +86,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val app = app
+        lifecycleScope.launch(Dispatchers.Default) { app.engine.warmUp() }
         setContent {
             val wallpaper = remember { wallpaperSeed(this) }
             val look by app.appearance.appearance.collectAsState()

@@ -3,6 +3,7 @@ package com.blazify.video
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Uri
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -76,6 +77,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     private val current = MutableStateFlow(PlayerState())
     private var loading: Job? = null
     private var asked: Ask? = null
+    private var askedAt = 0L
     private var playing: Resolution.Playable? = null
     private val found = LinkedHashMap<String, Found>()
     private val finding = mutableMapOf<String, Deferred<Resolution?>>()
@@ -87,6 +89,13 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
 
     init {
         player.addListener(object : Player.Listener {
+            // How long from asking to the first picture, for checking start-up speed on a device.
+            override fun onRenderedFirstFrame() {
+                val asked = askedAt
+                if (asked > 0) Log.i(LOG_TAG, "first frame of ${current.value.id} after ${System.currentTimeMillis() - asked} ms")
+                askedAt = 0
+            }
+
             override fun onPlayerError(error: PlaybackException) {
                 current.update { it.copy(problem = "This video stopped playing.", playing = false, loading = false) }
                 asked?.let { found.remove(it.id) }
@@ -129,7 +138,9 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         finding[id]?.let { return it }
         val search = scope.async {
             // Finding the streams can mean solving the service's challenge, which is real work: off the main thread.
+            val began = System.currentTimeMillis()
             val resolution = withContext(Dispatchers.Default) { engine.resolve(id, wishNow()) }
+            Log.i(LOG_TAG, "found $id in ${System.currentTimeMillis() - began} ms through ${(resolution as? Resolution.Playable)?.door?.key}")
             finding.remove(id)
             if (resolution is Resolution.Playable) {
                 found[id] = Found(resolution, System.currentTimeMillis())
@@ -153,6 +164,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
             return
         }
         asked = Ask(id, startSeconds, loop)
+        askedAt = System.currentTimeMillis()
         loading?.cancel()
         player.stop()
         player.clearMediaItems()
@@ -284,6 +296,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     }
 
     private companion object {
+        const val LOG_TAG = "Blazix"
         const val TICK_MS = 250L
 
         // Playback starts after one second of buffer instead of the default two and a half.
