@@ -344,7 +344,9 @@ struct PlayerOverlay: View {
         if let part = segments.first(where: { !skipped.contains($0.startMs) && now >= $0.startMs && now < $0.endMs - 500 }) {
             skipped.insert(part.startMs)
             playback.seek(to: Double(part.endMs) / 1000)
-            withAnimation { toast = part.category == "sponsor" ? "Skipped a sponsor" : "Skipped \(part.category.replacingOccurrences(of: "_", with: " "))" }
+            // The note says what was skipped, as the engine names each kind of marked part.
+            let what = SkipKind.Companion.shared.of(key: part.category)?.skipped ?? part.category.replacingOccurrences(of: "_", with: " ")
+            withAnimation { toast = "Skipped \(what)" }
             Task {
                 try? await Task.sleep(for: .seconds(2.5))
                 withAnimation { toast = nil }
