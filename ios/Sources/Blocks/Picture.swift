@@ -74,7 +74,7 @@ struct RemotePicture: View {
     }
 
     /// Decodes straight to the size needed: the bytes are small, a full-size bitmap isn't.
-    private static func decode(_ data: Data, maxPixels: Int) -> UIImage? {
+    nonisolated private static func decode(_ data: Data, maxPixels: Int) -> UIImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,

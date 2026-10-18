@@ -19,7 +19,7 @@ struct SettingsView: View {
     private let breaks: [(Int32, String)] = [(0, "Off"), (15, "Every 15 minutes"), (30, "Every 30 minutes"), (45, "Every 45 minutes"), (60, "Every hour"), (90, "Every 90 minutes"), (120, "Every 2 hours")]
     private let leaving: [(LeaveAction, String)] = [
         (LeaveAction.popup, "Picture in picture"),
-        (LeaveAction.pictureInPicture, "Picture in picture"),
+        (LeaveAction.pictureinpicture, "Picture in picture"),
         (LeaveAction.background, "Keep playing the sound"),
         (LeaveAction.pause, "Pause"),
     ]
@@ -39,7 +39,7 @@ struct SettingsView: View {
                 toggle("Even volume", "Quieten videos mastered louder than the rest", current.evenVolume) { on in prefs.update { $0.with(evenVolume: on) } }
                 picker("Double tap jumps", [Int32(5), 10, 15, 30].map { ($0, "\($0) seconds") }, current.seekSeconds) { s in prefs.update { $0.with(seekSeconds: s) } }
                 // iPhone floats videos over other apps in the system's own window, so the popup is picture in picture here.
-                picker("When you leave the app", Array(leaving.dropFirst()), current.onLeave == LeaveAction.popup ? LeaveAction.pictureInPicture : current.onLeave) { a in prefs.update { $0.with(onLeave: a) } }
+                picker("When you leave the app", Array(leaving.dropFirst()), current.onLeave == LeaveAction.popup ? LeaveAction.pictureinpicture : current.onLeave) { a in prefs.update { $0.with(onLeave: a) } }
             }
             Section("Feeds") {
                 toggle("Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only", current.shortsInFeeds) { on in prefs.update { $0.with(shortsInFeeds: on) } }

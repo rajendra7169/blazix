@@ -11,7 +11,7 @@ struct ExploreView: View {
     @Environment(\.colors) private var colors
     @State private var text = ""
     @State private var query: String?
-    @State private var options = SearchOptions(kind: .all, sort: .relevance, uploaded: .anyTime, length: .anyLength, features: [])
+    @State private var options = SearchOptions(kind: .all, sort: .relevance, uploaded: .anytime, length: .anylength, features: [])
     @State private var suggestions: [String] = []
     @FocusState private var typing: Bool
     @StateObject private var voice = VoiceSearch()
@@ -214,7 +214,7 @@ private struct FiltersSheet: View {
                     ForEach(features, id: \.1) { each, label in Chip(label: label, selected: draft.features.contains(each)) { draft = draft.toggling(feature: each) } }
                 }
                 HStack {
-                    Button("Reset") { draft = SearchOptions(kind: draft.kind, sort: .relevance, uploaded: .anyTime, length: .anyLength, features: []) }
+                    Button("Reset") { draft = SearchOptions(kind: draft.kind, sort: .relevance, uploaded: .anytime, length: .anylength, features: []) }
                         .font(TextStyle.label)
                         .foregroundStyle(colors.text)
                     Spacer()
@@ -241,33 +241,33 @@ private struct FiltersSheet: View {
 
 private let sorts: [(SearchSort, String)] = [
     (SearchSort.relevance, "Relevance"),
-    (SearchSort.uploadDate, "Newest"),
+    (SearchSort.uploaddate, "Newest"),
     (SearchSort.views, "Most viewed"),
     (SearchSort.rating, "Top rated"),
 ]
 
 private let uploaded: [(UploadedWithin, String)] = [
-    (UploadedWithin.anyTime, "Any time"),
-    (UploadedWithin.lastHour, "Last hour"),
+    (UploadedWithin.anytime, "Any time"),
+    (UploadedWithin.lasthour, "Last hour"),
     (UploadedWithin.today, "Today"),
-    (UploadedWithin.thisWeek, "This week"),
-    (UploadedWithin.thisMonth, "This month"),
-    (UploadedWithin.thisYear, "This year"),
+    (UploadedWithin.thisweek, "This week"),
+    (UploadedWithin.thismonth, "This month"),
+    (UploadedWithin.thisyear, "This year"),
 ]
 
 private let lengths: [(VideoLength, String)] = [
-    (VideoLength.anyLength, "Any length"),
-    (VideoLength.underFour, "Under 4 minutes"),
-    (VideoLength.fourToTwenty, "4 to 20 minutes"),
-    (VideoLength.overTwenty, "Over 20 minutes"),
+    (VideoLength.anylength, "Any length"),
+    (VideoLength.underfour, "Under 4 minutes"),
+    (VideoLength.fourtotwenty, "4 to 20 minutes"),
+    (VideoLength.overtwenty, "Over 20 minutes"),
 ]
 
 private let features: [(SearchFeature, String)] = [
     (SearchFeature.live, "Live"),
-    (SearchFeature.fourK, "4K"),
+    (SearchFeature.fourk, "4K"),
     (SearchFeature.hd, "HD"),
     (SearchFeature.subtitles, "Subtitles"),
-    (SearchFeature.creativeCommons, "Creative Commons"),
+    (SearchFeature.creativecommons, "Creative Commons"),
     (SearchFeature.video360, "360°"),
     (SearchFeature.hdr, "HDR"),
     (SearchFeature.vr180, "VR180"),

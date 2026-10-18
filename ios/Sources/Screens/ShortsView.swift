@@ -266,7 +266,9 @@ struct ShortPage: View {
 
     /// The comments come from the short's own page, opened the first time they are asked for.
     private func openComments() async {
-        if comments == nil, let key = (page ?? (try? await Services.engine.videoPage(id: id)) ?? nil)?.commentsKey {
+        var known = page
+        if comments == nil, known == nil { known = (try? await Services.engine.videoPage(id: id)) ?? nil }
+        if comments == nil, let key = known?.commentsKey {
             comments = CommentListModel(first: key)
         }
         showComments = comments != nil

@@ -190,8 +190,8 @@ struct WatchPage: View {
                         let state = downloads.label(video.id)
                         pill(state.1 ? "checkmark.circle" : "arrow.down.to.line", state.0, on: state.1)
                     }
+                    .buttonStyle(PressStyle())
                 }
-                .buttonStyle(PressStyle())
                 Button { saving = true } label: {
                     let kept = library.state.isInWatchLater(id: video.id) || library.state.myPlaylists.contains { $0.has(videoId: video.id) }
                     pill(kept ? "bookmark.fill" : "bookmark", kept ? "Saved" : "Save", on: kept)

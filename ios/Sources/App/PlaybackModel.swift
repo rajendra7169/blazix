@@ -193,11 +193,10 @@ final class PlaybackModel: NSObject, ObservableObject {
         let search = find(id)
         readying = Task { @MainActor in
             guard let playable = await search.value as? ResolutionPlayable, !Task.isCancelled, wanted == id else { return }
-            // An item made ahead for it is used; otherwise one is made now.
-            let made = prepared.firstIndex { $0.id == id }.map { prepared.remove(at: $0).item }
-            guard let item = made ?? (try? await Self.item(for: playable.choice, userAgent: playable.userAgent)),
-                  !Task.isCancelled, wanted == id
-            else { return }
+            // An item made ahead for it is used; otherwise one is made now. (Swift can't wait inside `??`.)
+            var made = prepared.firstIndex { $0.id == id }.map { prepared.remove(at: $0).item }
+            if made == nil { made = try? await Self.item(for: playable.choice, userAgent: playable.userAgent) }
+            guard let item = made, !Task.isCancelled, wanted == id else { return }
             let next = spare ?? AVPlayer()
             spare = next
             next.replaceCurrentItem(with: item)
@@ -302,7 +301,7 @@ final class PlaybackModel: NSObject, ObservableObject {
                 duration = Double(playable.info.lengthSeconds)
                 qualities = FormatChoiceKt.qualitiesFor(streams: playable.info.streams, wish: baseWish).map { $0.intValue }
                 quality = Self.height(of: playable.choice)
-                await start(playable, playable.choice, at: start)
+                await self.start(playable, playable.choice, at: start)
             } else if let broadcast = resolution as? ResolutionLive {
                 startLive(broadcast)
             } else if let refused = resolution as? ResolutionRefused {
@@ -316,8 +315,9 @@ final class PlaybackModel: NSObject, ObservableObject {
     private func start(_ playable: ResolutionPlayable, _ choice: FormatChoice, at seconds: Double) async {
         let wanted = "\(playable.info.id)"
         // An item prepared ahead for this video starts at once; otherwise one is made now.
-        let ready = prepared.firstIndex { $0.id == wanted }.map { prepared.remove(at: $0).item }
-        guard let item = ready ?? (try? await Self.item(for: choice, userAgent: playable.userAgent)) else {
+        var made = prepared.firstIndex { $0.id == wanted }.map { prepared.remove(at: $0).item }
+        if made == nil { made = try? await Self.item(for: choice, userAgent: playable.userAgent) }
+        guard let item = made else {
             return fail("This video can't be played right now.")
         }
         guard "\(playable.info.id)" == id else { return }
@@ -462,7 +462,7 @@ final class PlaybackModel: NSObject, ObservableObject {
             pip = AVPictureInPictureController(playerLayer: layer)
         }
         let leave = preferences?.current.onLeave
-        pip?.canStartPictureInPictureAutomaticallyFromInline = leave == LeaveAction.pictureInPicture || leave == LeaveAction.popup
+        pip?.canStartPictureInPictureAutomaticallyFromInline = leave == LeaveAction.pictureinpicture || leave == LeaveAction.popup
     }
 
     /// The app went to the background or came back: the sound carries on, or it pauses, as the settings say.
