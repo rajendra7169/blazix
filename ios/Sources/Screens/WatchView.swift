@@ -351,6 +351,8 @@ struct PlayerBox: View {
     var bare = false
     /// Crop the picture to fill the frame, as the small mini player does.
     var fill = false
+    /// The video's small pictures, shown over the seek bar while it is dragged.
+    var storyboard: Storyboard?
     @State private var controls = true
     @State private var width: CGFloat = 1
     @State private var height: CGFloat = 1
@@ -429,6 +431,7 @@ struct PlayerBox: View {
                     chapters: chapters,
                     replays: replays,
                     mostReplayed: mostReplayed,
+                    storyboard: storyboard,
                     onToggle: { playback.toggle() },
                     onSeek: { playback.seek(to: $0) }
                 )
@@ -560,6 +563,8 @@ struct PlayerControls: View {
     /// The layout and bar to draw, when not the ones the look and feel chose.
     var style: PlayerStyle?
     var seekStyle: SeekBarStyle?
+    /// The video's small pictures, shown over the seek bar while it is dragged.
+    var storyboard: Storyboard? = nil
     let onToggle: () -> Void
     let onSeek: (Double) -> Void
 
@@ -567,6 +572,16 @@ struct PlayerControls: View {
         let layout = style ?? appearance.player
         ZStack {
             Color.black.opacity(layout == PlayerStyle.minimal ? 0.26 : 0.38)
+            // The big buttons in the middle come first, so the picture over a dragged seek bar shows above them, as on Android.
+            if layout == PlayerStyle.classic {
+                HStack(spacing: 28) {
+                    if let previous = actions.onPrevious { RoundButton(.previous, label: "Previous", action: previous) }
+                    if !loading { RoundButton(playing ? .pause : .play, label: playing ? "Pause" : "Play", size: 64, action: onToggle) }
+                    if let next = actions.onNext { RoundButton(.next, label: "Next video", action: next) }
+                }
+            } else if layout == PlayerStyle.minimal, !loading {
+                RoundButton(playing ? .pause : .play, label: playing ? "Pause" : "Play", size: 56, action: onToggle)
+            }
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
                     if let minimize = actions.onMinimize { glyph(.down, "Minimise", minimize) }
@@ -614,15 +629,6 @@ struct PlayerControls: View {
                 }
             }
             .padding(.top, 4)
-            if layout == PlayerStyle.classic {
-                HStack(spacing: 28) {
-                    if let previous = actions.onPrevious { RoundButton(.previous, label: "Previous", action: previous) }
-                    if !loading { RoundButton(playing ? .pause : .play, label: playing ? "Pause" : "Play", size: 64, action: onToggle) }
-                    if let next = actions.onNext { RoundButton(.next, label: "Next video", action: next) }
-                }
-            } else if layout == PlayerStyle.minimal, !loading {
-                RoundButton(playing ? .pause : .play, label: playing ? "Pause" : "Play", size: 56, action: onToggle)
-            }
         }
     }
 
@@ -630,7 +636,7 @@ struct PlayerControls: View {
         if live {
             Spacer().frame(height: 12)
         } else {
-            SeekBar(position: position, duration: duration, segments: segments, chapters: chapters, replays: replays, playing: playing, style: seekStyle, onSeek: onSeek)
+            SeekBar(position: position, duration: duration, segments: segments, chapters: chapters, replays: replays, playing: playing, style: seekStyle, storyboard: storyboard, onSeek: onSeek)
         }
     }
 
@@ -705,6 +711,8 @@ struct SeekBar: View {
     /// On a page, such as the music player's, rather than over a picture: the track takes
     /// the text colour in place of white, and the bar runs to the page's margins.
     var onPage = false
+    /// The video's small pictures: while the bar is dragged, the one where the finger is rides above it.
+    var storyboard: Storyboard? = nil
     let onSeek: (Double) -> Void
     @State private var dragging: Double?
 
@@ -716,6 +724,7 @@ struct SeekBar: View {
         let dot: CGFloat = dragging == nil ? look.dotRest : look.dotHeld
         let waving = chosen == SeekBarStyle.wave && playing && dragging == nil
         let ink = onPage ? colors.text : Color.white
+        let inset: CGFloat = onPage ? 0 : 14
         GeometryReader { geometry in
             let width = geometry.size.width
             ZStack(alignment: .leading) {
@@ -767,10 +776,59 @@ struct SeekBar: View {
                         dragging = nil
                     }
             )
+            // While dragging, the picture of where the finger is rides above it, with its time: standing
+            // on the bar's foot, lifted clear of the finger, and kept inside the bar's ends.
+            .overlay(alignment: .bottomLeading) {
+                if let held = dragging, let storyboard, duration > 0 {
+                    let atMs = Int64(held * duration * 1000)
+                    let left = min(max(inset + width * held - previewWidth / 2, 0), max(width + inset * 2 - previewWidth, 0))
+                    StoryboardPreview(frame: storyboard.frameAt(positionMs: atMs, durationMs: Int64(duration * 1000)), time: durationText(atMs / 1000))
+                        .offset(x: left - inset, y: -previewLift)
+                }
+            }
         }
         .frame(height: 28)
-        .padding(.horizontal, onPage ? 0 : 14)
+        .padding(.horizontal, inset)
         .animation(.easeOut(duration: 0.15), value: dragging == nil)
+    }
+}
+
+/// The size of a seek-bar picture, and how far above the bar's foot it stands.
+private let previewWidth: CGFloat = 160
+private let previewHeight: CGFloat = 90
+private let previewLift: CGFloat = 30
+
+/// One picture of the video's storyboard, cut from its sheet, with the time it shows.
+private struct StoryboardPreview: View {
+    let frame: StoryboardFrame
+    let time: String
+
+    var body: some View {
+        let scale = previewWidth / CGFloat(max(frame.width, 1))
+        let sheetWidth = CGFloat(frame.sheetWidth) * scale
+        let sheetHeight = CGFloat(frame.sheetHeight) * scale
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        VStack(spacing: 4) {
+            ZStack(alignment: .topLeading) {
+                Color.black
+                // The whole sheet, moved so this picture sits in the window.
+                RemotePicture(url: URL(string: frame.url), points: max(sheetWidth, sheetHeight), placeholder: .black)
+                    .frame(width: sheetWidth, height: sheetHeight)
+                    .offset(x: -CGFloat(frame.x) * scale, y: -CGFloat(frame.y) * scale)
+            }
+            .frame(width: previewWidth, height: previewHeight, alignment: .topLeading)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Color.white, lineWidth: 2))
+            Text(time)
+                .font(TextStyle.label)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2)
+                .background(Color.black.opacity(0.6), in: Capsule())
+        }
+        .frame(width: previewWidth)
+        .fixedSize()
+        .allowsHitTesting(false)
     }
 }
 

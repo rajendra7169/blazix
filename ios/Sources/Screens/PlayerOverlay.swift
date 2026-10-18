@@ -24,6 +24,8 @@ struct PlayerOverlay: View {
     @State private var segments: [Segment] = []
     @State private var skipped: Set<Int64> = []
     @State private var lines: [CaptionLine] = []
+    /// The small pictures for the seek bar, found once per video.
+    @State private var storyboard: Storyboard?
     @State private var noted: (id: String, seconds: Int64) = ("", -1)
     @State private var dragStart: CGFloat?
     @State private var pulled: CGFloat = 0
@@ -39,6 +41,11 @@ struct PlayerOverlay: View {
             content(video)
                 .task(id: video.id) { await open(video) }
                 .task(id: video.id) { await fillRadio(after: video) }
+                .task(id: video.id) {
+                    storyboard = nil
+                    let found = (try? await Services.engine.captions.storyboard(id: video.id)) ?? nil
+                    if !Task.isCancelled { storyboard = found }
+                }
                 .onChange(of: sheet.expanded) { _, now in
                     withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { sheet.collapse = now ? 0 : 1 }
                 }
@@ -141,7 +148,7 @@ struct PlayerOverlay: View {
             PlayerBox(
                 id: video.id, actions: actions, fullscreen: whole, segments: segments, seekSeconds: Int(prefs.current.seekSeconds),
                 caption: caption, chapters: sheet.chapters, replays: sheet.replays, mostReplayed: sheet.mostReplayed,
-                bare: small, fill: small
+                bare: small, fill: small, storyboard: storyboard
             )
             .overlay { if !small { upNextCard(compact: !whole) } }
             .overlay { if moving { floatControls } }
