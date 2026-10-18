@@ -34,6 +34,8 @@ data class VideoPage(
     val related: Page,
     /** The key to the first page of comments, or null when they are off. */
     val commentsKey: String? = null,
+    /** How many comments there are, as the service words it, such as "436" or "1.2K". */
+    val commentsText: String? = null,
     /** For someone signed in: LIKE, DISLIKE or INDIFFERENT. */
     val likeStatus: String? = null,
     /** For someone signed in: whether they subscribe to the channel. */
@@ -105,6 +107,7 @@ internal fun readVideoPage(id: VideoId, answer: JsonElement): VideoPage? {
         related = readRelated(watch.arr("secondaryResults", "secondaryResults", "results").orEmpty()),
         commentsKey = blocks.firstOrNull { it.str("itemSectionRenderer", "sectionIdentifier") == "comment-item-section" }
             ?.arr("itemSectionRenderer", "contents")?.firstNotNullOfOrNull(::readNextKey),
+        commentsText = readCommentsText(answer),
         likeStatus = (like.find("likeStatus") as? JsonPrimitive)?.content,
         subscribed = (secondary.find("subscribeButtonRenderer").find("subscribed") as? JsonPrimitive)?.content == "true",
         chapters = readChapters(answer),
@@ -112,6 +115,14 @@ internal fun readVideoPage(id: VideoId, answer: JsonElement): VideoPage? {
         mostReplayedMs = readMostReplayed(answer),
     )
 }
+
+/** The comment count the service puts on the comments panel's header. */
+internal fun readCommentsText(answer: JsonElement): String? =
+    answer.arr("engagementPanels")?.firstNotNullOfOrNull { panel ->
+        panel.obj("engagementPanelSectionListRenderer")
+            ?.takeIf { it.str("panelIdentifier") == "engagement-panel-comments-section" }
+            ?.obj("header", "engagementPanelTitleHeaderRenderer", "contextualInfo")?.text()
+    }
 
 /** The heatmap the service sends with a page: one intensity for each equal stretch of the video. */
 private fun heatmapOf(answer: JsonElement): JsonObject? =

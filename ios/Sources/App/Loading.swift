@@ -106,21 +106,52 @@ extension PagedFeed where Empty == EmptyView {
     }
 }
 
-/// A shimmering stand-in for a feed while it loads, shaped like the cards that will arrive.
+/// A shimmering stand-in for a feed while it loads, shaped like the cards that will arrive
+/// in the chosen layout: large pictures from edge to edge, list rows, or a grid.
 struct FeedSkeleton: View {
+    @Environment(\.appearance) private var appearance
     var count = 3
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            ForEach(0..<count, id: \.self) { _ in
-                VStack(alignment: .leading, spacing: 10) {
-                    Shimmer().aspectRatio(16 / 9, contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
-                    HStack(spacing: 12) {
-                        Shimmer().frame(width: 36, height: 36).clipShape(Circle())
+        switch appearance.cards {
+        case CardLayout.list:
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(0..<(count * 2), id: \.self) { _ in
+                    HStack(alignment: .top, spacing: 12) {
+                        Shimmer().frame(width: 160, height: 90).clipShape(RoundedRectangle(cornerRadius: Corners.small, style: .continuous))
                         VStack(alignment: .leading, spacing: 8) {
                             Shimmer().frame(height: 14).clipShape(Capsule())
-                            Shimmer().frame(width: 140, height: 12).clipShape(Capsule())
+                            Shimmer().frame(width: 100, height: 12).clipShape(Capsule())
+                        }
+                        .padding(.top, 2)
+                    }
+                }
+            }
+        case CardLayout.grid:
+            VStack(alignment: .leading, spacing: 18) {
+                ForEach(0..<count, id: \.self) { _ in
+                    HStack(spacing: 12) {
+                        ForEach(0..<2, id: \.self) { _ in
+                            VStack(alignment: .leading, spacing: 8) {
+                                Shimmer().aspectRatio(16 / 9, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: Corners.small, style: .continuous))
+                                Shimmer().frame(height: 12).clipShape(Capsule())
+                            }
+                        }
+                    }
+                }
+            }
+        default:
+            VStack(alignment: .leading, spacing: 22) {
+                ForEach(0..<count, id: \.self) { _ in
+                    VStack(alignment: .leading, spacing: 10) {
+                        // As wide as the screen, like the cards themselves, with the words kept in from the edges.
+                        Shimmer().aspectRatio(16 / 9, contentMode: .fit).padding(.horizontal, -Gutter)
+                        HStack(spacing: 12) {
+                            Shimmer().frame(width: 36, height: 36).clipShape(Circle())
+                            VStack(alignment: .leading, spacing: 8) {
+                                Shimmer().frame(height: 14).clipShape(Capsule())
+                                Shimmer().frame(width: 140, height: 12).clipShape(Capsule())
+                            }
                         }
                     }
                 }

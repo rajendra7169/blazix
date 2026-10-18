@@ -149,4 +149,19 @@ class VideoPagesTest {
         assertEquals(listOf(1500L, 2500L), readMostReplayed(answer))
         assertEquals(emptyList(), readReplays(Json.parseToJsonElement("""{"contents":{}}""")))
     }
+
+    @Test
+    fun readsTheCommentCountFromTheCommentsPanel() {
+        val answer = Json.parseToJsonElement(
+            """
+            {"engagementPanels":[
+              {"engagementPanelSectionListRenderer":{"panelIdentifier":"engagement-panel-structured-description"}},
+              {"engagementPanelSectionListRenderer":{"panelIdentifier":"engagement-panel-comments-section",
+                "header":{"engagementPanelTitleHeaderRenderer":{"title":{"runs":[{"text":"Comments"}]},"contextualInfo":{"runs":[{"text":"1.2K"}]}}}}}
+            ]}
+            """,
+        )
+        assertEquals("1.2K", readCommentsText(answer))
+        assertEquals(null, readCommentsText(Json.parseToJsonElement("""{"engagementPanels":[]}""")))
+    }
 }

@@ -181,13 +181,10 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
     val mine = state.takeIf { it.id == id } ?: state.copy(loading = true, positionMs = 0, durationMs = 0)
     val actions = PlayerActions(
         onMinimize = { sheet.minimize() },
-        // Partway in, Previous starts the video again; at its start it goes back to the one before.
-        onPrevious = if (sheet.hasPrevious || mine.positionMs > RESTART_MS) {
-            {
-                if (playback.state.value.positionMs > RESTART_MS || !sheet.hasPrevious) playback.seekTo(0) else sheet.previous()
-            }
-        } else {
-            null
+        // Partway in, Previous starts the video again; at its start it goes back to the one before,
+        // or, with none before, starts this one again. Always there, as people expect it to be.
+        onPrevious = if (mine.live) null else {
+            { if (playback.state.value.positionMs > RESTART_MS || !sheet.hasPrevious) playback.seekTo(0) else sheet.previous() }
         },
         onFullscreen = { sheet.fullscreen = !sheet.fullscreen },
         onSettings = { settings = true },

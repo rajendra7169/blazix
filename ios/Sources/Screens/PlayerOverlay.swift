@@ -62,10 +62,11 @@ struct PlayerOverlay: View {
     @ViewBuilder private func content(_ video: VideoData) -> some View {
         let actions = PlayerActions(
             onMinimize: { sheet.minimize() },
-            // Partway in, Previous starts the video again; at its start it goes back to the one before.
-            onPrevious: sheet.hasPrevious || playback.position > 3 ? {
+            // Partway in, Previous starts the video again; at its start it goes back to the one before,
+            // or, with none before, starts this one again. Always there, as people expect it to be.
+            onPrevious: playback.live ? nil : {
                 if playback.position > 3 || !sheet.hasPrevious { playback.seek(to: 0) } else { sheet.previous() }
-            } : nil,
+            },
             onFullscreen: { sheet.fullscreen.toggle() },
             onSettings: { settings = true },
             onNext: sheet.next.map { _ in { sheet.advance() } },

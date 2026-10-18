@@ -185,18 +185,48 @@ fun LazyListScope.pagedFeed(
     }
 }
 
-/** A shimmering stand-in for a feed while it loads, shaped like the cards that will arrive. */
+/**
+ * A shimmering stand-in for a feed while it loads, shaped like the cards that will
+ * arrive in the chosen layout: large pictures from edge to edge, list rows, or a grid.
+ */
 @Composable
 fun FeedSkeleton(modifier: Modifier = Modifier, count: Int = 3) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(22.dp)) {
-        repeat(count) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Shimmer(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(BlazixShapes.card))
+    when (Blazix.appearance.cards) {
+        CardLayout.Large -> Column(modifier, verticalArrangement = Arrangement.spacedBy(22.dp)) {
+            repeat(count) {
+                // As wide as the screen, like the cards themselves, with the words kept in from the edges.
+                Column(Modifier.bleed(Gutter), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Shimmer(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                    Row(Modifier.padding(horizontal = Gutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Shimmer(Modifier.size(36.dp).clip(CircleShape))
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Shimmer(Modifier.fillMaxWidth(0.85f).height(14.dp).clip(BlazixShapes.pill))
+                            Shimmer(Modifier.width(140.dp).height(12.dp).clip(BlazixShapes.pill))
+                        }
+                    }
+                }
+            }
+        }
+        CardLayout.List -> Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            repeat(count * 2) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Shimmer(Modifier.size(36.dp).clip(CircleShape))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Shimmer(Modifier.fillMaxWidth(0.85f).height(14.dp).clip(BlazixShapes.pill))
-                        Shimmer(Modifier.width(140.dp).height(12.dp).clip(BlazixShapes.pill))
+                    Shimmer(Modifier.width(160.dp).aspectRatio(16f / 9f).clip(BlazixShapes.small))
+                    Column(Modifier.padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Shimmer(Modifier.fillMaxWidth(0.9f).height(14.dp).clip(BlazixShapes.pill))
+                        Shimmer(Modifier.fillMaxWidth(0.6f).height(12.dp).clip(BlazixShapes.pill))
+                    }
+                }
+            }
+        }
+        CardLayout.Grid -> Column(modifier, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            repeat(count) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    repeat(2) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Shimmer(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(BlazixShapes.small))
+                            Shimmer(Modifier.fillMaxWidth(0.9f).height(12.dp).clip(BlazixShapes.pill))
+                            Shimmer(Modifier.fillMaxWidth(0.6f).height(10.dp).clip(BlazixShapes.pill))
+                        }
                     }
                 }
             }

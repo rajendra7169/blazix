@@ -11,9 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -28,12 +31,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import com.blazify.video.core.Engine
+import com.blazify.video.core.browse.VideoPage
 import com.blazify.video.core.library.SavedVideo
 import com.blazify.video.ui.blocks.PrimaryButton
 import com.blazify.video.ui.blocks.Thumbnail
@@ -50,6 +60,7 @@ import com.blazify.video.ui.play.Playback
 import com.blazify.video.ui.play.PlayerState
 import com.blazify.video.ui.play.RoundButton
 import com.blazify.video.ui.theme.Blazix
+import com.blazify.video.ui.theme.BlazixShapes
 import kotlinx.coroutines.launch
 
 /** The short videos to swipe through: a starting point, then more as the person nears the end. */
@@ -150,7 +161,7 @@ fun ShortsScreen(startId: String?, navigator: Navigator) {
                 val scope = rememberCoroutineScope()
                 PrimaryButton("Try again", onClick = { scope.launch { queue.retry() } })
             }
-            else -> CircularProgressIndicator(Modifier.align(Alignment.Center).size(40.dp), color = Blazix.colors.accent, strokeWidth = 3.dp)
+            else -> ShortsSkeleton()
         }
         if (startId != null) RoundButton(BlazixIcons.Back, "Back", Modifier.padding(12.dp), 40) { navigator.back() }
     }
@@ -164,12 +175,10 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
     val mine = state.takeIf { it.id == id } ?: PlayerState(id = id, loading = true)
     var noted by remember { mutableStateOf(false) }
     var showComments by remember { mutableStateOf(false) }
-    // The comments come from the short's own page, read the first time they are opened.
-    val comments by produceState<CommentList?>(null, id, showComments) {
-        if (showComments && value == null) {
-            value = offScreen { services.engine.videoPage(id) }?.commentsKey?.let { CommentList(services.engine.comments, it) }
-        }
-    }
+    // The short's page: how many liked it and commented, and the way to its comments. The ones
+    // beside it are read too, so the counts are there before a swipe.
+    val page by produceState<VideoPage?>(null, id) { value = offScreen { services.engine.videoPage(id) } }
+    val comments = remember(page?.commentsKey) { page?.commentsKey?.let { CommentList(services.engine.comments, it) } }
     if (showComments) comments?.let { list -> CommentsSheet(list, onClose = { showComments = false }) }
     LaunchedEffect(active, mine.title) {
         val title = mine.title
@@ -184,17 +193,15 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
             .fillMaxSize()
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { if (active) playback.toggle() },
     ) {
-        Thumbnail(picture(id), Modifier.fillMaxSize(), shape = RectangleShape)
-        // The picture stays until the video starts, so swiping never shows a black screen.
+        // Its own upright picture until the video starts, so swiping never shows a black screen.
+        Poster(id, Modifier.fillMaxSize())
         if (active && (mine.playing || mine.positionMs > 0)) playback.Picture(Modifier.fillMaxSize(), fill = true)
         if (active && mine.problem != null) {
             Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(mine.problem, style = Blazix.type.body.copy(color = WHITE))
                 PrimaryButton("Try again", onClick = playback::retry)
             }
-        } else if (active && mine.loading) {
-            CircularProgressIndicator(Modifier.align(Alignment.Center).size(36.dp), color = Blazix.colors.accent, strokeWidth = 3.dp)
-        } else if (active && !mine.playing) {
+        } else if (active && !mine.loading && !mine.playing) {
             RoundButton(BlazixIcons.Play, "Play", Modifier.align(Alignment.Center), 64) { playback.toggle() }
         }
 
@@ -207,43 +214,107 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
                 .padding(start = 16.dp, top = 48.dp, end = 84.dp, bottom = 20.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                mine.channelName?.let { Text(it, style = Blazix.type.label.copy(color = WHITE), maxLines = 1) }
-                mine.title?.let { Text(it, style = Blazix.type.body.copy(color = WHITE), maxLines = 3, overflow = TextOverflow.Ellipsis) }
+                (mine.channelName ?: page?.channel?.name)?.let { Text(it, style = Blazix.type.label.copy(color = WHITE, shadow = SHADE), maxLines = 1) }
+                (mine.title ?: page?.title)?.let { Text(it, style = Blazix.type.body.copy(color = WHITE, shadow = SHADE), maxLines = 3, overflow = TextOverflow.Ellipsis) }
             }
         }
 
         Column(
-            Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            val saved = SavedVideo(id, mine.title ?: page?.title.orEmpty(), mine.channelName ?: page?.channel?.name, isShort = true, picture = picture(id))
             val liked = library.isLiked(id)
-            RoundButton(if (liked) BlazixIcons.HeartFilled else BlazixIcons.Heart, if (liked) "Liked" else "Like", Modifier, 52) {
-                services.library.toggleLike(SavedVideo(id, mine.title.orEmpty(), mine.channelName, isShort = true, picture = picture(id)))
+            ShortAction(if (liked) BlazixIcons.HeartFilled else BlazixIcons.Heart, if (liked) "Liked" else "Like", page?.likesText ?: "Like") {
+                services.library.toggleLike(saved)
             }
-            RoundButton(BlazixIcons.Comment, "Comments", Modifier, 52) { showComments = true }
+            ShortAction(BlazixIcons.Comment, "Comments", page?.commentsText ?: "Comments") { showComments = true }
+            ShortAction(BlazixIcons.Share, "Share", "Share") { services.share("https://youtube.com/shorts/$id") }
             val later = library.isInWatchLater(id)
-            RoundButton(if (later) BlazixIcons.Check else BlazixIcons.Later, "Watch later", Modifier, 52) {
-                services.library.toggleWatchLater(SavedVideo(id, mine.title.orEmpty(), mine.channelName, isShort = true, picture = picture(id)))
+            ShortAction(if (later) BlazixIcons.Check else BlazixIcons.Later, "Watch later", if (later) "Saved" else "Save") {
+                services.library.toggleWatchLater(saved)
             }
             services.downloads?.let { downloads ->
                 val (label, lit) = downloadLabel(id)
-                RoundButton(if (lit) BlazixIcons.Check else BlazixIcons.Offline, label, Modifier, 52) {
+                ShortAction(if (lit) BlazixIcons.Check else BlazixIcons.Offline, label, label) {
                     if (!lit) {
                         val best = services.preferences.current.downloadQuality.maxHeight ?: 0
-                        downloads.add(id, mine.title.orEmpty(), mine.channelName, picture(id), mine.durationMs / 1000, true, best, false)
+                        downloads.add(id, saved.title, saved.channelName, picture(id), mine.durationMs / 1000, true, best, false)
                     }
                 }
             }
         }
 
-        if (active && mine.durationMs > 0) {
+        // How far it has played, or, while it loads, a thin line running along the foot.
+        if (active && mine.loading && mine.problem == null) {
+            LinearProgressIndicator(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp),
+                color = Blazix.colors.accent,
+                trackColor = WHITE.copy(alpha = 0.2f),
+            )
+        } else if (active && mine.durationMs > 0) {
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(WHITE.copy(alpha = 0.25f))) {
                 Box(Modifier.fillMaxWidth((mine.positionMs.toFloat() / mine.durationMs).coerceIn(0f, 1f)).height(3.dp).background(Blazix.colors.accent))
             }
         }
     }
 }
+
+/** One of the buttons down the side of a short video, with its count or name under it. */
+@Composable
+private fun ShortAction(icon: ImageVector, label: String, under: String, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        RoundButton(icon, label, Modifier, 48, onClick)
+        Text(under, style = Blazix.type.label.copy(color = WHITE, fontSize = 12.sp, shadow = SHADE), maxLines = 1)
+    }
+}
+
+/** A short video's upright picture, or its wide one where it has no upright picture. */
+@Composable
+private fun Poster(id: String, modifier: Modifier) {
+    var url by remember(id) { mutableStateOf("https://i.ytimg.com/vi/$id/oardefault.jpg") }
+    AsyncImage(
+        model = url,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        onError = { if (!url.endsWith("hqdefault.jpg")) url = picture(id) },
+        modifier = modifier.background(Color(0xFF111114)),
+    )
+}
+
+/** The shape of the short videos while the first ones are found: the buttons, the words and a running line. */
+@Composable
+private fun ShortsSkeleton() {
+    val faint = WHITE.copy(alpha = 0.1f)
+    Box(Modifier.fillMaxSize().background(Color(0xFF111114))) {
+        Column(
+            Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            repeat(5) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(48.dp).clip(CircleShape).background(faint))
+                    Box(Modifier.width(28.dp).height(8.dp).clip(BlazixShapes.pill).background(faint))
+                }
+            }
+        }
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 84.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.width(120.dp).height(12.dp).clip(BlazixShapes.pill).background(faint))
+            Box(Modifier.fillMaxWidth(0.85f).height(12.dp).clip(BlazixShapes.pill).background(faint))
+            Box(Modifier.fillMaxWidth(0.55f).height(12.dp).clip(BlazixShapes.pill).background(faint))
+        }
+        LinearProgressIndicator(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp),
+            color = Blazix.colors.accent,
+            trackColor = WHITE.copy(alpha = 0.2f),
+        )
+    }
+}
+
+/** A soft shadow under white words, so they read over bright pictures too. */
+private val SHADE = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 6f)
 
 private fun picture(id: String) = "https://i.ytimg.com/vi/$id/hqdefault.jpg"
 

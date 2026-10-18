@@ -93,7 +93,7 @@ struct ShortsView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ProgressView().tint(colors.accent).scaleEffect(1.4).frame(maxWidth: .infinity, maxHeight: .infinity)
+                ShortsSkeleton()
             }
             if startId != nil {
                 Button { dismiss() } label: {
@@ -166,12 +166,15 @@ struct ShortPage: View {
     @State private var noted = false
     @State private var comments: CommentListModel?
     @State private var showComments = false
+    /// The short's page: how many liked it and commented, and the way to its comments.
+    @State private var page: VideoPage?
 
     var body: some View {
         let mine = active && playback.id == id
         ZStack {
+            // Its own upright picture until the video starts, or its wide one where it has none.
             Color.black.overlay {
-                RemotePicture(url: picture, points: 900, placeholder: .black)
+                RemotePicture(url: URL(string: "https://i.ytimg.com/vi/\(id)/oardefault.jpg"), points: 900, placeholder: .black, fallback: picture)
             }
             .clipped()
             // The picture stays until the video starts, so swiping never shows a black screen.
@@ -184,9 +187,7 @@ struct ShortPage: View {
                     PrimaryButton(label: "Try again") { playback.retry() }
                 }
                 .padding(32)
-            } else if active && (!mine || playback.loading) {
-                ProgressView().tint(colors.accent).scaleEffect(1.3)
-            } else if mine && !playback.playing {
+            } else if mine && !playback.loading && !playback.playing {
                 SwiftUI.Image(systemName: "play.fill")
                     .font(.system(size: 28, weight: .semibold))
                     .foregroundStyle(.white)
@@ -197,22 +198,29 @@ struct ShortPage: View {
                 Spacer()
                 HStack(alignment: .bottom, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
-                        if mine, let name = playback.channelName {
-                            Text(name).font(TextStyle.label).foregroundStyle(.white).lineLimit(1)
+                        if let name = (mine ? playback.channelName : nil) ?? page?.channel?.name {
+                            Text(name).font(TextStyle.label).foregroundStyle(.white).lineLimit(1).shadow(color: .black.opacity(0.6), radius: 3)
                         }
-                        if mine, let title = playback.title {
-                            Text(title).font(TextStyle.body).foregroundStyle(.white).lineLimit(3)
+                        if let title = (mine ? playback.title : nil) ?? page?.title {
+                            Text(title).font(TextStyle.body).foregroundStyle(.white).lineLimit(3).shadow(color: .black.opacity(0.6), radius: 3)
                         }
                     }
                     Spacer(minLength: 0)
-                    VStack(spacing: 16) {
+                    VStack(spacing: 14) {
                         let liked = library.state.isLiked(id: id)
-                        sideButton(liked ? "heart.fill" : "heart", liked ? "Liked" : "Like") { library.store.toggleLike(video: saved) }
-                        sideButton("bubble.left", "Comments") { Task { await openComments() } }
+                        sideButton(liked ? "heart.fill" : "heart", liked ? "Liked" : "Like", under: page?.likesText ?? "Like") { library.store.toggleLike(video: saved) }
+                        sideButton("bubble.left", "Comments", under: page?.commentsText ?? "Comments") { Task { await openComments() } }
+                        if let link = URL(string: "https://youtube.com/shorts/\(id)") {
+                            VStack(spacing: 4) {
+                                ShareLink(item: link) { sideCircle("arrowshape.turn.up.right") }
+                                    .accessibilityLabel("Share")
+                                sideLabel("Share")
+                            }
+                        }
                         let later = library.state.isInWatchLater(id: id)
-                        sideButton(later ? "checkmark" : "clock", "Watch later") { library.store.toggleWatchLater(video: saved) }
+                        sideButton(later ? "checkmark" : "clock", "Watch later", under: later ? "Saved" : "Save") { library.store.toggleWatchLater(video: saved) }
                         let download = downloads.label(id)
-                        sideButton(download.1 ? "checkmark.circle" : "arrow.down.to.line", download.0) {
+                        sideButton(download.1 ? "checkmark.circle" : "arrow.down.to.line", download.0, under: download.0) {
                             if !download.1 {
                                 let best = prefs.current.downloadQuality.maxHeight?.int32Value ?? 0
                                 downloads.downloads.add(id: id, title: playback.title ?? "", channelName: playback.channelName, picture: picture?.absoluteString, lengthSeconds: Int64(playback.duration), isShort: true, maxHeight: best, audioOnly: false)
@@ -222,7 +230,10 @@ struct ShortPage: View {
                 }
                 .padding(EdgeInsets(top: 48, leading: 16, bottom: 20, trailing: 12))
                 .background(LinearGradient(colors: [.clear, Color.black.opacity(0.7)], startPoint: .top, endPoint: .bottom))
-                if mine && playback.duration > 0 {
+                // While it loads a thin line runs along the foot; then it shows how far it has played.
+                if active && (!mine || playback.loading) && playback.problem == nil {
+                    RunningLine()
+                } else if mine && playback.duration > 0 {
                     GeometryReader { geometry in
                         ZStack(alignment: .leading) {
                             Rectangle().fill(Color.white.opacity(0.25))
@@ -235,6 +246,8 @@ struct ShortPage: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { if mine { playback.toggle() } }
+        // The ones beside it are read too, so the counts are there before a swipe.
+        .task(id: id) { page = (try? await Services.engine.videoPage(id: id)) ?? nil }
         .sheet(isPresented: $showComments) { if let comments { CommentsSheet(list: comments) } }
         .onChange(of: playback.title) { _, title in
             guard mine, let title, !noted else { return }
@@ -245,9 +258,9 @@ struct ShortPage: View {
 
     private var picture: URL? { URL(string: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg") }
 
-    /// The comments come from the short's own page, read the first time they are opened.
+    /// The comments come from the short's own page, opened the first time they are asked for.
     private func openComments() async {
-        if comments == nil, let key = ((try? await Services.engine.videoPage(id: id)) ?? nil)?.commentsKey {
+        if comments == nil, let key = (page ?? (try? await Services.engine.videoPage(id: id)) ?? nil)?.commentsKey {
             comments = CommentListModel(first: key)
         }
         showComments = comments != nil
@@ -257,14 +270,56 @@ struct ShortPage: View {
         SavedVideo(id: id, title: playback.id == id ? playback.title ?? "" : "", channelName: playback.id == id ? playback.channelName : nil, channelId: nil, lengthSeconds: nil, picture: picture?.absoluteString, isShort: true, positionSeconds: 0, at: 0)
     }
 
-    private func sideButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            SwiftUI.Image(systemName: symbol)
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 52, height: 52)
-                .background(Color.black.opacity(0.45), in: Circle())
+    /// One of the buttons down the side, with its count or name under it.
+    private func sideButton(_ symbol: String, _ label: String, under: String, action: @escaping () -> Void) -> some View {
+        VStack(spacing: 4) {
+            Button(action: action) { sideCircle(symbol) }
+                .accessibilityLabel(label)
+            sideLabel(under)
         }
-        .accessibilityLabel(label)
+    }
+
+    private func sideCircle(_ symbol: String) -> some View {
+        SwiftUI.Image(systemName: symbol)
+            .font(.system(size: 19, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 48, height: 48)
+            .background(Color.black.opacity(0.45), in: Circle())
+    }
+
+    private func sideLabel(_ text: String) -> some View {
+        Text(text)
+            .font(Typeface.sans(12, weight: 600))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .shadow(color: .black.opacity(0.6), radius: 3)
+    }
+}
+
+/// The shape of the short videos while the first ones are found: the buttons, the words and a running line.
+private struct ShortsSkeleton: View {
+    var body: some View {
+        let faint = Color.white.opacity(0.1)
+        ZStack(alignment: .bottom) {
+            Color(hex: 0x111114).ignoresSafeArea()
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Capsule().fill(faint).frame(width: 120, height: 12)
+                    Capsule().fill(faint).frame(width: 240, height: 12)
+                    Capsule().fill(faint).frame(width: 160, height: 12)
+                }
+                Spacer()
+                VStack(spacing: 14) {
+                    ForEach(0..<5, id: \.self) { _ in
+                        VStack(spacing: 6) {
+                            Circle().fill(faint).frame(width: 48, height: 48)
+                            Capsule().fill(faint).frame(width: 28, height: 8)
+                        }
+                    }
+                }
+            }
+            .padding(EdgeInsets(top: 0, leading: 16, bottom: 28, trailing: 12))
+            RunningLine()
+        }
     }
 }

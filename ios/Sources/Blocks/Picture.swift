@@ -25,12 +25,15 @@ struct RemotePicture: View {
     /// The longer side it is drawn at, in points, so it is decoded no larger.
     let points: CGFloat
     var placeholder: Color = .clear
+    /// Where to look instead when `url` has no picture, such as a video's wide picture for its upright one.
+    var fallback: URL?
     @State private var image: UIImage?
 
-    init(url: URL?, points: CGFloat, placeholder: Color = .clear) {
+    init(url: URL?, points: CGFloat, placeholder: Color = .clear, fallback: URL? = nil) {
         self.url = url
         self.points = points
         self.placeholder = placeholder
+        self.fallback = fallback
         _image = State(initialValue: url.flatMap { PictureCache.store.object(forKey: PictureCache.key($0, pixels: Self.pixels(points))) })
     }
 
@@ -49,17 +52,25 @@ struct RemotePicture: View {
 
     private func load() async {
         guard let url else { return }
+        if await load(url) { return }
+        if let fallback { _ = await load(fallback) }
+    }
+
+    /// Shows the picture at `address`, from memory or the web; false when there is none there.
+    private func load(_ address: URL) async -> Bool {
         let pixels = Self.pixels(points)
-        let key = PictureCache.key(url, pixels: pixels)
+        let key = PictureCache.key(address, pixels: pixels)
         if let kept = PictureCache.store.object(forKey: key) {
             image = kept
-            return
+            return true
         }
-        guard let (data, _) = try? await URLSession.shared.data(from: url) else { return }
+        guard let (data, response) = try? await URLSession.shared.data(from: address),
+              ((response as? HTTPURLResponse)?.statusCode ?? 200) < 400 else { return false }
         let decoded = await Task.detached(priority: .userInitiated) { Self.decode(data, maxPixels: pixels) }.value
-        guard let decoded, !Task.isCancelled else { return }
+        guard let decoded, !Task.isCancelled else { return false }
         PictureCache.store.setObject(decoded, forKey: key, cost: Int(decoded.size.width * decoded.size.height * decoded.scale * decoded.scale * 4))
         image = decoded
+        return true
     }
 
     /// Decodes straight to the size needed: the bytes are small, a full-size bitmap isn't.
