@@ -16,7 +16,7 @@ comes first. The UI is designed in parallel and built in phase 2.
 - [x] **Client profiles**: the "doors" the service accepts (client name,
   version, user agent, device details), in a fixed order. They live in a table
   that can later be updated from our own server without an app update.
-- [ ] **Player request**: ask for one video through one door, and read the
+- [x] **Player request**: ask for one video through one door, and read the
   answer into our own models: can it play and why not, the title, channel,
   length and thumbnails, every format, and the manifest links.
 - [ ] **Door probe**: a developer tool that asks every door for a test video
