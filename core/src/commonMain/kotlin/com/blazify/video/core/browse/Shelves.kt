@@ -1,13 +1,19 @@
 package com.blazify.video.core.browse
 
 import com.blazify.video.core.net.obj
+import com.blazify.video.core.net.str
 import com.blazify.video.core.net.text
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /** A titled row of items, the way topic pages and Home group them. */
-data class Shelf(val title: String, val items: List<Item>)
+data class Shelf(
+    val title: String,
+    val items: List<Item>,
+    /** The playlist the shelf shows, when it is one, which can be played or opened whole. */
+    val playlistId: String? = null,
+)
 
 /** The shapes the service draws a shelf with: the older list shelf, the grid shelf, and the short-video shelf. */
 private val SHELF_KEYS = setOf("shelfRenderer", "richShelfRenderer", "reelShelfRenderer")
@@ -28,7 +34,9 @@ internal fun readShelves(node: JsonElement?): List<Shelf> {
                 if (key != null) {
                     val shelf = element.getValue(key)
                     val items = collectItems(shelf).items
-                    if (items.isNotEmpty()) shelves += Shelf(shelf.obj("title").text().orEmpty(), items)
+                    // A shelf of a playlist opens that playlist's page; its id there has "VL" in front.
+                    val playlist = shelf.str("endpoint", "browseEndpoint", "browseId")?.takeIf { it.startsWith("VL") }?.removePrefix("VL")
+                    if (items.isNotEmpty()) shelves += Shelf(shelf.obj("title").text().orEmpty(), items, playlist)
                     return
                 }
                 element.values.forEach(::walk)

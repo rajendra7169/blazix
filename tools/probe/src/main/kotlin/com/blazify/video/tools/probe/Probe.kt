@@ -231,6 +231,23 @@ private suspend fun channel(id: String) {
         }
         first?.next?.let { println("  next page: ${engine.channels.more(it)?.items?.size} items") }
     }
+    println("verified ${page.verified} · links: ${page.linksText} · featured: ${page.featured?.title}")
+    println("home shelves: " + page.sections.joinToString { "${it.title} (${it.items.size}${if (it.playlistId != null) ", playlist" else ""})" })
+    println("tab kinds: " + page.tabs.joinToString { "${it.title}=${it.kind}" })
+    page.tabs.firstOrNull { it.kind == com.blazify.video.core.browse.ChannelTabKind.Videos }?.let { tab ->
+        val opened = engine.channels.open(id, tab)
+        println("sorts: " + opened?.sorts?.joinToString { "${it.title}${if (it.selected) "*" else ""}" })
+        opened?.sorts?.firstOrNull { !it.selected }?.let { sort ->
+            println("  ${sort.title} first: " + engine.channels.sorted(sort)?.items?.take(3)?.joinToString { (it as? Item.Video)?.title?.take(30).orEmpty() })
+        }
+    }
+    page.tabs.firstOrNull { it.kind == com.blazify.video.core.browse.ChannelTabKind.Posts }?.let { tab ->
+        val posts = engine.channels.posts(id, tab)
+        println("posts: ${posts?.posts?.size}, more: ${posts?.next != null}; first: ${posts?.posts?.firstOrNull()?.let { "${it.text.take(40)} · ${it.likesText} · ${it.commentsText} · ${it.images.size} pictures · video ${it.video?.title?.take(20)}" }}")
+    }
+    val about = engine.channels.about(page)
+    println("about: ${about?.joinedText} · ${about?.viewsText} · ${about?.country} · ${about?.address} · ${about?.links?.size} links, first ${about?.links?.firstOrNull()}")
+    println("search 'nodes': " + engine.channels.search(page, "nodes")?.items?.take(3)?.joinToString { (it as? Item.Video)?.title?.take(30).orEmpty() })
     engine.close()
 }
 
