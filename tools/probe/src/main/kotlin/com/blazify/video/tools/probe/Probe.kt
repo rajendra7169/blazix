@@ -4,6 +4,7 @@ import com.blazify.video.core.VideoId
 import com.blazify.video.core.net.Http
 import com.blazify.video.core.service.ClientProfiles
 import com.blazify.video.core.service.PlayerResult
+import com.blazify.video.core.service.PlayerScripts
 import com.blazify.video.core.service.PlayerService
 import com.blazify.video.core.service.StreamCheck
 import com.blazify.video.core.video.Playability
@@ -27,10 +28,13 @@ fun main(args: Array<String>) = runBlocking {
     val http = Http()
     val service = PlayerService(http)
     val check = StreamCheck(http)
+    val script = PlayerScripts(http).current()
+    println("player script ${script?.id ?: "not found"}, signature timestamp ${script?.signatureTimestamp ?: "-"}")
 
     for (door in ClientProfiles.defaults.profiles) {
         print("%-12s ".format(door.key))
-        when (val result = service.fetch(id, door)) {
+        val timestamp = script?.signatureTimestamp.takeIf { door.needsPlayerScript }
+        when (val result = service.fetch(id, door, signatureTimestamp = timestamp)) {
             is PlayerResult.Failed -> println("FAILED  ${result.problem}")
             is PlayerResult.Answered -> {
                 val info = result.info
