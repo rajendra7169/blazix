@@ -118,3 +118,17 @@ private fun bestAudio(streams: List<Stream>, wish: PlaybackWish): Stream? {
         )
         .first().first
 }
+
+/**
+ * The heights [streams] can play at on this device, best first, for the
+ * quality menu. A height is offered only when asking for it really gives a
+ * video that tall.
+ */
+fun qualitiesFor(streams: List<Stream>, wish: PlaybackWish): List<Int> =
+    streams.filter { it.kind != StreamKind.AUDIO }.mapNotNull { it.height }.distinct().sortedDescending().filter { height ->
+        when (val choice = chooseFormats(streams, wish.copy(maxHeight = height))) {
+            is FormatChoice.Separate -> choice.video.height == height
+            is FormatChoice.Combined -> choice.stream.height == height
+            else -> false
+        }
+    }
