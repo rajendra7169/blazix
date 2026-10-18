@@ -52,7 +52,7 @@ class Engine internal constructor(private val http: Http, private val account: A
     private val players = PlayerService(http)
     private val scripts = PlayerScripts(http)
     private val resolver = StreamResolver(players, scripts, StreamCheck(http), visitor, Challenges(runner))
-    private val web = WebApi(http, visitor, cookies = { account?.current?.cookies })
+    private val web = WebApi(http, visitor, country = feedCountry, cookies = { account?.current?.cookies })
 
     val search = Search(web)
     val videos = VideoPages(web, ::nowMillis)
@@ -61,14 +61,14 @@ class Engine internal constructor(private val http: Http, private val account: A
     val captions = CaptionService(http, players, scripts, visitor)
     val topics = Topics(web, ::nowMillis)
     val shorts = ShortsFeed(web, search)
-    val suggestions = Suggestions(http)
+    val suggestions = Suggestions(http, country = feedCountry)
     val home = HomeFeed(videos, playlists, topics, web, signedIn = { account?.current != null })
     val accounts = Accounts(web)
     val comments = Comments(web)
     val community = Community(http)
 
     /** The music side: home shelves, charts, moods, albums, artists, music search, radio and lyrics. */
-    val music = Music(MusicApi(http, visitor, cookies = { account?.current?.cookies }), http)
+    val music = Music(MusicApi(http, visitor, country = feedCountry, cookies = { account?.current?.cookies }), http)
 
     /** The signed-in person's actions, sent to their account. Use only while someone is signed in. */
     val actions = AccountActions(web, playlists)

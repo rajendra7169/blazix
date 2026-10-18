@@ -11,6 +11,7 @@ import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.util.Rational
@@ -110,6 +111,12 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch(Dispatchers.Default) { app.engine.warmUp() }
         // Whether leaving opens the picture-in-picture window depends on something playing.
         lifecycleScope.launch { playback.state.map { it.playing }.distinctUntilChanged().collect { refreshPictureInPicture() } }
+        // The screen stays on while a video plays with its sound, as it should for watching; a silent preview doesn't hold it.
+        lifecycleScope.launch {
+            playback.state.map { it.playing && !it.muted }.distinctUntilChanged().collect { watching ->
+                if (watching) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
         lifecycleScope.launch { snapshotFlow { shortShowing }.collect { refreshPictureInPicture() } }
         setContent {
             val wallpaper = remember { wallpaperSeed(this) }
