@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.blazify.video.core.Engine
 import com.blazify.video.core.library.SavedVideo
 import com.blazify.video.ui.blocks.PrimaryButton
+import com.blazify.video.ui.blocks.downloadLabel
 import com.blazify.video.ui.blocks.Thumbnail
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.rememberKept
@@ -212,6 +213,15 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
             val later = library.isInWatchLater(id)
             RoundButton(if (later) BlazixIcons.Check else BlazixIcons.Later, "Watch later", Modifier, 52) {
                 services.library.toggleWatchLater(SavedVideo(id, mine.title.orEmpty(), mine.channelName, isShort = true, picture = picture(id)))
+            }
+            services.downloads?.let { downloads ->
+                val (label, lit) = downloadLabel(id)
+                RoundButton(if (lit) BlazixIcons.Check else BlazixIcons.Offline, label, Modifier, 52) {
+                    if (!lit) {
+                        val best = services.preferences.current.downloadQuality.maxHeight ?: 0
+                        downloads.add(id, mine.title.orEmpty(), mine.channelName, picture(id), mine.durationMs / 1000, true, best, false)
+                    }
+                }
             }
         }
 
