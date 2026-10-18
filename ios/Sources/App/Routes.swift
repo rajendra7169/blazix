@@ -19,6 +19,15 @@ enum Route: Hashable {
     case lookAndFeel
     case buildingBlocks
     case engineTest
+    /// The music hub: moods, the music home's shelves, and music search.
+    case music
+    case musicAlbum(id: String, title: String?)
+    case musicArtist(id: String, name: String?)
+    case musicPlaylist(id: String, title: String?)
+    /// The playlists for one mood or genre.
+    case musicMood(Mood)
+    /// Everything a music shelf's "More" leads to.
+    case musicMore(browseId: String, title: String)
 
     /// The screen for whatever `item` is: a video (short ones in the short-video player), a channel or a playlist.
     static func of(_ item: any Item) -> Route? {

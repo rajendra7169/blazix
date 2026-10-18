@@ -175,6 +175,12 @@ private struct RouteView: View {
         case .lookAndFeel: LookAndFeelView()
         case .buildingBlocks: BuildingBlocksView()
         case .engineTest: TestScreen()
+        case .music: MusicHubView()
+        case .musicAlbum(let id, let title): MusicAlbumView(id: id, title: title)
+        case .musicArtist(let id, let name): MusicArtistView(id: id, name: name)
+        case .musicPlaylist(let id, let title): MusicPlaylistView(id: id, title: title)
+        case .musicMood(let mood): MusicMoodView(mood: mood)
+        case .musicMore(let browseId, let title): MusicMoreView(browseId: browseId, title: title)
         }
     }
 }
