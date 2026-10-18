@@ -1,0 +1,80 @@
+package com.blazify.video.core.browse
+
+import com.blazify.video.core.net.Http
+import io.ktor.client.request.get
+import io.ktor.client.request.parameter
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+
+/** How many liked and disliked a video, as estimated by the open Return YouTube Dislike project. */
+data class Votes(val likes: Long, val dislikes: Long)
+
+/** A part of a video that viewers marked on the open SponsorBlock project, such as a sponsor read. */
+data class Segment(val startMs: Long, val endMs: Long, val category: String)
+
+/**
+ * Help from open community projects: dislike counts, which the service no
+ * longer shows, and the parts of videos viewers marked to skip. Both are
+ * optional and can be turned off in Settings.
+ */
+class Community(private val http: Http) {
+
+    suspend fun votes(videoId: String): Votes? =
+        getJson("https://returnyoutubedislikeapi.com/votes") { parameter("videoId", videoId) }?.let(::readVotes)
+
+    /** The marked parts of [videoId] in [categories], such as "sponsor"; empty when there are none. */
+    suspend fun segments(videoId: String, categories: List<String>): List<Segment> =
+        getJson("https://sponsor.ajay.app/api/skipSegments") {
+            parameter("videoID", videoId)
+            parameter("categories", categories.joinToString(",", "[", "]") { "\"$it\"" })
+        }?.let(::readSegments).orEmpty()
+
+    private suspend fun getJson(url: String, query: io.ktor.client.request.HttpRequestBuilder.() -> Unit): JsonElement? =
+        try {
+            val response = http.client.get(url, query)
+            if (response.status.isSuccess()) Json.parseToJsonElement(response.bodyAsText()) else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+}
+
+internal fun readVotes(answer: JsonElement): Votes? {
+    val node = answer as? JsonObject ?: return null
+    val likes = (node["likes"] as? JsonPrimitive)?.longOrNull ?: return null
+    val dislikes = (node["dislikes"] as? JsonPrimitive)?.longOrNull ?: return null
+    return Votes(likes, dislikes)
+}
+
+internal fun readSegments(answer: JsonElement): List<Segment> =
+    (answer as? JsonArray).orEmpty().mapNotNull { entry ->
+        val node = entry as? JsonObject ?: return@mapNotNull null
+        val range = runCatching { node["segment"]!!.jsonArray }.getOrNull() ?: return@mapNotNull null
+        val start = range.getOrNull(0)?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+        val end = range.getOrNull(1)?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+        Segment((start * 1000).toLong(), (end * 1000).toLong(), node["category"]?.jsonPrimitive?.content.orEmpty())
+    }.sortedBy { it.startMs }
+
+/** 1234 as "1.2K", 3400000 as "3.4M", the way the service writes counts. */
+fun compactCount(count: Long): String = when {
+    count >= 1_000_000_000 -> shortened(count, 1_000_000_000) + "B"
+    count >= 1_000_000 -> shortened(count, 1_000_000) + "M"
+    count >= 1_000 -> shortened(count, 1_000) + "K"
+    else -> count.toString()
+}
+
+private fun shortened(count: Long, unit: Long): String {
+    val tenths = count * 10 / unit
+    return if (tenths >= 100 || tenths % 10 == 0L) (tenths / 10).toString() else "${tenths / 10}.${tenths % 10}"
+}
