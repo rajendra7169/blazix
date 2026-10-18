@@ -107,7 +107,11 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
         first = { loaded?.related ?: Page(emptyList(), null) },
         more = { services.engine.videos.moreRelated(it) },
     )
-    LaunchedEffect(loaded) { sheet.chapters = loaded?.chapters.orEmpty() }
+    LaunchedEffect(loaded) {
+        sheet.chapters = loaded?.chapters.orEmpty()
+        sheet.replays = loaded?.replays.orEmpty()
+        sheet.mostReplayedMs = loaded?.mostReplayedMs.orEmpty()
+    }
     LaunchedEffect(related.items) {
         // Videos not watched yet come first, so autoplay doesn't go round in circles.
         val seen = services.library.current.history.mapTo(HashSet()) { it.id }

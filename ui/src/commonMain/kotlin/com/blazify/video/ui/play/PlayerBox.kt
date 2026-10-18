@@ -42,6 +42,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -97,6 +98,8 @@ fun PlayerBox(
     caption: String? = null,
     chapters: List<Chapter> = emptyList(),
     upNext: UpNextCard? = null,
+    replays: List<Float> = emptyList(),
+    mostReplayedMs: List<Long> = emptyList(),
 ) {
     var controls by remember { mutableStateOf(true) }
     // In full screen, what a vertical swipe is changing and its level now, for the marker.
@@ -276,11 +279,24 @@ fun PlayerBox(
                                 modifier = Modifier.weight(1f),
                             )
                         }
+                        // The next moment viewers replay most, a tap away.
+                        val peak = mostReplayedMs.firstOrNull { it > state.positionMs + PEAK_AHEAD_MS }
+                        if (peak != null && !state.live) {
+                            Text(
+                                "Most replayed ▸",
+                                style = Blazix.type.label.copy(color = WHITE, fontSize = 12.sp),
+                                modifier = Modifier
+                                    .clip(BlazixShapes.pill)
+                                    .background(WHITE.copy(alpha = 0.16f))
+                                    .clickable { playback.seekTo(peak - PEAK_LEAD_MS) }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                        }
                         actions.onFullscreen?.let {
                             Glyph(if (fullscreen) BlazixIcons.ExitFullscreen else BlazixIcons.Fullscreen, if (fullscreen) "Leave full screen" else "Full screen", it)
                         }
                     }
-                    if (state.live) Spacer(Modifier.height(12.dp)) else SeekBar(state, playback::seekTo, segments = segments, chapters = chapters)
+                    if (state.live) Spacer(Modifier.height(12.dp)) else SeekBar(state, playback::seekTo, segments = segments, chapters = chapters, replays = replays)
                 }
             }
         }
@@ -293,7 +309,14 @@ fun PlayerBox(
  * it to jump there, or drag the dot.
  */
 @Composable
-fun SeekBar(state: PlayerState, onSeek: (Long) -> Unit, modifier: Modifier = Modifier, segments: List<Segment> = emptyList(), chapters: List<Chapter> = emptyList()) {
+fun SeekBar(
+    state: PlayerState,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    segments: List<Segment> = emptyList(),
+    chapters: List<Chapter> = emptyList(),
+    replays: List<Float> = emptyList(),
+) {
     var dragging by remember { mutableStateOf<Float?>(null) }
     val duration = state.durationMs.coerceAtLeast(1)
     val shown = (dragging ?: (state.positionMs.toFloat() / duration)).coerceIn(0f, 1f)
@@ -323,6 +346,21 @@ fun SeekBar(state: PlayerState, onSeek: (Long) -> Unit, modifier: Modifier = Mod
                 val thickness = (if (active) 6.dp else 4.dp).toPx()
                 val top = (size.height - thickness) / 2
                 val corner = CornerRadius(thickness / 2)
+                // How much each part is watched again, as a soft hill over the bar: faint at
+                // rest, clearer while dragging, so the best parts are easy to land on.
+                if (replays.size > 1) {
+                    val rise = REPLAY_RISE.toPx()
+                    val base = top - 2.dp.toPx()
+                    val hill = Path().apply {
+                        moveTo(0f, base)
+                        replays.forEachIndexed { index, intensity ->
+                            lineTo(size.width * (index + 0.5f) / replays.size, base - intensity * rise)
+                        }
+                        lineTo(size.width, base)
+                        close()
+                    }
+                    drawPath(hill, WHITE.copy(alpha = if (active) 0.32f else 0.12f))
+                }
                 drawRoundRect(WHITE.copy(alpha = 0.25f), Offset(0f, top), Size(size.width, thickness), corner)
                 drawRoundRect(WHITE.copy(alpha = 0.45f), Offset(0f, top), Size(size.width * loaded, thickness), corner)
                 segments.forEach { part ->
@@ -435,3 +473,12 @@ private fun BoxScope.UpNext(card: UpNextCard, compact: Boolean) {
         }
     }
 }
+
+/** How high the replay hill over the seek bar rises where a part is replayed most. */
+private val REPLAY_RISE = 22.dp
+
+/** A most-replayed moment is offered only when it is at least this far ahead. */
+private const val PEAK_AHEAD_MS = 5_000L
+
+/** Jumping to one starts a little before it, so it isn't missed. */
+private const val PEAK_LEAD_MS = 2_000L

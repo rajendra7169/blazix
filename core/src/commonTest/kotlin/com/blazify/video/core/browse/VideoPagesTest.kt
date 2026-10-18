@@ -123,4 +123,30 @@ class VideoPagesTest {
         assertEquals(listOf(Chapter("Opening", 0, null), Chapter("Second part", 95_000, "https://img.example/c2")), chapters)
         assertEquals(emptyList(), readChapters(Json.parseToJsonElement("{}")))
     }
+
+    @Test
+    fun readsHowMuchEachStretchIsReplayed() {
+        val answer = Json.parseToJsonElement(
+            """
+            {"frameworkUpdates":{"entityBatchUpdate":{"mutations":[
+              {"payload":{"commentEntityPayload":{}}},
+              {"payload":{"macroMarkersListEntity":{"markersList":{
+                "markerType":"MARKER_TYPE_HEATMAP",
+                "markers":[
+                  {"startMillis":"0","durationMillis":"1000","intensityScoreNormalized":0.25},
+                  {"startMillis":"1000","durationMillis":"1000","intensityScoreNormalized":1},
+                  {"startMillis":"2000","durationMillis":"1000","intensityScoreNormalized":0.5}
+                ],
+                "markersDecoration":{"timedMarkerDecorations":[
+                  {"decorationTimeMillis":2500,"label":{"runs":[{"text":"Most replayed"}]}},
+                  {"decorationTimeMillis":1500,"label":{"runs":[{"text":"Most replayed"}]}}
+                ]}
+              }}}}
+            ]}}}
+            """,
+        )
+        assertEquals(listOf(0.25f, 1f, 0.5f), readReplays(answer))
+        assertEquals(listOf(1500L, 2500L), readMostReplayed(answer))
+        assertEquals(emptyList(), readReplays(Json.parseToJsonElement("""{"contents":{}}""")))
+    }
 }

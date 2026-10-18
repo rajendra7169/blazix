@@ -69,7 +69,7 @@ struct PlayerOverlay: View {
         if sheet.fullscreen {
             ZStack {
                 Color.black.ignoresSafeArea()
-                PlayerBox(id: video.id, actions: actions, fullscreen: true, segments: segments, seekSeconds: Int(prefs.current.seekSeconds), caption: caption, chapters: sheet.chapters)
+                PlayerBox(id: video.id, actions: actions, fullscreen: true, segments: segments, seekSeconds: Int(prefs.current.seekSeconds), caption: caption, chapters: sheet.chapters, replays: sheet.replays, mostReplayed: sheet.mostReplayed)
                     .overlay { upNextCard(compact: false) }
                     .aspectRatio(16 / 9, contentMode: .fit)
             }
@@ -111,7 +111,7 @@ struct PlayerOverlay: View {
                 ZStack(alignment: .topLeading) {
                     Group {
                         if p < 0.5 {
-                            PlayerBox(id: video.id, actions: actions, segments: segments, seekSeconds: Int(prefs.current.seekSeconds), caption: caption, chapters: sheet.chapters)
+                            PlayerBox(id: video.id, actions: actions, segments: segments, seekSeconds: Int(prefs.current.seekSeconds), caption: caption, chapters: sheet.chapters, replays: sheet.replays, mostReplayed: sheet.mostReplayed)
                                 .overlay { upNextCard(compact: true) }
                         } else {
                             VideoSurface(player: playback.player, fill: true)

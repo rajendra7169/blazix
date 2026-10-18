@@ -81,6 +81,10 @@ class PlayerSheet {
     /** The open video's chapters, filled in by its page. */
     var chapters: List<Chapter> by mutableStateOf(emptyList())
 
+    /** How much each stretch of the open video is replayed, and its most replayed moments, filled in by its page. */
+    var replays: List<Float> by mutableStateOf(emptyList())
+    var mostReplayedMs: List<Long> by mutableStateOf(emptyList())
+
     /** Captions on for what is playing; starts from the setting. */
     var captions by mutableStateOf(false)
 
@@ -110,6 +114,8 @@ class PlayerSheet {
             entry = Entry(Screen.Watch(video))
             upNext = emptyList()
             chapters = emptyList()
+            replays = emptyList()
+            mostReplayedMs = emptyList()
             looping = false
         }
         expanded = true

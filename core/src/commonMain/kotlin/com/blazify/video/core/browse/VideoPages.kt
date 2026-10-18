@@ -10,6 +10,7 @@ import com.blazify.video.core.service.WebApi
 import com.blazify.video.core.video.Image
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
 
@@ -38,6 +39,13 @@ data class VideoPage(
     val subscribed: Boolean = false,
     /** The video's chapters, in order, when it has them. */
     val chapters: List<Chapter> = emptyList(),
+    /**
+     * How much each stretch of the video is played again, from 0 to 1, in equal
+     * stretches from start to end. Empty when the service has no measure yet.
+     */
+    val replays: List<Float> = emptyList(),
+    /** The moments the service marks as most replayed, in milliseconds, in order. */
+    val mostReplayedMs: List<Long> = emptyList(),
 )
 
 /** A named part of a video, from where it starts. */
@@ -96,8 +104,26 @@ internal fun readVideoPage(id: VideoId, answer: JsonElement): VideoPage? {
         likeStatus = (like.find("likeStatus") as? JsonPrimitive)?.content,
         subscribed = (secondary.find("subscribeButtonRenderer").find("subscribed") as? JsonPrimitive)?.content == "true",
         chapters = readChapters(answer),
+        replays = readReplays(answer),
+        mostReplayedMs = readMostReplayed(answer),
     )
 }
+
+/** The heatmap the service sends with a page: one intensity for each equal stretch of the video. */
+private fun heatmapOf(answer: JsonElement): JsonObject? =
+    answer.arr("frameworkUpdates", "entityBatchUpdate", "mutations")?.firstNotNullOfOrNull { mutation ->
+        mutation.obj("payload", "macroMarkersListEntity", "markersList")?.takeIf { it.str("markerType") == "MARKER_TYPE_HEATMAP" }
+    }
+
+internal fun readReplays(answer: JsonElement): List<Float> =
+    heatmapOf(answer)?.arr("markers").orEmpty().mapNotNull { marker ->
+        (marker.obj()?.get("intensityScoreNormalized") as? JsonPrimitive)?.content?.toFloatOrNull()?.coerceIn(0f, 1f)
+    }
+
+internal fun readMostReplayed(answer: JsonElement): List<Long> =
+    heatmapOf(answer)?.arr("markersDecoration", "timedMarkerDecorations").orEmpty().mapNotNull { decoration ->
+        (decoration.obj()?.get("decorationTimeMillis") as? JsonPrimitive)?.content?.toLongOrNull()
+    }.sorted()
 
 /** The chapters the player bar marks, from the page's player overlay. */
 internal fun readChapters(answer: JsonElement): List<Chapter> =

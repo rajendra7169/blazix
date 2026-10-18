@@ -28,6 +28,9 @@ final class PlayerSheetModel: ObservableObject {
     @Published var upNext: [VideoData] = []
     /// The open video's chapters, filled in by its page.
     @Published var chapters: [Chapter] = []
+    /// How much each stretch of the open video is replayed, from 0 to 1, and its most replayed moments in seconds.
+    @Published var replays: [Float] = []
+    @Published var mostReplayed: [Double] = []
     @Published var captions = false
     @Published var looping = false
     @Published private(set) var sleep = SleepTimer.off
@@ -41,6 +44,8 @@ final class PlayerSheetModel: ObservableObject {
             self.video = video
             upNext = []
             chapters = []
+            replays = []
+            mostReplayed = []
             looping = false
         }
         expanded = true

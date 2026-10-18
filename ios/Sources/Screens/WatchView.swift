@@ -240,6 +240,8 @@ struct WatchPage: View {
         related.seed(found.related)
         page = .ready(found)
         sheet.chapters = found.chapters
+        sheet.replays = found.replays.map { $0.floatValue }
+        sheet.mostReplayed = found.mostReplayedMs.map { Double($0.int64Value) / 1000 }
         disliked = found.likeStatus == "DISLIKE"
         if let key = found.commentsKey {
             let list = CommentListModel(first: key)
@@ -325,6 +327,9 @@ struct PlayerBox: View {
     var seekSeconds = 10
     var caption: String?
     var chapters: [Chapter] = []
+    var replays: [Float] = []
+    /// The moments viewers replay most, in seconds, for the jump button.
+    var mostReplayed: [Double] = []
     @State private var controls = true
     @State private var width: CGFloat = 1
     @State private var height: CGFloat = 1
@@ -496,6 +501,18 @@ struct PlayerBox: View {
                             .lineLimit(1)
                     }
                     Spacer()
+                    // The next moment viewers replay most, a tap away.
+                    if mine, !playback.live, let peak = mostReplayed.first(where: { $0 > playback.position + 5 }) {
+                        Button { playback.seek(to: peak - 2) } label: {
+                            Text("Most replayed ▸")
+                                .font(Typeface.sans(12, weight: 600))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(Color.white.opacity(0.16), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
                     if let full = actions.onFullscreen {
                         glyph(fullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", fullscreen ? "Leave full screen" : "Full screen", full)
                     }
@@ -504,7 +521,7 @@ struct PlayerBox: View {
                 if mine && playback.live {
                     Spacer().frame(height: 12)
                 } else {
-                    SeekBar(position: mine ? playback.position : 0, duration: mine ? playback.duration : 0, segments: segments, chapters: chapters) { playback.seek(to: $0) }
+                    SeekBar(position: mine ? playback.position : 0, duration: mine ? playback.duration : 0, segments: segments, chapters: chapters, replays: replays) { playback.seek(to: $0) }
                 }
             }
             .padding(.top, 4)
@@ -570,6 +587,8 @@ struct SeekBar: View {
     let duration: Double
     var segments: [Segment] = []
     var chapters: [Chapter] = []
+    /// How much each stretch is replayed, drawn as a soft hill over the bar.
+    var replays: [Float] = []
     let onSeek: (Double) -> Void
     @State private var dragging: Double?
 
@@ -580,6 +599,13 @@ struct SeekBar: View {
         GeometryReader { geometry in
             let width = geometry.size.width
             ZStack(alignment: .leading) {
+                // How much each part is watched again: faint at rest, clearer while dragging.
+                if replays.count > 1 {
+                    ReplayHill(replays: replays)
+                        .fill(Color.white.opacity(dragging == nil ? 0.12 : 0.32))
+                        .frame(width: width, height: 22)
+                        .offset(y: -(thick / 2 + 13))
+                }
                 Capsule().fill(Color.white.opacity(0.25)).frame(height: thick)
                 ForEach(Array(segments.enumerated()), id: \.offset) { _, part in
                     let start = duration > 0 ? Double(part.startMs) / 1000 / duration : 0
@@ -677,5 +703,22 @@ struct LivePill: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
         .background(Color(hex: 0xE53935), in: Capsule())
+    }
+}
+
+/// A hill whose height at each point is how much that part of the video is replayed.
+struct ReplayHill: Shape {
+    let replays: [Float]
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+        for (index, intensity) in replays.enumerated() {
+            let x = rect.width * (CGFloat(index) + 0.5) / CGFloat(replays.count)
+            path.addLine(to: CGPoint(x: x, y: rect.maxY - CGFloat(intensity) * rect.height))
+        }
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.closeSubpath()
+        return path
     }
 }
