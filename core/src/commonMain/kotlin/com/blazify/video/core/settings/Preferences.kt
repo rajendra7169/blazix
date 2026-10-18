@@ -70,6 +70,9 @@ data class Preferences(
     // Privacy
     val pauseHistory: Boolean = false,
     val keepSearches: Boolean = true,
+    // Wellbeing
+    /** After this many minutes of watching, pause and suggest a break; 0 never does. */
+    val breakMinutes: Int = 0,
 )
 
 /** Keeps the person's settings, shared by every platform. */

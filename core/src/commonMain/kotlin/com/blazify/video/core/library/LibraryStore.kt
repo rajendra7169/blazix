@@ -24,7 +24,18 @@ data class LibraryState(
     val hiddenVideos: List<String> = emptyList(),
     /** Channels the person asked not to be recommended, by id. Feeds leave their videos out. */
     val hiddenChannels: List<String> = emptyList(),
+    /**
+     * Seconds spent watching on each day, by the day's number counted from the
+     * first of January 1970 in the person's own time. Only the last five weeks.
+     */
+    val watchedSeconds: Map<Long, Long> = emptyMap(),
 ) {
+    /** Seconds watched on [day]. */
+    fun watchedOn(day: Long): Long = watchedSeconds[day] ?: 0
+
+    /** Seconds watched in the seven days that end with [day]. */
+    fun watchedInWeekTo(day: Long): Long = (day - 6..day).sumOf { watchedOn(it) }
+
     /** Whether a feed should leave out the video [id] from the channel [channelId]. */
     fun isHidden(id: String, channelId: String?): Boolean = id in hiddenVideos || (channelId != null && channelId in hiddenChannels)
 
@@ -92,6 +103,12 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
     }
 
     fun clearSearches() = change { it.copy(searches = emptyList()) }
+
+    /** Counts [seconds] more of watching on [day], the local day's number from 1970, letting go of days over five weeks old. */
+    fun addWatchTime(day: Long, seconds: Long) = change { library ->
+        val kept = library.watchedSeconds.filterKeys { it > day - WATCH_DAYS_KEPT }
+        library.copy(watchedSeconds = kept + (day to (kept[day] ?: 0) + seconds))
+    }
 
     /** Leaves the video [id] out of feeds from now on. */
     fun notInterested(id: String) = change { if (id in it.hiddenVideos) it else it.copy(hiddenVideos = (listOf(id) + it.hiddenVideos).take(HIDDEN_SIZE)) }
@@ -185,6 +202,7 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
         /** Enough to find last month's videos again without the stored value growing without end. */
         const val HISTORY_SIZE = 500
         const val SEARCHES_SIZE = 20
+        const val WATCH_DAYS_KEPT = 35
         const val HIDDEN_SIZE = 1000
     }
 }

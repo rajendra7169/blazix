@@ -15,6 +15,7 @@ struct SettingsView: View {
         (Quality.automatic, "Auto"), (Quality.p2160, "2160p"), (Quality.p1440, "1440p"), (Quality.p1080, "1080p"),
         (Quality.p720, "720p"), (Quality.p480, "480p"), (Quality.p360, "360p"),
     ]
+    private let breaks: [(Int32, String)] = [(0, "Off"), (15, "Every 15 minutes"), (30, "Every 30 minutes"), (45, "Every 45 minutes"), (60, "Every hour"), (90, "Every 90 minutes"), (120, "Every 2 hours")]
     private let leaving: [(LeaveAction, String)] = [
         (LeaveAction.popup, "Picture in picture"),
         (LeaveAction.pictureInPicture, "Picture in picture"),
@@ -66,6 +67,9 @@ struct SettingsView: View {
                 toggle("Keep searches", "Remember what you search for, to find it again", current.keepSearches) { on in prefs.update { $0.with(keepSearches: on) } }
                 Button("Clear history") { clearing = "history" }.foregroundStyle(colors.accent)
                 Button("Clear searches") { clearing = "searches" }.foregroundStyle(colors.accent)
+            }
+            Section("Wellbeing") {
+                picker("Remind me to take a break", breaks, current.breakMinutes) { m in prefs.update { $0.with(breakMinutes: m) } }
             }
             Section("More") {
                 Button("Look & feel") { open(.lookAndFeel) }.foregroundStyle(colors.text)

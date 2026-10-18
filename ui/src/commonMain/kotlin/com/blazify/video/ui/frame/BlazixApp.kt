@@ -80,6 +80,7 @@ fun BlazixApp(
         }
         val prefs = rememberPreferences()
         LaunchedEffect(prefs.blockedWords, prefs.hideMembersOnly) { feedRules.value = prefs.feedRules() }
+        WatchTime()
         var menu by remember { mutableStateOf<Item.Video?>(null) }
         // Signed in, the account's library joins the device's once each time the app opens.
         LaunchedEffect(services) { if (services.engine.signedIn) services.engine.syncAccount(services.library) }

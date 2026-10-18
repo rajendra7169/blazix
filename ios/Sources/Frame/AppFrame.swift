@@ -33,6 +33,8 @@ struct AppFrame: View {
     @EnvironmentObject private var playback: PlaybackModel
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var sheet: PlayerSheetModel
+    @EnvironmentObject private var prefs: PreferencesModel
+    @State private var breakDue = false
     @Environment(\.colors) private var colors
     @Environment(\.appearance) private var appearance
     @Environment(\.scenePhase) private var phase
@@ -76,6 +78,32 @@ struct AppFrame: View {
         .task {
             // Signed in, the account's library joins the phone's once each time the app opens.
             if Services.engine.signedIn { _ = try? await Services.engine.syncAccount(library: library.store) }
+        }
+        .task { await countWatchTime() }
+        .alert("Time for a break?", isPresented: $breakDue) {
+            Button("Keep watching") { playback.play() }
+            Button("Not now", role: .cancel) {}
+        } message: {
+            Text("You've been watching for \(prefs.current.breakMinutes) minutes. The video is paused for now.")
+        }
+    }
+
+    /// Counts the time spent watching, by day, whatever is playing; silent previews don't
+    /// count. When the person asked for a break after so many minutes, playing pauses
+    /// once they are reached and asks whether to go on.
+    private func countWatchTime() async {
+        var sinceBreak: Int64 = 0
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(30))
+            guard playback.playing, !playback.muted else { continue }
+            library.store.addWatchTime(day: localDay(), seconds: 30)
+            sinceBreak += 30
+            let limit = Int64(prefs.current.breakMinutes)
+            if limit > 0, sinceBreak >= limit * 60 {
+                playback.pause()
+                breakDue = true
+                sinceBreak = 0
+            }
         }
     }
 
@@ -177,4 +205,17 @@ struct BottomBar: View {
         }
         .background(colors.bar.ignoresSafeArea(edges: .bottom))
     }
+}
+
+/// Today's number, counted in days from the first of January 1970 in the person's own time.
+func localDay() -> Int64 {
+    Int64(floor((Date().timeIntervalSince1970 + Double(TimeZone.current.secondsFromGMT())) / 86_400))
+}
+
+/// A length of time watched, such as "1 h 5 min" or "40 min".
+func watchedText(_ seconds: Int64) -> String {
+    let minutes = seconds / 60
+    if minutes < 1 { return "under a minute" }
+    if minutes < 60 { return "\(minutes) min" }
+    return "\(minutes / 60) h \(minutes % 60) min"
 }

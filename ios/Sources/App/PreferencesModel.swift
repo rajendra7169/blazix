@@ -49,7 +49,8 @@ extension Preferences {
         downloadQuality: Quality? = nil,
         downloadOnMobile: Bool? = nil,
         pauseHistory: Bool? = nil,
-        keepSearches: Bool? = nil
+        keepSearches: Bool? = nil,
+        breakMinutes: Int32? = nil
     ) -> Preferences {
         doCopy(
             autoplay: autoplay ?? self.autoplay,
@@ -73,7 +74,8 @@ extension Preferences {
             downloadQuality: downloadQuality ?? self.downloadQuality,
             downloadOnMobile: downloadOnMobile ?? self.downloadOnMobile,
             pauseHistory: pauseHistory ?? self.pauseHistory,
-            keepSearches: keepSearches ?? self.keepSearches
+            keepSearches: keepSearches ?? self.keepSearches,
+            breakMinutes: breakMinutes ?? self.breakMinutes
         )
     }
 }

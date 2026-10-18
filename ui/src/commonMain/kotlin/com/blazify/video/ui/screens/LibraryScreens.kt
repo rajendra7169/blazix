@@ -60,11 +60,13 @@ import com.blazify.video.ui.blocks.videosText
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.SavedList
 import com.blazify.video.ui.frame.Screen
+import com.blazify.video.ui.frame.localDay
 import com.blazify.video.ui.frame.rememberAccount
 import com.blazify.video.ui.frame.rememberDownloads
 import com.blazify.video.ui.frame.rememberKept
 import com.blazify.video.ui.frame.rememberLibrary
 import com.blazify.video.ui.frame.services
+import com.blazify.video.ui.frame.watchedText
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
@@ -139,6 +141,13 @@ fun LibraryScreen(navigator: Navigator, devTools: (@Composable () -> Unit)?) {
                 PlaceRow(BlazixIcons.Person, "Account", account?.name ?: if (account != null) "Signed in" else "Not signed in", { navigator.open(Screen.Account) })
                 PlaceRow(BlazixIcons.Palette, "Look & feel", "Theme, colours, layout and motion", { navigator.open(Screen.LookAndFeel) })
                 PlaceRow(BlazixIcons.Settings, "Settings", "Playing, feeds, downloads and privacy", { navigator.open(Screen.Settings) })
+                val today = localDay()
+                PlaceRow(
+                    BlazixIcons.Later,
+                    "Time watched",
+                    "Today ${watchedText(library.watchedOn(today))} · this week ${watchedText(library.watchedInWeekTo(today))}",
+                    { navigator.open(Screen.Settings) },
+                )
             }
         }
         item("developer-title") { SectionHeader("While Blazix is being built", Modifier.padding(top = 4.dp)) }

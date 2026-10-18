@@ -71,6 +71,11 @@ struct LibraryView: View {
                     PlaceRow(symbol: "person.crop.circle", title: "Account", detail: account.account.map { $0.name ?? "Signed in" } ?? "Not signed in") { open(.account) }
                     PlaceRow(symbol: "paintpalette", title: "Look & feel", detail: "Theme, colours, layout and motion") { open(.lookAndFeel) }
                     PlaceRow(symbol: "gearshape", title: "Settings", detail: "Playing, feeds, downloads and privacy") { open(.settings) }
+                    PlaceRow(
+                        symbol: "clock",
+                        title: "Time watched",
+                        detail: "Today \(watchedText(library.state.watchedOn(day: localDay()))) · this week \(watchedText(library.state.watchedInWeekTo(day: localDay())))"
+                    ) { open(.settings) }
                 }
                 SectionHeader(title: "While Blazix is being built").padding(.top, 4)
                 CardGroup {

@@ -141,6 +141,14 @@ fun SettingsScreen(navigator: Navigator) {
                     ValueRow("Clear searches", null) { clearing = "searches" }
                 }
             }
+            item("wellbeing") { SectionHeader("Wellbeing", Modifier.padding(top = 8.dp)) }
+            item("wellbeing-rows") {
+                Card {
+                    ValueRow("Remind me to take a break", if (prefs.breakMinutes == 0) "Off" else "Every ${prefs.breakMinutes} min") {
+                        picker = Picker("Remind me to take a break", BREAKS, prefs.breakMinutes) { m -> update { it.copy(breakMinutes = m) } }
+                    }
+                }
+            }
             item("more") { SectionHeader("More", Modifier.padding(top = 8.dp)) }
             item("more-rows") {
                 Card {
@@ -265,3 +273,6 @@ private fun BlockedWordsSheet(words: List<String>, onChange: (List<String>) -> U
         }
     }
 }
+
+private val BREAKS = listOf(Choice(0, "Off", "Never pause for a break")) +
+    listOf(15, 30, 45, 60, 90, 120).map { Choice(it, "Every $it minutes", "Pause and ask after $it minutes of watching") }
