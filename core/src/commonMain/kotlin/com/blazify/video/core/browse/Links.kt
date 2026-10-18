@@ -25,6 +25,9 @@ sealed interface Link {
             if (id == null) {
                 list?.let { return Playlist(it) }
                 Regex("""/channel/(UC[\w-]{22})""").find(link)?.groupValues?.get(1)?.let { return Channel(it) }
+                // A handle or an old channel address: opened by name, and the channel page asks the service whose it is.
+                Regex("""youtube\.com/(@[\w.\-]+|c/[\w.\-]+|user/[\w.\-]+)""").find(link)?.groupValues?.get(1)?.let { return Channel(it) }
+                Regex("""^(@[\w.\-]+)$""").find(link)?.groupValues?.get(1)?.let { return Channel(it) }
                 return null
             }
             val picture = listOf(Image("https://i.ytimg.com/vi/${id.value}/hqdefault.jpg", null, null))

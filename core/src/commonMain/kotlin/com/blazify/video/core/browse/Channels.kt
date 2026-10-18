@@ -99,21 +99,43 @@ class Channels(private val api: WebApi, now: () -> Long = { 0 }) {
     // A channel opened again soon after shows at once.
     private val recent = Recent<String, ChannelPage>(CHANNELS_KEPT, CHANNEL_KEEP_MS, now)
 
-    suspend fun get(id: String): ChannelPage? =
-        recent.get(id) { api.call("browse") { put("browseId", id) }?.let { readChannelPage(id, it) } }
+    suspend fun get(id: String): ChannelPage? {
+        val channel = resolve(id) ?: return null
+        return recent.get(channel) { api.call("browse") { put("browseId", channel) }?.let { readChannelPage(channel, it) } }
+    }
 
     /** The first page of [tab] on the channel [id]. */
     suspend fun tab(id: String, tab: ChannelTab): Page? = open(id, tab)?.page
 
     /** The first page of [tab] on the channel [id], with the orders it can be shown in. */
-    suspend fun open(id: String, tab: ChannelTab): ChannelTabPage? =
-        api.call("browse") {
-            put("browseId", id)
+    suspend fun open(id: String, tab: ChannelTab): ChannelTabPage? {
+        val channel = resolve(id) ?: return null
+        return api.call("browse") {
+            put("browseId", channel)
             put("params", tab.key)
         }?.let { answer ->
             val content = selectedTab(answer)
             ChannelTabPage(collectItems(content), readSorts(content))
         }
+    }
+
+    // Channels named by their handle or an old address, such as "@name", "c/name" or "user/name", and the ids they are.
+    private val handles = mutableMapOf<String, String>()
+
+    /**
+     * The channel id for [id]: itself when it is one, else what the service says the handle
+     * or old address it is stands for, asked once and remembered. Null when it stands for nothing.
+     */
+    private suspend fun resolve(id: String): String? {
+        if (id.startsWith("UC")) return id
+        handles[id]?.let { return it }
+        val found = api.call("navigation/resolve_url") { put("url", "https://www.youtube.com/${id.removePrefix("/")}") }
+            ?.obj("endpoint", "browseEndpoint")?.str("browseId")
+            ?.takeIf { it.startsWith("UC") }
+            ?: return null
+        handles[id] = found
+        return found
+    }
 
     /** The tab shown in the order [sort], from its first page. */
     suspend fun sorted(sort: ChannelSort): Page? = more(sort.key)
@@ -131,11 +153,13 @@ class Channels(private val api: WebApi, now: () -> Long = { 0 }) {
     }
 
     /** The first page of the channel [id]'s posts, from its [tab] of them. */
-    suspend fun posts(id: String, tab: ChannelTab): PostPage? =
-        api.call("browse") {
-            put("browseId", id)
+    suspend fun posts(id: String, tab: ChannelTab): PostPage? {
+        val channel = resolve(id) ?: return null
+        return api.call("browse") {
+            put("browseId", channel)
             put("params", tab.key)
         }?.let { readPosts(selectedTab(it)) }
+    }
 
     /** The posts after the page whose [PostPage.next] key is [next]. */
     suspend fun morePosts(next: String): PostPage? =
