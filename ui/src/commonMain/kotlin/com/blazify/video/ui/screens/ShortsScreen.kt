@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.blazify.video.core.Engine
+import com.blazify.video.core.browse.ShortsPage
 import com.blazify.video.core.browse.VideoPage
 import com.blazify.video.core.library.SavedVideo
 import com.blazify.video.ui.blocks.PrimaryButton
@@ -50,6 +51,7 @@ import com.blazify.video.ui.blocks.Thumbnail
 import com.blazify.video.ui.blocks.downloadLabel
 import com.blazify.video.ui.blocks.offScreen
 import com.blazify.video.ui.frame.Navigator
+import com.blazify.video.ui.frame.note
 import com.blazify.video.ui.frame.rememberKept
 import com.blazify.video.ui.frame.rememberLibrary
 import com.blazify.video.ui.frame.services
@@ -88,6 +90,7 @@ class ShortsQueue internal constructor(private val engine: Engine, private val s
             val page = offScreen { engine.shorts.after(seed) }
             ids = (listOf(seed) + page?.ids.orEmpty()).distinct()
             next = page?.next
+            page?.let(::noteAdverts)
         } finally {
             busy = false
         }
@@ -101,10 +104,15 @@ class ShortsQueue internal constructor(private val engine: Engine, private val s
             offScreen { engine.shorts.more(key) }?.let { page ->
                 ids = (ids + page.ids).distinct()
                 next = page.next
+                noteAdverts(page)
             }
         } finally {
             busy = false
         }
+    }
+
+    private fun noteAdverts(page: ShortsPage) {
+        if (page.adverts > 0) note("left ${page.adverts} adverts out of ${page.adverts + page.ids.size} short videos")
     }
 
     internal suspend fun retry() {

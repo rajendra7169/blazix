@@ -31,6 +31,26 @@ class ShortsFeedTest {
     }
 
     @Test
+    fun leavesOutTheAdvertsSlippedInAmongTheShorts() {
+        val page = readShortsPage(
+            Json.parseToJsonElement(
+                """
+                {"entries":[
+                  {"command":{"reelWatchEndpoint":{"videoId":"Ab3_dE-6gH9"}}},
+                  {"command":{"reelWatchEndpoint":{"videoId":"Ad0_aD-0aD0","adClientParams":{"isAd":true}}}},
+                  {"adSlotRenderer":{},"command":{"reelWatchEndpoint":{"videoId":"Ad1_aD-1aD1"}}},
+                  {"command":{"reelWatchEndpoint":{"videoId":"Ad2_aD-2aD2","overlay":{"reelPlayerOverlayRenderer":
+                    {"badge":{"metadataBadgeRenderer":{"label":"Sponsored"}}}}}}},
+                  {"command":{"reelWatchEndpoint":{"videoId":"Cc3_dD-4eE5","overlay":{"reelPlayerOverlayRenderer":{}},
+                    "unserializedPrefetchData":{"playerResponse":{"adPlacements":[],"playerConfig":{"daiConfig":{}}}}}}}
+                ]}
+                """,
+            ),
+        )
+        assertEquals(listOf("Ab3_dE-6gH9", "Cc3_dD-4eE5"), page.ids)
+    }
+
+    @Test
     fun anEmptyAnswerHasNoShorts() {
         val page = readShortsPage(Json.parseToJsonElement("{}"))
         assertEquals(emptyList(), page.ids)

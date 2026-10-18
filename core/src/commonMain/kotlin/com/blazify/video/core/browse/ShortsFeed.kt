@@ -1,15 +1,19 @@
 package com.blazify.video.core.browse
 
 import com.blazify.video.core.net.arr
+import com.blazify.video.core.net.obj
 import com.blazify.video.core.net.str
 import com.blazify.video.core.service.WebApi
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
-/** Short videos in the order to show them, by id, and the key to more. */
-data class ShortsPage(val ids: List<String>, val next: String?)
+/** Short videos in the order to show them, by id, the key to more, and how many adverts were left out. */
+data class ShortsPage(val ids: List<String>, val next: String?, val adverts: Int = 0)
 
 /**
  * The endless feed of short videos. The service builds it from one short
@@ -44,9 +48,34 @@ internal fun sequenceParams(seed: String): String {
     return Base64.encode(message)
 }
 
-internal fun readShortsPage(answer: JsonElement): ShortsPage = ShortsPage(
-    ids = answer.arr("entries").orEmpty()
-        .mapNotNull { it.str("command", "reelWatchEndpoint", "videoId") }
-        .distinct(),
-    next = answer.str("continuationEndpoint", "continuationCommand", "token"),
-)
+internal fun readShortsPage(answer: JsonElement): ShortsPage {
+    val (adverts, shorts) = answer.arr("entries").orEmpty().partition(::isAdvert)
+    return ShortsPage(
+        ids = shorts.mapNotNull { it.str("command", "reelWatchEndpoint", "videoId") }.distinct(),
+        next = answer.str("continuationEndpoint", "continuationCommand", "token"),
+        adverts = adverts.size,
+    )
+}
+
+/**
+ * Whether an entry of the feed is an advert rather than someone's short video. Signed in, the
+ * service slips adverts in among the short videos, each marked on the entry itself: advert
+ * settings on what opens it, an advert slot, or an advert part or "Sponsored" label over it.
+ * The prefetched player answer some entries carry is left alone, as it has advert settings
+ * for every video, adverts or not.
+ */
+internal fun isAdvert(entry: JsonElement): Boolean {
+    val opens = entry.obj("command", "reelWatchEndpoint")
+    val levels = listOfNotNull(entry as? JsonObject, entry.obj("command"), opens)
+    if (levels.any { level -> level.keys.any(::isAdvertPart) }) return true
+    return opens?.get("overlay")?.let(::looksSponsored) == true
+}
+
+/** The service names advert parts so: `adClientParams`, `adSlotRenderer`, `adBadge`. */
+private fun isAdvertPart(key: String): Boolean = key.length > 2 && key.startsWith("ad") && key[2].isUpperCase()
+
+private fun looksSponsored(node: JsonElement): Boolean = when (node) {
+    is JsonObject -> node.any { (key, value) -> isAdvertPart(key) || looksSponsored(value) }
+    is JsonArray -> node.any(::looksSponsored)
+    is JsonPrimitive -> node.isString && node.content.trim().equals("Sponsored", ignoreCase = true)
+}
