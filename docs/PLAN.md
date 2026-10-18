@@ -92,7 +92,7 @@ Android and iPhone together, and on desktop as soon as it has a window.
 
 - [x] **Look**: colours, both fonts, shapes and motion, the same on every
   platform.
-- [ ] **App frame**: the five tabs (Home, Shorts, Explore, Offline, Library),
+- [x] **App frame**: the five tabs (Home, Shorts, Explore, Offline, Library),
   the mini player above them, and moving between screens.
 - [ ] **Building blocks**: thumbnails with images, video cards and rows, chips,
   switches and section headings, with their animations.
