@@ -11,6 +11,8 @@ enum Route: Hashable {
     case topic(Topic)
     case shelf(ShelfData)
     case saved(SavedKind)
+    /// A playlist the person made.
+    case myPlaylist(String)
     case lookAndFeel
     case buildingBlocks
     case engineTest

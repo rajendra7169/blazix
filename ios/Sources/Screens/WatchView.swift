@@ -15,6 +15,7 @@ struct WatchView: View {
     @State private var page: Loadable<VideoPage> = .loading
     @State private var describing = false
     @State private var noted: Int64 = -1
+    @State private var saving = false
     @StateObject private var related = PagedModel(
         first: { nil },
         more: { next in (try? await Services.engine.videos.moreRelated(next: next)) ?? nil }
@@ -50,6 +51,9 @@ struct WatchView: View {
         }
         .background(colors.ground)
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $saving) {
+            if let saved { SaveSheet(video: saved) }
+        }
         .task { await start() }
         .onChange(of: showing) { _, now in
             if now { resume() } else { leave() }
@@ -74,9 +78,9 @@ struct WatchView: View {
                 ActionPill(symbol: liked ? "heart.fill" : "heart", label: liked ? "Liked" : (page.value?.likesText ?? "Like"), on: liked) {
                     saved.map { library.store.toggleLike(video: $0) }
                 }
-                let later = library.state.isInWatchLater(id: video.id)
-                ActionPill(symbol: "clock", label: later ? "In Watch later" : "Watch later", on: later) {
-                    saved.map { library.store.toggleWatchLater(video: $0) }
+                let kept = library.state.isInWatchLater(id: video.id) || library.state.myPlaylists.contains { $0.has(videoId: video.id) }
+                ActionPill(symbol: kept ? "bookmark.fill" : "bookmark", label: kept ? "Saved" : "Save", on: kept) {
+                    saving = true
                 }
                 ActionPill(symbol: "arrow.down.to.line", label: "Download soon", enabled: false) {}
             }
