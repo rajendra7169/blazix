@@ -1,18 +1,18 @@
 package com.blazify.video.ui.frame
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
@@ -24,9 +24,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import com.blazify.video.ui.blocks.BuildingBlocks
 import com.blazify.video.ui.looks.LookAndFeel
-import com.blazify.video.ui.play.MiniPlayer
+import com.blazify.video.ui.play.MiniRoom
+import com.blazify.video.ui.play.PlayerOverlay
 import com.blazify.video.ui.screens.AccountScreen
 import com.blazify.video.ui.screens.ChannelScreen
 import com.blazify.video.ui.screens.ExploreScreen
@@ -41,7 +45,6 @@ import com.blazify.video.ui.screens.ShelfScreen
 import com.blazify.video.ui.screens.ShortsScreen
 import com.blazify.video.ui.screens.SignInScreen
 import com.blazify.video.ui.screens.TopicScreen
-import com.blazify.video.ui.screens.WatchScreen
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixMotion
 import kotlin.math.abs
@@ -61,72 +64,48 @@ fun BlazixApp(
     devTools: (@Composable () -> Unit)? = null,
 ) {
     CompositionLocalProvider(LocalServices provides services) {
-        NoteProgress(services)
-        Column(Modifier.fillMaxSize().background(Blazix.colors.ground)) {
-            Box(Modifier.weight(1f).windowInsetsPadding(WindowInsets.statusBars)) {
-                AnimatedContent(
-                    targetState = navigator.current,
-                    transitionSpec = {
-                        (fadeIn(tween(BlazixMotion.ENTER_MS / 2)) +
-                            slideInVertically(tween(BlazixMotion.ENTER_MS, easing = BlazixMotion.easeOut)) { it / 40 })
-                            .togetherWith(fadeOut(tween(BlazixMotion.QUICK_MS)))
-                    },
-                    label = "screen",
-                ) { entry ->
-                    CompositionLocalProvider(LocalEntry provides entry) {
-                        Route(entry.screen, navigator, devTools)
+        NoteProgress(services, navigator)
+        val density = LocalDensity.current
+        var barHeight by remember { mutableStateOf(0.dp) }
+        Box(Modifier.fillMaxSize().background(Blazix.colors.ground)) {
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).windowInsetsPadding(WindowInsets.statusBars)) {
+                    AnimatedContent(
+                        targetState = navigator.current,
+                        transitionSpec = {
+                            (fadeIn(tween(BlazixMotion.ENTER_MS / 2)) +
+                                slideInVertically(tween(BlazixMotion.ENTER_MS, easing = BlazixMotion.easeOut)) { it / 40 })
+                                .togetherWith(fadeOut(tween(BlazixMotion.QUICK_MS)))
+                        },
+                        label = "screen",
+                    ) { entry ->
+                        CompositionLocalProvider(LocalEntry provides entry) {
+                            Route(entry.screen, navigator, devTools)
+                        }
                     }
                 }
+                // Room for the mini player, so it never covers the end of a list.
+                if (navigator.player.video != null) Spacer(Modifier.height(MiniRoom))
+                BottomBar(
+                    selected = navigator.tab,
+                    onSelect = navigator::select,
+                    modifier = Modifier.onSizeChanged { barHeight = with(density) { it.height.toDp() } },
+                )
             }
-            Mini(services, navigator)
-            BottomBar(selected = navigator.tab, onSelect = navigator::select)
+            PlayerOverlay(navigator, barHeight)
         }
     }
 }
 
-/**
- * The mini player over the tabs, whenever the video opened last is still
- * playing and its page isn't showing. Short videos take the player over, so it
- * steps aside for them.
- */
+/** Notes where the person is in the open video, every few seconds, wherever they are in the app. */
 @Composable
-private fun Mini(services: Services, navigator: Navigator) {
-    val state by services.playback.state.collectAsState()
-    val watching = services.watching
-    val screen = navigator.current.screen
-    val onItsPage = screen is Screen.Watch && screen.video.id == watching?.id
-    val shown = watching != null && state.id == watching.id.value && state.problem == null && !onItsPage
-    var last by remember { mutableStateOf(watching) }
-    if (watching != null) last = watching
-    AnimatedVisibility(
-        visible = shown,
-        enter = slideInVertically(tween(BlazixMotion.ENTER_MS, easing = BlazixMotion.easeOut)) { it } + fadeIn(tween(BlazixMotion.QUICK_MS)),
-        exit = slideOutVertically(tween(BlazixMotion.ENTER_MS / 2)) { it } + fadeOut(tween(BlazixMotion.QUICK_MS)),
-    ) {
-        last?.let { video ->
-            MiniPlayer(
-                video,
-                state,
-                services.playback,
-                onOpen = { navigator.open(Screen.Watch(video)) },
-                onClose = {
-                    services.playback.pause()
-                    services.watching = null
-                },
-            )
-        }
-    }
-}
-
-/** Notes where the person is in the video they opened, every few seconds, wherever they are in the app. */
-@Composable
-private fun NoteProgress(services: Services) {
+private fun NoteProgress(services: Services, navigator: Navigator) {
     LaunchedEffect(services) {
         var notedId: String? = null
         var noted = -1L
         services.playback.state.collect { now ->
-            val id = services.watching?.id?.value
-            if (id == null || now.id != id || now.durationMs <= 0) return@collect
+            val id = navigator.player.video?.id?.value
+            if (id == null || now.id != id || now.durationMs <= 0 || services.preferences.current.pauseHistory) return@collect
             val seconds = now.positionMs / 1000
             if (id != notedId || abs(seconds - noted) >= NOTE_EVERY_SECONDS) {
                 notedId = id
@@ -149,7 +128,7 @@ private fun Route(screen: Screen, navigator: Navigator, devTools: (@Composable (
             Tab.Offline -> OfflineScreen(navigator)
             Tab.Library -> LibraryScreen(navigator, devTools)
         }
-        is Screen.Watch -> WatchScreen(screen.video, navigator)
+        is Screen.Watch -> Unit
         is Screen.Shorts -> ShortsScreen(screen.startId, navigator)
         is Screen.Channel -> ChannelScreen(screen.id, screen.name, navigator)
         is Screen.Playlist -> PlaylistScreen(screen.id, screen.title, navigator)
