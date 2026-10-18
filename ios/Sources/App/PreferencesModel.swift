@@ -1,0 +1,71 @@
+import BlazixCore
+import SwiftUI
+
+/// The person's settings from the shared store. Views redraw when they change.
+@MainActor
+final class PreferencesModel: ObservableObject {
+    let store = PreferencesStore()
+    private var watching: KotlinAutoCloseable?
+
+    @Published private(set) var current: Preferences
+
+    init() {
+        current = store.current
+        watching = store.watch { [weak self] next in
+            Task { @MainActor in self?.current = next }
+        }
+    }
+
+    deinit { watching?.close() }
+
+    /// Saves a change at once, so a switch moves with the finger.
+    func update(_ change: (Preferences) -> Preferences) {
+        let next = change(current)
+        current = next
+        store.update { _ in next }
+    }
+}
+
+extension Preferences {
+    /// A copy with some settings changed, the Swift way to call Kotlin's copy.
+    func with(
+        autoplay: Bool? = nil,
+        qualityOnWifi: Quality? = nil,
+        qualityOnMobile: Quality? = nil,
+        speed: Float? = nil,
+        captions: Bool? = nil,
+        resume: Bool? = nil,
+        seekSeconds: Int32? = nil,
+        onLeave: LeaveAction? = nil,
+        shortsInFeeds: Bool? = nil,
+        previews: Bool? = nil,
+        previewsOnMobile: Bool? = nil,
+        skipSponsors: Bool? = nil,
+        dislikes: Bool? = nil,
+        downloadQuality: Quality? = nil,
+        downloadOnMobile: Bool? = nil,
+        pauseHistory: Bool? = nil,
+        keepSearches: Bool? = nil
+    ) -> Preferences {
+        doCopy(
+            autoplay: autoplay ?? self.autoplay,
+            qualityOnWifi: qualityOnWifi ?? self.qualityOnWifi,
+            qualityOnMobile: qualityOnMobile ?? self.qualityOnMobile,
+            speed: speed ?? self.speed,
+            captions: captions ?? self.captions,
+            resume: resume ?? self.resume,
+            seekSeconds: seekSeconds ?? self.seekSeconds,
+            onLeave: onLeave ?? self.onLeave,
+            shortsInFeeds: shortsInFeeds ?? self.shortsInFeeds,
+            previews: previews ?? self.previews,
+            previewsOnMobile: previewsOnMobile ?? self.previewsOnMobile,
+            skipSponsors: skipSponsors ?? self.skipSponsors,
+            sponsorCategories: sponsorCategories,
+            dislikes: dislikes ?? self.dislikes,
+            downloadQuality: downloadQuality ?? self.downloadQuality,
+            downloadOnMobile: downloadOnMobile ?? self.downloadOnMobile,
+            pauseHistory: pauseHistory ?? self.pauseHistory,
+            keepSearches: keepSearches ?? self.keepSearches
+        )
+    }
+}

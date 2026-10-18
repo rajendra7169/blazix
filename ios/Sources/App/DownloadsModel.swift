@@ -1,0 +1,61 @@
+import BlazixCore
+import SwiftUI
+
+/// Downloads kept inside the app, from the shared downloader, with live progress.
+@MainActor
+final class DownloadsModel: ObservableObject {
+    let downloads: Downloads
+    private var watching: KotlinAutoCloseable?
+    private var watchingProgress: KotlinAutoCloseable?
+
+    @Published private(set) var items: [DownloadItem] = []
+    /// Bytes so far for downloads under way, by video id.
+    @Published private(set) var live: [String: Int64] = [:]
+
+    init() {
+        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("downloads", isDirectory: true)
+        downloads = Services.engine.downloads(folder: folder.path) {
+            // AVPlayer plays H.264 video and AAC sound everywhere, so downloads are made of those.
+            PlaybackWish(maxHeight: nil, videoCodecs: [VideoCodec.h264], audioCodecs: [AudioCodec.aac], allowHdr: false, preferDrc: false, audioTrackId: nil, decodeLimits: [:])
+        }
+        items = downloads.current
+        watching = downloads.watch { [weak self] next in
+            Task { @MainActor in self?.items = next }
+        }
+        watchingProgress = downloads.watchProgress { [weak self] next in
+            var copy: [String: Int64] = [:]
+            for (key, value) in next { copy[key] = value.int64Value }
+            Task { @MainActor in self?.live = copy }
+        }
+    }
+
+    deinit {
+        watching?.close()
+        watchingProgress?.close()
+    }
+
+    func item(_ id: String) -> DownloadItem? { items.first { $0.id == id } }
+
+    /// What the Download button says for a video, and whether it is lit.
+    func label(_ id: String) -> (String, Bool) {
+        guard let item = item(id) else { return ("Download", false) }
+        let done = live[id] ?? item.bytesDone
+        let percent = item.bytesTotal > 0 ? min(Int(Double(done) / Double(item.bytesTotal) * 100), 99) : 0
+        switch item.state {
+        case DownloadState.done: return ("Downloaded", true)
+        case DownloadState.downloading: return ("\(percent)%", true)
+        case DownloadState.queued: return ("Waiting", true)
+        case DownloadState.paused: return ("Paused", true)
+        default: return ("Try again", false)
+        }
+    }
+}
+
+/// 1536 as "1 KB", 734003200 as "700 MB".
+func sizeText(_ bytes: Int64) -> String {
+    if bytes >= 1 << 30 { return String(format: "%.1f GB", Double(bytes) / Double(1 << 30)) }
+    if bytes >= 1 << 20 { return "\(bytes >> 20) MB" }
+    if bytes >= 1 << 10 { return "\(bytes >> 10) KB" }
+    return "\(bytes) B"
+}
