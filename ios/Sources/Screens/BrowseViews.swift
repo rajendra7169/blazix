@@ -39,7 +39,7 @@ struct ChannelView: View {
         HStack(spacing: 14) {
             ZStack {
                 Initial(name: channel.name)
-                AsyncImage(url: channel.avatar.first.flatMap { URL(string: $0.url) }) { image in image.resizable().scaledToFill() } placeholder: { Color.clear }
+                RemotePicture(url: channel.avatar.first.flatMap { URL(string: $0.url) }, points: 72)
                     .clipShape(Circle())
             }
             .frame(width: 72, height: 72)

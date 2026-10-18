@@ -168,7 +168,7 @@ struct ShortPage: View {
         let mine = active && playback.id == id
         ZStack {
             Color.black.overlay {
-                AsyncImage(url: picture) { image in image.resizable().scaledToFill() } placeholder: { Color.black }
+                RemotePicture(url: picture, points: 900, placeholder: .black)
             }
             .clipped()
             // The picture stays until the video starts, so swiping never shows a black screen.

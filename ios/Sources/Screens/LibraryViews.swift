@@ -29,7 +29,7 @@ struct LibraryView: View {
                                         VStack(spacing: 6) {
                                             ZStack {
                                                 Initial(name: channel.name)
-                                                AsyncImage(url: channel.picture.flatMap { URL(string: $0) }) { image in image.resizable().scaledToFill() } placeholder: { Color.clear }
+                                                RemotePicture(url: channel.picture.flatMap { URL(string: $0) }, points: 64)
                                                     .clipShape(Circle())
                                             }
                                             .frame(width: 64, height: 64)

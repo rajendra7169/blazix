@@ -227,7 +227,7 @@ private struct TopicTile: View {
                     Color.clear
                     ForEach(Array(pictures.prefix(3).enumerated()).reversed(), id: \.offset) { index, url in
                         let place = Self.fan[index]
-                        AsyncImage(url: url) { image in image.resizable().scaledToFill() } placeholder: { Color.black.opacity(0.15) }
+                        RemotePicture(url: url, points: 56, placeholder: Color.black.opacity(0.15))
                             .frame(width: 56, height: 56)
                             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                             // A painted shadow, not a live one, so a screen of tilted pictures stays smooth.

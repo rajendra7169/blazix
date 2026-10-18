@@ -102,7 +102,7 @@ struct WatchPage: View {
                     HStack(spacing: 10) {
                         ZStack {
                             Initial(name: owner.name)
-                            AsyncImage(url: owner.thumbnails.first.flatMap { URL(string: $0.url) }) { image in image.resizable().scaledToFill() } placeholder: { Color.clear }
+                            RemotePicture(url: owner.thumbnails.first.flatMap { URL(string: $0.url) }, points: 38)
                                 .clipShape(Circle())
                         }
                         .frame(width: 38, height: 38)

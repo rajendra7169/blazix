@@ -82,7 +82,7 @@ struct Avatar: View {
             Circle().fill(colors.raised)
             SwiftUI.Image(systemName: "person.fill").font(.system(size: size * 0.45)).foregroundStyle(colors.muted)
             if let picture = account?.picture, let url = URL(string: picture) {
-                AsyncImage(url: url) { image in image.resizable().scaledToFill() } placeholder: { Color.clear }
+                RemotePicture(url: url, points: size)
             }
         }
         .frame(width: size, height: size)

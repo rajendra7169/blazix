@@ -97,7 +97,7 @@ struct Avatarish: View {
     var body: some View {
         ZStack {
             Initial(name: name.hasPrefix("@") ? String(name.dropFirst()) : name)
-            AsyncImage(url: picture.flatMap { URL(string: $0) }) { image in image.resizable().scaledToFill() } placeholder: { Color.clear }
+            RemotePicture(url: picture.flatMap { URL(string: $0) }, points: size)
                 .clipShape(Circle())
         }
         .frame(width: size, height: size)

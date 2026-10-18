@@ -27,15 +27,9 @@ struct Thumbnail: View {
     var radius: CGFloat = Corners.thumbnail
 
     var body: some View {
-        ZStack {
-            AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.3))) { phase in
-                if let image = phase.image {
-                    image.resizable().scaledToFill().transition(.opacity)
-                } else {
-                    Shimmer()
-                }
-            }
-        }
+        // A still placeholder while the picture loads: a quickly scrolled feed has many at
+        // once, and a moving sheen on each costs frames for little.
+        RemotePicture(url: url, points: 430, placeholder: colors.surface)
         .overlay(alignment: .bottomTrailing) {
             if let corner { PictureLabel(corner).padding(.trailing, 8).padding(.bottom, progress == nil ? 8 : 12) }
         }
@@ -213,7 +207,7 @@ struct ChannelRow<Action: View>: View {
         HStack(spacing: 14) {
             ZStack {
                 Initial(name: name)
-                AsyncImage(url: picture) { image in image.resizable().scaledToFill() } placeholder: { Color.clear }
+                RemotePicture(url: picture, points: 56)
                     .clipShape(Circle())
             }
             .frame(width: 56, height: 56)
