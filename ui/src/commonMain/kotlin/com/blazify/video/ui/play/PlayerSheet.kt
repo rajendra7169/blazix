@@ -60,6 +60,30 @@ class PlayerSheet {
         if (this.video == null) open(video) else queue = listOf(video) + queue.filter { it.id != video.id }
     }
 
+    /** Puts [video] at the end of the queue, or plays it now when nothing is playing. */
+    fun addToQueue(video: Item.Video) {
+        if (this.video == null) open(video) else queue = queue.filter { it.id != video.id } + video
+    }
+
+    /** Takes [id] out of the queue. */
+    fun removeFromQueue(id: String) {
+        queue = queue.filter { it.id.value != id }
+    }
+
+    /** Moves the queued video at [from] one place up, or down when [up] is false. */
+    fun moveInQueue(from: Int, up: Boolean) {
+        val to = if (up) from - 1 else from + 1
+        if (from !in queue.indices || to !in queue.indices) return
+        queue = queue.toMutableList().apply { add(to, removeAt(from)) }
+    }
+
+    /** Plays the queued video [id] now, the rest of the queue after it. */
+    fun playFromQueue(id: String) {
+        val chosen = queue.firstOrNull { it.id.value == id } ?: return
+        queue = queue.filter { it.id.value != id }
+        open(chosen)
+    }
+
     /** Plays [videos] in order from the first, as a playlist's Play does. */
     fun playAll(videos: List<Item.Video>) {
         val first = videos.firstOrNull() ?: return

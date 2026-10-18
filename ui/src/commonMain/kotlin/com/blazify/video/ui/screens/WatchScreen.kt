@@ -35,6 +35,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.blazify.video.ui.blocks.IconButton
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.SpanStyle
@@ -259,9 +261,23 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
             }
         }
         if (sheet.queue.isNotEmpty()) {
-            item("queue-title") { Text("Playing next", style = Blazix.type.heading) }
-            sheet.queue.forEach { queued ->
-                item("queue:" + queued.id.value) { VideoRow(queued, { sheet.playNext(queued); sheet.advance() }) }
+            item("queue-title") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Your queue", style = Blazix.type.heading, modifier = Modifier.weight(1f))
+                    Text("${sheet.queue.size}", style = Blazix.type.label.copy(color = Blazix.colors.muted))
+                }
+            }
+            sheet.queue.forEachIndexed { index, queued ->
+                item("queue:" + queued.id.value) {
+                    Row(Modifier.animateItem(), verticalAlignment = Alignment.CenterVertically) {
+                        VideoRow(queued, { sheet.playFromQueue(queued.id.value) }, Modifier.weight(1f))
+                        Column {
+                            if (index > 0) IconButton(BlazixIcons.Down, "Earlier", { sheet.moveInQueue(index, up = true) }, Modifier.rotate(180f), tint = Blazix.colors.muted)
+                            if (index < sheet.queue.lastIndex) IconButton(BlazixIcons.Down, "Later", { sheet.moveInQueue(index, up = false) }, tint = Blazix.colors.muted)
+                        }
+                        IconButton(BlazixIcons.Close, "Take out of the queue", { sheet.removeFromQueue(queued.id.value) }, tint = Blazix.colors.muted)
+                    }
+                }
             }
         }
         item("next") {

@@ -80,6 +80,12 @@ fun ItemMenu(video: Item.Video, navigator: Navigator, onClose: () -> Unit) {
                 navigator.player.playNext(video)
                 onClose()
             }
+            if (navigator.player.video != null) {
+                MenuRow(BlazixIcons.Queue, "Add to queue") {
+                    navigator.player.addToQueue(video)
+                    onClose()
+                }
+            }
             MenuRow(BlazixIcons.Save, "Save") { saving = true }
             if (services.downloads != null) MenuRow(BlazixIcons.Offline, "Download") { downloading = true }
             MenuRow(BlazixIcons.Share, "Share") {
