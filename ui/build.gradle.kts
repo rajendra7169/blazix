@@ -26,6 +26,8 @@ kotlin {
             api(compose.material3)
             api(compose.ui)
             implementation(compose.components.resources)
+            implementation(libs.coil.compose)
+            implementation(libs.coil.network.ktor)
         }
     }
 }

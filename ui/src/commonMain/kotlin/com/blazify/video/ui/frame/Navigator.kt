@@ -11,6 +11,9 @@ enum class Tab { Home, Shorts, Explore, Offline, Library }
 /** A screen inside a tab. Tabs start at their own root and stack screens on top. */
 sealed interface Screen {
     data class Root(val tab: Tab) : Screen
+
+    /** A developer screen showing every building block, while the app is being built. */
+    data object BuildingBlocks : Screen
 }
 
 /**

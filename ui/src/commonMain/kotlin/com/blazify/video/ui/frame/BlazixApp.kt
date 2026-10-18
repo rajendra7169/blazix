@@ -20,6 +20,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.blazify.video.ui.blocks.BuildingBlocks
+import com.blazify.video.ui.blocks.PrimaryButton
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixMotion
 
@@ -48,7 +50,8 @@ fun BlazixApp(
                 label = "screen",
             ) { screen ->
                 when (screen) {
-                    is Screen.Root -> TabRoot(screen.tab, devTools)
+                    is Screen.Root -> TabRoot(screen.tab, navigator, devTools)
+                    Screen.BuildingBlocks -> BuildingBlocks()
                 }
             }
         }
@@ -58,10 +61,13 @@ fun BlazixApp(
 
 /** Each tab's first screen. They fill in step by step as the screens are built. */
 @Composable
-private fun TabRoot(tab: Tab, devTools: (@Composable () -> Unit)?) {
+private fun TabRoot(tab: Tab, navigator: Navigator, devTools: (@Composable () -> Unit)?) {
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(tab.name, style = Blazix.type.display)
         Text("This screen is built in a later step.", style = Blazix.type.caption)
-        if (tab == Tab.Library && devTools != null) devTools()
+        if (tab == Tab.Library) {
+            PrimaryButton("See the building blocks", onClick = { navigator.open(Screen.BuildingBlocks) })
+            devTools?.invoke()
+        }
     }
 }
