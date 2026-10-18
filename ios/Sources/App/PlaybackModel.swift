@@ -329,9 +329,10 @@ final class PlaybackModel: NSObject, ObservableObject {
         player.replaceCurrentItem(with: item)
         player.volume = gain(playable.info.loudnessDb)
         if seconds > 0 { _ = await player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600)) }
-        player.rate = speed
         player.isMuted = muted
+        // Play sets the rate to normal, so the speed is set after it.
         player.play()
+        player.rate = speed
         updateNowPlaying()
     }
 
@@ -373,9 +374,9 @@ final class PlaybackModel: NSObject, ObservableObject {
             player.replaceCurrentItem(with: made)
             player.volume = 1
             if start > 0 { _ = await player.seek(to: CMTime(seconds: start, preferredTimescale: 600)) }
-            player.rate = speed
             player.isMuted = muted
             player.play()
+            player.rate = speed
             updateNowPlaying()
         }
     }
