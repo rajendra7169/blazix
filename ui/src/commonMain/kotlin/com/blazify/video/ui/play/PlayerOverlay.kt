@@ -125,6 +125,18 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
     LaunchedEffect(sheet.expanded) {
         sheet.collapse.animateTo(if (sheet.expanded) 0f else 1f, SettleSpring)
     }
+    // After the songs asked for, a song's radio plays on, endlessly, whether its page is open, put away
+    // or in picture in picture; and the song coming next is fetched ahead, so songs follow without a gap.
+    LaunchedEffect(id) {
+        if (!video.isSong || sheet.upNext.isNotEmpty()) return@LaunchedEffect
+        val radio = offScreen { services.engine.music.radio(id) } ?: return@LaunchedEffect
+        val after = radio.songs.filter { it.id.value != id }.map { it.toVideo() }
+        sheet.upNext = if (sheet.shuffled) after.shuffled() else after
+    }
+    LaunchedEffect(sheet.next?.id) {
+        val coming = sheet.next ?: return@LaunchedEffect
+        if (video.isSong) playback.preload(coming.id.value)
+    }
     LaunchedEffect(sheet.fullscreen) { services.fullscreen(sheet.fullscreen) }
     DisposableEffect(Unit) { onDispose { services.fullscreen(false) } }
 

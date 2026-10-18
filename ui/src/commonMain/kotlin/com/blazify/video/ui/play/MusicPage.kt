@@ -87,13 +87,6 @@ internal fun MusicPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigat
     var words by remember(video.id) { mutableStateOf(false) }
     var queue by remember { mutableStateOf(false) }
 
-    // After the songs asked for, the song's radio plays on, endlessly.
-    LaunchedEffect(video.id) {
-        if (sheet.upNext.isNotEmpty()) return@LaunchedEffect
-        val radio = offScreen { services.engine.music.radio(video.id.value) } ?: return@LaunchedEffect
-        val after = radio.songs.filter { it.id != video.id }.map { it.toVideo() }
-        sheet.upNext = if (sheet.shuffled) after.shuffled() else after
-    }
     val lyrics by produceState<Lyrics?>(null, video.id) {
         value = offScreen {
             services.engine.music.lyrics(video.id.value, video.title, video.channelName.orEmpty(), video.publishedText, video.lengthSeconds ?: state.durationMs.takeIf { it > 0 }?.div(1000))

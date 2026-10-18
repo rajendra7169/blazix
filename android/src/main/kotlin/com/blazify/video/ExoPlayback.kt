@@ -541,6 +541,16 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         }
     }
 
+    /**
+     * With [on], the picture is no longer fetched, only the sound, as when the app is
+     * left to keep playing the sound: it saves data and battery. Off, the picture comes back.
+     */
+    fun soundOnly(on: Boolean) {
+        val now = player.trackSelectionParameters
+        if (now.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO) == on) return
+        player.trackSelectionParameters = now.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, on).build()
+    }
+
     override fun setQuality(height: Int?) {
         val resolution = playing ?: return
         val wish = if (height != null) baseWish.copy(maxHeight = height) else wishNow()

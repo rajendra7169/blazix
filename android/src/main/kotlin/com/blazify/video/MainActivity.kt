@@ -294,8 +294,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // Back in the app: the popup player gives way to the app's own.
+        // Back in the app: the popup player gives way to the app's own, and the picture comes back.
         PopupService.hide(this)
+        playback.soundOnly(false)
         // Connecting to the playback service starts it, so playing carries on when the app is left.
         if (session == null) {
             session = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlaybackService::class.java))).buildAsync()
@@ -409,6 +410,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         if (app.preferences.current.onLeave == LeaveAction.Pause && !isChangingConfigurations) playback.pause()
+        // Left to keep playing the sound, with no window showing the picture: only the sound is fetched.
+        if (app.preferences.current.onLeave == LeaveAction.Background && !isChangingConfigurations && !isInPictureInPictureMode) playback.soundOnly(true)
         super.onStop()
     }
 
