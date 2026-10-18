@@ -30,7 +30,7 @@ comes first. The UI is designed in parallel and built in phase 2.
   last resort.
 - [x] **Player script**: fetch the service's player script and read its
   signature timestamp.
-- [ ] **Script runner**: one interface for running that script, backed on each
+- [x] **Script runner**: one interface for running that script, backed on each
   platform by its own engine.
 - [ ] **Signature and throttling challenges**: solved by running the player's
   own functions through the script runner.
