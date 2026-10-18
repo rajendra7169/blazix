@@ -90,8 +90,11 @@ fun HomeScreen(navigator: Navigator) {
     }
     val layout = Blazix.appearance.cards
     val prefs = rememberPreferences()
-    // The first videos are looked up ahead, so tapping one starts at once.
-    LaunchedEffect(shelves.state, feed.items.size > 0) {
+    // The first videos are looked up ahead, so tapping one starts at once; not while one
+    // is already playing, as when the app was opened from a link, so it gets the network to itself.
+    val watching = navigator.player.video != null
+    LaunchedEffect(shelves.state, feed.items.size > 0, watching) {
+        if (watching) return@LaunchedEffect
         val ready = (shelves.state as? Load.Ready)?.value?.flatMap { it.items }.orEmpty()
         (if (own) feed.items else ready).filterIsInstance<Item.Video>().filter { !it.isShort }.take(PREFETCH)
             .forEach { services.playback.prefetch(it.id.value) }

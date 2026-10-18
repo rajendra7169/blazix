@@ -2,7 +2,6 @@ package com.blazify.video.core.net
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
-import io.ktor.client.engine.HttpClientEngineFactory
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.compression.ContentEncoding
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -10,7 +9,7 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 
 /** The platform's own HTTP engine: OkHttp on Android and desktop, URLSession on iPhone. */
-internal expect fun platformEngine(): HttpClientEngineFactory<*>
+internal expect fun platformEngine(): HttpClientEngine
 
 /** How the engine reads and writes JSON: unknown fields are skipped, so new ones never break it. */
 internal val EngineJson = Json {
@@ -28,7 +27,7 @@ internal val EngineJson = Json {
  */
 class Http internal constructor(engine: HttpClientEngine) {
 
-    constructor() : this(platformEngine().create())
+    constructor() : this(platformEngine())
 
     internal val client = HttpClient(engine) {
         expectSuccess = false

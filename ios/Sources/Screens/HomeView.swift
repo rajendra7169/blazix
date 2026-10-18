@@ -129,8 +129,9 @@ struct HomeView: View {
             shelves = found.isEmpty ? .failed : .ready(found)
         }
         if case .ready = shelves { loadedKey = asked }
-        // The first videos are looked up ahead, so tapping one starts at once.
-        if case .ready(let list) = shelves {
+        // The first videos are looked up ahead, so tapping one starts at once; not while one
+        // is already playing, as when the app was opened from a link.
+        if case .ready(let list) = shelves, sheet.video == nil {
             list.flatMap { $0.items }.compactMap { $0 as? ItemVideo }.filter { !$0.isShort }.prefix(2).forEach { playback.prefetch("\($0.id)") }
         }
     }
@@ -181,6 +182,7 @@ private struct OwnFeed: View {
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var prefs: PreferencesModel
     @EnvironmentObject private var playback: PlaybackModel
+    @EnvironmentObject private var sheet: PlayerSheetModel
     @Environment(\.appearance) private var appearance
     @Environment(\.colors) private var colors
     @StateObject private var model: PagedModel
@@ -207,7 +209,7 @@ private struct OwnFeed: View {
         }
         .task { await model.start() }
         .task(id: model.items.count) {
-            if model.items.count > 0 && model.items.count <= 40 {
+            if model.items.count > 0 && model.items.count <= 40 && sheet.video == nil {
                 model.items.compactMap { $0 as? ItemVideo }.filter { !$0.isShort }.prefix(2).forEach { playback.prefetch("\($0.id)") }
             }
             if model.hasMore && !model.failed { await model.loadMore() }
