@@ -44,9 +44,11 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.media3.ui.compose.PlayerSurface
 import com.blazify.video.core.Engine
+import com.blazify.video.core.library.LibraryStore
 import com.blazify.video.core.look.AppearanceStore
 import com.blazify.video.ui.frame.BlazixApp
 import com.blazify.video.ui.frame.Navigator
+import com.blazify.video.ui.frame.Services
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixTheme
 import com.blazify.video.core.service.DoorAttempt
@@ -59,15 +61,17 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     private val engine = Engine()
-    private val store by lazy { AppearanceStore() }
+    private val appearance by lazy { AppearanceStore() }
+    private val library by lazy { LibraryStore() }
+    private val playback by lazy { ExoPlayback(this, engine) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             val wallpaper = remember { wallpaperSeed(this) }
-            val appearance by store.appearance.collectAsState()
-            BlazixTheme(appearance = appearance, wallpaperSeed = wallpaper) {
+            val look by appearance.appearance.collectAsState()
+            BlazixTheme(appearance = look, wallpaperSeed = wallpaper) {
                 SystemBarIcons(dark = Blazix.colors.isDark)
                 val navigator = remember { Navigator() }
                 var testing by remember { mutableStateOf(false) }
@@ -77,7 +81,8 @@ class MainActivity : ComponentActivity() {
                 if (testing) {
                     Surface(Modifier.fillMaxSize(), color = Blazix.colors.ground) { TestScreen(engine) }
                 } else {
-                    BlazixApp(store, navigator, wallpaperAvailable = wallpaper != null, devTools = {
+                    val services = remember { Services(engine, appearance, library, playback, wallpaperAvailable = wallpaper != null) }
+                    BlazixApp(services, navigator, devTools = {
                         Button(onClick = { testing = true }) { Text("Open the engine test screen") }
                     })
                 }
@@ -85,7 +90,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Playing on with the screen off comes with background play; until then a video pauses when the app is left.
+    override fun onStop() {
+        playback.pause()
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        playback.release()
         engine.close()
         super.onDestroy()
     }
