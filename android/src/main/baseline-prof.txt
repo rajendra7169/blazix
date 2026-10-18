@@ -1,0 +1,13 @@
+# Blazix's own code, and the libraries it leans on while scrolling and starting a
+# video, compiled ahead of time where the system allows it, so the first scrolls
+# after an install or update are as smooth as later ones.
+HSPLcom/blazify/video/**->**(**)**
+Lcom/blazify/video/**;
+HSPLkotlinx/serialization/json/**->**(**)**
+Lkotlinx/serialization/json/**;
+HSPLcoil3/**->**(**)**
+Lcoil3/**;
+HSPLio/ktor/**->**(**)**
+Lio/ktor/**;
+HSPLandroidx/media3/**->**(**)**
+Landroidx/media3/**;
