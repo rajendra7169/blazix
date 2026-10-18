@@ -112,6 +112,13 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
         more = { services.engine.videos.moreRelated(it) },
     )
     LaunchedEffect(loaded) {
+        // A video opened from a link starts with no title; its page says what it is, for the player and the library.
+        loaded?.let { page ->
+            if (video.title.isBlank()) {
+                sheet.describe(page.title, page.channel?.name, page.channel?.id)
+                services.library.describe(id, page.title, page.channel?.name, page.channel?.id)
+            }
+        }
         sheet.chapters = loaded?.chapters.orEmpty()
         sheet.replays = loaded?.replays.orEmpty()
         sheet.mostReplayedMs = loaded?.mostReplayedMs.orEmpty()

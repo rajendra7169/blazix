@@ -1,12 +1,18 @@
 package com.blazify.video.ui.play
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,8 +24,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -35,17 +45,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import com.blazify.video.core.browse.CaptionLine
 import com.blazify.video.core.browse.Segment
 import com.blazify.video.core.library.SavedVideo
+import com.blazify.video.core.settings.MiniPlayer
 import com.blazify.video.ui.blocks.IconButton
 import com.blazify.video.ui.blocks.offScreen
 import com.blazify.video.ui.frame.LocalEntry
@@ -57,6 +74,7 @@ import com.blazify.video.ui.screens.WatchPage
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -70,12 +88,13 @@ val MiniRoom = MiniHeight + 12.dp
 /**
  * The player over the whole app. Open, it fills the screen with the video and
  * its page; dragged down by the video, it follows the finger into the mini
- * player over the tabs; the mini player dragged up or tapped opens it again.
- * Swiping up on the open video goes full screen, swiping down comes back.
- * [bottomInset] is how tall the tabs are, so the mini player sits above them.
+ * player, a floating window or a bar over the tabs as the settings say; the mini
+ * player tapped opens it again. Swiping up on the open video goes full screen,
+ * swiping down comes back. [bottomInset] is how tall the tabs are, so the mini
+ * player stays above them; in [pictureInPicture] only the video shows.
  */
 @Composable
-fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Modifier) {
+fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Modifier, pictureInPicture: Boolean = false) {
     val sheet = navigator.player
     val video = sheet.video ?: return
     val entry = sheet.entry ?: return
@@ -162,6 +181,14 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
     val mine = state.takeIf { it.id == id } ?: state.copy(loading = true, positionMs = 0, durationMs = 0)
     val actions = PlayerActions(
         onMinimize = { sheet.minimize() },
+        // Partway in, Previous starts the video again; at its start it goes back to the one before.
+        onPrevious = if (sheet.hasPrevious || mine.positionMs > RESTART_MS) {
+            {
+                if (playback.state.value.positionMs > RESTART_MS || !sheet.hasPrevious) playback.seekTo(0) else sheet.previous()
+            }
+        } else {
+            null
+        },
         onFullscreen = { sheet.fullscreen = !sheet.fullscreen },
         onSettings = { settings = true },
         onNext = sheet.next?.let { { sheet.advance() } },
@@ -170,52 +197,94 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
     )
 
     CompositionLocalProvider(LocalEntry provides entry) {
-        if (sheet.fullscreen) {
-            Fullscreen(sheet) {
-                PlayerBox(mine, playback, Modifier.fillMaxSize(), actions, fullscreen = true, segments = segments, seekSeconds = prefs.seekSeconds, caption = caption, chapters = sheet.chapters, upNext = upNext, replays = sheet.replays, mostReplayedMs = sheet.mostReplayedMs)
-            }
-        } else {
-            Sheet(navigator, bottomInset, mine, modifier) { videoModifier ->
-                PlayerBox(mine, playback, videoModifier, actions, segments = segments, seekSeconds = prefs.seekSeconds, caption = caption, chapters = sheet.chapters, upNext = upNext, replays = sheet.replays, mostReplayedMs = sheet.mostReplayedMs)
-            }
+        Stage(navigator, bottomInset, mine, prefs.miniPlayer == MiniPlayer.Floating, pictureInPicture, modifier) { videoModifier, bare, fill ->
+            PlayerBox(
+                mine, playback, videoModifier, actions,
+                fullscreen = sheet.fullscreen, segments = segments, seekSeconds = prefs.seekSeconds, caption = caption,
+                chapters = sheet.chapters, upNext = upNext, replays = sheet.replays, mostReplayedMs = sheet.mostReplayedMs,
+                bare = bare, fill = fill,
+            )
         }
-        skipped?.let { category ->
-            Box(Modifier.fillMaxSize().padding(bottom = bottomInset + MiniRoom + 8.dp), contentAlignment = Alignment.BottomCenter) {
-                Text(
-                    "Skipped ${if (category == "sponsor") "a sponsor" else category.replace('_', ' ')}",
-                    style = Blazix.type.label.copy(color = Blazix.colors.text),
-                    modifier = Modifier.clip(BlazixShapes.pill).background(Blazix.colors.raised).padding(horizontal = 16.dp, vertical = 10.dp),
-                )
+        if (!pictureInPicture) {
+            skipped?.let { category ->
+                Box(Modifier.fillMaxSize().padding(bottom = bottomInset + MiniRoom + 8.dp), contentAlignment = Alignment.BottomCenter) {
+                    Text(
+                        "Skipped ${if (category == "sponsor") "a sponsor" else category.replace('_', ' ')}",
+                        style = Blazix.type.label.copy(color = Blazix.colors.text),
+                        modifier = Modifier.clip(BlazixShapes.pill).background(Blazix.colors.raised).padding(horizontal = 16.dp, vertical = 10.dp),
+                    )
+                }
             }
-        }
-        if (settings) {
-            PlayerSettingsSheet(state, playback, sheet, prefs.autoplay, { on -> services.preferences.update { it.copy(autoplay = on) } }, onClose = { settings = false })
+            if (settings) {
+                PlayerSettingsSheet(state, playback, sheet, prefs.autoplay, { on -> services.preferences.update { it.copy(autoplay = on) } }, onClose = { settings = false })
+            }
         }
     }
 }
 
-/** The open page and the mini player, as one card that changes between them as it is pulled. */
+/** Past this far into a video, Previous starts it again rather than going back. */
+private const val RESTART_MS = 3_000L
+
+/** Where something sits on the stage, and how big it is. */
+private data class Spot(val x: Dp, val y: Dp, val width: Dp, val height: Dp) {
+    /** The spot [fraction] of the way from this one to [other]. */
+    fun towards(other: Spot, fraction: Float) =
+        Spot(lerp(x, other.x, fraction), lerp(y, other.y, fraction), lerp(width, other.width, fraction), lerp(height, other.height, fraction))
+}
+
+/** The gap between the floating mini player and the edges it rests against. */
+private val FloatMargin = 12.dp
+
+/**
+ * The player in whichever form it takes: the open page with the video on top,
+ * full screen, the picture-in-picture window, or put away as a floating window
+ * or a bar over the tabs. The video is one and the same throughout, only moved
+ * and resized, so it never goes black while changing form.
+ */
 @Composable
-private fun Sheet(navigator: Navigator, bottomInset: Dp, state: PlayerState, modifier: Modifier, player: @Composable (Modifier) -> Unit) {
+private fun Stage(
+    navigator: Navigator,
+    bottomInset: Dp,
+    state: PlayerState,
+    floating: Boolean,
+    pictureInPicture: Boolean,
+    modifier: Modifier,
+    player: @Composable (modifier: Modifier, bare: Boolean, fill: Boolean) -> Unit,
+) {
     val sheet = navigator.player
     val video = sheet.video ?: return
     val services = services
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val statusTop = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
+    // How far the floating window has been moved from where it rests.
+    val nudge = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    var pulled by remember { mutableStateOf(0f) }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val fullWidth = maxWidth
-        val miniTop = maxHeight - bottomInset - MiniHeight - 6.dp
-        val range = with(density) { miniTop.toPx() }.coerceAtLeast(1f)
-        // Every size below is drawn from this, so it never leaves 0 to 1, whatever set it.
+        val width = maxWidth
+        val height = maxHeight
+        val whole = pictureInPicture || sheet.fullscreen
         val p = sheet.collapse.value.coerceIn(0f, 1f)
-        var pulled by remember { mutableStateOf(0f) }
+        val away = p > 0.98f
+        val open = Spot(0.dp, statusTop, width, width * 9f / 16f)
+        val floatWidth = (width * 0.46f).coerceIn(150.dp, 280.dp)
+        val floatHeight = floatWidth * 9f / 16f
+        val floatSpot = Spot(
+            if (sheet.floatAtStart) FloatMargin else width - floatWidth - FloatMargin,
+            if (sheet.floatAtTop) statusTop + FloatMargin else height - bottomInset - floatHeight - FloatMargin,
+            floatWidth,
+            floatHeight,
+        )
+        val dockSpot = Spot(8.dp, height - bottomInset - MiniHeight - 6.dp, MiniHeight * 16f / 9f, MiniHeight)
+        val spot = if (whole) Spot(0.dp, 0.dp, width, height) else open.towards(if (floating) floatSpot else dockSpot, p)
+        val range = with(density) { (height * 0.6f).toPx() }
+
         val drag = rememberDraggableState { delta ->
             pulled += delta
             scope.launch { sheet.collapse.snapTo((sheet.collapse.value + delta / range).coerceIn(0f, 1f)) }
         }
-        val draggable = Modifier.draggable(
+        val pullable = Modifier.draggable(
             drag,
             Orientation.Vertical,
             onDragStarted = { pulled = 0f },
@@ -227,98 +296,160 @@ private fun Sheet(navigator: Navigator, bottomInset: Dp, state: PlayerState, mod
                     velocity > 1200f || (abs(velocity) <= 1200f && sheet.collapse.value > 0.5f) -> sheet.minimize()
                     else -> sheet.expand()
                 }
-                // The state may not have changed, so settle the card where it belongs either way.
+                // The state may not have changed, so settle the player where it belongs either way.
                 sheet.collapse.animateTo(if (sheet.expanded) 0f else 1f, SettleSpring)
             },
         )
 
-        if (p < 0.999f) {
-            // Behind the open page, the app fades out of view.
+        fun close() {
+            services.playback.stop()
+            sheet.close()
+        }
+
+        // The floating window, let go: dropped over the tabs or past an edge it goes away;
+        // anywhere else it glides to the nearest corner.
+        fun settle() {
+            with(density) {
+                val w = floatWidth.toPx()
+                val h = floatHeight.toPx()
+                val here = Offset(floatSpot.x.toPx(), floatSpot.y.toPx()) + nudge.value
+                val middle = here + Offset(w / 2, h / 2)
+                val right = width.toPx()
+                val bottom = height.toPx()
+                if (middle.y > bottom - bottomInset.toPx() * 0.4f || middle.x < 0f || middle.x > right) {
+                    scope.launch { nudge.snapTo(Offset.Zero) }
+                    close()
+                    return
+                }
+                val atStart = middle.x < right / 2
+                val atTop = middle.y < bottom / 2
+                val target = Offset(
+                    if (atStart) FloatMargin.toPx() else right - w - FloatMargin.toPx(),
+                    if (atTop) (statusTop + FloatMargin).toPx() else bottom - bottomInset.toPx() - h - FloatMargin.toPx(),
+                )
+                scope.launch {
+                    sheet.floatAtStart = atStart
+                    sheet.floatAtTop = atTop
+                    nudge.snapTo(here - target)
+                    nudge.animateTo(Offset.Zero, spring(dampingRatio = 0.8f, stiffness = 500f))
+                }
+            }
+        }
+
+        if (whole) {
+            // Full screen and picture in picture: the video alone, on black.
+            Box(Modifier.fillMaxSize().background(Color.Black))
+        } else if (p < 0.999f) {
+            // Behind the open page, the app fades out of view, and the page sinks away as the player is put away.
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - p }.background(Blazix.colors.ground))
+            Box(
+                Modifier
+                    .offset(y = open.y + open.height)
+                    .fillMaxWidth()
+                    .height(height - open.y - open.height)
+                    .graphicsLayer {
+                        alpha = (1f - p * 2f).coerceIn(0f, 1f)
+                        translationY = p * size.height * 0.3f
+                    },
+            ) {
+                if (sheet.entry != null) WatchPage(video, sheet, navigator, Modifier.fillMaxSize())
+            }
         }
-        val margin = lerp(0.dp, 8.dp, p)
-        val top = lerp(0.dp, miniTop, p)
-        val videoHeight = lerp(statusTop + fullWidth * 9f / 16f, MiniHeight, p)
-        Column(
+        if (!whole && !floating && p > 0.5f) {
+            DockBar(
+                state,
+                video.title,
+                video.channelName,
+                Modifier
+                    .offset(x = 8.dp, y = dockSpot.y)
+                    .width(width - 16.dp)
+                    .height(MiniHeight)
+                    .graphicsLayer { alpha = ((p - 0.5f) * 2f).coerceIn(0f, 1f) }
+                    .then(pullable),
+                onOpen = sheet::expand,
+                onClose = ::close,
+            )
+        }
+
+        // The video: the same one in every form.
+        val corner = if (whole) 0.dp else lerp(0.dp, if (floating) 14.dp else 8.dp, p)
+        val shape = if (corner > 0.dp) RoundedCornerShape(corner) else RectangleShape
+        val moving = floating && away && !whole
+        Box(
             Modifier
-                .offset(y = top)
-                .padding(horizontal = margin)
-                .fillMaxWidth()
-                .height(if (p > 0.999f) MiniHeight else maxHeight - top)
-                .clip(if (p > 0.01f) BlazixShapes.card else RectangleShape)
-                .background(if (p > 0.5f) Blazix.colors.raised else Blazix.colors.ground),
+                .offset {
+                    val shift = if (moving) nudge.value else Offset.Zero
+                    IntOffset((spot.x.toPx() + shift.x).roundToInt(), (spot.y.toPx() + shift.y).roundToInt())
+                }
+                .size(spot.width, spot.height)
+                .onGloballyPositioned { box -> services.pictureMoved?.invoke(box.boundsInWindow()) }
+                .then(if (floating && !whole && p > 0.5f) Modifier.shadow(10.dp, shape) else Modifier)
+                .clip(shape)
+                .then(
+                    when {
+                        whole -> Modifier
+                        moving -> Modifier
+                            .pointerInput(width, height, bottomInset) {
+                                detectDragGestures(
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        scope.launch { nudge.snapTo(nudge.value + amount) }
+                                    },
+                                    onDragEnd = ::settle,
+                                    onDragCancel = ::settle,
+                                )
+                            }
+                            .pointerInput(Unit) { detectTapGestures(onTap = { sheet.expand() }) }
+                        p > 0.5f -> pullable.pointerInput(Unit) { detectTapGestures(onTap = { sheet.expand() }) }
+                        else -> pullable
+                    },
+                ),
         ) {
-            Box(Modifier.fillMaxWidth().height(videoHeight).then(draggable)) {
-                // The video keeps its shape, shrinking into the mini player's corner.
-                val videoWidth = lerp(fullWidth, MiniHeight * 16f / 9f, p)
-                Box(
-                    Modifier
-                        .padding(top = lerp(statusTop, 0.dp, p))
-                        .width(videoWidth)
-                        .fillMaxHeight()
-                        .background(Color.Black),
-                ) {
-                    if (p < 0.5f) {
-                        player(Modifier.fillMaxSize())
-                    } else {
-                        services.playback.Picture(Modifier.fillMaxSize(), fill = true)
-                    }
-                }
-                if (p > 0.5f) {
-                    MiniControls(
-                        state,
-                        video.title,
-                        video.channelName,
-                        Modifier
-                            .padding(start = MiniHeight * 16f / 9f)
-                            .fillMaxSize()
-                            .graphicsLayer { alpha = ((p - 0.5f) * 2f).coerceIn(0f, 1f) }
-                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { sheet.expand() },
-                        onClose = {
-                            services.playback.stop()
-                            sheet.close()
-                        },
-                    )
-                }
-            }
-            if (p < 0.999f) {
-                val pageEntry = sheet.entry
-                Box(Modifier.weight(1f).graphicsLayer { alpha = (1f - p * 2f).coerceIn(0f, 1f) }) {
-                    if (pageEntry != null) WatchPage(video, sheet, navigator, Modifier.fillMaxSize())
-                }
-            }
-            if (p > 0.5f && state.durationMs > 0) {
-                Box(Modifier.fillMaxWidth().height(2.dp).background(Blazix.colors.line)) {
-                    Box(Modifier.fillMaxWidth((state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)).fillMaxHeight().background(Blazix.colors.accent))
-                }
-            }
+            player(Modifier.fillMaxSize(), pictureInPicture || (!whole && p > 0.5f), !whole && p > 0.5f)
+            if (moving) FloatControls(state, services.playback::toggle, ::close)
         }
     }
 }
 
-/** The title, play and close beside the picture in the mini player. */
+/** Play and close on the floating window, and how far the video has got along its foot. */
 @Composable
-private fun MiniControls(state: PlayerState, title: String, channel: String?, modifier: Modifier, onClose: () -> Unit) {
-    val playback = services.playback
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(state.title ?: title, style = Blazix.type.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            (state.channelName ?: channel)?.let { Text(it, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        }
-        IconButton(if (state.playing) BlazixIcons.Pause else BlazixIcons.Play, if (state.playing) "Pause" else "Play", playback::toggle)
-        IconButton(BlazixIcons.Close, "Close", onClose, tint = Blazix.colors.muted)
-    }
-}
-
-/** The video alone on the whole screen; a swipe down from the top comes back. */
-@Composable
-private fun Fullscreen(sheet: PlayerSheet, player: @Composable () -> Unit) {
+private fun BoxScope.FloatControls(state: PlayerState, onToggle: () -> Unit, onClose: () -> Unit) {
     Box(
-        Modifier
-            .fillMaxSize()
-            .background(Color.Black),
+        Modifier.align(Alignment.TopEnd).padding(6.dp).size(28.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).clickable(onClick = onClose),
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)) { player() }
+        Icon(BlazixIcons.Close, "Close", tint = Color.White, modifier = Modifier.size(15.dp))
+    }
+    Box(
+        Modifier.align(Alignment.BottomStart).padding(6.dp).size(28.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).clickable(onClick = onToggle),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(if (state.playing) BlazixIcons.Pause else BlazixIcons.Play, if (state.playing) "Pause" else "Play", tint = Color.White, modifier = Modifier.size(14.dp))
+    }
+    if (state.durationMs > 0) {
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = 0.3f))) {
+            Box(Modifier.fillMaxWidth((state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)).fillMaxHeight().background(Blazix.colors.accent))
+        }
+    }
+}
+
+/** The bar the mini player sits in over the tabs: room for the picture, the title, play and close. */
+@Composable
+private fun DockBar(state: PlayerState, title: String, channel: String?, modifier: Modifier, onOpen: () -> Unit, onClose: () -> Unit) {
+    val playback = services.playback
+    Box(modifier.clip(BlazixShapes.card).background(Blazix.colors.raised).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onOpen)) {
+        Row(Modifier.fillMaxSize().padding(start = MiniHeight * 16f / 9f), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(state.title ?: title, style = Blazix.type.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                (state.channelName ?: channel)?.let { Text(it, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+            IconButton(if (state.playing) BlazixIcons.Pause else BlazixIcons.Play, if (state.playing) "Pause" else "Play", playback::toggle)
+            IconButton(BlazixIcons.Close, "Close", onClose, tint = Blazix.colors.muted)
+        }
+        if (state.durationMs > 0) {
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).background(Blazix.colors.line)) {
+                Box(Modifier.fillMaxWidth((state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)).fillMaxHeight().background(Blazix.colors.accent))
+            }
+        }
     }
 }

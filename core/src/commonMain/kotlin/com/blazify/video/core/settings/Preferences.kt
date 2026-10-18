@@ -36,6 +36,15 @@ enum class Quality(val maxHeight: Int?) {
     val label: String get() = maxHeight?.let { "${it}p" } ?: "Auto"
 }
 
+/** How the player looks when it is put away inside the app. */
+enum class MiniPlayer {
+    /** A small video window that can be moved anywhere and snaps to a corner. */
+    Floating,
+
+    /** A bar with the video's picture, title and buttons, sitting above the tabs. */
+    Docked,
+}
+
 /** Every choice in Settings, apart from how the app looks, which lives in Look & Feel. */
 @Serializable
 data class Preferences(
@@ -48,6 +57,8 @@ data class Preferences(
     val resume: Boolean = true,
     val seekSeconds: Int = 10,
     val onLeave: LeaveAction = LeaveAction.Popup,
+    /** How the player looks when put away inside the app. */
+    val miniPlayer: MiniPlayer = MiniPlayer.Floating,
     /** Play videos in the language they were made in, not a dubbed track. */
     val originalAudio: Boolean = true,
     /** Bring videos mastered louder than the rest down to an even level. */

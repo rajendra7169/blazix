@@ -27,6 +27,7 @@ object BlazixIcons {
     val Close = line("M6 6l12 12M18 6L6 18")
     val Down = line("M6 9l6 6 6-6")
     val Next = line("M6 5l9 7-9 7zM18 5v14", strokeless = false)
+    val Previous = line("M18 5l-9 7 9 7zM6 5v14", strokeless = false)
     val Fullscreen = line("M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5")
     val ExitFullscreen = line("M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5")
     val Captions = line("M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3")

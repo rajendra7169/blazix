@@ -5,9 +5,11 @@ import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.util.Log
-import java.io.File
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.media3.common.AudioAttributes
@@ -19,7 +21,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
@@ -44,6 +46,8 @@ import com.blazify.video.core.video.quality
 import com.blazify.video.core.video.qualityForScreen
 import com.blazify.video.ui.play.Playback
 import com.blazify.video.ui.play.PlayerState
+import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Deferred
@@ -61,6 +65,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 
 /**
  * The Android player behind the shared screens, for the whole app: the engine
@@ -97,6 +102,16 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     private var asked: Ask? = null
     private var askedAt = 0L
     private var playing: Resolution.Playable? = null
+    // The last video tried again after an error, and when, so a video that keeps failing is tried once.
+    private var retriedId: String? = null
+    private var retriedAt = 0L
+
+    // Media is fetched with the same kind of client as the engine's: it tries a host's IPv6 and IPv4
+    // addresses side by side, so a network with broken IPv6 doesn't stall the video.
+    private val media = OkHttpClient.Builder()
+        .connectTimeout(MEDIA_CONNECT_S, TimeUnit.SECONDS)
+        .readTimeout(MEDIA_READ_S, TimeUnit.SECONDS)
+        .build()
     // The volume this video plays at when not muted: lower for one mastered louder than the rest.
     private var gain = 1f
     private val found = LinkedHashMap<String, Found>()
@@ -122,8 +137,21 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                val ask = asked
+                ask?.let { found.remove(it.id) }
+                // A dropped connection or a link gone stale: the video is found again and carries on from
+                // the same moment, once, before the person is told.
+                val now = System.currentTimeMillis()
+                if (ask != null && error.errorCode in IO_ERRORS && (ask.id != retriedId || now - retriedAt > RETRY_GAP_MS)) {
+                    retriedId = ask.id
+                    retriedAt = now
+                    val seconds = player.currentPosition.coerceAtLeast(0) / 1000
+                    Log.w(LOG_TAG, "playing ${ask.id} failed (${error.errorCodeName}), trying again from $seconds s")
+                    current.value = PlayerState()
+                    load(ask.id, seconds, ask.loop)
+                    return
+                }
                 current.update { it.copy(problem = "This video stopped playing.", playing = false, loading = false) }
-                asked?.let { found.remove(it.id) }
             }
         })
         scope.launch {
@@ -247,7 +275,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     }
 
     private fun start(resolution: Resolution.Playable, choice: FormatChoice, positionMs: Long) {
-        val http = DefaultHttpDataSource.Factory().setUserAgent(resolution.userAgent).setAllowCrossProtocolRedirects(true)
+        val http = OkHttpDataSource.Factory(media).setUserAgent(resolution.userAgent)
         val progressive = ProgressiveMediaSource.Factory(ChunkedDataSource.Factory(http))
         val info = resolution.info
         val about = MediaMetadata.Builder()
@@ -274,7 +302,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
 
     /** A broadcast that is live now, joined at its live edge; the player picks the quality as the network allows. */
     private fun startLive(resolution: Resolution.Live) {
-        val http = DefaultHttpDataSource.Factory().setUserAgent(resolution.userAgent).setAllowCrossProtocolRedirects(true)
+        val http = OkHttpDataSource.Factory(media).setUserAgent(resolution.userAgent)
         val info = resolution.info
         val about = MediaMetadata.Builder()
             .setTitle(info.title)
@@ -399,9 +427,19 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         current.value = PlayerState()
     }
 
+    // Every picture showing the video, the newest last. Only the newest is given it; when that one
+    // goes, as when the popup player closes and the app comes back, the one before takes it back.
+    private val pictures = mutableStateListOf<Any>()
+
     @Composable
     override fun Picture(modifier: Modifier, fill: Boolean) {
-        ContentFrame(player = player, modifier = modifier, surfaceType = PICTURE_SURFACE, contentScale = if (fill) ContentScale.Crop else ContentScale.Fit)
+        val me = remember { Any() }
+        DisposableEffect(me) {
+            pictures.add(me)
+            onDispose { pictures.remove(me) }
+        }
+        val showing = pictures.lastOrNull() === me
+        ContentFrame(player = if (showing) player else null, modifier = modifier, surfaceType = PICTURE_SURFACE, contentScale = if (fill) ContentScale.Crop else ContentScale.Fit)
     }
 
     fun release() {
@@ -438,3 +476,18 @@ private fun FormatChoice.describe(): String = when (this) {
  * background to black; a texture view draws like any other view, so it is used there.
  */
 private val PICTURE_SURFACE = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW
+
+/** The errors of getting the video's bytes, worth one more try: no connection, a timeout, a refused link. */
+private val IO_ERRORS = setOf(
+    PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+    PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
+)
+
+/** A video that failed again within this long after being tried again is left with its message. */
+private const val RETRY_GAP_MS = 30_000L
+
+private const val MEDIA_CONNECT_S = 8L
+private const val MEDIA_READ_S = 15L

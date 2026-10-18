@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.feedRules
+import com.blazify.video.core.settings.MiniPlayer
 import com.blazify.video.ui.blocks.BuildingBlocks
 import com.blazify.video.ui.blocks.ItemMenu
 import com.blazify.video.ui.blocks.LocalItemMenu
@@ -62,13 +63,15 @@ import kotlin.math.abs
  * new one rises in.
  *
  * [devTools] is shown in the Library tab while the engine is being built, so
- * each platform can open its own test screen.
+ * each platform can open its own test screen. In [pictureInPicture] only the
+ * video shows, the same one as in the app, so the window opens without a gap.
  */
 @Composable
 fun BlazixApp(
     services: Services,
     navigator: Navigator = remember { Navigator() },
     devTools: (@Composable () -> Unit)? = null,
+    pictureInPicture: Boolean = false,
 ) {
     CompositionLocalProvider(LocalServices provides services) {
         NoteProgress(services, navigator)
@@ -104,15 +107,15 @@ fun BlazixApp(
                         }
                     }
                 }
-                // Room for the mini player, so it never covers the end of a list.
-                if (navigator.player.video != null) Spacer(Modifier.height(MiniRoom))
+                // Room for the mini player bar, so it never covers the end of a list. The floating one needs none.
+                if (navigator.player.video != null && prefs.miniPlayer == MiniPlayer.Docked) Spacer(Modifier.height(MiniRoom))
                 BottomBar(
                     selected = navigator.tab,
                     onSelect = navigator::select,
                     modifier = Modifier.onSizeChanged { barHeight = with(density) { it.height.toDp() } },
                 )
             }
-            PlayerOverlay(navigator, barHeight)
+            PlayerOverlay(navigator, barHeight, pictureInPicture = pictureInPicture)
         }
         menu?.let { video -> ItemMenu(video, navigator, onClose = { menu = null }) }
         }

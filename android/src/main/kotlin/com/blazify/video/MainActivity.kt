@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Uri
@@ -13,8 +14,8 @@ import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.util.Rational
-import android.widget.Toast
 import android.view.OrientationEventListener
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -80,7 +81,10 @@ import com.blazify.video.ui.theme.BlazixTheme
 import com.google.common.util.concurrent.ListenableFuture
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -98,16 +102,13 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) openLinkIn(intent)
         val app = app
         lifecycleScope.launch(Dispatchers.Default) { app.engine.warmUp() }
+        // Whether leaving opens the picture-in-picture window depends on something playing.
+        lifecycleScope.launch { playback.state.map { it.playing }.distinctUntilChanged().collect { refreshPictureInPicture(now = true) } }
         setContent {
             val wallpaper = remember { wallpaperSeed(this) }
             val look by app.appearance.appearance.collectAsState()
             BlazixTheme(appearance = look, wallpaperSeed = wallpaper) {
                 SystemBarIcons(dark = Blazix.colors.isDark)
-                if (inPictureInPicture) {
-                    // In the system's floating window, only the picture shows.
-                    Box(Modifier.fillMaxSize().background(Color.Black)) { playback.Picture(Modifier.fillMaxSize(), fill = false) }
-                    return@BlazixTheme
-                }
                 var testing by remember { mutableStateOf(false) }
                 BackHandler(enabled = testing || navigator.canGoBack) {
                     if (testing) testing = false else navigator.back()
@@ -130,10 +131,12 @@ class MainActivity : ComponentActivity() {
                             brightness = ::changeBrightness,
                             volume = ::changeVolume,
                             linkSettings = ::openLinkSettings.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.S },
+                            pictureMoved = ::pictureMoved,
                             meteredNetwork = { (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered },
                         )
                     }
-                    BlazixApp(services, navigator, devTools = {
+                    // In the system's floating window only the video shows: the same one, so it never goes black.
+                    BlazixApp(services, navigator, pictureInPicture = inPictureInPicture, devTools = {
                         Button(onClick = { testing = true }) { Text("Open the engine test screen") }
                     })
                 }
@@ -161,6 +164,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // The popup permission or the setting may have changed while away.
+        refreshPictureInPicture(now = true)
         if (turning.canDetectOrientation()) turning.enable()
     }
 
@@ -231,7 +236,65 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun enterPictureInPicture() {
-        runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()) }
+        // From Android 12 the system starts the window itself as the app is left, growing it out of the
+        // video, when it was told to in time; otherwise the app asks for it here.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && autoEntering) return
+        runCatching { enterPictureInPictureMode(pictureInPictureParams()) }
+    }
+
+    /** Whether the system was last told to open picture in picture by itself when the app is left. */
+    private var autoEntering = false
+
+    /** Where the video is in the window, kept for the next picture-in-picture window to grow out of. */
+    private var pictureRect: Rect? = null
+    private var pictureUpdate: Job? = null
+
+    private fun pictureMoved(bounds: androidx.compose.ui.geometry.Rect) {
+        val rect = Rect(bounds.left.roundToInt(), bounds.top.roundToInt(), bounds.right.roundToInt(), bounds.bottom.roundToInt())
+        if (rect == pictureRect) return
+        pictureRect = rect
+        refreshPictureInPicture()
+    }
+
+    /** True when leaving the app should open the picture-in-picture window. */
+    private fun wantsPictureInPicture(): Boolean {
+        if (navigator.player.video == null || !playback.state.value.playing) return false
+        return when (app.preferences.current.onLeave) {
+            LeaveAction.PictureInPicture -> true
+            LeaveAction.Popup -> !PopupService.allowed(this)
+            LeaveAction.Background, LeaveAction.Pause -> false
+        }
+    }
+
+    /** The window's shape and where it starts from: the video's own place, so it opens without a jump. */
+    private fun pictureInPictureParams(): PictureInPictureParams {
+        val builder = PictureInPictureParams.Builder()
+        val rect = pictureRect?.takeIf { it.width() > 0 && it.height() > 0 }
+        val ratio = rect?.let { it.width().toFloat() / it.height() }?.coerceIn(MIN_PIP_RATIO, MAX_PIP_RATIO) ?: (16f / 9f)
+        builder.setAspectRatio(Rational((ratio * 1000).roundToInt(), 1000))
+        rect?.let { builder.setSourceRectHint(it) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            autoEntering = wantsPictureInPicture()
+            builder.setAutoEnterEnabled(autoEntering)
+            builder.setSeamlessResizeEnabled(false)
+        }
+        return builder.build()
+    }
+
+    /**
+     * Hands the system the latest window settings: at once when playing starts or stops, as
+     * that decides whether leaving opens the window, and a moment after the video stops moving.
+     */
+    private fun refreshPictureInPicture(now: Boolean = false) {
+        pictureUpdate?.cancel()
+        if (now) {
+            runCatching { setPictureInPictureParams(pictureInPictureParams()) }
+            return
+        }
+        pictureUpdate = lifecycleScope.launch {
+            delay(PIP_SETTLE_MS)
+            runCatching { setPictureInPictureParams(pictureInPictureParams()) }
+        }
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
@@ -320,6 +383,13 @@ class MainActivity : ComponentActivity() {
 }
 
 private const val SWIPE_GAP_MS = 600L
+
+/** The system takes picture-in-picture windows between these shapes, width over height. */
+private const val MIN_PIP_RATIO = 0.42f
+private const val MAX_PIP_RATIO = 2.39f
+
+/** How long the video must stay put before the window settings are handed over again. */
+private const val PIP_SETTLE_MS = 250L
 
 /** The phase-1 test screen: paste a link, see which door answered, watch it play. */
 @Composable

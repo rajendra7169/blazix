@@ -71,6 +71,7 @@ class UpNextCard(val video: Item.Video, val secondsLeft: Int, val onPlay: () -> 
 /** What the controls can do, beyond playing and seeking. Each is left out when null. */
 class PlayerActions(
     val onMinimize: (() -> Unit)? = null,
+    val onPrevious: (() -> Unit)? = null,
     val onFullscreen: (() -> Unit)? = null,
     val onSettings: (() -> Unit)? = null,
     val onNext: (() -> Unit)? = null,
@@ -100,6 +101,8 @@ fun PlayerBox(
     upNext: UpNextCard? = null,
     replays: List<Float> = emptyList(),
     mostReplayedMs: List<Long> = emptyList(),
+    bare: Boolean = false,
+    fill: Boolean = false,
 ) {
     var controls by remember { mutableStateOf(true) }
     // In full screen, what a vertical swipe is changing and its level now, for the marker.
@@ -124,7 +127,7 @@ fun PlayerBox(
     Box(
         modifier
             .background(Color.Black)
-            .pointerInput(state.durationMs, seekSeconds, state.live) {
+            .then(if (bare) Modifier else Modifier.pointerInput(state.durationMs, seekSeconds, state.live) {
                 detectTapGestures(
                     onPress = {
                         tryAwaitRelease()
@@ -149,9 +152,9 @@ fun PlayerBox(
                         }
                     },
                 )
-            }
+            })
             .then(
-                if (fullscreen) {
+                if (fullscreen && !bare) {
                     Modifier.pointerInput(Unit) {
                         // Left half brightness, right half volume; a swipe down from the top leaves full screen.
                         var kind: String? = null
@@ -190,7 +193,15 @@ fun PlayerBox(
                 },
             ),
     ) {
-        playback.Picture(Modifier.fillMaxSize(), fill = false)
+        // Always the first thing here, whatever else shows, so the picture is never made again
+        // when the player changes between the page, full screen and the mini player.
+        playback.Picture(Modifier.fillMaxSize(), fill = fill)
+        if (bare) {
+            if (state.loading && state.problem == null) {
+                CircularProgressIndicator(Modifier.align(Alignment.Center).size(24.dp), color = Blazix.colors.accent, strokeWidth = 2.dp)
+            }
+            return@Box
+        }
         level?.let { (what, value) ->
             Text(
                 "$what ${(value * 100).toInt()}%",
@@ -254,6 +265,7 @@ fun PlayerBox(
                     actions.onSettings?.let { Glyph(BlazixIcons.Settings, "Settings", it) }
                 }
                 Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                    actions.onPrevious?.let { RoundButton(BlazixIcons.Previous, "Previous", Modifier, 44, it) }
                     if (!state.loading) {
                         RoundButton(
                             if (state.playing) BlazixIcons.Pause else BlazixIcons.Play,

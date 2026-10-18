@@ -35,6 +35,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.blazify.video.core.settings.LeaveAction
+import com.blazify.video.core.settings.MiniPlayer
 import com.blazify.video.core.settings.Preferences
 import com.blazify.video.core.settings.Quality
 import com.blazify.video.ui.blocks.Chip
@@ -98,6 +99,9 @@ fun SettingsScreen(navigator: Navigator) {
                             update { it.copy(onLeave = a) }
                             if (a == LeaveAction.Popup && services.popupAllowed?.invoke() == false) services.allowPopup()
                         }
+                    }
+                    ValueRow("Mini player", MINI_PLAYERS.first { it.value == prefs.miniPlayer }.title) {
+                        picker = Picker("Mini player", MINI_PLAYERS, prefs.miniPlayer) { m -> update { it.copy(miniPlayer = m) } }
                     }
                     if (prefs.onLeave == LeaveAction.Popup && services.popupAllowed?.invoke() == false) {
                         ValueRow("Allow the popup player", "Open") { services.allowPopup() }
@@ -276,3 +280,8 @@ private fun BlockedWordsSheet(words: List<String>, onChange: (List<String>) -> U
 
 private val BREAKS = listOf(Choice(0, "Off", "Never pause for a break")) +
     listOf(15, 30, 45, 60, 90, 120).map { Choice(it, "Every $it minutes", "Pause and ask after $it minutes of watching") }
+
+private val MINI_PLAYERS = listOf(
+    Choice(MiniPlayer.Floating, "Floating", "A small window you can move anywhere; drop it on the tabs to close it"),
+    Choice(MiniPlayer.Docked, "Above the tabs", "A bar with the title, play and close"),
+)

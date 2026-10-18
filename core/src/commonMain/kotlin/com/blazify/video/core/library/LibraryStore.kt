@@ -104,6 +104,20 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
 
     fun clearSearches() = change { it.copy(searches = emptyList()) }
 
+    /**
+     * Fills in the title and channel of the video [id] wherever it was kept without them,
+     * as a video opened from a link is, once its page has said what they are.
+     */
+    fun describe(id: String, title: String, channelName: String?, channelId: String?) = change { library ->
+        fun SavedVideo.filled() =
+            if (this.id == id && this.title.isBlank()) copy(title = title, channelName = channelName ?: this.channelName, channelId = channelId ?: this.channelId) else this
+        library.copy(
+            history = library.history.map { it.filled() },
+            liked = library.liked.map { it.filled() },
+            watchLater = library.watchLater.map { it.filled() },
+        )
+    }
+
     /** Counts [seconds] more of watching on [day], the local day's number from 1970, letting go of days over five weeks old. */
     fun addWatchTime(day: Long, seconds: Long) = change { library ->
         val kept = library.watchedSeconds.filterKeys { it > day - WATCH_DAYS_KEPT }

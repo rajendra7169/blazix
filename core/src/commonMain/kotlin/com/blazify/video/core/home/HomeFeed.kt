@@ -51,7 +51,7 @@ class HomeFeed internal constructor(
             emptyList()
         }
         // Two of the last dozen videos, not always the last two, so Home is different each time.
-        val recent = library.history.filter { !it.isShort }.distinctBy { it.channelId ?: it.id }.take(RECENT_POOL).shuffled(random).take(2)
+        val recent = library.history.filter { !it.isShort && it.title.isNotBlank() }.distinctBy { it.channelId ?: it.id }.take(RECENT_POOL).shuffled(random).take(2)
         val because = recent.map { watched ->
             async {
                 val related = VideoId.of(watched.id)?.let { videos.get(it) }?.related?.items.orEmpty()

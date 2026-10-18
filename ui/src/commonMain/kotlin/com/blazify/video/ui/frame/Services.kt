@@ -7,11 +7,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Rect
 import com.blazify.video.core.Engine
-import com.blazify.video.core.download.DownloadItem
-import com.blazify.video.core.download.Downloads
 import com.blazify.video.core.account.Account
 import com.blazify.video.core.account.AccountStore
+import com.blazify.video.core.download.DownloadItem
+import com.blazify.video.core.download.Downloads
 import com.blazify.video.core.library.LibraryState
 import com.blazify.video.core.library.LibraryStore
 import com.blazify.video.core.look.AppearanceStore
@@ -57,6 +58,8 @@ class Services(
     val volume: ((change: Float) -> Float)? = null,
     /** Takes the person to where the system lets links to the service open in this app, where it asks for that. */
     val linkSettings: (() -> Unit)? = null,
+    /** Told where the video is in the window whenever it moves, so a picture-in-picture window can grow out of it. */
+    val pictureMoved: ((Rect) -> Unit)? = null,
 )
 
 val LocalServices = staticCompositionLocalOf<Services> { error("BlazixApp provides the services") }

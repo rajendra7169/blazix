@@ -24,4 +24,16 @@ class WatchTimeTest {
         store.addWatchTime(day = 20_040, seconds = 60)
         assertEquals(setOf(20_040L), store.current.watchedSeconds.keys)
     }
+
+    @Test
+    fun aVideoOpenedFromALinkGetsItsTitleOnceKnown() {
+        store.watched(SavedVideo(id = "Ab3_dE-6gH9", title = ""))
+        store.describe("Ab3_dE-6gH9", "An open film", "Open Film Studio", "UCabcdefghijklmnopqrstuv")
+        val kept = store.current.history.single()
+        assertEquals("An open film", kept.title)
+        assertEquals("Open Film Studio", kept.channelName)
+        // A title already known is left alone.
+        store.describe("Ab3_dE-6gH9", "Something else", null, null)
+        assertEquals("An open film", store.current.history.single().title)
+    }
 }

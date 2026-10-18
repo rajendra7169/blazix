@@ -108,7 +108,43 @@ class PlayerSheet {
         sleep = SleepTimer.Off
     }
 
+    /** Videos played before this one, the most recent last, for Previous. */
+    private var before by mutableStateOf(emptyList<Item.Video>())
+
+    /** True when there is a video to go back to. */
+    val hasPrevious: Boolean get() = before.isNotEmpty()
+
+    /** Where the floating mini player rests: which side, and top or bottom. */
+    var floatAtStart by mutableStateOf(false)
+    var floatAtTop by mutableStateOf(false)
+
+    /** Fills in what a video opened from a link didn't say, once its page has been read. */
+    fun describe(title: String, channelName: String?, channelId: String?) {
+        val now = video ?: return
+        if (now.title.isNotBlank() || title.isBlank()) return
+        video = now.copy(title = title, channelName = channelName ?: now.channelName, channelId = channelId ?: now.channelId)
+    }
+
+    /** Goes back to the video played before this one; Next then returns to this one. */
+    fun previous() {
+        val back = before.lastOrNull() ?: return
+        val current = video
+        before = before.dropLast(1)
+        show(back)
+        expanded = expanded || current == null
+        current?.let { queue = listOf(it) + queue.filter { queued -> queued.id != it.id } }
+    }
+
     fun open(video: Item.Video) {
+        if (video.id != this.video?.id) {
+            this.video?.let { playing -> before = (before.filter { it.id != playing.id } + playing).takeLast(HISTORY_KEPT) }
+            show(video)
+        }
+        expanded = true
+    }
+
+    /** Puts [video] in the player, with a fresh page, without touching the history. */
+    private fun show(video: Item.Video) {
         if (video.id != this.video?.id) {
             this.video = video
             entry = Entry(Screen.Watch(video))
@@ -118,7 +154,6 @@ class PlayerSheet {
             mostReplayedMs = emptyList()
             looping = false
         }
-        expanded = true
     }
 
     fun expand() {
@@ -136,6 +171,7 @@ class PlayerSheet {
         video = null
         entry = null
         upNext = emptyList()
+        before = emptyList()
     }
 
     /** One step back: out of full screen, then down to the mini player. False when there was nothing to do. */
@@ -151,3 +187,6 @@ class PlayerSheet {
         else -> false
     }
 }
+
+/** How many earlier videos Previous can go back through. */
+private const val HISTORY_KEPT = 50
