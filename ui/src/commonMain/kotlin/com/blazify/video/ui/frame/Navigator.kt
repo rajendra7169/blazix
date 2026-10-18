@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.Topic
+import com.blazify.video.ui.play.PlayerSheet
 
 /** The five places the bottom bar leads to. */
 enum class Tab { Home, Shorts, Explore, Offline, Library }
@@ -83,6 +84,9 @@ class Entry internal constructor(val screen: Screen) {
 @Stable
 class Navigator(start: Tab = Tab.Home) {
 
+    /** The player over the whole app. */
+    val player = PlayerSheet()
+
     var tab by mutableStateOf(start)
         private set
 
@@ -90,7 +94,7 @@ class Navigator(start: Tab = Tab.Home) {
 
     val current: Entry get() = stacks.getValue(tab).last()
 
-    val canGoBack: Boolean get() = stacks.getValue(tab).size > 1 || tab != Tab.Home
+    val canGoBack: Boolean get() = player.fullscreen || (player.video != null && player.expanded) || stacks.getValue(tab).size > 1 || tab != Tab.Home
 
     /** Opens [tab]. Opening the tab that is already showing returns it to its root. */
     fun select(tab: Tab) {
@@ -105,16 +109,17 @@ class Navigator(start: Tab = Tab.Home) {
     }
 
     /** Opens whatever [item] is: a video (short ones in the short-video player), a channel or a playlist. */
-    fun open(item: Item) = open(
+    fun open(item: Item) {
         when (item) {
-            is Item.Video -> if (item.isShort) Screen.Shorts(item.id.value) else Screen.Watch(item)
-            is Item.Channel -> Screen.Channel(item.id, item.name)
-            is Item.Playlist -> Screen.Playlist(item.id, item.title)
-        },
-    )
+            is Item.Video -> if (item.isShort) open(Screen.Shorts(item.id.value)) else player.open(item)
+            is Item.Channel -> open(Screen.Channel(item.id, item.name))
+            is Item.Playlist -> open(Screen.Playlist(item.id, item.title))
+        }
+    }
 
-    /** One step back: the previous screen in this tab, else Home. False when there is nowhere to go. */
+    /** One step back: out of the player, then the previous screen in this tab, else Home. False when there is nowhere to go. */
     fun back(): Boolean {
+        if (player.back()) return true
         val stack = stacks.getValue(tab)
         return when {
             stack.size > 1 -> {
