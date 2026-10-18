@@ -8,7 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.blazify.video.core.Engine
-import com.blazify.video.core.browse.Item
+import com.blazify.video.core.download.DownloadItem
+import com.blazify.video.core.download.Downloads
 import com.blazify.video.core.account.Account
 import com.blazify.video.core.account.AccountStore
 import com.blazify.video.core.library.LibraryState
@@ -46,10 +47,9 @@ class Services(
     val allowPopup: () -> Unit = {},
     /** True on a network that may cost money, such as mobile data. */
     val meteredNetwork: () -> Boolean = { false },
-) {
-    /** Starts downloading a video, where downloads are set up; the Offline tab shows how it goes. */
-    var download: (video: Item.Video) -> Unit = {}
-}
+    /** Downloads to watch offline, where the platform keeps them. */
+    val downloads: Downloads? = null,
+)
 
 val LocalServices = staticCompositionLocalOf<Services> { error("BlazixApp provides the services") }
 
@@ -75,4 +75,12 @@ fun rememberAccount(): Account? {
 fun rememberPreferences(): Preferences {
     val preferences by services.preferences.preferences.collectAsState()
     return preferences
+}
+
+/** The downloads, redrawing whatever reads them when they change. */
+@Composable
+fun rememberDownloads(): List<DownloadItem> {
+    val downloads = services.downloads ?: return emptyList()
+    val items by downloads.items.collectAsState()
+    return items
 }

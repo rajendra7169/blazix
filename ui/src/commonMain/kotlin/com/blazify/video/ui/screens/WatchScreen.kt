@@ -42,6 +42,8 @@ import com.blazify.video.core.browse.compactCount
 import com.blazify.video.core.library.SavedChannel
 import com.blazify.video.core.library.SavedVideo
 import com.blazify.video.ui.blocks.ActionPill
+import com.blazify.video.ui.blocks.DownloadSheet
+import com.blazify.video.ui.blocks.downloadLabel
 import com.blazify.video.ui.blocks.Initial
 import com.blazify.video.ui.blocks.Load
 import com.blazify.video.ui.blocks.SaveSheet
@@ -112,6 +114,7 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
     var showComments by remember { mutableStateOf(false) }
     var describing by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    var downloading by remember { mutableStateOf(false) }
     val saved = SavedVideo.from(video)
     val list = rememberKept("list") { LazyListState() }
     val liked = library.isLiked(id)
@@ -193,7 +196,12 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
                     )
                 }
                 item { ActionPill(BlazixIcons.Share, "Share", { services.share("https://youtu.be/$id") }) }
-                item { ActionPill(BlazixIcons.Offline, "Download", { services.download(video) }) }
+                if (services.downloads != null) {
+                    item {
+                        val (label, lit) = downloadLabel(id)
+                        ActionPill(BlazixIcons.Offline, label, { downloading = true }, on = lit)
+                    }
+                }
                 item {
                     val kept = library.isInWatchLater(id) || library.myPlaylists.any { it.has(id) }
                     ActionPill(if (kept) BlazixIcons.SaveFilled else BlazixIcons.Save, if (kept) "Saved" else "Save", { saving = true }, on = kept)
@@ -218,6 +226,7 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
     }
 
     if (saving) SaveSheet(saved, onDismiss = { saving = false })
+    if (downloading) DownloadSheet(video, onClose = { downloading = false })
     if (showComments && comments != null) CommentsSheet(comments, onClose = { showComments = false })
     if (describing && loaded != null) {
         DescriptionSheet(loaded, votes?.let { compactCount(it.likes) }, onClose = { describing = false })

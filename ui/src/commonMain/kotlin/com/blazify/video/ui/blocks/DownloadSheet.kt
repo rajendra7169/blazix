@@ -1,0 +1,115 @@
+package com.blazify.video.ui.blocks
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.blazify.video.core.browse.Item
+import com.blazify.video.core.download.DownloadState
+import com.blazify.video.ui.frame.rememberDownloads
+import com.blazify.video.ui.frame.rememberPreferences
+import com.blazify.video.ui.frame.services
+import com.blazify.video.ui.icons.BlazixIcons
+import com.blazify.video.ui.theme.Blazix
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/** One way to download: a height (0 for the best) or the sound alone. */
+private class DownloadKind(val title: String, val help: String?, val maxHeight: Int, val audioOnly: Boolean = false)
+
+/**
+ * How to download a video: the best it comes in, a smaller size, or the sound
+ * alone. It stays inside the app and plays from the Offline tab, or from
+ * anywhere it is opened, with no connection.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DownloadSheet(video: Item.Video, onClose: () -> Unit) {
+    val services = services
+    val downloads = services.downloads ?: return
+    val prefs = rememberPreferences()
+    val existing = rememberDownloads().firstOrNull { it.id == video.id.value }
+    val best = prefs.downloadQuality.maxHeight
+    val kinds = listOf(
+        DownloadKind(if (best == null) "Best available" else "${best}p", if (best == null) "The highest quality this device plays" else "From your download settings", best ?: 0),
+        DownloadKind("1080p", "Full HD", 1080),
+        DownloadKind("720p", "HD, smaller", 720),
+        DownloadKind("480p", "Smaller still", 480),
+        DownloadKind("360p", "The smallest picture", 360),
+        DownloadKind("Sound only", "For listening, the smallest of all", 0, audioOnly = true),
+    ).distinctBy { it.title }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
+            Text("Download", style = Blazix.type.heading, modifier = Modifier.padding(horizontal = 20.dp))
+            Text("Kept inside Blazix, to watch with no connection.", style = Blazix.type.caption, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            if (existing != null) {
+                val what = when (existing.state) {
+                    DownloadState.Done -> "Downloaded"
+                    DownloadState.Failed -> existing.problem ?: "The download stopped"
+                    DownloadState.Paused -> "Paused at ${(existing.progress * 100).toInt()}%"
+                    else -> "Downloading, ${(existing.progress * 100).toInt()}%"
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(what, style = Blazix.type.title, modifier = Modifier.weight(1f))
+                    Text(
+                        "Remove",
+                        style = Blazix.type.label.copy(color = Blazix.colors.accent),
+                        modifier = Modifier.clickable {
+                            downloads.remove(existing.id)
+                            onClose()
+                        }.padding(8.dp),
+                    )
+                }
+            } else {
+                kinds.forEach { kind ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable {
+                            downloads.add(video, kind.maxHeight, kind.audioOnly)
+                            onClose()
+                        }.padding(horizontal = 20.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Icon(BlazixIcons.Offline, null, tint = Blazix.colors.accent, modifier = Modifier.size(20.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(kind.title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize))
+                            kind.help?.let { Text(it, style = Blazix.type.caption) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** What the Download button says for a video: its state when it is downloading or downloaded, and whether it is lit. */
+@Composable
+fun downloadLabel(id: String): Pair<String, Boolean> {
+    val live by (services.downloads?.progress ?: NO_PROGRESS).collectAsState()
+    val item = rememberDownloads().firstOrNull { it.id == id } ?: return "Download" to false
+    val done = live[id] ?: item.bytesDone
+    val percent = if (item.bytesTotal > 0) ((done.toFloat() / item.bytesTotal) * 100).toInt().coerceIn(0, 99) else 0
+    return when (item.state) {
+        DownloadState.Done -> "Downloaded" to true
+        DownloadState.Downloading -> "$percent%" to true
+        DownloadState.Queued -> "Waiting" to true
+        DownloadState.Paused -> "Paused" to true
+        DownloadState.Failed -> "Try again" to false
+    }
+}
+
+private val NO_PROGRESS = MutableStateFlow(emptyMap<String, Long>())
