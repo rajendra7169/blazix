@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.media3.ui.compose.PlayerSurface
 import com.blazify.video.core.Engine
+import com.blazify.video.core.account.AccountStore
 import com.blazify.video.core.library.LibraryStore
 import com.blazify.video.core.look.AppearanceStore
 import com.blazify.video.ui.frame.BlazixApp
@@ -60,7 +61,8 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
-    private val engine = Engine()
+    private val account by lazy { AccountStore() }
+    private val engine by lazy { Engine(account) }
     private val appearance by lazy { AppearanceStore() }
     private val library by lazy { LibraryStore() }
     private val playback by lazy { ExoPlayback(this, engine) }
@@ -81,7 +83,14 @@ class MainActivity : ComponentActivity() {
                 if (testing) {
                     Surface(Modifier.fillMaxSize(), color = Blazix.colors.ground) { TestScreen(engine) }
                 } else {
-                    val services = remember { Services(engine, appearance, library, playback, wallpaperAvailable = wallpaper != null) }
+                    val services = remember {
+                        Services(
+                            engine, appearance, library, account, playback,
+                            wallpaperAvailable = wallpaper != null,
+                            signInPage = { onSignedIn, _ -> SignInPage(onSignedIn) },
+                            forgetSignIn = ::forgetSignInPage,
+                        )
+                    }
                     BlazixApp(services, navigator, devTools = {
                         Button(onClick = { testing = true }) { Text("Open the engine test screen") }
                     })
