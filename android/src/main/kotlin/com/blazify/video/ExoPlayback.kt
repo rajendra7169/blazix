@@ -589,6 +589,16 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         player.trackSelectionParameters = now.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, on).build()
     }
 
+    /** What Next and Previous do outside the app, set by the player on screen. */
+    class Skips(val next: (() -> Unit)?, val previous: (() -> Unit)?)
+
+    private val skipsNow = MutableStateFlow(Skips(null, null))
+    val skips: StateFlow<Skips> = skipsNow.asStateFlow()
+
+    override fun setSkips(next: (() -> Unit)?, previous: (() -> Unit)?) {
+        skipsNow.value = Skips(next, previous)
+    }
+
     override fun setQuality(height: Int?) {
         val resolution = playing ?: return
         val wish = wishNow().copy(audioTrackId = audioPicked).let { if (height != null) it.copy(maxHeight = height) else it }

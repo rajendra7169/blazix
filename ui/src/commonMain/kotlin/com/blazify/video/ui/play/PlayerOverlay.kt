@@ -41,6 +41,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import com.blazify.video.core.browse.CaptionLine
+import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.Segment
 import com.blazify.video.core.browse.SkipKind
 import com.blazify.video.core.video.Storyboard
@@ -125,13 +127,22 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
     LaunchedEffect(sheet.expanded) {
         sheet.collapse.animateTo(if (sheet.expanded) 0f else 1f, SettleSpring)
     }
-    // After the songs asked for, a song's radio plays on, endlessly, whether its page is open, put away
-    // or in picture in picture; and the song coming next is fetched ahead, so songs follow without a gap.
+    // What plays next is found here, whether the page is open, put away or in picture in picture, so
+    // autoplay and Next, in the app and on the lock screen, never run dry: after the songs asked for, a
+    // song's radio plays on, endlessly; a video is followed by its related videos, unwatched ones first.
+    // The song coming next is fetched ahead, so songs follow without a gap.
     LaunchedEffect(id) {
-        if (!video.isSong || sheet.upNext.isNotEmpty()) return@LaunchedEffect
-        val radio = offScreen { services.engine.music.radio(id) } ?: return@LaunchedEffect
-        val after = radio.songs.filter { it.id.value != id }.map { it.toVideo() }
-        sheet.upNext = if (sheet.shuffled) after.shuffled() else after
+        if (sheet.upNext.isNotEmpty()) return@LaunchedEffect
+        val after = if (video.isSong) {
+            val radio = offScreen { services.engine.music.radio(id) } ?: return@LaunchedEffect
+            radio.songs.filter { it.id.value != id }.map { it.toVideo() }
+        } else {
+            val page = offScreen { services.engine.videoPage(id) } ?: return@LaunchedEffect
+            val seen = services.library.current.history.mapTo(HashSet()) { it.id }
+            page.related.items.filterIsInstance<Item.Video>().filter { !it.isShort && it.id != video.id }.sortedBy { it.id.value in seen }
+        }
+        // The page may have got there first, with more of the list.
+        if (sheet.upNext.isEmpty()) sheet.upNext = if (sheet.shuffled) after.shuffled() else after
     }
     LaunchedEffect(sheet.next?.id) {
         val coming = sheet.next ?: return@LaunchedEffect
@@ -215,6 +226,19 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         onCaptions = { sheet.captions = !sheet.captions },
         captionsOn = sheet.captions,
     )
+
+    // The lock screen, the notification and headphones get the same Next and Previous as the player.
+    val nextNow by rememberUpdatedState(actions.onNext)
+    val previousNow by rememberUpdatedState(actions.onPrevious)
+    val canNext = actions.onNext != null
+    val canPrevious = actions.onPrevious != null
+    DisposableEffect(playback, canNext, canPrevious) {
+        playback.setSkips(
+            next = if (canNext) ({ nextNow?.invoke() }) else null,
+            previous = if (canPrevious) ({ previousNow?.invoke() }) else null,
+        )
+        onDispose { playback.setSkips(null, null) }
+    }
 
     CompositionLocalProvider(LocalEntry provides entry) {
         Stage(navigator, bottomInset, mine, prefs.miniPlayer == MiniPlayer.Floating, pictureInPicture, modifier, onMore = { settings = true }) { videoModifier, bare, fill ->

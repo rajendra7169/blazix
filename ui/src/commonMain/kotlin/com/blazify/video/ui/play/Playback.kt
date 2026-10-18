@@ -77,6 +77,12 @@ interface Playback {
     /** Plays the sound in the audio track [id] from now on, keeping its place; null goes back to the usual one. */
     fun setAudioTrack(id: String?) {}
 
+    /**
+     * What Next and Previous do outside the app: on the lock screen, in the notification,
+     * on headphones and on a watch. Null hides the button there.
+     */
+    fun setSkips(next: (() -> Unit)?, previous: (() -> Unit)?) {}
+
     /** Repeats the video when it ends. */
     fun setLooping(loop: Boolean)
 
