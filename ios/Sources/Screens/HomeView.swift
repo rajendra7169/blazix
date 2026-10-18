@@ -132,7 +132,10 @@ struct HomeView: View {
         // The first videos are looked up ahead, so tapping one starts at once; not while one
         // is already playing, as when the app was opened from a link.
         if case .ready(let list) = shelves, sheet.video == nil {
-            list.flatMap { $0.items }.compactMap { $0 as? ItemVideo }.filter { !$0.isShort }.prefix(2).forEach { playback.prefetch("\($0.id)") }
+            for video in list.flatMap({ $0.items }).compactMap({ $0 as? ItemVideo }).filter({ !$0.isShort }).prefix(2) {
+                playback.prefetch("\(video.id)")
+                Task { _ = try? await Services.engine.videoPage(id: "\(video.id)") }
+            }
         }
     }
 
@@ -210,7 +213,10 @@ private struct OwnFeed: View {
         .task { await model.start() }
         .task(id: model.items.count) {
             if model.items.count > 0 && model.items.count <= 40 && sheet.video == nil {
-                model.items.compactMap { $0 as? ItemVideo }.filter { !$0.isShort }.prefix(2).forEach { playback.prefetch("\($0.id)") }
+                for video in model.items.compactMap({ $0 as? ItemVideo }).filter({ !$0.isShort }).prefix(2) {
+                    playback.prefetch("\(video.id)")
+                    Task { _ = try? await Services.engine.videoPage(id: "\(video.id)") }
+                }
             }
             if model.hasMore && !model.failed { await model.loadMore() }
         }

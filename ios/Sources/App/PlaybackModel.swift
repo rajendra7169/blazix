@@ -133,6 +133,25 @@ final class PlaybackModel: NSObject, ObservableObject {
         if self.id != id { _ = find(id) }
     }
 
+    /// Items made ahead for what plays next, the newest last: the streams found and opened,
+    /// so a swipe to the next short video starts from an item that is already prepared.
+    private var prepared: [(id: String, item: AVPlayerItem)] = []
+
+    /// Finds `id`'s streams and prepares its item ahead of time, for the next short videos
+    /// and what autoplay starts next.
+    func preload(_ id: String) {
+        guard self.id != id, !prepared.contains(where: { $0.id == id }) else { return }
+        let search = find(id)
+        Task { @MainActor in
+            guard let playable = await search.value as? ResolutionPlayable,
+                  !prepared.contains(where: { $0.id == id }),
+                  let item = try? await Self.item(for: playable.choice, userAgent: playable.userAgent)
+            else { return }
+            prepared.append((id, item))
+            if prepared.count > 3 { prepared.removeFirst() }
+        }
+    }
+
     /// Plays `id` from `start` seconds. Loading the video already loaded keeps it playing.
     func load(_ id: String, start: Double = 0, loop: Bool = false) {
         self.loop = loop
@@ -188,7 +207,10 @@ final class PlaybackModel: NSObject, ObservableObject {
     }
 
     private func start(_ playable: ResolutionPlayable, _ choice: FormatChoice, at seconds: Double) async {
-        guard let item = try? await Self.item(for: choice, userAgent: playable.userAgent) else {
+        let wanted = "\(playable.info.id)"
+        // An item prepared ahead for this video starts at once; otherwise one is made now.
+        let ready = prepared.firstIndex { $0.id == wanted }.map { prepared.remove(at: $0).item }
+        guard let item = ready ?? (try? await Self.item(for: choice, userAgent: playable.userAgent)) else {
             return fail("This video can't be played right now.")
         }
         guard "\(playable.info.id)" == id else { return }

@@ -74,7 +74,13 @@ struct WatchPage: View {
             sheet.upNext = fresh.filter { !seen.contains($0.id) } + fresh.filter { seen.contains($0.id) }
         }
         // What plays next is found while this one plays, so autoplay and Next start at once.
-        .onChange(of: sheet.next?.id) { _, id in if let id { playback.prefetch(id) } }
+        .onChange(of: sheet.next?.id) { _, id in
+            guard let id else { return }
+            // Off mobile data its item is prepared too, so autoplay starts at once.
+            if playback.meteredNetwork { playback.prefetch(id) } else { playback.preload(id) }
+            // Its page too, so it shows without loading when it starts.
+            Task { _ = try? await Services.engine.videoPage(id: id) }
+        }
         .sheet(isPresented: $saving) { if let saved { SaveSheet(video: saved) } }
         .sheet(isPresented: $downloading) { if let item = video.item { DownloadSheet(video: item) } }
         .sheet(isPresented: $showComments) {
@@ -250,6 +256,11 @@ struct WatchPage: View {
         }
         related.seed(found.related)
         page = .ready(found)
+        // A video opened from a link starts with no title; its page says what it is, for the player and the library.
+        if video.title.isEmpty {
+            sheet.describe(title: found.title, channelName: found.channel?.name, channelId: found.channel?.id)
+            library.store.describe(id: video.id, title: found.title, channelName: found.channel?.name, channelId: found.channel?.id)
+        }
         sheet.chapters = found.chapters
         sheet.replays = found.replays.map { $0.floatValue }
         sheet.mostReplayed = found.mostReplayedMs.map { Double($0.int64Value) / 1000 }
@@ -316,6 +327,7 @@ struct RatingPill: View {
 /// What the controls can do, beyond playing and seeking. Each is left out when nil.
 struct PlayerActions {
     var onMinimize: (() -> Void)?
+    var onPrevious: (() -> Void)?
     var onFullscreen: (() -> Void)?
     var onSettings: (() -> Void)?
     var onNext: (() -> Void)?
@@ -341,6 +353,10 @@ struct PlayerBox: View {
     var replays: [Float] = []
     /// The moments viewers replay most, in seconds, for the jump button.
     var mostReplayed: [Double] = []
+    /// Just the picture, with no controls or gestures, for the mini player and picture in picture.
+    var bare = false
+    /// Crop the picture to fill the frame, as the small mini player does.
+    var fill = false
     @State private var controls = true
     @State private var width: CGFloat = 1
     @State private var height: CGFloat = 1
@@ -356,7 +372,11 @@ struct PlayerBox: View {
         let mine = playback.id == id
         ZStack {
             Color.black
-            VideoSurface(player: playback.player, main: true)
+            // Always the same picture, so it never goes black as the player changes form.
+            VideoSurface(player: playback.player, fill: fill, main: true)
+            if bare {
+                if !mine || playback.loading { ProgressView().tint(colors.accent) }
+            } else {
             if let caption {
                 VStack {
                     Spacer()
@@ -405,6 +425,7 @@ struct PlayerBox: View {
             if controls && !(mine && playback.problem != nil) {
                 controlsLayer(mine).transition(.opacity)
             }
+            }
         }
         .contentShape(Rectangle())
         .overlay(alignment: .top) {
@@ -429,7 +450,7 @@ struct PlayerBox: View {
                     height = now.height
                 }
         })
-        .simultaneousGesture(fullscreen ? adjusting : nil)
+        .simultaneousGesture(fullscreen && !bare ? adjusting : nil)
         // Holding the picture plays at twice the speed until it is let go.
         .simultaneousGesture(
             LongPressGesture(minimumDuration: 0.45)
@@ -444,12 +465,14 @@ struct PlayerBox: View {
                     guard let before = hurried else { return }
                     playback.setSpeed(before)
                     hurried = nil
-                }
+                },
+            including: bare ? .subviews : .all
         )
         .gesture(
             SpatialTapGesture(count: 2)
                 .onEnded { tap in skip(tap.location.x < width / 2 ? -seekSeconds : seekSeconds) }
-                .exclusively(before: TapGesture().onEnded { withAnimation(.easeOut(duration: 0.2)) { controls.toggle() } })
+                .exclusively(before: TapGesture().onEnded { withAnimation(.easeOut(duration: 0.2)) { controls.toggle() } }),
+            including: bare ? .subviews : .all
         )
         .task(id: "\(controls)|\(playback.playing)") {
             guard controls && playback.playing else { return }
@@ -537,6 +560,16 @@ struct PlayerBox: View {
             }
             .padding(.top, 4)
             HStack(spacing: 28) {
+                if let previous = actions.onPrevious {
+                    Button(action: previous) {
+                        SwiftUI.Image(systemName: "backward.end.fill")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(Color.black.opacity(0.45), in: Circle())
+                    }
+                    .accessibilityLabel("Previous")
+                }
                 if mine && !playback.loading {
                     Button { playback.toggle() } label: {
                         SwiftUI.Image(systemName: playback.playing ? "pause.fill" : "play.fill")

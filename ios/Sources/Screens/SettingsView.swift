@@ -15,6 +15,7 @@ struct SettingsView: View {
         (Quality.automatic, "Auto"), (Quality.p2160, "2160p"), (Quality.p1440, "1440p"), (Quality.p1080, "1080p"),
         (Quality.p720, "720p"), (Quality.p480, "480p"), (Quality.p360, "360p"),
     ]
+    private let miniPlayers: [(MiniPlayer, String)] = [(MiniPlayer.floating, "Floating"), (MiniPlayer.docked, "Above the tabs")]
     private let breaks: [(Int32, String)] = [(0, "Off"), (15, "Every 15 minutes"), (30, "Every 30 minutes"), (45, "Every 45 minutes"), (60, "Every hour"), (90, "Every 90 minutes"), (120, "Every 2 hours")]
     private let leaving: [(LeaveAction, String)] = [
         (LeaveAction.popup, "Picture in picture"),
@@ -30,6 +31,7 @@ struct SettingsView: View {
                 toggle("Autoplay", "Play the next video when one ends", current.autoplay) { on in prefs.update { $0.with(autoplay: on) } }
                 picker("Quality on Wi-Fi", qualities, current.qualityOnWifi) { q in prefs.update { $0.with(qualityOnWifi: q) } }
                 picker("Quality on mobile data", qualities, current.qualityOnMobile) { q in prefs.update { $0.with(qualityOnMobile: q) } }
+                picker("Mini player", miniPlayers, current.miniPlayer) { m in prefs.update { $0.with(miniPlayer: m) } }
                 picker("Speed", [Float(0.25), 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map { ($0, speedText($0)) }, current.speed) { s in prefs.update { $0.with(speed: s) } }
                 toggle("Captions", "Show captions when a video has them", current.captions) { on in prefs.update { $0.with(captions: on) } }
                 toggle("Pick up where you left off", "Start videos you didn't finish from where you stopped", current.resume) { on in prefs.update { $0.with(resume: on) } }

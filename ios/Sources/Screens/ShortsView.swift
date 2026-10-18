@@ -142,7 +142,10 @@ struct ShortsView: View {
         playback.setSpeed(1)
         // The next ones are found while this one plays, so a swipe starts at once.
         if let index = queue.ids.firstIndex(of: current) {
-            queue.ids.dropFirst(index + 1).prefix(2).forEach { playback.prefetch($0) }
+            // The next ones are found, and the very next prepared, while this one plays, so a swipe starts at once.
+            for (offset, next) in queue.ids.dropFirst(index + 1).prefix(3).enumerated() {
+                if offset < (playback.meteredNetwork ? 1 : 2) { playback.preload(next) } else { playback.prefetch(next) }
+            }
         }
     }
 

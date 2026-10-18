@@ -64,7 +64,8 @@ struct AppFrame: View {
                 .animates(Motion.enter, value: tab)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // Room for the mini player, so it never covers the end of a list.
-                if sheet.video != nil { Color.clear.frame(height: miniRoom) }
+                // Room for the mini player bar, so it never covers the end of a list. The floating one needs none.
+                if sheet.video != nil && prefs.current.miniPlayer == MiniPlayer.docked { Color.clear.frame(height: miniRoom) }
                 BottomBar(selected: $tab) { stacks[$0] = [] }
                     .background(GeometryReader { geometry in
                         Color.clear.onAppear { barHeight = geometry.size.height }

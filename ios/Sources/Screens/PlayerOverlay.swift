@@ -8,8 +8,9 @@ let miniRoom: CGFloat = miniHeight + 12
 
 /// The player over the whole app. Open, it fills the screen with the video and
 /// its page; dragged down by the video, it follows the finger into the mini
-/// player over the tabs; the mini player dragged up or tapped opens it again.
-/// Swiping up on the open video goes full screen, swiping down comes back.
+/// player, a floating window or a bar over the tabs as the settings say; the mini
+/// player tapped opens it again. Swiping up on the open video goes full screen,
+/// swiping down comes back.
 struct PlayerOverlay: View {
     @EnvironmentObject private var sheet: PlayerSheetModel
     @EnvironmentObject private var playback: PlaybackModel
@@ -27,6 +28,8 @@ struct PlayerOverlay: View {
     @State private var dragStart: CGFloat?
     @State private var pulled: CGFloat = 0
     @State private var toast: String?
+    /// How far the floating window has been moved from where it rests.
+    @State private var nudge: CGSize = .zero
     /// Seconds before autoplay starts the next video, while it counts down.
     @State private var countdown: Int?
     @State private var counting: Task<Void, Never>?
@@ -59,6 +62,10 @@ struct PlayerOverlay: View {
     @ViewBuilder private func content(_ video: VideoData) -> some View {
         let actions = PlayerActions(
             onMinimize: { sheet.minimize() },
+            // Partway in, Previous starts the video again; at its start it goes back to the one before.
+            onPrevious: sheet.hasPrevious || playback.position > 3 ? {
+                if playback.position > 3 || !sheet.hasPrevious { playback.seek(to: 0) } else { sheet.previous() }
+            } : nil,
             onFullscreen: { sheet.fullscreen.toggle() },
             onSettings: { settings = true },
             onNext: sheet.next.map { _ in { sheet.advance() } },
@@ -66,119 +73,210 @@ struct PlayerOverlay: View {
             captionsOn: sheet.captions
         )
         let caption = lines.last { Double($0.startMs) / 1000 <= playback.position && playback.position < Double($0.startMs + $0.durationMs) / 1000 }?.text
-        if sheet.fullscreen {
-            ZStack {
-                Color.black.ignoresSafeArea()
-                PlayerBox(id: video.id, actions: actions, fullscreen: true, segments: segments, seekSeconds: Int(prefs.current.seekSeconds), caption: caption, chapters: sheet.chapters, replays: sheet.replays, mostReplayed: sheet.mostReplayed)
-                    .overlay { upNextCard(compact: false) }
-                    .aspectRatio(16 / 9, contentMode: .fit)
-            }
-            .gesture(DragGesture(minimumDistance: 30).onEnded { drag in if drag.translation.height > 64 { sheet.fullscreen = false } })
-            .statusBarHidden()
-        } else {
-            GeometryReader { geometry in
-                card(video, geometry, actions, caption)
-            }
-            .ignoresSafeArea(edges: .top)
-            .overlay(alignment: .bottom) {
-                if let toast {
-                    Text(toast)
-                        .font(TextStyle.label)
-                        .foregroundStyle(colors.text)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(colors.raised, in: Capsule())
-                        .padding(.bottom, bottomInset + miniRoom + 8)
-                        .transition(.opacity)
-                }
+        GeometryReader { geometry in
+            stage(video, geometry, actions, caption)
+        }
+        .ignoresSafeArea(edges: .top)
+        .statusBarHidden(sheet.fullscreen)
+        .overlay(alignment: .bottom) {
+            if let toast, !sheet.fullscreen {
+                Text(toast)
+                    .font(TextStyle.label)
+                    .foregroundStyle(colors.text)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(colors.raised, in: Capsule())
+                    .padding(.bottom, bottomInset + miniRoom + 8)
+                    .transition(.opacity)
             }
         }
     }
 
-    private func card(_ video: VideoData, _ geometry: GeometryProxy, _ actions: PlayerActions, _ caption: String?) -> some View {
+    /// The player in whichever form it takes: the open page with the video on top, full
+    /// screen, or put away as a floating window or a bar over the tabs. The video is one
+    /// and the same throughout, only moved and resized, so it never goes black.
+    private func stage(_ video: VideoData, _ geometry: GeometryProxy, _ actions: PlayerActions, _ caption: String?) -> some View {
         let p = sheet.collapse
+        let whole = sheet.fullscreen
+        let floating = prefs.current.miniPlayer == MiniPlayer.floating
         let top = geometry.safeAreaInsets.top
         let width = geometry.size.width
-        let miniTop = geometry.size.height - bottomInset - miniHeight - 6
-        let videoHeight = lerp(top + width * 9 / 16, miniHeight, p)
-        let videoWidth = lerp(width, miniHeight * 16 / 9, p)
-        let margin = lerp(0, 8, p)
-        return ZStack(alignment: .top) {
-            if p < 0.999 {
+        let height = geometry.size.height
+        let open = CGRect(x: 0, y: top, width: width, height: width * 9 / 16)
+        let floatRect = floatSpot(width: width, height: height, top: top)
+        let dockRect = CGRect(x: 8, y: height - bottomInset - miniHeight - 6, width: miniHeight * 16 / 9, height: miniHeight)
+        let spot = whole ? CGRect(x: 0, y: 0, width: width, height: height) : lerp(open, floating ? floatRect : dockRect, p)
+        let small = !whole && p > 0.5
+        let moving = floating && !whole && p > 0.98
+        let shift = moving ? nudge : .zero
+        return ZStack(alignment: .topLeading) {
+            if whole {
+                Color.black.ignoresSafeArea()
+            } else if p < 0.999 {
+                // Behind the open page the app fades out of view, and the page sinks away as the player is put away.
                 colors.ground.opacity(Double(1 - p)).ignoresSafeArea()
+                WatchPage(video: video)
+                    .frame(width: width, height: max(0, height - open.maxY))
+                    .offset(y: open.maxY + p * max(0, height - open.maxY) * 0.3)
+                    .opacity(Double(max(0, 1 - p * 2)))
             }
-            VStack(spacing: 0) {
-                ZStack(alignment: .topLeading) {
-                    Group {
-                        if p < 0.5 {
-                            PlayerBox(id: video.id, actions: actions, segments: segments, seekSeconds: Int(prefs.current.seekSeconds), caption: caption, chapters: sheet.chapters, replays: sheet.replays, mostReplayed: sheet.mostReplayed)
-                                .overlay { upNextCard(compact: true) }
-                        } else {
-                            VideoSurface(player: playback.player, fill: true)
-                        }
-                    }
-                    .frame(width: videoWidth, height: videoHeight - lerp(top, 0, p))
-                    .background(Color.black)
-                    .padding(.top, lerp(top, 0, p))
-                    if p > 0.5 {
-                        miniControls(video)
-                            .padding(.leading, miniHeight * 16 / 9)
-                            .opacity(Double((p - 0.5) * 2))
-                    }
+            if !whole && !floating && p > 0.5 {
+                dockBar(video)
+                    .frame(width: width - 16, height: miniHeight)
+                    .background(colors.raised, in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
+                    .offset(x: 8, y: dockRect.minY)
+                    .opacity(Double((p - 0.5) * 2))
+                    .gesture(drag(range: height * 0.6))
+            }
+            // The video: the same one in every form.
+            PlayerBox(
+                id: video.id, actions: actions, fullscreen: whole, segments: segments, seekSeconds: Int(prefs.current.seekSeconds),
+                caption: caption, chapters: sheet.chapters, replays: sheet.replays, mostReplayed: sheet.mostReplayed,
+                bare: small, fill: small
+            )
+            .overlay { if !small { upNextCard(compact: !whole) } }
+            .overlay { if moving { floatControls } }
+            .frame(width: spot.width, height: spot.height)
+            .clipShape(RoundedRectangle(cornerRadius: whole ? 0 : lerp(0, floating ? 14 : 8, p), style: .continuous))
+            .shadow(color: .black.opacity(floating && small ? 0.35 : 0), radius: 10, y: 4)
+            .offset(x: spot.minX + shift.width, y: spot.minY + shift.height)
+            .gesture(drag(range: height * 0.6), including: whole || moving ? .subviews : .all)
+            .gesture(floatDrag(floatRect, width: width, height: height, top: top), including: moving ? .all : .subviews)
+            .simultaneousGesture(TapGesture().onEnded { sheet.expand() }, including: small ? .all : .subviews)
+        }
+    }
+
+    /// Where the floating mini player rests: a corner, clear of the status bar and the tabs.
+    private func floatSpot(width: CGFloat, height: CGFloat, top: CGFloat) -> CGRect {
+        let floatWidth = min(max(width * 0.46, 150), 280)
+        let floatHeight = floatWidth * 9 / 16
+        return CGRect(
+            x: sheet.floatAtStart ? floatMargin : width - floatWidth - floatMargin,
+            y: sheet.floatAtTop ? top + floatMargin : height - bottomInset - floatHeight - floatMargin,
+            width: floatWidth,
+            height: floatHeight
+        )
+    }
+
+    /// Moves the floating window with the finger. Let go over the tabs or past an edge it
+    /// goes away; anywhere else it glides to the nearest corner.
+    private func floatDrag(_ rest: CGRect, width: CGFloat, height: CGFloat, top: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 6)
+            .onChanged { drag in nudge = drag.translation }
+            .onEnded { drag in
+                let here = CGPoint(x: rest.minX + drag.translation.width, y: rest.minY + drag.translation.height)
+                let middle = CGPoint(x: here.x + rest.width / 2, y: here.y + rest.height / 2)
+                if middle.y > height - bottomInset * 0.4 || middle.x < 0 || middle.x > width {
+                    nudge = .zero
+                    playback.stop()
+                    sheet.close()
+                    return
                 }
-                .frame(width: width - margin * 2, height: videoHeight, alignment: .topLeading)
-                .gesture(drag(range: miniTop))
-                if p < 0.999 {
-                    WatchPage(video: video)
-                        .opacity(Double(max(0, 1 - p * 2)))
-                        .frame(height: max(0, geometry.size.height - videoHeight - lerp(0, miniTop, p)))
+                let atStart = middle.x < width / 2
+                let atTop = middle.y < height / 2
+                let target = CGPoint(
+                    x: atStart ? floatMargin : width - rest.width - floatMargin,
+                    y: atTop ? top + floatMargin : height - bottomInset - rest.height - floatMargin
+                )
+                var instant = Transaction()
+                instant.disablesAnimations = true
+                withTransaction(instant) {
+                    sheet.floatAtStart = atStart
+                    sheet.floatAtTop = atTop
+                    nudge = CGSize(width: here.x - target.x, height: here.y - target.y)
                 }
-                if p > 0.5 && playback.duration > 0 {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { nudge = .zero }
+            }
+    }
+
+    /// Play and close on the floating window, and how far the video has got along its foot.
+    private var floatControls: some View {
+        ZStack {
+            VStack {
+                HStack {
+                    Spacer()
+                    Button {
+                        playback.stop()
+                        sheet.close()
+                    } label: {
+                        SwiftUI.Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 28, height: 28)
+                            .background(Color.black.opacity(0.55), in: Circle())
+                    }
+                    .accessibilityLabel("Close")
+                }
+                Spacer()
+                HStack {
+                    Button { playback.toggle() } label: {
+                        SwiftUI.Image(systemName: playback.playing ? "pause.fill" : "play.fill")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 28, height: 28)
+                            .background(Color.black.opacity(0.55), in: Circle())
+                    }
+                    .accessibilityLabel(playback.playing ? "Pause" : "Play")
+                    Spacer()
+                }
+            }
+            .padding(6)
+            if playback.duration > 0 {
+                VStack {
+                    Spacer()
                     GeometryReader { bar in
                         ZStack(alignment: .leading) {
-                            Rectangle().fill(colors.line)
+                            Rectangle().fill(Color.white.opacity(0.3))
                             Rectangle().fill(colors.accent).frame(width: bar.size.width * min(max(playback.position / playback.duration, 0), 1))
                         }
                     }
                     .frame(height: 2)
                 }
             }
-            .background(p > 0.5 ? colors.raised : colors.ground)
-            .clipShape(RoundedRectangle(cornerRadius: p > 0.01 ? Corners.card : 0, style: .continuous))
-            .padding(.horizontal, margin)
-            .offset(y: lerp(0, miniTop, p))
         }
     }
 
-    private func miniControls(_ video: VideoData) -> some View {
-        HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(playback.title ?? video.title).font(TextStyle.label).foregroundStyle(colors.text).lineLimit(1)
-                if let channel = playback.channelName ?? video.channel {
-                    Text(channel).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
+    /// The bar the mini player sits in over the tabs: room for the picture, the title, play and close.
+    private func dockBar(_ video: VideoData) -> some View {
+        ZStack(alignment: .bottom) {
+            HStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(playback.title ?? video.title).font(TextStyle.label).foregroundStyle(colors.text).lineLimit(1)
+                    if let channel = playback.channelName ?? video.channel {
+                        Text(channel).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
+                    }
                 }
+                .padding(.horizontal, 12)
+                Spacer(minLength: 0)
+                Button { playback.toggle() } label: {
+                    SwiftUI.Image(systemName: playback.playing ? "pause.fill" : "play.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(colors.text)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(playback.playing ? "Pause" : "Play")
+                Button {
+                    playback.stop()
+                    sheet.close()
+                } label: {
+                    SwiftUI.Image(systemName: "xmark")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(colors.muted)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Close")
             }
-            .padding(.horizontal, 12)
-            Spacer(minLength: 0)
-            Button { playback.toggle() } label: {
-                SwiftUI.Image(systemName: playback.playing ? "pause.fill" : "play.fill")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(colors.text)
-                    .frame(width: 44, height: 44)
+            .padding(.leading, miniHeight * 16 / 9)
+            if playback.duration > 0 {
+                GeometryReader { bar in
+                    ZStack(alignment: .leading) {
+                        Rectangle().fill(colors.line)
+                        Rectangle().fill(colors.accent).frame(width: bar.size.width * min(max(playback.position / playback.duration, 0), 1))
+                    }
+                }
+                .frame(height: 2)
             }
-            .accessibilityLabel(playback.playing ? "Pause" : "Play")
-            Button {
-                playback.stop()
-                sheet.close()
-            } label: {
-                SwiftUI.Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(colors.muted)
-                    .frame(width: 44, height: 44)
-            }
-            .accessibilityLabel("Close")
         }
-        .frame(height: miniHeight)
         .contentShape(Rectangle())
         .onTapGesture { sheet.expand() }
     }
@@ -325,3 +423,11 @@ struct PlayerOverlay: View {
 }
 
 func lerp(_ from: CGFloat, _ to: CGFloat, _ fraction: CGFloat) -> CGFloat { from + (to - from) * fraction }
+
+/// The rectangle `fraction` of the way from `from` to `to`.
+func lerp(_ from: CGRect, _ to: CGRect, _ fraction: CGFloat) -> CGRect {
+    CGRect(x: lerp(from.minX, to.minX, fraction), y: lerp(from.minY, to.minY, fraction), width: lerp(from.width, to.width, fraction), height: lerp(from.height, to.height, fraction))
+}
+
+/// The gap between the floating mini player and the edges it rests against.
+let floatMargin: CGFloat = 12

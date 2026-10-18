@@ -39,16 +39,54 @@ final class PlayerSheetModel: ObservableObject {
     /// Where the next video opened should start, in seconds, when a link asked for a moment; taken once.
     var startAt: Double?
 
+    /// Where the floating mini player rests: which side, and top or bottom.
+    @Published var floatAtStart = false
+    @Published var floatAtTop = false
+
+    /// Videos played before this one, the most recent last, for Previous.
+    @Published private var before: [VideoData] = []
+
+    /// True when there is a video to go back to.
+    var hasPrevious: Bool { !before.isEmpty }
+
     func open(_ video: VideoData) {
         if video.id != self.video?.id {
-            self.video = video
-            upNext = []
-            chapters = []
-            replays = []
-            mostReplayed = []
-            looping = false
+            if let playing = self.video {
+                before = Array((before.filter { $0.id != playing.id } + [playing]).suffix(50))
+            }
+            show(video)
         }
         expanded = true
+    }
+
+    /// Goes back to the video played before this one; Next then returns to this one.
+    func previous() {
+        guard let back = before.last else { return }
+        let current = video
+        before.removeLast()
+        show(back)
+        if let current { queue = [current] + queue.filter { $0.id != current.id } }
+    }
+
+    /// Fills in what a video opened from a link didn't say, once its page has been read.
+    func describe(title: String, channelName: String?, channelId: String?) {
+        guard let now = video, now.title.isEmpty, !title.isEmpty else { return }
+        video = VideoData(
+            id: now.id, title: title, channel: channelName ?? now.channel, meta: now.meta,
+            picture: now.picture, corner: now.corner, badge: now.badge,
+            item: now.item?.titled(title: title, channelName: channelName, channelId: channelId)
+        )
+    }
+
+    /// Puts `video` in the player with a fresh page, without touching the history.
+    private func show(_ video: VideoData) {
+        guard video.id != self.video?.id else { return }
+        self.video = video
+        upNext = []
+        chapters = []
+        replays = []
+        mostReplayed = []
+        looping = false
     }
 
     /// Videos the person asked to play next, before anything from up next.
@@ -90,6 +128,7 @@ final class PlayerSheetModel: ObservableObject {
         expanded = false
         video = nil
         upNext = []
+        before = []
     }
 
     func startSleep(_ timer: SleepTimer) {
