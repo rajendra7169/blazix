@@ -193,6 +193,6 @@ private fun Route(screen: Screen, navigator: Navigator, devTools: (@Composable (
         Screen.Settings -> SettingsScreen(navigator)
         Screen.SignIn -> SignInScreen(navigator)
         Screen.BuildingBlocks -> BuildingBlocks()
-        Screen.LookAndFeel -> LookAndFeel(services.appearance, services.wallpaperAvailable)
+        Screen.LookAndFeel -> LookAndFeel(services.appearance, services.wallpaperAvailable, onBack = { navigator.back() })
     }
 }

@@ -28,19 +28,37 @@ enum class Accent(val argb: Int) {
     Mint(0xFF3DD6B0.toInt()),
     Rose(0xFFFF6B8B.toInt()),
     Violet(0xFFB28CFF.toInt()),
+    Blaze(0xFFFFA726.toInt()),
+    Red(0xFFFF5A52.toInt()),
+    Teal(0xFF26C6DA.toInt()),
+    Lime(0xFFA8E05F.toInt()),
+    Blue(0xFF4F8BFF.toInt()),
+    Pink(0xFFFF7AC6.toInt()),
 }
 
 /** How the small player above the tabs looks. */
 enum class MiniPlayerStyle { Floating, Bar, Pill }
 
-/** How the seek bar under a video looks. */
-enum class SeekBarStyle { Slim, Chapters, Wave }
+/**
+ * How the seek bar under a video looks: a thin line, the standard bar with its
+ * chapter gaps, a wave while it plays, a thick rounded bar, or a bar with its dot always showing.
+ */
+enum class SeekBarStyle { Slim, Chapters, Wave, Bold, Dot }
 
 /** The shape of the floating popup player. */
 enum class PopupStyle { Card, Rounded, Circle }
 
-/** The layout of the full player page. */
+/**
+ * How the controls over a video are laid out: big round buttons in the middle,
+ * one row along the bottom as on a cinema screen, or only play and the bar.
+ */
 enum class PlayerStyle { Classic, Cinema, Minimal }
+
+/** How big the words are everywhere, as a share of the standard size. */
+enum class TextScale(val factor: Float) { Small(0.9f), Standard(1f), Large(1.12f), Largest(1.25f) }
+
+/** Which tabs in the bottom bar show their name under the icon. */
+enum class TabLabels { Always, Selected, Never }
 
 /** How lists of videos are laid out. */
 enum class CardLayout { Large, List, Grid }
@@ -60,6 +78,8 @@ data class Appearance(
     val player: PlayerStyle = PlayerStyle.Classic,
     val cards: CardLayout = CardLayout.Large,
     val motion: MotionLevel = MotionLevel.Full,
+    val text: TextScale = TextScale.Standard,
+    val tabLabels: TabLabels = TabLabels.Always,
 ) {
 
     companion object {

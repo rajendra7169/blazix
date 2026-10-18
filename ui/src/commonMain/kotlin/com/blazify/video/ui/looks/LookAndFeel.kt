@@ -1,27 +1,38 @@
 package com.blazify.video.ui.looks
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -32,69 +43,121 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import com.blazify.video.core.browse.Chapter
 import com.blazify.video.core.look.Accent
 import com.blazify.video.core.look.AppearanceStore
 import com.blazify.video.core.look.CardLayout
 import com.blazify.video.core.look.ColorSource
 import com.blazify.video.core.look.MotionLevel
+import com.blazify.video.core.look.PlayerStyle
+import com.blazify.video.core.look.SeekBarStyle
+import com.blazify.video.core.look.TabLabels
+import com.blazify.video.core.look.TextScale
 import com.blazify.video.core.look.ThemeMode
+import com.blazify.video.core.settings.MiniPlayer
 import com.blazify.video.ui.blocks.Choice
 import com.blazify.video.ui.blocks.ChoiceCards
 import com.blazify.video.ui.blocks.SAMPLE_VIDEOS
+import com.blazify.video.ui.blocks.ScreenHeader
 import com.blazify.video.ui.blocks.Segments
 import com.blazify.video.ui.blocks.Swatch
 import com.blazify.video.ui.blocks.ToggleRow
 import com.blazify.video.ui.blocks.VideoFeed
 import com.blazify.video.ui.blocks.Wordmark
+import com.blazify.video.ui.blocks.picture
 import com.blazify.video.ui.blocks.riseIn
 import com.blazify.video.ui.frame.BottomBar
 import com.blazify.video.ui.frame.Tab
+import com.blazify.video.ui.frame.rememberPreferences
+import com.blazify.video.ui.frame.services
+import com.blazify.video.ui.icons.BlazixIcons
+import com.blazify.video.ui.play.ControlsLayer
+import com.blazify.video.ui.play.PlayerActions
+import com.blazify.video.ui.play.PlayerState
+import com.blazify.video.ui.play.SeekBar
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixMotion
 import com.blazify.video.ui.theme.BlazixShapes
 
-private enum class Section(val title: String) { Theme("Theme"), Layout("Layout"), Motion("Motion") }
+private enum class Section(val title: String) {
+    Theme("Theme"),
+    Player("Player"),
+    SeekBar("Seek bar"),
+    MiniPlayer("Mini player"),
+    Layout("Layout"),
+    Text("Text"),
+    Motion("Motion"),
+}
 
 /**
  * The customisation hub: a live preview made of the app's real parts, and the
- * choices under it. Every change is saved at once and shows in the preview and
- * everywhere else in the same moment.
+ * choices under it. Each section shows what it changes: the app for the theme,
+ * layout, text and motion, a playing video for the player and the seek bar, and
+ * the app with its mini player for that. Every change is saved at once and
+ * shows in the preview and everywhere else in the same moment.
  */
 @Composable
-fun LookAndFeel(store: AppearanceStore, wallpaperAvailable: Boolean) {
+fun LookAndFeel(store: AppearanceStore, wallpaperAvailable: Boolean, onBack: () -> Unit = {}) {
     var section by remember { mutableStateOf(Section.Theme) }
+    val appearance by store.appearance.collectAsState()
+    val prefs = rememberPreferences()
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        Column(Modifier.riseIn(0), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Look & feel", style = Blazix.type.display)
-            Text("Every change shows here and across the app at once.", style = Blazix.type.caption)
-        }
-        Box(Modifier.fillMaxWidth().riseIn(1), contentAlignment = Alignment.Center) { LivePreview() }
-        Segments(
-            Section.entries, section, { it.title }, { section = it },
-            Modifier.riseIn(2).horizontalScroll(rememberScrollState()),
-        )
-        AnimatedContent(
-            targetState = section,
-            transitionSpec = { fadeIn(tween(BlazixMotion.ENTER_MS / 2)).togetherWith(fadeOut(tween(BlazixMotion.QUICK_MS))) },
-            label = "section",
-        ) { shown ->
-            when (shown) {
-                Section.Theme -> ThemeChoices(store, wallpaperAvailable)
-                Section.Layout -> LayoutChoices(store)
-                Section.Motion -> MotionChoices(store)
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("Look & feel", onBack)
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Text("Every change shows here and across the app at once.", style = Blazix.type.caption, modifier = Modifier.riseIn(0))
+            Box(Modifier.fillMaxWidth().riseIn(1), contentAlignment = Alignment.Center) {
+                AnimatedContent(
+                    targetState = when (section) {
+                        Section.Player, Section.SeekBar -> "player"
+                        Section.MiniPlayer -> "mini"
+                        else -> "app"
+                    },
+                    transitionSpec = { fadeIn(tween(BlazixMotion.ENTER_MS / 2)).togetherWith(fadeOut(tween(BlazixMotion.QUICK_MS))) },
+                    label = "preview",
+                ) { shown ->
+                    when (shown) {
+                        "player" -> PlayerPreview(appearance.player, appearance.seekBar)
+                        "mini" -> PhonePreview { MiniPlayerMock(prefs.miniPlayer) }
+                        else -> PhonePreview()
+                    }
+                }
+            }
+            Segments(
+                Section.entries, section, { it.title }, { section = it },
+                Modifier.riseIn(2).horizontalScroll(rememberScrollState()),
+            )
+            AnimatedContent(
+                targetState = section,
+                transitionSpec = { fadeIn(tween(BlazixMotion.ENTER_MS / 2)).togetherWith(fadeOut(tween(BlazixMotion.QUICK_MS))) },
+                label = "section",
+            ) { shown ->
+                when (shown) {
+                    Section.Theme -> ThemeChoices(store, wallpaperAvailable)
+                    Section.Player -> PlayerChoices(store)
+                    Section.SeekBar -> SeekBarChoices(store)
+                    Section.MiniPlayer -> MiniPlayerChoices()
+                    Section.Layout -> LayoutChoices(store)
+                    Section.Text -> TextChoices(store)
+                    Section.Motion -> MotionChoices(store)
+                }
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ThemeChoices(store: AppearanceStore, wallpaperAvailable: Boolean) {
     val appearance by store.appearance.collectAsState()
@@ -108,6 +171,7 @@ private fun ThemeChoices(store: AppearanceStore, wallpaperAvailable: Boolean) {
                 "Black backgrounds in dark mode, easy on screens that light each pixel",
                 appearance.pureBlack,
                 { on -> store.update { it.copy(pureBlack = on) } },
+                icon = BlazixIcons.Moon,
             )
         }
 
@@ -123,11 +187,81 @@ private fun ThemeChoices(store: AppearanceStore, wallpaperAvailable: Boolean) {
         if (appearance.colorSource != ColorSource.Accent) {
             Text("Used whenever nothing else gives a colour.", style = Blazix.type.caption)
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Accent.entries.forEach { accent ->
                 Swatch(Color(accent.argb), appearance.accent == accent, accent.name, { store.update { it.copy(accent = accent) } })
             }
         }
+    }
+}
+
+@Composable
+private fun PlayerChoices(store: AppearanceStore) {
+    val appearance by store.appearance.collectAsState()
+    val options = listOf(
+        Choice(PlayerStyle.Classic, "Classic", "Big round play, previous and next in the middle"),
+        Choice(PlayerStyle.Cinema, "Cinema", "Nothing over the picture: one row of controls along the bottom"),
+        Choice(PlayerStyle.Minimal, "Minimal", "Only play and the bar, so the picture stays clear"),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Heading("Controls over the video")
+        Text("Tap the preview's picture to see the controls the way they appear.", style = Blazix.type.caption)
+        ChoiceCards(options, appearance.player, { style -> store.update { it.copy(player = style) } })
+    }
+}
+
+@Composable
+private fun SeekBarChoices(store: AppearanceStore) {
+    val appearance by store.appearance.collectAsState()
+    val options = listOf(
+        SeekBarStyle.Chapters to ("Chapters" to "The standard bar, with a gap between chapters"),
+        SeekBarStyle.Slim to ("Slim" to "A thin line that grows a dot under your finger"),
+        SeekBarStyle.Bold to ("Bold" to "A thick rounded bar, easy to grab"),
+        SeekBarStyle.Wave to ("Wave" to "The played part rolls like a wave while it plays"),
+        SeekBarStyle.Dot to ("Dot" to "Its dot always showing, so you always see where you are"),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Heading("Seek bar")
+        options.forEach { (style, words) ->
+            SeekChoice(style, words.first, words.second, appearance.seekBar == style) { store.update { it.copy(seekBar = style) } }
+        }
+    }
+}
+
+/** One seek bar style as a card with that very bar playing inside it. */
+@Composable
+private fun SeekChoice(style: SeekBarStyle, title: String, help: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = Blazix.colors
+    val edge = if (selected) colors.accent else colors.line
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(BlazixShapes.card)
+            .background(colors.surface)
+            .border(if (selected) 2.dp else 1.dp, edge, BlazixShapes.card)
+            .clickable(onClick = onClick)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize))
+        Text(help, style = Blazix.type.caption)
+        Box(Modifier.fillMaxWidth().clip(BlazixShapes.small).background(Color.Black).padding(vertical = 6.dp)) {
+            SeekBar(sampleState(), onSeek = {}, chapters = SAMPLE_CHAPTERS, replays = SAMPLE_REPLAYS, style = style)
+        }
+    }
+}
+
+@Composable
+private fun MiniPlayerChoices() {
+    val prefs = rememberPreferences()
+    val services = services
+    val options = listOf(
+        Choice(MiniPlayer.Floating, "Floating", "A small window you can move anywhere; drop it on the tabs to close it"),
+        Choice(MiniPlayer.Docked, "Above the tabs", "A bar with the title, play and close"),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Heading("When a video is put away")
+        ChoiceCards(options, prefs.miniPlayer, { style -> services.preferences.update { it.copy(miniPlayer = style) } })
     }
 }
 
@@ -139,9 +273,31 @@ private fun LayoutChoices(store: AppearanceStore) {
         Choice(CardLayout.List, "List", "Picture on the left, more videos on screen"),
         Choice(CardLayout.Grid, "Grid", "Two columns, for browsing quickly"),
     )
+    val labels = listOf(
+        Choice(TabLabels.Always, "Always", "Every tab shows its name under its icon"),
+        Choice(TabLabels.Selected, "Only the open tab", "Quieter: the other tabs are icons only"),
+        Choice(TabLabels.Never, "Never", "Icons only, for the cleanest bar"),
+    )
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Heading("Lists of videos")
         ChoiceCards(options, appearance.cards, { layout -> store.update { it.copy(cards = layout) } })
+        Heading("Names in the bottom bar")
+        ChoiceCards(labels, appearance.tabLabels, { shown -> store.update { it.copy(tabLabels = shown) } })
+    }
+}
+
+@Composable
+private fun TextChoices(store: AppearanceStore) {
+    val appearance by store.appearance.collectAsState()
+    val options = listOf(
+        Choice(TextScale.Small, "Small", "More on screen at once"),
+        Choice(TextScale.Standard, "Standard", "The size the app was drawn for"),
+        Choice(TextScale.Large, "Large", "Easier to read at arm's length"),
+        Choice(TextScale.Largest, "Largest", "The biggest words, for comfortable reading"),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Heading("Size of the words")
+        ChoiceCards(options, appearance.text, { scale -> store.update { it.copy(text = scale) } })
     }
 }
 
@@ -165,9 +321,10 @@ private fun Heading(text: String) = Text(text, style = Blazix.type.heading)
 /**
  * A small phone showing the real app: the same feed and bottom bar, drawn at
  * full size and scaled down, so it can never drift from what the app shows.
+ * [overlay] draws over the app, as the mini player does.
  */
 @Composable
-private fun LivePreview() {
+private fun PhonePreview(overlay: @Composable BoxScope.() -> Unit = {}) {
     val colors = Blazix.colors
     val scale = 0.56f
     Box(
@@ -177,7 +334,7 @@ private fun LivePreview() {
             .border(2.dp, colors.line, RoundedCornerShape(26.dp))
             .background(colors.ground),
     ) {
-        Column(
+        Box(
             Modifier
                 .wrapContentSize(Alignment.TopStart, unbounded = true)
                 .requiredSize(360.dp, 700.dp)
@@ -188,9 +345,106 @@ private fun LivePreview() {
                 }
                 .background(colors.ground),
         ) {
-            Wordmark(Modifier.padding(20.dp, 20.dp, 20.dp, 12.dp))
-            VideoFeed(SAMPLE_VIDEOS, onOpen = {}, modifier = Modifier.weight(1f).padding(horizontal = 20.dp))
-            BottomBar(selected = Tab.Home, onSelect = {})
+            Column(Modifier.fillMaxSize()) {
+                Wordmark(Modifier.padding(20.dp, 20.dp, 20.dp, 12.dp))
+                VideoFeed(SAMPLE_VIDEOS, onOpen = {}, modifier = Modifier.weight(1f).padding(horizontal = 20.dp))
+                BottomBar(selected = Tab.Home, onSelect = {})
+            }
+            overlay()
         }
     }
 }
+
+/** The mini player in the chosen style, over the preview's feed and above its tabs. */
+@Composable
+private fun BoxScope.MiniPlayerMock(style: MiniPlayer) {
+    val colors = Blazix.colors
+    val video = SAMPLE_VIDEOS[1]
+    if (style == MiniPlayer.Floating) {
+        AsyncImage(
+            video.picture,
+            null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 12.dp, bottom = 92.dp)
+                .width(176.dp)
+                .aspectRatio(16f / 9f)
+                .shadow(10.dp, BlazixShapes.small)
+                .clip(BlazixShapes.small)
+                .background(Color.Black),
+        )
+    } else {
+        Row(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = 8.dp, end = 8.dp, bottom = 80.dp)
+                .fillMaxWidth()
+                .height(64.dp)
+                .clip(BlazixShapes.card)
+                .background(colors.raised),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AsyncImage(video.picture, null, contentScale = ContentScale.Crop, modifier = Modifier.width(114.dp).height(64.dp).background(Color.Black))
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(video.title, style = Blazix.type.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(video.channelName.orEmpty(), style = Blazix.type.caption, maxLines = 1)
+            }
+            Icon(BlazixIcons.Pause, null, tint = colors.text, modifier = Modifier.size(22.dp))
+            Icon(BlazixIcons.Close, null, tint = colors.muted, modifier = Modifier.padding(horizontal = 14.dp).size(20.dp))
+        }
+    }
+}
+
+/**
+ * A video playing with the real controls over it, in the chosen layout and seek
+ * bar. Tapping the picture hides and shows the controls, as in the player.
+ */
+@Composable
+private fun PlayerPreview(style: PlayerStyle, seek: SeekBarStyle) {
+    var controls by remember { mutableStateOf(true) }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f)
+            .clip(BlazixShapes.card)
+            .background(Color.Black)
+            .clickable { controls = !controls },
+    ) {
+        AsyncImage(SAMPLE_VIDEOS[0].picture, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (controls) {
+            ControlsLayer(
+                sampleState(),
+                PlayerActions(onMinimize = {}, onPrevious = {}, onFullscreen = {}, onSettings = {}, onNext = {}, onCaptions = {}),
+                fullscreen = false,
+                chapters = SAMPLE_CHAPTERS,
+                segments = emptyList(),
+                replays = SAMPLE_REPLAYS,
+                mostReplayedMs = emptyList(),
+                onToggle = {},
+                onSeek = {},
+                style = style,
+                seekStyle = seek,
+            )
+        }
+    }
+}
+
+/** A sample video a third of the way in and moving, so the bar shows how it plays. */
+@Composable
+private fun sampleState(): PlayerState {
+    val moving = rememberInfiniteTransition(label = "sample")
+    val at by moving.animateFloat(0.28f, 0.48f, infiniteRepeatable(tween(12_000, easing = LinearEasing)), label = "at")
+    return PlayerState(id = "sample", playing = true, positionMs = (SAMPLE_LENGTH_MS * at).toLong(), durationMs = SAMPLE_LENGTH_MS, bufferedMs = (SAMPLE_LENGTH_MS * 0.66f).toLong())
+}
+
+private const val SAMPLE_LENGTH_MS = 635_000L
+
+private val SAMPLE_CHAPTERS = listOf(
+    Chapter("Opening", 0, null),
+    Chapter("The meadow", 150_000, null),
+    Chapter("Troublemakers", 330_000, null),
+    Chapter("The plan", 480_000, null),
+)
+
+private val SAMPLE_REPLAYS = listOf(0.2f, 0.35f, 0.3f, 0.5f, 0.9f, 0.6f, 0.4f, 0.3f, 0.7f, 0.45f, 0.3f, 0.2f)

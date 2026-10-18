@@ -1,6 +1,17 @@
 package com.blazify.video.ui.play
 
 import androidx.compose.animation.AnimatedVisibility
+import com.blazify.video.core.look.PlayerStyle
+import com.blazify.video.core.look.SeekBarStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -257,68 +268,119 @@ fun PlayerBox(
             exit = fadeOut(tween(BlazixMotion.ENTER_MS / 2)),
             modifier = Modifier.fillMaxSize(),
         ) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.38f))) {
-                Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    actions.onMinimize?.let { Glyph(BlazixIcons.Down, "Minimise", it) }
-                    Spacer(Modifier.weight(1f))
-                    actions.onCaptions?.let { Glyph(BlazixIcons.Captions, if (actions.captionsOn) "Captions off" else "Captions on", it, on = actions.captionsOn) }
-                    actions.onSettings?.let { Glyph(BlazixIcons.Settings, "Settings", it) }
-                }
-                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
-                    actions.onPrevious?.let { RoundButton(BlazixIcons.Previous, "Previous", Modifier, 44, it) }
-                    if (!state.loading) {
-                        RoundButton(
-                            if (state.playing) BlazixIcons.Pause else BlazixIcons.Play,
-                            if (state.playing) "Pause" else "Play",
-                            Modifier,
-                            64,
-                        ) { playback.toggle() }
-                    }
-                    actions.onNext?.let { RoundButton(BlazixIcons.Next, "Next video", Modifier, 44, it) }
-                }
-                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (state.live) {
-                            LivePill(Modifier.weight(1f))
-                        } else {
-                            val now = durationText(state.positionMs / 1000)
-                            val chapter = chapters.lastOrNull { it.startMs <= state.positionMs }?.title
-                            Text(
-                                (if (state.durationMs > 0) "$now / ${durationText(state.durationMs / 1000)}" else now) + (chapter?.let { "  ·  $it" } ?: ""),
-                                style = Blazix.type.label.copy(color = WHITE),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        // The next moment viewers replay most, a tap away.
-                        val peak = mostReplayedMs.firstOrNull { it > state.positionMs + PEAK_AHEAD_MS }
-                        if (peak != null && !state.live) {
-                            Text(
-                                "Most replayed ▸",
-                                style = Blazix.type.label.copy(color = WHITE, fontSize = 12.sp),
-                                modifier = Modifier
-                                    .clip(BlazixShapes.pill)
-                                    .background(WHITE.copy(alpha = 0.16f))
-                                    .clickable { playback.seekTo(peak - PEAK_LEAD_MS) }
-                                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                            )
-                        }
-                        actions.onFullscreen?.let {
-                            Glyph(if (fullscreen) BlazixIcons.ExitFullscreen else BlazixIcons.Fullscreen, if (fullscreen) "Leave full screen" else "Full screen", it)
-                        }
-                    }
-                    if (state.live) Spacer(Modifier.height(12.dp)) else SeekBar(state, playback::seekTo, segments = segments, chapters = chapters, replays = replays)
-                }
-            }
+            ControlsLayer(
+                state, actions, fullscreen, chapters, segments, replays, mostReplayedMs,
+                onToggle = playback::toggle,
+                onSeek = playback::seekTo,
+            )
         }
     }
 }
 
 /**
- * Where the video is: a slim bar that thickens under the finger, with how much
- * has loaded behind it and the parts viewers marked to skip. Tap anywhere on
- * it to jump there, or drag the dot.
+ * The controls over the picture, laid out in the style the look and feel chose:
+ * big round buttons in the middle, one row along the bottom as on a cinema
+ * screen, or only play and the bar. The player and the look-and-feel previews
+ * both draw this, so a preview is the real thing.
+ */
+@Composable
+internal fun ControlsLayer(
+    state: PlayerState,
+    actions: PlayerActions,
+    fullscreen: Boolean,
+    chapters: List<Chapter>,
+    segments: List<Segment>,
+    replays: List<Float>,
+    mostReplayedMs: List<Long>,
+    onToggle: () -> Unit,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    style: PlayerStyle = Blazix.appearance.player,
+    seekStyle: SeekBarStyle = Blazix.appearance.seekBar,
+) {
+    val playIcon = if (state.playing) BlazixIcons.Pause else BlazixIcons.Play
+    val playLabel = if (state.playing) "Pause" else "Play"
+    Box(modifier.fillMaxSize().background(Color.Black.copy(alpha = if (style == PlayerStyle.Minimal) 0.26f else 0.38f))) {
+        Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            actions.onMinimize?.let { Glyph(BlazixIcons.Down, "Minimise", it) }
+            Spacer(Modifier.weight(1f))
+            if (style != PlayerStyle.Minimal) {
+                actions.onCaptions?.let { Glyph(BlazixIcons.Captions, if (actions.captionsOn) "Captions off" else "Captions on", it, on = actions.captionsOn) }
+            }
+            actions.onSettings?.let { Glyph(BlazixIcons.Settings, "Settings", it) }
+        }
+        when (style) {
+            PlayerStyle.Classic -> Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                actions.onPrevious?.let { RoundButton(BlazixIcons.Previous, "Previous", Modifier, 44, it) }
+                if (!state.loading) RoundButton(playIcon, playLabel, Modifier, 64, onToggle)
+                actions.onNext?.let { RoundButton(BlazixIcons.Next, "Next video", Modifier, 44, it) }
+            }
+            PlayerStyle.Minimal -> if (!state.loading) RoundButton(playIcon, playLabel, Modifier.align(Alignment.Center), 56, onToggle)
+            PlayerStyle.Cinema -> Unit
+        }
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            if (style == PlayerStyle.Cinema) {
+                // The bar first, then one row of controls under it, as on a big screen.
+                if (state.live) Spacer(Modifier.height(8.dp)) else SeekBar(state, onSeek, segments = segments, chapters = chapters, replays = replays, style = seekStyle)
+                Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!state.loading) Glyph(playIcon, playLabel, onToggle)
+                    actions.onPrevious?.let { Glyph(BlazixIcons.Previous, "Previous", it) }
+                    actions.onNext?.let { Glyph(BlazixIcons.Next, "Next video", it) }
+                    TimeText(state, chapters, Modifier.weight(1f).padding(start = 6.dp))
+                    actions.onFullscreen?.let {
+                        Glyph(if (fullscreen) BlazixIcons.ExitFullscreen else BlazixIcons.Fullscreen, if (fullscreen) "Leave full screen" else "Full screen", it)
+                    }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TimeText(state, chapters, Modifier.weight(1f))
+                    // The next moment viewers replay most, a tap away.
+                    val peak = mostReplayedMs.firstOrNull { it > state.positionMs + PEAK_AHEAD_MS }
+                    if (peak != null && !state.live && style == PlayerStyle.Classic) {
+                        Text(
+                            "Most replayed ▸",
+                            style = Blazix.type.label.copy(color = WHITE, fontSize = 12.sp),
+                            modifier = Modifier
+                                .clip(BlazixShapes.pill)
+                                .background(WHITE.copy(alpha = 0.16f))
+                                .clickable { onSeek(peak - PEAK_LEAD_MS) }
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
+                    }
+                    actions.onFullscreen?.let {
+                        Glyph(if (fullscreen) BlazixIcons.ExitFullscreen else BlazixIcons.Fullscreen, if (fullscreen) "Leave full screen" else "Full screen", it)
+                    }
+                }
+                if (state.live) Spacer(Modifier.height(12.dp)) else SeekBar(state, onSeek, segments = segments, chapters = chapters, replays = replays, style = seekStyle)
+            }
+        }
+    }
+}
+
+/** Where the video is in time, and the chapter it is in; LIVE for a broadcast. */
+@Composable
+private fun TimeText(state: PlayerState, chapters: List<Chapter>, modifier: Modifier = Modifier) {
+    if (state.live) {
+        LivePill(modifier)
+    } else {
+        val now = durationText(state.positionMs / 1000)
+        val chapter = chapters.lastOrNull { it.startMs <= state.positionMs }?.title
+        Text(
+            (if (state.durationMs > 0) "$now / ${durationText(state.durationMs / 1000)}" else now) + (chapter?.let { "  ·  $it" } ?: ""),
+            style = Blazix.type.label.copy(color = WHITE),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = modifier,
+        )
+    }
+}
+
+/**
+ * Where the video is, in the style the look and feel chose: a slim line, the
+ * standard bar with gaps between chapters, a wave while it plays, a thick
+ * rounded bar, or a bar with its dot always showing. Each thickens under the
+ * finger and shows how much has loaded and the parts viewers marked to skip.
+ * Tap anywhere on it to jump there, or drag.
  */
 @Composable
 fun SeekBar(
@@ -328,6 +390,7 @@ fun SeekBar(
     segments: List<Segment> = emptyList(),
     chapters: List<Chapter> = emptyList(),
     replays: List<Float> = emptyList(),
+    style: SeekBarStyle = Blazix.appearance.seekBar,
 ) {
     var dragging by remember { mutableStateOf<Float?>(null) }
     val duration = state.durationMs.coerceAtLeast(1)
@@ -335,6 +398,15 @@ fun SeekBar(
     val loaded = (state.bufferedMs.toFloat() / duration).coerceIn(0f, 1f)
     val accent = Blazix.colors.accent
     val active = dragging != null
+    val look = SeekLook.of(style)
+    // The wave rolls on while the video plays and lies flat while it is paused.
+    val swell by animateFloatAsState(if (style == SeekBarStyle.Wave && state.playing && !active) 1f else 0f, tween(400))
+    val roll = if (style == SeekBarStyle.Wave) {
+        val wave = rememberInfiniteTransition(label = "wave")
+        wave.animateFloat(0f, 1f, infiniteRepeatable(tween(WAVE_MS, easing = LinearEasing)), label = "roll").value
+    } else {
+        0f
+    }
     Box(
         modifier
             .fillMaxWidth()
@@ -355,12 +427,12 @@ fun SeekBar(
                 )
             }
             .drawBehind {
-                val thickness = (if (active) 6.dp else 4.dp).toPx()
+                val thickness = (if (active) look.held else look.rest).toPx()
                 val top = (size.height - thickness) / 2
                 val corner = CornerRadius(thickness / 2)
                 // How much each part is watched again, as a soft hill over the bar: faint at
                 // rest, clearer while dragging, so the best parts are easy to land on.
-                if (replays.size > 1) {
+                if (replays.size > 1 && (look.hill || active)) {
                     val rise = REPLAY_RISE.toPx()
                     val base = top - 2.dp.toPx()
                     val hill = Path().apply {
@@ -380,16 +452,54 @@ fun SeekBar(
                     val end = size.width * (part.endMs.toFloat() / duration).coerceIn(0f, 1f)
                     drawRect(SEGMENT, Offset(start, top), Size((end - start).coerceAtLeast(2f), thickness))
                 }
-                drawRoundRect(accent, Offset(0f, top), Size(size.width * shown, thickness), corner)
-                // A small gap where one chapter ends and the next begins.
-                chapters.drop(1).forEach { chapter ->
-                    val at = size.width * (chapter.startMs.toFloat() / duration).coerceIn(0f, 1f)
-                    drawRect(Color.Black, Offset(at - 1.dp.toPx(), top), Size(2.dp.toPx(), thickness))
+                val played = size.width * shown
+                if (style == SeekBarStyle.Wave && swell > 0f) {
+                    // The played part as a wave, its height following how much it swells.
+                    val middle = size.height / 2
+                    val height = WAVE_HEIGHT.toPx() * swell
+                    val length = WAVE_LENGTH.toPx()
+                    val wave = Path().apply {
+                        moveTo(0f, middle)
+                        var x = 0f
+                        while (x < played) {
+                            lineTo(x, middle + height * kotlin.math.sin((x / length + roll) * 2 * kotlin.math.PI).toFloat())
+                            x += 2f
+                        }
+                        lineTo(played, middle + height * kotlin.math.sin((played / length + roll) * 2 * kotlin.math.PI).toFloat())
+                    }
+                    drawPath(wave, accent, style = Stroke(width = thickness, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                } else {
+                    drawRoundRect(accent, Offset(0f, top), Size(played, thickness), corner)
                 }
-                drawCircle(accent, (if (active) 9.dp else 6.dp).toPx(), Offset(size.width * shown, size.height / 2))
+                // A small gap where one chapter ends and the next begins.
+                if (look.gaps) {
+                    chapters.drop(1).forEach { chapter ->
+                        val at = size.width * (chapter.startMs.toFloat() / duration).coerceIn(0f, 1f)
+                        drawRect(Color.Black, Offset(at - 1.dp.toPx(), top), Size(2.dp.toPx(), thickness))
+                    }
+                }
+                val dot = (if (active) look.dotHeld else look.dotRest).toPx()
+                if (dot > 0f) drawCircle(accent, dot, Offset(played, size.height / 2))
             },
     )
 }
+
+/** How each seek bar style is drawn: its thickness at rest and held, its dot, its chapter gaps and its replay hill. */
+private class SeekLook(val rest: Dp, val held: Dp, val dotRest: Dp, val dotHeld: Dp, val gaps: Boolean, val hill: Boolean) {
+    companion object {
+        fun of(style: SeekBarStyle) = when (style) {
+            SeekBarStyle.Slim -> SeekLook(3.dp, 5.dp, 0.dp, 7.dp, gaps = true, hill = false)
+            SeekBarStyle.Chapters -> SeekLook(4.dp, 6.dp, 6.dp, 9.dp, gaps = true, hill = true)
+            SeekBarStyle.Wave -> SeekLook(4.dp, 6.dp, 6.dp, 9.dp, gaps = false, hill = false)
+            SeekBarStyle.Bold -> SeekLook(8.dp, 12.dp, 0.dp, 0.dp, gaps = false, hill = false)
+            SeekBarStyle.Dot -> SeekLook(4.dp, 6.dp, 8.dp, 10.dp, gaps = true, hill = true)
+        }
+    }
+}
+
+private const val WAVE_MS = 1400
+private val WAVE_HEIGHT = 3.dp
+private val WAVE_LENGTH = 22.dp
 
 /** A round control on the picture. */
 @Composable

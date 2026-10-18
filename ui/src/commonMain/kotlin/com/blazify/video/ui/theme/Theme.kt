@@ -124,7 +124,7 @@ object Blazix {
  * are variable fonts, so each weight is a setting of one file.
  */
 @Composable
-private fun blazixType(colors: BlazixColors): BlazixType {
+private fun blazixType(colors: BlazixColors, scale: Float = 1f): BlazixType {
     fun weight(w: Int) = FontVariation.Settings(FontVariation.weight(w))
     val display = FontFamily(
         Font(Res.font.bricolage_grotesque, FontWeight.Bold, variationSettings = weight(700)),
@@ -138,12 +138,12 @@ private fun blazixType(colors: BlazixColors): BlazixType {
     return BlazixType(
         displayFamily = display,
         sansFamily = sans,
-        display = TextStyle(fontFamily = display, fontWeight = FontWeight.Bold, fontSize = 28.sp, letterSpacing = (-0.5).sp, color = colors.text),
-        heading = TextStyle(fontFamily = display, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = colors.text),
-        title = TextStyle(fontFamily = sans, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp, color = colors.text),
-        body = TextStyle(fontFamily = sans, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp, color = colors.text),
-        caption = TextStyle(fontFamily = sans, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp, color = colors.muted),
-        label = TextStyle(fontFamily = sans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = colors.text),
+        display = TextStyle(fontFamily = display, fontWeight = FontWeight.Bold, fontSize = (28 * scale).sp, letterSpacing = (-0.5).sp, color = colors.text),
+        heading = TextStyle(fontFamily = display, fontWeight = FontWeight.Bold, fontSize = (20 * scale).sp, color = colors.text),
+        title = TextStyle(fontFamily = sans, fontWeight = FontWeight.SemiBold, fontSize = (15 * scale).sp, lineHeight = (20 * scale).sp, color = colors.text),
+        body = TextStyle(fontFamily = sans, fontWeight = FontWeight.Normal, fontSize = (14 * scale).sp, lineHeight = (20 * scale).sp, color = colors.text),
+        caption = TextStyle(fontFamily = sans, fontWeight = FontWeight.Normal, fontSize = (12 * scale).sp, lineHeight = (16 * scale).sp, color = colors.muted),
+        label = TextStyle(fontFamily = sans, fontWeight = FontWeight.SemiBold, fontSize = (13 * scale).sp, color = colors.text),
     )
 }
 
@@ -178,7 +178,7 @@ fun BlazixTheme(
         appearance.palette(systemIsDark, artworkSeed, wallpaperSeed)
     }
     val colors = animated(BlazixColors.of(palette), appearance.motion)
-    val type = blazixType(colors)
+    val type = blazixType(colors, appearance.text.factor)
 
     val material = if (colors.isDark) {
         darkColorScheme(

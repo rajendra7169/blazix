@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.blazify.video.core.look.TabLabels
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixMotion
@@ -101,12 +102,20 @@ private fun TabButton(item: TabItem, chosen: Boolean, modifier: Modifier, onClic
             )
             Icon(item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
         }
-        Text(
-            item.label,
-            color = tint,
-            fontSize = 11.sp,
-            fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
-            fontFamily = Blazix.type.sansFamily,
-        )
+        // The name shows under every tab, under the chosen one only, or nowhere, as the look and feel says.
+        val named = when (Blazix.appearance.tabLabels) {
+            TabLabels.Always -> true
+            TabLabels.Selected -> chosen
+            TabLabels.Never -> false
+        }
+        if (named) {
+            Text(
+                item.label,
+                color = tint,
+                fontSize = 11.sp,
+                fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
+                fontFamily = Blazix.type.sansFamily,
+            )
+        }
     }
 }
