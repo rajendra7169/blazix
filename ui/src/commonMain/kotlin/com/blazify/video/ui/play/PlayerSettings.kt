@@ -1,0 +1,168 @@
+package com.blazify.video.ui.play
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.blazify.video.ui.blocks.ToggleRow
+import com.blazify.video.ui.icons.BlazixIcons
+import com.blazify.video.ui.theme.Blazix
+
+/** When the sleep timer stops playing: after some minutes, or when this video ends. */
+data class SleepTimer(val minutes: Int?, val atEnd: Boolean) {
+    val label: String get() = when {
+        atEnd -> "End of video"
+        minutes != null -> "$minutes min"
+        else -> "Off"
+    }
+
+    companion object {
+        val Off = SleepTimer(null, false)
+    }
+}
+
+private enum class Page { Main, Quality, Speed, Sleep }
+
+/**
+ * The player's own settings for what is playing now: quality, speed,
+ * captions, repeat, the sleep timer and autoplay. They apply to this video;
+ * the defaults live in Settings.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PlayerSettingsSheet(
+    state: PlayerState,
+    playback: Playback,
+    sheet: PlayerSheet,
+    autoplay: Boolean,
+    onAutoplay: (Boolean) -> Unit,
+    onClose: () -> Unit,
+) {
+    var page by remember { mutableStateOf(Page.Main) }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+            when (page) {
+                Page.Main -> {
+                    ChoiceRow("Quality", qualityText(state)) { page = Page.Quality }
+                    ChoiceRow("Speed", speedLabel(state.speed)) { page = Page.Speed }
+                    ToggleRow("Captions", null, sheet.captions, { sheet.captions = it })
+                    ToggleRow("Repeat", "Play this video again when it ends", sheet.looping, { on ->
+                        sheet.looping = on
+                        playback.setLooping(on)
+                    })
+                    ChoiceRow("Sleep timer", sheet.sleep.label) { page = Page.Sleep }
+                    ToggleRow("Autoplay", "Play the next video when this one ends", autoplay, onAutoplay)
+                }
+                Page.Quality -> {
+                    Header("Quality") { page = Page.Main }
+                    Pick("Auto", "Follows your settings for Wi-Fi and mobile data", !state.qualityPicked) {
+                        playback.setQuality(null)
+                        onClose()
+                    }
+                    state.qualities.forEach { height ->
+                        Pick("${height}p", qualityName(height), state.qualityPicked && state.quality == height) {
+                            playback.setQuality(height)
+                            onClose()
+                        }
+                    }
+                }
+                Page.Speed -> {
+                    Header("Speed") { page = Page.Main }
+                    SPEEDS.forEach { speed ->
+                        Pick(speedLabel(speed), null, state.speed == speed) {
+                            playback.setSpeed(speed)
+                            onClose()
+                        }
+                    }
+                }
+                Page.Sleep -> {
+                    Header("Sleep timer") { page = Page.Main }
+                    listOf(SleepTimer.Off, SleepTimer(15, false), SleepTimer(30, false), SleepTimer(45, false), SleepTimer(60, false), SleepTimer(null, true))
+                        .forEach { timer ->
+                            Pick(timer.label, null, sheet.sleep == timer) {
+                                sheet.startSleep(timer)
+                                onClose()
+                            }
+                        }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChoiceRow(title: String, value: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), modifier = Modifier.weight(1f))
+        Text(value, style = Blazix.type.label.copy(color = Blazix.colors.accent))
+        Icon(BlazixIcons.Forward, null, tint = Blazix.colors.faint, modifier = Modifier.size(16.dp))
+    }
+}
+
+@Composable
+private fun Header(title: String, onBack: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onBack).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(BlazixIcons.Back, "Back", tint = Blazix.colors.text, modifier = Modifier.size(20.dp))
+        Text(title, style = Blazix.type.heading)
+    }
+}
+
+@Composable
+private fun Pick(title: String, help: String?, chosen: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize, color = if (chosen) Blazix.colors.accent else Blazix.colors.text))
+            help?.let { Text(it, style = Blazix.type.caption) }
+        }
+        if (chosen) Icon(BlazixIcons.Check, "Chosen", tint = Blazix.colors.accent, modifier = Modifier.size(20.dp))
+    }
+}
+
+private fun qualityText(state: PlayerState): String {
+    val now = state.quality?.let { "${it}p" } ?: "…"
+    return if (state.qualityPicked) now else "Auto · $now"
+}
+
+private fun qualityName(height: Int): String? = when {
+    height >= 2160 -> "4K"
+    height >= 1440 -> "2K"
+    height >= 1080 -> "Full HD"
+    height >= 720 -> "HD"
+    else -> null
+}
+
+private val SPEEDS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+
+/** 1 as "Normal", 1.5 as "1.5×". */
+fun speedLabel(speed: Float): String = if (speed == 1f) "Normal" else "${speed.toString().removeSuffix(".0")}×"
