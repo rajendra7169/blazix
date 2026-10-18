@@ -28,6 +28,10 @@ struct HomeView: View {
     @State private var loadedKey: String?
     @State private var middle: String?
     @State private var preview: String?
+    @State private var subscriptions = false
+    @State private var round = 0
+
+    private var own: Bool { account.account != nil && topic == nil }
 
     private var key: String { "\(topic?.title ?? "all")|\(attempt)|\(account.account != nil)" }
 
@@ -52,24 +56,44 @@ struct HomeView: View {
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        Chip(label: "All", selected: topic == nil) {
-                            if topic == nil { attempt += 1 } else { topic = nil }
+                        Chip(label: "All", selected: topic == nil && !subscriptions) {
+                            if topic == nil && !subscriptions {
+                                if own { round += 1 } else { attempt += 1 }
+                            }
+                            topic = nil
+                            subscriptions = false
+                        }
+                        if account.account != nil {
+                            Chip(label: "Subscriptions", selected: subscriptions && topic == nil) {
+                                topic = nil
+                                subscriptions = true
+                            }
                         }
                         ForEach(allTopics, id: \.self) { each in
-                            Chip(label: each.title, selected: topic == each) { topic = each }
+                            Chip(label: each.title, selected: topic == each) {
+                                topic = each
+                                subscriptions = false
+                            }
                         }
                     }
                 }
                 .riseIn(1)
 
-                if topic == nil && !library.state.unfinished.isEmpty {
+                if topic == nil && !subscriptions && !library.state.unfinished.isEmpty {
                     ContinueRail(videos: Array(library.state.unfinished.prefix(12))).riseIn(2)
                 }
 
-                switch shelves {
-                case .loading: FeedSkeleton()
-                case .failed: ProblemView { attempt += 1 }
-                case .ready(let list): ShelvesView(shelves: list.map { prefs.current.shortsInFeeds ? $0 : $0.withoutShorts() }.filter { !$0.items.isEmpty })
+                if own {
+                    // Signed in, Home is the person's own endless feed, as in the service's app, or their subscriptions.
+                    ShelfHeader(reason: subscriptions ? "Your subscriptions" : "Your YouTube", title: subscriptions ? "Latest uploads" : "Recommended for you")
+                        .padding(.top, 4)
+                    OwnFeed(subscriptions: subscriptions).id("\(subscriptions)|\(round)")
+                } else {
+                    switch shelves {
+                    case .loading: FeedSkeleton()
+                    case .failed: ProblemView { attempt += 1 }
+                    case .ready(let list): ShelvesView(shelves: list.map { prefs.current.shortsInFeeds ? $0 : $0.withoutShorts() }.filter { !$0.items.isEmpty })
+                    }
                 }
             }
             .scrollTargetLayout()
@@ -79,8 +103,12 @@ struct HomeView: View {
         .scrollPosition(id: $middle, anchor: .center)
         .environment(\.preview, preview)
         .refreshable {
-            loadedKey = nil
-            await load()
+            if own {
+                round += 1
+            } else {
+                loadedKey = nil
+                await load()
+            }
         }
         .background(colors.ground)
         .task(id: key) { await load() }
@@ -144,5 +172,43 @@ extension HomeShelf {
     /// The shelf without short videos, for people who keep them in the Shorts tab only.
     func withoutShorts() -> HomeShelf {
         HomeShelf(reason: reason, title: title, items: items.filter { !(($0 as? ItemVideo)?.isShort ?? false) })
+    }
+}
+
+/// The signed-in person's own feed, page after page, with its rows straight in
+/// the surrounding feed so previews know which card is in the middle.
+private struct OwnFeed: View {
+    @EnvironmentObject private var prefs: PreferencesModel
+    @EnvironmentObject private var playback: PlaybackModel
+    @Environment(\.appearance) private var appearance
+    @Environment(\.colors) private var colors
+    @StateObject private var model: PagedModel
+
+    init(subscriptions: Bool) {
+        _model = StateObject(wrappedValue: PagedModel(
+            first: { (try? await (subscriptions ? Services.engine.home.subscriptions() : Services.engine.home.recommended())) ?? nil },
+            more: { next in (try? await Services.engine.home.more(next: next)) ?? nil }
+        ))
+    }
+
+    var body: some View {
+        let items = prefs.current.shortsInFeeds ? model.items : model.items.filter { !(($0 as? ItemVideo)?.isShort ?? false) }
+        ForEach(feedRows(items, layout: appearance.cards)) { row in FeedRowView(row: row).id(row.id) }
+        Group {
+            if model.failed {
+                ProblemView { Task { await model.retry() } }
+            } else if model.loading && model.items.isEmpty {
+                FeedSkeleton()
+            } else if model.hasMore || model.loading {
+                Shimmer().frame(height: 6).clipShape(Capsule())
+            }
+        }
+        .task { await model.start() }
+        .task(id: model.items.count) {
+            if model.items.count > 0 && model.items.count <= 40 {
+                model.items.compactMap { $0 as? ItemVideo }.filter { !$0.isShort }.prefix(2).forEach { playback.prefetch("\($0.id)") }
+            }
+            if model.hasMore && !model.failed { await model.loadMore() }
+        }
     }
 }
