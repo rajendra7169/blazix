@@ -1,5 +1,6 @@
 package com.blazify.video.core.service
 
+import com.blazify.video.core.account.authorization
 import com.blazify.video.core.net.Http
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -16,17 +17,22 @@ import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 
 /**
  * Asks the service's browsing endpoints (search, browse, next) the way its own
  * web page does, as the shared [visitor]. Playback goes through the doors;
- * everything people look at goes through here.
+ * everything people look at goes through here. When the person has signed in,
+ * [cookies] gives their sign-in and the requests are signed the way the
+ * service's page signs them; playback never uses it.
  */
 class WebApi(
     private val http: Http,
     private val visitor: Visitor,
     private val language: String = "en",
     private val country: String = "US",
+    private val cookies: () -> String? = { null },
 ) {
 
     /** The answer of [endpoint], such as `search`, or null when there was no usable answer. */
@@ -53,6 +59,12 @@ class WebApi(
                 header("X-YouTube-Client-Name", door.clientNameId.toString())
                 header("X-YouTube-Client-Version", door.clientVersion)
                 visitorId?.let { header("X-Goog-Visitor-Id", it) }
+                cookies()?.let { signedIn ->
+                    header(HttpHeaders.Cookie, signedIn)
+                    authorization(signedIn, PlayerService.ORIGIN, nowSeconds())?.let { header(HttpHeaders.Authorization, it) }
+                    header("X-Origin", PlayerService.ORIGIN)
+                    header("X-Goog-AuthUser", "0")
+                }
                 setBody(body)
             }
             if (!response.status.isSuccess()) return null
@@ -64,3 +76,6 @@ class WebApi(
         }
     }
 }
+
+@OptIn(ExperimentalTime::class)
+private fun nowSeconds(): Long = Clock.System.now().epochSeconds

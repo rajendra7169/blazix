@@ -11,7 +11,7 @@ class EngineTest {
 
     @Test
     fun somethingThatIsNotAVideoAsksNothing() = runTest {
-        val engine = Engine(Http(MockEngine { error("nothing should be asked") }))
+        val engine = Engine(Http(MockEngine { error("nothing should be asked") }), null)
         assertNull(engine.resolve("https://example.com/hello", PlaybackWish()))
         assertNull(engine.resolve("", PlaybackWish()))
     }

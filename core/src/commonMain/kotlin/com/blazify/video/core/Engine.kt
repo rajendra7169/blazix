@@ -1,5 +1,8 @@
 package com.blazify.video.core
 
+import com.blazify.video.core.account.AccountInfo
+import com.blazify.video.core.account.AccountStore
+import com.blazify.video.core.account.Accounts
 import com.blazify.video.core.browse.CaptionService
 import com.blazify.video.core.browse.Channels
 import com.blazify.video.core.browse.Playlists
@@ -26,16 +29,20 @@ import com.blazify.video.core.video.PlaybackWish
  * The one object an app needs. It sets the engine up once, shares its
  * connections and caches, and is the same on Android, iPhone and desktop.
  */
-class Engine internal constructor(private val http: Http) {
+class Engine internal constructor(private val http: Http, private val account: AccountStore?) {
 
-    constructor() : this(Http())
+    /** An engine that never signs in. */
+    constructor() : this(Http(), null)
+
+    /** An engine that asks as the person signed in to [account], when they are. Playback stays anonymous. */
+    constructor(account: AccountStore) : this(Http(), account)
 
     private val visitor = Visitor(http)
     private val runner = ScriptRunner()
     private val players = PlayerService(http)
     private val scripts = PlayerScripts(http)
     private val resolver = StreamResolver(players, scripts, StreamCheck(http), visitor, Challenges(runner))
-    private val web = WebApi(http, visitor)
+    private val web = WebApi(http, visitor, cookies = { account?.current?.cookies })
 
     val search = Search(web)
     val videos = VideoPages(web)
@@ -45,7 +52,17 @@ class Engine internal constructor(private val http: Http) {
     val topics = Topics(web)
     val shorts = ShortsFeed(web, search)
     val suggestions = Suggestions(http)
-    val home = HomeFeed(videos, playlists, topics)
+    val home = HomeFeed(videos, playlists, topics, web) { account?.current != null }
+    val accounts = Accounts(web)
+
+    /** Asks who is signed in and keeps their name and picture with the account. Null when no one is, or the service didn't say. */
+    suspend fun describeAccount(): AccountInfo? {
+        val store = account ?: return null
+        if (store.current == null) return null
+        val info = accounts.info() ?: return null
+        store.describe(info.name, info.handle, info.picture)
+        return info
+    }
 
     /** The page under the player for the video [id], for apps that hold ids as text. */
     suspend fun videoPage(id: String): VideoPage? = VideoId.of(id)?.let { videos.get(it) }

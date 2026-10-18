@@ -6,6 +6,9 @@ import com.blazify.video.core.browse.Playlists
 import com.blazify.video.core.browse.Topic
 import com.blazify.video.core.browse.Topics
 import com.blazify.video.core.browse.VideoPages
+import com.blazify.video.core.browse.collectItems
+import com.blazify.video.core.service.WebApi
+import kotlinx.serialization.json.put
 import com.blazify.video.core.library.LibraryState
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -25,10 +28,24 @@ class HomeFeed internal constructor(
     private val videos: VideoPages,
     private val playlists: Playlists,
     private val topics: Topics,
+    private val api: WebApi,
+    private val signedIn: () -> Boolean,
 ) {
 
-    /** The shelves for [library], in the order to show them. Shelves that fail to load are left out. */
+    /**
+     * The shelves for [library], in the order to show them. Someone signed in
+     * gets their own recommendations and subscriptions first. Shelves that
+     * fail to load are left out.
+     */
     suspend fun build(library: LibraryState): List<HomeShelf> = coroutineScope {
+        val account = if (signedIn()) {
+            listOf(
+                async { accountShelf("FEwhat_to_watch", "Your YouTube", "Recommended for you") },
+                async { accountShelf("FEsubscriptions", "Your YouTube", "Latest from your subscriptions") },
+            )
+        } else {
+            emptyList()
+        }
         val recent = library.history.filter { !it.isShort }.distinctBy { it.channelId ?: it.id }.take(2)
         val because = recent.map { watched ->
             async {
@@ -47,11 +64,18 @@ class HomeFeed internal constructor(
         }
 
         val followed = roundRobin(uploads.awaitAll()).filter { !it.isShort }.take(SHELF_SIZE)
-        listOfNotNull(
+        account.awaitAll().filterNotNull() + listOfNotNull(
             because.getOrNull(0)?.await(),
             followed.takeIf { it.isNotEmpty() }?.let { HomeShelf("Your subscriptions", "New from channels you follow", it) },
         ) + because.drop(1).awaitAll().filterNotNull() + topical.awaitAll().filterNotNull()
     }
+
+    /** A feed only the signed-in person has, as one shelf. */
+    private suspend fun accountShelf(browseId: String, reason: String, title: String): HomeShelf? =
+        api.call("browse") { put("browseId", browseId) }
+            ?.let { collectItems(it).items.filterIsInstance<Item.Video>() }
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { HomeShelf(reason, title, it) }
 
     private companion object {
         const val SHELF_SIZE = 8
