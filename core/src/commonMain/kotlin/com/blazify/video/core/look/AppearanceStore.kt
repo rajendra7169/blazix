@@ -14,7 +14,10 @@ import kotlinx.coroutines.flow.asStateFlow
  * an older value still reads. A value that can't be read falls back to the
  * defaults rather than failing the app.
  */
-class AppearanceStore(private val settings: Settings = Settings()) {
+class AppearanceStore(private val settings: Settings) {
+
+    /** A store in the platform's own settings storage. */
+    constructor() : this(Settings())
 
     private val state = MutableStateFlow(load())
     private val watchers = mutableListOf<(Appearance) -> Unit>()
