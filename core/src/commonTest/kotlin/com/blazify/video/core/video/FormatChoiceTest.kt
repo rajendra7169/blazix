@@ -1,0 +1,103 @@
+package com.blazify.video.core.video
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+
+class FormatChoiceTest {
+
+    private fun stream(
+        itag: Int,
+        kind: StreamKind,
+        codec: String,
+        height: Int? = null,
+        fps: Int? = null,
+        bitrate: Int = 1000,
+        hdr: Boolean = false,
+        drc: Boolean = false,
+        track: AudioTrackInfo? = null,
+        link: StreamLink = StreamLink.Plain("https://media.example/$itag"),
+    ) = Stream(
+        itag = itag, kind = kind, container = "x", codecs = listOf(codec), mimeType = "x",
+        bitrate = bitrate, width = null, height = height, fps = fps, sizeBytes = null, durationMs = null,
+        audioSampleRate = null, audioChannels = null, audioTrack = track, isHdr = hdr, isDrc = drc, link = link,
+    )
+
+    private val h264at1080 = stream(137, StreamKind.VIDEO, "avc1.640028", height = 1080, fps = 30)
+    private val vp9at1080 = stream(248, StreamKind.VIDEO, "vp9", height = 1080, fps = 30)
+    private val vp9at1080fast = stream(303, StreamKind.VIDEO, "vp9", height = 1080, fps = 60)
+    private val vp9at2160 = stream(313, StreamKind.VIDEO, "vp9", height = 2160, fps = 30)
+    private val av1at2160 = stream(401, StreamKind.VIDEO, "av01.0.12M.08", height = 2160, fps = 30)
+    private val hdrAt2160 = stream(337, StreamKind.VIDEO, "vp09.02.51.10", height = 2160, fps = 60, hdr = true)
+    private val opus = stream(251, StreamKind.AUDIO, "opus", bitrate = 160)
+    private val aac = stream(140, StreamKind.AUDIO, "mp4a.40.2", bitrate = 130)
+    private val combined = stream(18, StreamKind.VIDEO_WITH_AUDIO, "avc1.42001E", height = 360)
+
+    private val all = listOf(h264at1080, vp9at1080, vp9at1080fast, vp9at2160, av1at2160, hdrAt2160, opus, aac, combined)
+
+    private fun separate(choice: FormatChoice?) = assertIs<FormatChoice.Separate>(choice)
+
+    @Test
+    fun takesTheTallestPictureTheDeviceCanDecode() {
+        val choice = separate(chooseFormats(all, PlaybackWish()))
+        assertEquals(313, choice.video.itag, "AV1 is skipped when the device can't decode it, HDR when not allowed")
+        assertEquals(251, choice.audio.itag)
+    }
+
+    @Test
+    fun keepsWithinTheQualityLimitAndPrefersSmootherVideo() {
+        assertEquals(303, separate(chooseFormats(all, PlaybackWish(maxHeight = 1080))).video.itag)
+    }
+
+    @Test
+    fun followsTheDevicesCodecOrder() {
+        val wish = PlaybackWish(maxHeight = 1080, videoCodecs = listOf(VideoCodec.H264), audioCodecs = listOf(AudioCodec.AAC))
+        val choice = separate(chooseFormats(all, wish))
+        assertEquals(137, choice.video.itag)
+        assertEquals(140, choice.audio.itag)
+
+        val av1First = PlaybackWish(videoCodecs = listOf(VideoCodec.AV1, VideoCodec.VP9))
+        assertEquals(401, separate(chooseFormats(all, av1First)).video.itag)
+    }
+
+    @Test
+    fun hdrOnlyWhenAllowed() {
+        assertEquals(337, separate(chooseFormats(all, PlaybackWish(allowHdr = true))).video.itag)
+    }
+
+    @Test
+    fun skipsFormatsWithNoLink() {
+        val noLink = vp9at2160.copy(link = StreamLink.None)
+        assertEquals(303, separate(chooseFormats(listOf(noLink, vp9at1080fast, opus), PlaybackWish())).video.itag)
+    }
+
+    @Test
+    fun fallsBackToAStreamWithBoth() {
+        assertEquals(combined, assertIs<FormatChoice.Combined>(chooseFormats(listOf(combined, h264at1080), PlaybackWish())).stream)
+    }
+
+    @Test
+    fun audioOnlyTakesTheBestAudio() {
+        assertEquals(opus, assertIs<FormatChoice.AudioOnly>(chooseFormats(all, PlaybackWish(), audioOnly = true)).audio)
+    }
+
+    @Test
+    fun picksTheWantedAudioTrackAndRange() {
+        val original = AudioTrackInfo("en.4", "English original", isDefault = true)
+        val dubbed = AudioTrackInfo("es.3", "Spanish", isDefault = false)
+        val originalOpus = opus.copy(itag = 1, audioTrack = original)
+        val originalDrc = opus.copy(itag = 2, audioTrack = original, isDrc = true)
+        val dubbedOpus = opus.copy(itag = 3, audioTrack = dubbed, bitrate = 999)
+        val tracks = listOf(vp9at1080, originalOpus, originalDrc, dubbedOpus)
+
+        assertEquals(1, separate(chooseFormats(tracks, PlaybackWish())).audio.itag, "the default track, normal range")
+        assertEquals(2, separate(chooseFormats(tracks, PlaybackWish(preferDrc = true))).audio.itag)
+        assertEquals(3, separate(chooseFormats(tracks, PlaybackWish(audioTrackId = "es.3"))).audio.itag)
+    }
+
+    @Test
+    fun nothingPlayableIsNull() {
+        assertNull(chooseFormats(listOf(av1at2160), PlaybackWish()))
+    }
+}

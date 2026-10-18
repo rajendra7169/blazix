@@ -21,7 +21,7 @@ comes first. The UI is designed in parallel and built in phase 2.
   length and thumbnails, every format, and the manifest links.
 - [ ] **Door probe**: a developer tool that asks every door for a test video
   and reports which ones return playable links from this network.
-- [ ] **Format choice**: pick the best video-only and audio-only streams for a
+- [x] **Format choice**: pick the best video-only and audio-only streams for a
   quality limit and the codecs the device can decode.
 - [x] **Stream check**: confirm the chosen link really answers before playing.
   If it doesn't, the next door is tried.
