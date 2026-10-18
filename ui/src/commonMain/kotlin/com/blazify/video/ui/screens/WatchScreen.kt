@@ -62,6 +62,7 @@ import com.blazify.video.ui.blocks.Toggle
 import com.blazify.video.ui.blocks.VideoRow
 import com.blazify.video.ui.blocks.downloadLabel
 import com.blazify.video.ui.blocks.durationText
+import com.blazify.video.ui.blocks.lookAhead
 import com.blazify.video.ui.blocks.metaLine
 import com.blazify.video.ui.blocks.offScreen
 import com.blazify.video.ui.blocks.pagedFeed
@@ -129,7 +130,7 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
         sheet.upNext = related.items.filterIsInstance<Item.Video>().filter { !it.isShort && it.id != video.id }.sortedBy { it.id.value in seen }
     }
     // What plays next is found while this one plays, so autoplay and Next start at once.
-    LaunchedEffect(sheet.next?.id) { sheet.next?.let { services.playback.prefetch(it.id.value) } }
+    LaunchedEffect(sheet.next?.id) { sheet.next?.let { lookAhead(services, it.id.value, fetchStart = true) } }
     val comments = remember(loaded?.commentsKey) { loaded?.commentsKey?.let { CommentList(services.engine.comments, it) } }
     LaunchedEffect(comments) { comments?.start() }
     // Signed in, the account's own like and subscription come with the page; the device's library follows them.

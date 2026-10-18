@@ -32,9 +32,11 @@ import androidx.compose.ui.unit.dp
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.Page
 import com.blazify.video.core.look.CardLayout
+import com.blazify.video.ui.frame.Services
 import com.blazify.video.ui.frame.rememberKept
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -44,6 +46,16 @@ import kotlinx.coroutines.withContext
  * thread that draws the screen: reading a large answer there would stall scrolling.
  */
 suspend fun <T> offScreen(work: suspend () -> T): T = withContext(Dispatchers.Default) { work() }
+
+/**
+ * Looks a video up ahead of the person tapping it: the streams, so it starts at once,
+ * and the page under the player, so it shows without loading. With [fetchStart], off
+ * mobile data, its first seconds are fetched too, as for what autoplay starts next.
+ */
+fun CoroutineScope.lookAhead(services: Services, id: String, fetchStart: Boolean = false) {
+    if (fetchStart && !services.meteredNetwork()) services.playback.preload(id) else services.playback.prefetch(id)
+    launch { offScreen { services.engine.videoPage(id) } }
+}
 
 /** Where a load is: still going, done with a value, or failed. */
 sealed interface Load<out T> {

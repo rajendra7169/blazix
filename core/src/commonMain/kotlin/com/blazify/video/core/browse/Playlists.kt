@@ -1,5 +1,6 @@
 package com.blazify.video.core.browse
 
+import com.blazify.video.core.net.Recent
 import com.blazify.video.core.net.arr
 import com.blazify.video.core.net.find
 import com.blazify.video.core.net.obj
@@ -27,10 +28,13 @@ data class PlaylistPage(
 )
 
 /** Reads playlists: the header, and the videos page by page. */
-class Playlists(private val api: WebApi) {
+class Playlists(private val api: WebApi, now: () -> Long = { 0 }) {
+
+    // A playlist opened again soon after shows at once.
+    private val recent = Recent<String, PlaylistPage>(PLAYLISTS_KEPT, PLAYLIST_KEEP_MS, now)
 
     suspend fun get(id: String): PlaylistPage? =
-        api.call("browse") { put("browseId", "VL$id") }?.let { readPlaylistPage(id, it) }
+        recent.get(id) { api.call("browse") { put("browseId", "VL$id") }?.let { readPlaylistPage(id, it) } }
 
     /** The videos after the page whose [Page.next] key is [next]. */
     suspend fun more(next: String): Page? =
@@ -79,3 +83,7 @@ private fun readOlderPlaylistPage(id: String, header: JsonElement, answer: JsonE
         items = collectItems(answer.obj("contents")),
     )
 }
+
+/** How many playlists are kept for opening again, and for how long. */
+private const val PLAYLISTS_KEPT = 20
+private const val PLAYLIST_KEEP_MS = 10 * 60_000L

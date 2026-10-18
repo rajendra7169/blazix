@@ -1,5 +1,6 @@
 package com.blazify.video.core.browse
 
+import com.blazify.video.core.net.Recent
 import com.blazify.video.core.net.arr
 import com.blazify.video.core.net.bool
 import com.blazify.video.core.net.find
@@ -31,10 +32,13 @@ data class ChannelPage(
 data class ChannelTab(val title: String, internal val key: String)
 
 /** Reads channels: the header, the tabs, and any tab's items page by page. */
-class Channels(private val api: WebApi) {
+class Channels(private val api: WebApi, now: () -> Long = { 0 }) {
+
+    // A channel opened again soon after shows at once.
+    private val recent = Recent<String, ChannelPage>(CHANNELS_KEPT, CHANNEL_KEEP_MS, now)
 
     suspend fun get(id: String): ChannelPage? =
-        api.call("browse") { put("browseId", id) }?.let { readChannelPage(id, it) }
+        recent.get(id) { api.call("browse") { put("browseId", id) }?.let { readChannelPage(id, it) } }
 
     /** The first page of [tab] on the channel [id]. */
     suspend fun tab(id: String, tab: ChannelTab): Page? =
@@ -83,3 +87,7 @@ internal fun selectedTab(answer: JsonElement): JsonElement? =
         .mapNotNull { it.obj("tabRenderer") }
         .firstOrNull { it.bool("selected") == true }
         ?.get("content")
+
+/** How many channels are kept for opening again, and for how long. */
+private const val CHANNELS_KEPT = 20
+private const val CHANNEL_KEEP_MS = 10 * 60_000L

@@ -20,7 +20,13 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheWriter
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -34,10 +40,12 @@ import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.blazify.video.core.Engine
 import com.blazify.video.core.download.LocalMedia
 import com.blazify.video.core.service.Resolution
+import com.blazify.video.core.service.streams
 import com.blazify.video.core.settings.PreferencesStore
 import com.blazify.video.core.video.FormatChoice
 import com.blazify.video.core.video.PlaybackWish
 import com.blazify.video.core.video.Stream
+import com.blazify.video.core.video.StreamKind
 import com.blazify.video.core.video.StreamLink
 import com.blazify.video.core.video.chooseFormats
 import com.blazify.video.core.video.levelledVolume
@@ -228,6 +236,40 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         if (current.value.id != id) find(id)
     }
 
+    // What was played or fetched ahead, kept on the device, so the next short video, a rewatch or
+    // a jump back starts from here instead of the network.
+    private val cache by lazy {
+        SimpleCache(File(context.cacheDir, "media"), LeastRecentlyUsedCacheEvictor(MEDIA_CACHE_BYTES), StandaloneDatabaseProvider(context))
+    }
+
+    /** Media through the cache, fetched in ranges with [userAgent] where the cache doesn't have it. */
+    private fun cached(userAgent: String): CacheDataSource.Factory = CacheDataSource.Factory()
+        .setCache(cache)
+        .setUpstreamDataSourceFactory(ChunkedDataSource.Factory(OkHttpDataSource.Factory(media).setUserAgent(userAgent)))
+        .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+
+    private val preloaded = mutableSetOf<String>()
+
+    override fun preload(id: String) {
+        if (current.value.id == id || !preloaded.add(id)) return
+        scope.launch {
+            val playable = find(id).await() as? Resolution.Playable
+            if (playable == null) {
+                preloaded.remove(id)
+                return@launch
+            }
+            withContext(Dispatchers.IO) {
+                playable.choice.streams().forEach { stream ->
+                    val url = (stream.link as? StreamLink.Plain)?.url ?: return@forEach
+                    val bytes = if (stream.kind == StreamKind.AUDIO) PRELOAD_AUDIO_BYTES else PRELOAD_VIDEO_BYTES
+                    val first = DataSpec.Builder().setUri(url).setPosition(0).setLength(bytes).build()
+                    runCatching { CacheWriter(cached(playable.userAgent).createDataSource(), first, null, null).cache() }
+                }
+            }
+            Log.i(LOG_TAG, "preloaded the start of $id")
+        }
+    }
+
     override fun load(id: String, startSeconds: Long, loop: Boolean) {
         player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         val now = current.value
@@ -275,8 +317,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     }
 
     private fun start(resolution: Resolution.Playable, choice: FormatChoice, positionMs: Long) {
-        val http = OkHttpDataSource.Factory(media).setUserAgent(resolution.userAgent)
-        val progressive = ProgressiveMediaSource.Factory(ChunkedDataSource.Factory(http))
+        val progressive = ProgressiveMediaSource.Factory(cached(resolution.userAgent))
         val info = resolution.info
         val about = MediaMetadata.Builder()
             .setTitle(info.title)
@@ -491,3 +532,10 @@ private const val RETRY_GAP_MS = 30_000L
 
 private const val MEDIA_CONNECT_S = 8L
 private const val MEDIA_READ_S = 15L
+
+/** How much media is kept on the device for starting again quickly. */
+private const val MEDIA_CACHE_BYTES = 256L * 1024 * 1024
+
+/** How much of each stream is fetched ahead: a few seconds of picture, and more of the much smaller sound. */
+private const val PRELOAD_VIDEO_BYTES = 1_500_000L
+private const val PRELOAD_AUDIO_BYTES = 300_000L

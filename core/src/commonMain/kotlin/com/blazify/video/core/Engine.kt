@@ -53,9 +53,9 @@ class Engine internal constructor(private val http: Http, private val account: A
     private val web = WebApi(http, visitor, cookies = { account?.current?.cookies })
 
     val search = Search(web)
-    val videos = VideoPages(web)
-    val channels = Channels(web)
-    val playlists = Playlists(web)
+    val videos = VideoPages(web, ::nowMillis)
+    val channels = Channels(web, ::nowMillis)
+    val playlists = Playlists(web, ::nowMillis)
     val captions = CaptionService(http, players, scripts, visitor)
     val topics = Topics(web, ::nowMillis)
     val shorts = ShortsFeed(web, search)

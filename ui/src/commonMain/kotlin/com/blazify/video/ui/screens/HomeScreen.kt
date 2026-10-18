@@ -37,9 +37,10 @@ import com.blazify.video.ui.blocks.ProblemState
 import com.blazify.video.ui.blocks.ShelfHeader
 import com.blazify.video.ui.blocks.Wordmark
 import com.blazify.video.ui.blocks.feed
+import com.blazify.video.ui.blocks.lookAhead
 import com.blazify.video.ui.blocks.pagedFeed
-import com.blazify.video.ui.blocks.rememberPaged
 import com.blazify.video.ui.blocks.rememberLoad
+import com.blazify.video.ui.blocks.rememberPaged
 import com.blazify.video.ui.blocks.riseIn
 import com.blazify.video.ui.blocks.shelfPreviewSize
 import com.blazify.video.ui.blocks.withoutShorts
@@ -48,12 +49,12 @@ import com.blazify.video.ui.frame.Screen
 import com.blazify.video.ui.frame.Tab
 import com.blazify.video.ui.frame.rememberAccount
 import com.blazify.video.ui.frame.rememberKept
-import com.blazify.video.ui.play.LocalPreview
-import com.blazify.video.ui.play.rememberPreview
-import com.blazify.video.ui.frame.rememberPreferences
 import com.blazify.video.ui.frame.rememberLibrary
+import com.blazify.video.ui.frame.rememberPreferences
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
+import com.blazify.video.ui.play.LocalPreview
+import com.blazify.video.ui.play.rememberPreview
 import com.blazify.video.ui.theme.Blazix
 
 /**
@@ -97,7 +98,7 @@ fun HomeScreen(navigator: Navigator) {
         if (watching) return@LaunchedEffect
         val ready = (shelves.state as? Load.Ready)?.value?.flatMap { it.items }.orEmpty()
         (if (own) feed.items else ready).filterIsInstance<Item.Video>().filter { !it.isShort }.take(PREFETCH)
-            .forEach { services.playback.prefetch(it.id.value) }
+            .forEach { lookAhead(services, it.id.value) }
     }
     val list = rememberKept("list", topic) { LazyListState() }
 

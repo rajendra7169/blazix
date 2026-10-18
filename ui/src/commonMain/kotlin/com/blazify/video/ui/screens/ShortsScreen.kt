@@ -118,6 +118,7 @@ fun ShortsScreen(startId: String?, navigator: Navigator) {
     LaunchedEffect(queue) { queue.start() }
     val pager = rememberPagerState { queue.ids.size }
     val active = queue.ids.getOrNull(pager.settledPage)
+    val getReady = rememberLookAhead()
 
     LaunchedEffect(active) {
         val id = active ?: return@LaunchedEffect
@@ -126,13 +127,11 @@ fun ShortsScreen(startId: String?, navigator: Navigator) {
         playback.load(id, 0, loop = true)
         playback.setMuted(false)
         playback.setSpeed(1f)
-        // The next ones are found while this one plays, so a swipe starts at once.
-        val at = queue.ids.indexOf(id)
-        queue.ids.drop(at + 1).take(PREFETCH).forEach(playback::prefetch)
+        // The next ones are found, and the very next fetched, while this one plays, so a swipe starts at once.
+        getReady(queue.ids, id)
     }
     LaunchedEffect(queue.ids.size) {
-        val at = active?.let { queue.ids.indexOf(it) } ?: return@LaunchedEffect
-        queue.ids.drop(at + 1).take(PREFETCH).forEach(playback::prefetch)
+        getReady(queue.ids, active ?: return@LaunchedEffect)
     }
     LaunchedEffect(pager.settledPage, queue.ids.size) {
         if (queue.ids.size - pager.settledPage <= LOAD_MORE_WITHIN) queue.more()
@@ -256,4 +255,23 @@ private val DEFAULT_INTERESTS = listOf("shorts", "funny shorts", "satisfying")
 private const val LOAD_MORE_WITHIN = 4
 
 /** How many short videos ahead are found while one plays. */
-private const val PREFETCH = 2
+private const val PREFETCH = 3
+
+/**
+ * Gets the short videos after [id] ready: the next ones' streams found, and the first
+ * seconds of the very next ones fetched too, fewer on mobile data.
+ */
+@Composable
+private fun rememberLookAhead(): (List<String>, String) -> Unit {
+    val services = services
+    return remember(services) {
+        { ids, id ->
+            val after = ids.drop(ids.indexOf(id) + 1).take(PREFETCH)
+            val fetched = if (services.meteredNetwork()) 1 else PRELOAD
+            after.forEachIndexed { index, next -> if (index < fetched) services.playback.preload(next) else services.playback.prefetch(next) }
+        }
+    }
+}
+
+/** How many of the next short videos have their first seconds fetched ahead, on Wi-Fi. */
+private const val PRELOAD = 2

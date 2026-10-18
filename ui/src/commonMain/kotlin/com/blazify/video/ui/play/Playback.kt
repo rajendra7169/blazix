@@ -78,6 +78,12 @@ interface Playback {
     /** Finds [id]'s streams ahead of time, so it starts at once when it is played, as the next short video does. */
     fun prefetch(id: String) {}
 
+    /**
+     * Finds [id]'s streams and fetches their first seconds ahead of time, so it starts
+     * playing the moment it is shown: for the next short videos and what autoplay starts next.
+     */
+    fun preload(id: String) = prefetch(id)
+
     /** The moving picture of what is loaded. [fill] crops it to fill the space, for short videos. */
     @Composable
     fun Picture(modifier: Modifier, fill: Boolean)

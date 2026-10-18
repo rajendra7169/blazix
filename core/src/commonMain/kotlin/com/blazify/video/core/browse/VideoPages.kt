@@ -1,6 +1,7 @@
 package com.blazify.video.core.browse
 
 import com.blazify.video.core.VideoId
+import com.blazify.video.core.net.Recent
 import com.blazify.video.core.net.arr
 import com.blazify.video.core.net.find
 import com.blazify.video.core.net.obj
@@ -59,10 +60,13 @@ data class ChannelSummary(
 )
 
 /** Reads the page under the player for a video, and more of its related videos. */
-class VideoPages(private val api: WebApi) {
+class VideoPages(private val api: WebApi, now: () -> Long = { 0 }) {
+
+    // A page looked up ahead, or opened again soon after, shows at once.
+    private val recent = Recent<String, VideoPage>(PAGES_KEPT, KEEP_MS, now)
 
     suspend fun get(id: VideoId): VideoPage? =
-        api.call("next") { put("videoId", id.value) }?.let { readVideoPage(id, it) }
+        recent.get(id.value) { api.call("next") { put("videoId", id.value) }?.let { readVideoPage(id, it) } }
 
     /** The related videos after the page whose [Page.next] key is [next]. */
     suspend fun moreRelated(next: String): Page? =
@@ -151,3 +155,7 @@ private fun readRelated(entries: List<JsonElement>): Page {
 /** The first whole number in [text], ignoring thousands separators: "along with 381,669 other people" is 381669. */
 internal fun firstNumber(text: String): Long? =
     Regex("""\d[\d,.  ]*\d|\d""").find(text)?.value?.filter(Char::isDigit)?.toLongOrNull()
+
+/** How many pages are kept for opening again, and for how long. */
+private const val PAGES_KEPT = 30
+private const val KEEP_MS = 10 * 60_000L
