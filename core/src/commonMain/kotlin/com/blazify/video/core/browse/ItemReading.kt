@@ -137,7 +137,9 @@ private fun readPlaylistLockup(node: JsonObject): Item.Playlist? {
     return Item.Playlist(
         id = id,
         title = metadata.obj("title").text().orEmpty(),
-        channelName = rows.firstOrNull().arr("metadataParts")?.firstOrNull().obj("text").text(),
+        // Search results put the kind after the name in the same words: "Name • Playlist".
+        channelName = rows.firstOrNull().arr("metadataParts")?.firstOrNull().obj("text").text()
+            ?.substringBefore(" • ")?.substringBefore(" · "),
         sizeText = badge,
         thumbnails = readImages(image.arr("image", "sources")),
     )

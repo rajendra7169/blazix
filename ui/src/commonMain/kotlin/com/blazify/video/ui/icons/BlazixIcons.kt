@@ -53,6 +53,15 @@ object BlazixIcons {
     val Palette = line("M12 3.5a8.5 8.5 0 0 0 0 17c1 0 1.6-.7 1.6-1.5 0-1.1-.9-1.5-.9-2.4 0-.9.8-1.6 1.7-1.6h2.1a4 4 0 0 0 4-4c0-4.3-3.8-7.5-8.5-7.5z", filled = "M7.6 11.2a1.2 1.2 0 1 0 0 .1zM10 7.6a1.2 1.2 0 1 0 0 .1zM14.4 7.6a1.2 1.2 0 1 0 0 .1z")
     val Wrench = line("M14.5 6.5a4 4 0 0 0 5 5l-8 8a2.1 2.1 0 0 1-3-3l8-8a4 4 0 0 0-2-2z")
 
+    val Link = line("M10 14a4.5 4.5 0 0 0 6.36 0l3.18-3.18a4.5 4.5 0 0 0-6.36-6.36l-1.1 1.1M14 10a4.5 4.5 0 0 0-6.36 0l-3.18 3.18a4.5 4.5 0 0 0 6.36 6.36l1.1-1.1")
+    val Globe = line("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18")
+    val Calendar = line("M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM4 10h16M8 3v4M16 3v4")
+    val Chart = line("M4 20h16M6 16l4-5 3 3 5-7")
+    val Bell = line("M6 17v-6a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21h4")
+    val Place = line("M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11zM12 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4z")
+    val Dot = line("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", strokeless = true)
+    val More = line("M9 6l6 6-6 6")
+
     private fun line(path: String, filled: String? = null, strokeless: Boolean = false): ImageVector =
         ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
             .addPath(
