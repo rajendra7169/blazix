@@ -1,0 +1,42 @@
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.compose.multiplatform)
+}
+
+kotlin {
+    jvmToolchain(21)
+}
+
+dependencies {
+    implementation(project(":ui"))
+    implementation(compose.desktop.currentOs)
+    implementation(libs.coroutines.core)
+    // The main thread for coroutines on the desktop is Swing's.
+    implementation(libs.coroutines.swing)
+}
+
+compose.desktop {
+    application {
+        mainClass = "com.blazify.video.desktop.MainKt"
+        nativeDistributions {
+            // Built on the person's own machines (Linux here, Windows in a VM), never on GitHub.
+            targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.Msi, TargetFormat.Exe)
+            packageName = "Blazix"
+            packageVersion = "1.0.0"
+            description = "Videos with no ads, a popup player and offline watching"
+            vendor = "Rajendra Pandey"
+            linux {
+                packageName = "blazix"
+                menuGroup = "AudioVideo"
+            }
+            windows {
+                menuGroup = "Blazix"
+                shortcut = true
+                dirChooser = true
+            }
+        }
+    }
+}

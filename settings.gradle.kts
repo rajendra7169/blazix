@@ -19,4 +19,5 @@ rootProject.name = "blazix"
 include(":core")
 include(":ui")
 include(":android")
+include(":desktop")
 include(":tools:probe")
