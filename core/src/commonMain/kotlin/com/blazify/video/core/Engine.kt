@@ -1,6 +1,7 @@
 package com.blazify.video.core
 
 import com.blazify.video.core.browse.Search
+import com.blazify.video.core.browse.VideoPages
 import com.blazify.video.core.net.Http
 import com.blazify.video.core.service.PlayerScripts
 import com.blazify.video.core.service.PlayerService
@@ -24,6 +25,7 @@ class Engine internal constructor(private val http: Http) {
     private val web = WebApi(http, visitor)
 
     val search = Search(web)
+    val videos = VideoPages(web)
 
     /** What to play for a pasted [link] or id, or null when it isn't a video. */
     suspend fun resolve(link: String, wish: PlaybackWish, audioOnly: Boolean = false): Resolution? =

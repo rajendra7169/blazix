@@ -2,12 +2,14 @@ package com.blazify.video.core.browse
 
 import com.blazify.video.core.VideoId
 import com.blazify.video.core.net.arr
+import com.blazify.video.core.net.find
 import com.blazify.video.core.net.obj
 import com.blazify.video.core.net.str
 import com.blazify.video.core.net.text
 import com.blazify.video.core.video.Image
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * The items in one entry of a result list. Most entries are one item; a shelf
@@ -65,10 +67,41 @@ private fun readChannel(node: JsonObject): Item.Channel? {
     )
 }
 
-/** The newer result shape, used for playlists and mixes. */
-private fun readLockup(node: JsonObject): Item? {
+/** The newer result shape, used for related videos, playlists and mixes. */
+private fun readLockup(node: JsonObject): Item? = when (node.str("contentType")) {
+    "LOCKUP_CONTENT_TYPE_VIDEO" -> readVideoLockup(node)
+    "LOCKUP_CONTENT_TYPE_PLAYLIST" -> readPlaylistLockup(node)
+    else -> null
+}
+
+private fun readVideoLockup(node: JsonObject): Item.Video? {
+    val id = node.str("contentId")?.let(VideoId::of) ?: return null
+    val metadata = node.obj("metadata", "lockupMetadataViewModel")
+    val rows = metadata.arr("metadata", "contentMetadataViewModel", "metadataRows").orEmpty()
+        .map { row -> row.arr("metadataParts").orEmpty().mapNotNull { it.obj("text").text() } }
+    val image = node.obj("contentImage", "thumbnailViewModel")
+    val badges = image.arr("overlays").orEmpty()
+        .flatMap { it.arr("thumbnailBottomOverlayViewModel", "badges").orEmpty() }
+        .mapNotNull { it.obj("thumbnailBadgeViewModel") }
+    val live = badges.any { it.str("badgeStyle")?.contains("LIVE") == true || it.str("text") == "LIVE" }
+    val length = badges.firstNotNullOfOrNull { badge -> badge.str("text")?.let(::parseDuration) }
+    return Item.Video(
+        id = id,
+        title = metadata.obj("title").text().orEmpty(),
+        channelName = rows.getOrNull(0)?.firstOrNull(),
+        channelId = metadata.obj("image").find("browseId")?.let { (it as? JsonPrimitive)?.content },
+        lengthSeconds = length,
+        viewsText = rows.getOrNull(1)?.getOrNull(0),
+        publishedText = rows.getOrNull(1)?.getOrNull(1),
+        thumbnails = readImages(image.arr("image", "sources")),
+        isLive = live,
+        isShort = false,
+        badges = emptyList(),
+    )
+}
+
+private fun readPlaylistLockup(node: JsonObject): Item.Playlist? {
     val id = node.str("contentId") ?: return null
-    if (node.str("contentType") != "LOCKUP_CONTENT_TYPE_PLAYLIST") return null
     val metadata = node.obj("metadata", "lockupMetadataViewModel")
     val rows = metadata.arr("metadata", "contentMetadataViewModel", "metadataRows").orEmpty()
     val image = node.obj("contentImage", "collectionThumbnailViewModel", "primaryThumbnail", "thumbnailViewModel")

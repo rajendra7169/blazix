@@ -32,3 +32,10 @@ internal fun JsonElement?.text(): String? {
     node.str("content")?.let { return it }
     return node.arr("runs")?.mapNotNull { it.str("text") }?.joinToString("")?.takeIf { it.isNotEmpty() }
 }
+
+/** The first value under [key] anywhere below this node, searching depth first. */
+internal fun JsonElement?.find(key: String): JsonElement? = when (this) {
+    is JsonObject -> this[key] ?: values.firstNotNullOfOrNull { it.find(key) }
+    is JsonArray -> firstNotNullOfOrNull { it.find(key) }
+    else -> null
+}

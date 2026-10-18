@@ -23,10 +23,12 @@ import kotlin.system.exitProcess
  *
  *     ./gradlew :tools:probe:run --args="<video link or id> [--no-visitor]"
  *
- * With `search <words>` it shows the first two pages of a search instead.
+ * With `search <words>` it shows the first two pages of a search instead, and
+ * with `page <link>` the page under the player.
  */
 fun main(args: Array<String>) = runBlocking {
     if (args.firstOrNull() == "search") return@runBlocking search(args.drop(1).joinToString(" "))
+    if (args.firstOrNull() == "page") return@runBlocking page(args.getOrNull(1).orEmpty())
     val id = args.firstOrNull()?.let(VideoId::fromLink) ?: run {
         System.err.println("Give a video link or id.")
         exitProcess(2)
@@ -96,5 +98,19 @@ private suspend fun search(query: String) {
         page = page.next?.let { engine.search.more(it) }
         number++
     }
+    engine.close()
+}
+
+private suspend fun page(link: String) {
+    val engine = Engine()
+    val id = VideoId.fromLink(link) ?: return println("Give a video link or id.")
+    val page = engine.videos.get(id) ?: return println("No page.")
+    println("${page.title}\n${page.viewsText} · ${page.dateText} (${page.relativeDateText}) · likes ${page.likesText} = ${page.likes}")
+    println("channel ${page.channel?.name} ${page.channel?.id} ${page.channel?.subscribersText}")
+    println("description: ${page.description.lines().first().take(80)} (${page.description.length} chars)")
+    println("related ${page.related.items.size}, more: ${page.related.next != null}")
+    page.related.items.take(5).forEach { item -> (item as? Item.Video)?.let { println("  ${it.id} ${it.lengthSeconds}s ${it.title.take(50)} · ${it.channelName} · ${it.viewsText} · ${it.publishedText}") } }
+    val more = page.related.next?.let { engine.videos.moreRelated(it) }
+    println("next related page: ${more?.items?.size}")
     engine.close()
 }

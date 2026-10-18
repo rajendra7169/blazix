@@ -1,0 +1,110 @@
+package com.blazify.video.core.browse
+
+import com.blazify.video.core.VideoId
+import com.blazify.video.core.net.arr
+import com.blazify.video.core.net.find
+import com.blazify.video.core.net.obj
+import com.blazify.video.core.net.str
+import com.blazify.video.core.net.text
+import com.blazify.video.core.service.WebApi
+import com.blazify.video.core.video.Image
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.put
+
+/** What the page under the player shows: the details, the channel, and what to watch next. */
+data class VideoPage(
+    val id: VideoId,
+    val title: String,
+    /** Such as "10,935,661 views". */
+    val viewsText: String?,
+    /** The full date line, such as "Premiered Apr 4, 2019". */
+    val dateText: String?,
+    /** Such as "7 years ago". */
+    val relativeDateText: String?,
+    /** The exact count when the service gives it. */
+    val likes: Long?,
+    /** The short form, such as "381K". */
+    val likesText: String?,
+    val description: String,
+    val channel: ChannelSummary?,
+    val related: Page,
+)
+
+data class ChannelSummary(
+    val id: String,
+    val name: String,
+    val subscribersText: String?,
+    val thumbnails: List<Image>,
+)
+
+/** Reads the page under the player for a video, and more of its related videos. */
+class VideoPages(private val api: WebApi) {
+
+    suspend fun get(id: VideoId): VideoPage? =
+        api.call("next") { put("videoId", id.value) }?.let { readVideoPage(id, it) }
+
+    /** The related videos after the page whose [Page.next] key is [next]. */
+    suspend fun moreRelated(next: String): Page? =
+        api.call("next") { put("continuation", next) }?.let(::readRelatedMore)
+}
+
+internal fun readVideoPage(id: VideoId, answer: JsonElement): VideoPage? {
+    val watch = answer.obj("contents", "twoColumnWatchNextResults") ?: return null
+    val blocks = watch.arr("results", "results", "contents").orEmpty()
+    val primary = blocks.firstNotNullOfOrNull { it.obj("videoPrimaryInfoRenderer") }
+    val secondary = blocks.firstNotNullOfOrNull { it.obj("videoSecondaryInfoRenderer") }
+    val owner = secondary.obj("owner", "videoOwnerRenderer")
+    val like = primary.obj("videoActions").find("likeButtonViewModel")
+
+    return VideoPage(
+        id = id,
+        title = primary.obj("title").text().orEmpty(),
+        viewsText = primary.obj("viewCount", "videoViewCountRenderer", "viewCount").text(),
+        dateText = primary.obj("dateText").text(),
+        relativeDateText = primary.obj("relativeDateText").text(),
+        likes = (like.find("accessibilityText") as? JsonPrimitive)?.content?.let(::firstNumber),
+        likesText = (like.find("title") as? JsonPrimitive)?.content,
+        description = secondary.obj("attributedDescription").text()
+            ?: secondary.obj("description").text().orEmpty(),
+        channel = owner?.let { node ->
+            val name = node.obj("title")
+            val channelId = name.arr("runs")?.firstOrNull().str("navigationEndpoint", "browseEndpoint", "browseId")
+                ?: return@let null
+            ChannelSummary(
+                id = channelId,
+                name = name.text().orEmpty(),
+                subscribersText = node.obj("subscriberCountText").text(),
+                thumbnails = readImages(node.arr("thumbnail", "thumbnails")),
+            )
+        },
+        related = readRelated(watch.arr("secondaryResults", "secondaryResults", "results").orEmpty()),
+    )
+}
+
+private fun readRelatedMore(answer: JsonElement): Page {
+    val entries = answer.arr("onResponseReceivedEndpoints")
+        ?.firstNotNullOfOrNull { it.arr("appendContinuationItemsAction", "continuationItems") }
+        .orEmpty()
+    return readRelated(entries)
+}
+
+private fun readRelated(entries: List<JsonElement>): Page {
+    // Related videos come either straight in the list or wrapped in a section.
+    val flat = entries.flatMap { entry -> entry.arr("itemSectionRenderer", "contents") ?: listOf(entry) }
+    val items = flat.flatMap(::readItems).distinctBy { item ->
+        when (item) {
+            is Item.Video -> item.id.value
+            is Item.Channel -> item.id
+            is Item.Playlist -> item.id
+        }
+    }
+    val next = flat.firstNotNullOfOrNull {
+        it.str("continuationItemRenderer", "continuationEndpoint", "continuationCommand", "token")
+    }
+    return Page(items, next)
+}
+
+/** The first whole number in [text], ignoring thousands separators: "along with 381,669 other people" is 381669. */
+internal fun firstNumber(text: String): Long? =
+    Regex("""\d[\d,.  ]*\d|\d""").find(text)?.value?.filter(Char::isDigit)?.toLongOrNull()
