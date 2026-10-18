@@ -106,7 +106,7 @@ object BlazixMotion {
 
 private val LocalColors = staticCompositionLocalOf<BlazixColors> { error("BlazixTheme is missing") }
 private val LocalType = staticCompositionLocalOf<BlazixType> { error("BlazixTheme is missing") }
-private val LocalAppearance = staticCompositionLocalOf { Appearance() }
+internal val LocalAppearance = staticCompositionLocalOf { Appearance() }
 
 object Blazix {
     val colors: BlazixColors @Composable get() = LocalColors.current

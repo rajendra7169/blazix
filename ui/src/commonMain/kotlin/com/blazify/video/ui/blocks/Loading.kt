@@ -35,7 +35,15 @@ import com.blazify.video.core.look.CardLayout
 import com.blazify.video.ui.frame.rememberKept
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Runs [work], such as fetching a page and reading what came back, away from the
+ * thread that draws the screen: reading a large answer there would stall scrolling.
+ */
+suspend fun <T> offScreen(work: suspend () -> T): T = withContext(Dispatchers.Default) { work() }
 
 /** Where a load is: still going, done with a value, or failed. */
 sealed interface Load<out T> {
@@ -68,7 +76,7 @@ fun <T> rememberLoad(name: String, key: Any?, fetch: suspend () -> T?): Loader<T
     LaunchedEffect(loader, loader.attempt) {
         if (loader.finished == loader.attempt) return@LaunchedEffect
         loader.state = Load.Loading
-        loader.state = fetch()?.let { Load.Ready(it) } ?: Load.Failed
+        loader.state = offScreen(fetch)?.let { Load.Ready(it) } ?: Load.Failed
         loader.finished = loader.attempt
     }
     return loader
@@ -115,7 +123,7 @@ class Paged internal constructor(private val first: suspend () -> Page?, private
         loading = true
         failed = false
         try {
-            val page = fetch()
+            val page = offScreen(fetch)
             if (page == null) {
                 failed = true
             } else {

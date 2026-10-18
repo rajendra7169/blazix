@@ -57,6 +57,7 @@ import com.blazify.video.ui.blocks.VideoRow
 import com.blazify.video.ui.blocks.downloadLabel
 import com.blazify.video.ui.blocks.durationText
 import com.blazify.video.ui.blocks.metaLine
+import com.blazify.video.ui.blocks.offScreen
 import com.blazify.video.ui.blocks.pagedFeed
 import com.blazify.video.ui.blocks.pressScale
 import com.blazify.video.ui.blocks.rememberLoad
@@ -94,7 +95,7 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
     val scope = rememberCoroutineScope()
     val page = rememberLoad("page", id) { services.engine.videoPage(id) }
     val loaded = (page.state as? Load.Ready)?.value
-    val votes by produceState<Votes?>(null, id, prefs.dislikes) { value = if (prefs.dislikes) services.engine.community.votes(id) else null }
+    val votes by produceState<Votes?>(null, id, prefs.dislikes) { value = if (prefs.dislikes) offScreen { services.engine.community.votes(id) } else null }
     val related = rememberPaged(
         "related",
         loaded?.id,

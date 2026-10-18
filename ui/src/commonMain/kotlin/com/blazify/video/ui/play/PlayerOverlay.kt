@@ -47,6 +47,7 @@ import com.blazify.video.core.browse.CaptionLine
 import com.blazify.video.core.browse.Segment
 import com.blazify.video.core.library.SavedVideo
 import com.blazify.video.ui.blocks.IconButton
+import com.blazify.video.ui.blocks.offScreen
 import com.blazify.video.ui.frame.LocalEntry
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.rememberPreferences
@@ -55,9 +56,9 @@ import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.screens.WatchPage
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 /** The height of the mini player, and the room it takes above the tabs with its margins. */
 val MiniHeight = 64.dp
@@ -118,7 +119,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
 
     // The parts viewers marked as sponsors, skipped once each as they come up.
     val segments by produceState(emptyList<Segment>(), id, prefs.skipSponsors) {
-        value = if (prefs.skipSponsors) services.engine.community.segments(id, prefs.sponsorCategories) else emptyList()
+        value = if (prefs.skipSponsors) offScreen { services.engine.community.segments(id, prefs.sponsorCategories) } else emptyList()
     }
     LaunchedEffect(segments) {
         if (segments.isEmpty()) return@LaunchedEffect
@@ -136,7 +137,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
 
     // Captions, read once per video while they are on.
     val lines by produceState<List<CaptionLine>?>(null, id, sheet.captions) {
-        value = if (sheet.captions) services.engine.captions.linesFor(id, "en") else null
+        value = if (sheet.captions) offScreen { services.engine.captions.linesFor(id, "en") } else null
     }
     val caption = lines?.lastOrNull { it.startMs <= state.positionMs && state.positionMs < it.startMs + it.durationMs }?.text
 

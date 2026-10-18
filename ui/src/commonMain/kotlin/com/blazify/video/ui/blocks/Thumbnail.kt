@@ -17,13 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
@@ -35,11 +32,12 @@ import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.blazify.video.core.look.MotionLevel
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 
 /**
- * A video's picture: a soft shimmer while it loads, a fade when it arrives,
+ * A video's picture: a quiet placeholder while it loads, a fade when it arrives,
  * and its labels on top. [progress] (0 to 1) draws how much has been watched.
  */
 @Composable
@@ -52,14 +50,13 @@ fun Thumbnail(
     progress: Float? = null,
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
-    var loaded by remember(url) { mutableStateOf(false) }
+    // A still placeholder while the picture loads: a feed scrolled quickly has many of them
+    // at once, and a moving sheen on each would cost frames for little.
     Box(modifier.clip(shape).background(Blazix.colors.surface)) {
-        if (!loaded) Shimmer(Modifier.fillMaxSize())
         AsyncImage(
             model = ImageRequest.Builder(LocalPlatformContext.current).data(url).crossfade(true).build(),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            onSuccess = { loaded = true },
             modifier = Modifier.fillMaxSize(),
         )
         corner?.let { Label(it, Modifier.align(Alignment.BottomEnd).padding(8.dp, 8.dp, 8.dp, if (progress != null) 12.dp else 8.dp)) }
@@ -88,24 +85,26 @@ fun Label(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** The gentle moving sheen shown while something loads. */
+/** The gentle moving sheen shown while a screen loads. It holds still when motion is off. */
 @Composable
 fun Shimmer(modifier: Modifier = Modifier) {
-    val sweep by rememberInfiniteTransition(label = "shimmer").animateFloat(
+    val base = Blazix.colors.surface
+    val shine = Blazix.colors.raised
+    if (Blazix.motion == MotionLevel.Off) {
+        Box(modifier.background(base))
+        return
+    }
+    val sweep = rememberInfiniteTransition(label = "shimmer").animateFloat(
         initialValue = -1f,
         targetValue = 2f,
         animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart),
         label = "sweep",
     )
-    val base = Blazix.colors.surface
-    val shine = Blazix.colors.raised
+    // Read while drawing, not while composing, so the sheen moves without rebuilding anything.
     Box(
-        modifier.background(
-            Brush.linearGradient(
-                colors = listOf(base, shine, base),
-                start = Offset(sweep * 600f, 0f),
-                end = Offset(sweep * 600f + 400f, 200f),
-            ),
-        ),
+        modifier.drawBehind {
+            val x = sweep.value * 600f
+            drawRect(Brush.linearGradient(listOf(base, shine, base), start = Offset(x, 0f), end = Offset(x + 400f, 200f)))
+        },
     )
 }

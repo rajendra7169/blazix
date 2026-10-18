@@ -36,17 +36,18 @@ import androidx.compose.ui.unit.dp
 import com.blazify.video.core.Engine
 import com.blazify.video.core.library.SavedVideo
 import com.blazify.video.ui.blocks.PrimaryButton
-import com.blazify.video.ui.blocks.downloadLabel
 import com.blazify.video.ui.blocks.Thumbnail
+import com.blazify.video.ui.blocks.downloadLabel
+import com.blazify.video.ui.blocks.offScreen
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.rememberKept
 import com.blazify.video.ui.frame.rememberLibrary
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
-import com.blazify.video.ui.play.Playback
-import com.blazify.video.ui.play.PlayerState
 import com.blazify.video.ui.play.CommentList
 import com.blazify.video.ui.play.CommentsSheet
+import com.blazify.video.ui.play.Playback
+import com.blazify.video.ui.play.PlayerState
 import com.blazify.video.ui.play.RoundButton
 import com.blazify.video.ui.theme.Blazix
 import kotlinx.coroutines.launch
@@ -66,14 +67,14 @@ class ShortsQueue internal constructor(private val engine: Engine, private val s
         busy = true
         failed = false
         try {
-            val seed = startId ?: interests.firstNotNullOfOrNull { engine.shorts.seeds(it).firstOrNull() }
+            val seed = startId ?: interests.firstNotNullOfOrNull { offScreen { engine.shorts.seeds(it) }.firstOrNull() }
             if (seed == null) {
                 failed = true
                 return
             }
             // The first one plays as soon as it is known, while the rest of the feed is still on its way.
             ids = listOf(seed)
-            val page = engine.shorts.after(seed)
+            val page = offScreen { engine.shorts.after(seed) }
             ids = (listOf(seed) + page?.ids.orEmpty()).distinct()
             next = page?.next
         } finally {
@@ -86,7 +87,7 @@ class ShortsQueue internal constructor(private val engine: Engine, private val s
         if (busy) return
         busy = true
         try {
-            engine.shorts.more(key)?.let { page ->
+            offScreen { engine.shorts.more(key) }?.let { page ->
                 ids = (ids + page.ids).distinct()
                 next = page.next
             }
@@ -167,7 +168,7 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
     // The comments come from the short's own page, read the first time they are opened.
     val comments by produceState<CommentList?>(null, id, showComments) {
         if (showComments && value == null) {
-            value = services.engine.videoPage(id)?.commentsKey?.let { CommentList(services.engine.comments, it) }
+            value = offScreen { services.engine.videoPage(id) }?.commentsKey?.let { CommentList(services.engine.comments, it) }
         }
     }
     if (showComments) comments?.let { list -> CommentsSheet(list, onClose = { showComments = false }) }

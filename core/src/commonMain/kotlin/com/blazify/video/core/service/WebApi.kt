@@ -11,6 +11,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -68,7 +70,10 @@ class WebApi(
                 setBody(body)
             }
             if (!response.status.isSuccess()) return null
-            Json.parseToJsonElement(response.bodyAsText()) as? JsonObject
+            val text = response.bodyAsText()
+            // An answer can be a megabyte of text: it is read away from whichever thread asked,
+            // which on a phone may be the one drawing the screen.
+            withContext(Dispatchers.Default) { Json.parseToJsonElement(text) as? JsonObject }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

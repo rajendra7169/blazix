@@ -47,6 +47,7 @@ import com.blazify.video.ui.blocks.Chip
 import com.blazify.video.ui.blocks.Initial
 import com.blazify.video.ui.blocks.ProblemState
 import com.blazify.video.ui.blocks.Shimmer
+import com.blazify.video.ui.blocks.offScreen
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.theme.Blazix
@@ -96,7 +97,7 @@ class CommentList(private val comments: Comments, private var first: String) {
         loading = true
         failed = false
         try {
-            val page = comments.page(key)
+            val page = offScreen { comments.page(key) }
             if (page == null) {
                 failed = true
             } else {
