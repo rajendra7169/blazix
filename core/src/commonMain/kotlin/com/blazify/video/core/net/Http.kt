@@ -11,6 +11,12 @@ import kotlinx.serialization.json.Json
 /** The platform's own HTTP engine: OkHttp on Android and desktop, URLSession on iPhone. */
 internal expect fun platformEngine(): HttpClientEngine
 
+/**
+ * True where the platform unpacks compressed answers by itself, as URLSession on the iPhone does:
+ * unpacking them again there turns every answer into nothing.
+ */
+internal expect val platformUnpacksAnswers: Boolean
+
 /** How the engine reads and writes JSON: unknown fields are skipped, so new ones never break it. */
 internal val EngineJson = Json {
     ignoreUnknownKeys = true
@@ -32,9 +38,11 @@ class Http internal constructor(engine: HttpClientEngine) {
     internal val client = HttpClient(engine) {
         expectSuccess = false
         install(ContentNegotiation) { json(EngineJson) }
-        install(ContentEncoding) {
-            gzip()
-            deflate()
+        if (!platformUnpacksAnswers) {
+            install(ContentEncoding) {
+                gzip()
+                deflate()
+            }
         }
         install(HttpTimeout) {
             connectTimeoutMillis = CONNECT_TIMEOUT_MS

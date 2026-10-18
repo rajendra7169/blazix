@@ -15,3 +15,5 @@ internal actual fun platformEngine(): HttpClientEngine = OkHttp.create {
         })
     }
 }
+
+internal actual val platformUnpacksAnswers: Boolean = false
