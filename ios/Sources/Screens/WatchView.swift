@@ -1,146 +1,296 @@
+import AVKit
 import BlazixCore
 import SwiftUI
 
-/// A video's page: the player, what the video is, the person's own actions on
-/// it, its channel, its description and what to watch next. It picks up where
-/// the person stopped last time. Leaving the page keeps the video playing in
-/// the mini player.
-struct WatchView: View {
+/// The page under the player, laid out where people expect it: the title, the
+/// channel with Subscribe, a row of actions, the comments, and then what to
+/// watch next, which gets most of the room. Signed in, likes and subscriptions
+/// also go to the person's account.
+struct WatchPage: View {
     @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var playback: PlaybackModel
+    @EnvironmentObject private var prefs: PreferencesModel
+    @EnvironmentObject private var downloads: DownloadsModel
+    @EnvironmentObject private var sheet: PlayerSheetModel
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
-    @Environment(\.tabShowing) private var showing
     let video: VideoData
 
     @State private var page: Loadable<VideoPage> = .loading
+    @State private var votes: Votes?
+    @State private var disliked = false
     @State private var describing = false
     @State private var saving = false
+    @State private var downloading = false
+    @State private var showComments = false
+    @State private var comments: CommentListModel?
     @StateObject private var related = PagedModel(
         first: { nil },
         more: { next in (try? await Services.engine.videos.moreRelated(next: next)) ?? nil }
     )
 
     var body: some View {
-        VStack(spacing: 0) {
-            PlayerBox(id: video.id).aspectRatio(16 / 9, contentMode: .fit)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 16) {
-                    details
-                    actions
-                    channel
-                    if let text = page.value?.description_, !text.isEmpty {
-                        Text(text)
-                            .font(TextStyle.body)
-                            .foregroundStyle(colors.muted)
-                            .lineLimit(describing ? nil : 3)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(14)
-                            .background(colors.surface, in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
-                            .onTapGesture { withAnimation(.easeOut(duration: 0.25)) { describing.toggle() } }
-                    }
-                    SectionHeader(title: "Up next")
-                    switch page {
-                    case .loading: FeedSkeleton(count: 2)
-                    case .failed: ProblemView { Task { await loadPage() } }
-                    case .ready: PagedFeed(model: related)
-                    }
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 14) {
+                details
+                channel
+                actions
+                if let comments { CommentsTeaser(list: comments) { showComments = true } }
+                HStack {
+                    Text("Up next").font(TextStyle.heading).foregroundStyle(colors.text)
+                    Spacer()
+                    Text("Autoplay").font(TextStyle.caption).foregroundStyle(colors.muted)
+                    Toggle("", isOn: Binding(get: { prefs.current.autoplay }, set: { on in prefs.update { $0.with(autoplay: on) } }))
+                        .labelsHidden()
+                        .tint(colors.accent)
                 }
-                .padding(20)
+                switch page {
+                case .loading: FeedSkeleton(count: 2)
+                case .failed: ProblemView { Task { await loadPage() } }
+                case .ready: PagedFeed(model: related)
+                }
             }
+            .padding(EdgeInsets(top: 12, leading: 16, bottom: 32, trailing: 16))
         }
         .background(colors.ground)
-        .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $saving) {
-            if let saved { SaveSheet(video: saved) }
+        .task(id: video.id) { await loadPage() }
+        .onChange(of: related.items.count) { _, _ in
+            sheet.upNext = related.items.compactMap { $0 as? ItemVideo }.filter { !$0.isShort && "\($0.id)" != video.id }.map(VideoData.init)
         }
-        .task { await start() }
-        .onChange(of: showing) { _, now in
-            if now { resume() }
-            playback.pageShowing = now ? video.id : nil
-        }
-        .onAppear { playback.pageShowing = video.id }
-        .onDisappear { if playback.pageShowing == video.id { playback.pageShowing = nil } }
+        .sheet(isPresented: $saving) { if let saved { SaveSheet(video: saved) } }
+        .sheet(isPresented: $downloading) { if let item = video.item { DownloadSheet(video: item) } }
+        .sheet(isPresented: $showComments) { if let comments { CommentsSheet(list: comments) } }
+        .sheet(isPresented: $describing) { if let loaded = page.value { DescriptionSheet(page: loaded, likes: votes.map { CommunityKt.compactCount(count: $0.likes) }) } }
     }
 
     private var details: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(page.value?.title ?? video.title).font(TextStyle.heading).foregroundStyle(colors.text).lineLimit(3)
-            Text(page.value.map { [$0.viewsText, $0.relativeDateText].compactMap { $0 }.joined(separator: " · ") } ?? video.meta)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(page.value?.title ?? video.title).font(Typeface.sans(17, weight: 600)).foregroundStyle(colors.text).lineLimit(2)
+            (Text(page.value.map { [$0.viewsText, $0.relativeDateText].compactMap { $0 }.joined(separator: " · ") } ?? video.meta)
+                .foregroundColor(colors.muted)
+                + Text("  …more").foregroundColor(colors.text))
                 .font(TextStyle.caption)
-                .foregroundStyle(colors.muted)
+                .lineLimit(1)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { if page.value != nil { describing = true } }
+    }
+
+    @ViewBuilder private var channel: some View {
+        if let owner = page.value?.channel {
+            let followed = library.state.isSubscribed(channelId: owner.id)
+            HStack(spacing: 12) {
+                Button {
+                    sheet.minimize()
+                    open(.channel(id: owner.id, name: owner.name))
+                } label: {
+                    HStack(spacing: 10) {
+                        ZStack {
+                            Initial(name: owner.name)
+                            AsyncImage(url: owner.thumbnails.first.flatMap { URL(string: $0.url) }) { image in image.resizable().scaledToFill() } placeholder: { Color.clear }
+                                .clipShape(Circle())
+                        }
+                        .frame(width: 38, height: 38)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(owner.name).font(TextStyle.title).foregroundStyle(colors.text).lineLimit(1)
+                            if let subs = owner.subscribersText { Text(subs).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1) }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+                .buttonStyle(.plain)
+                Button {
+                    library.store.toggleSubscription(channel: SavedChannel(id: owner.id, name: owner.name, picture: owner.thumbnails.first?.url, at: 0))
+                    if Services.engine.signedIn {
+                        Task {
+                            if followed {
+                                _ = try? await Services.engine.actions.unsubscribe(channelId: owner.id)
+                            } else {
+                                _ = try? await Services.engine.actions.subscribe(channelId: owner.id)
+                            }
+                        }
+                    }
+                } label: {
+                    Text(followed ? "Subscribed" : "Subscribe")
+                        .font(TextStyle.label)
+                        .foregroundStyle(followed ? colors.text : colors.ground)
+                        .padding(.horizontal, 16)
+                        .frame(height: 36)
+                        .background(followed ? colors.surface : colors.text, in: Capsule())
+                }
+                .buttonStyle(PressStyle())
+            }
+        } else if case .loading = page {
+            Shimmer().frame(height: 44).clipShape(RoundedRectangle(cornerRadius: Corners.small, style: .continuous))
         }
     }
 
     private var actions: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                let liked = library.state.isLiked(id: video.id)
-                ActionPill(symbol: liked ? "heart.fill" : "heart", label: liked ? "Liked" : (page.value?.likesText ?? "Like"), on: liked) {
-                    saved.map { library.store.toggleLike(video: $0) }
+                RatingPill(
+                    liked: library.state.isLiked(id: video.id),
+                    disliked: disliked,
+                    likes: votes.map { CommunityKt.compactCount(count: $0.likes) } ?? page.value?.likesText,
+                    dislikes: votes.map { CommunityKt.compactCount(count: $0.dislikes) },
+                    onLike: like,
+                    onDislike: dislike
+                )
+                if let link = URL(string: "https://youtu.be/\(video.id)") {
+                    ShareLink(item: link) { pill("arrowshape.turn.up.right", "Share", on: false) }
                 }
-                let kept = library.state.isInWatchLater(id: video.id) || library.state.myPlaylists.contains { $0.has(videoId: video.id) }
-                ActionPill(symbol: kept ? "bookmark.fill" : "bookmark", label: kept ? "Saved" : "Save", on: kept) {
-                    saving = true
+                Button { downloading = true } label: {
+                    let state = downloads.label(video.id)
+                    pill(state.1 ? "checkmark.circle" : "arrow.down.to.line", state.0, on: state.1)
                 }
-                ActionPill(symbol: "arrow.down.to.line", label: "Download soon", enabled: false) {}
+                .buttonStyle(PressStyle())
+                Button { saving = true } label: {
+                    let kept = library.state.isInWatchLater(id: video.id) || library.state.myPlaylists.contains { $0.has(videoId: video.id) }
+                    pill(kept ? "bookmark.fill" : "bookmark", kept ? "Saved" : "Save", on: kept)
+                }
+                .buttonStyle(PressStyle())
             }
         }
     }
 
-    @ViewBuilder private var channel: some View {
-        if let owner = page.value?.channel {
-            let followed = library.state.isSubscribed(channelId: owner.id)
-            Button { open(.channel(id: owner.id, name: owner.name)) } label: {
-                ChannelRow(name: owner.name, detail: owner.subscribersText ?? "", picture: owner.thumbnails.first.flatMap { URL(string: $0.url) }) {
-                    Chip(label: followed ? "Following" : "Follow", selected: followed) {
-                        library.store.toggleSubscription(channel: SavedChannel(id: owner.id, name: owner.name, picture: owner.thumbnails.first?.url, at: 0))
-                    }
+    private func pill(_ symbol: String, _ label: String, on: Bool) -> some View {
+        HStack(spacing: 8) {
+            SwiftUI.Image(systemName: symbol).font(.system(size: 15, weight: .semibold))
+            Text(label).font(TextStyle.label)
+        }
+        .foregroundStyle(on ? colors.accent : colors.text)
+        .padding(.horizontal, 14)
+        .frame(height: 40)
+        .background(on ? colors.accent.opacity(0.16) : colors.surface, in: Capsule())
+    }
+
+    private var saved: SavedVideo? { video.item.map { SavedVideo.Companion.shared.from(video: $0) } }
+
+    private func like() {
+        guard let saved else { return }
+        let liked = library.state.isLiked(id: video.id)
+        library.store.toggleLike(video: saved)
+        if !liked { disliked = false }
+        if Services.engine.signedIn {
+            let id = video.id
+            Task {
+                if liked {
+                    _ = try? await Services.engine.actions.unrate(videoId: id)
+                } else {
+                    _ = try? await Services.engine.actions.like(videoId: id)
                 }
             }
-            .buttonStyle(PressStyle(pressed: 0.98))
-        } else if case .loading = page {
-            Shimmer().frame(height: 84).clipShape(RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
         }
     }
 
-    private var saved: SavedVideo? {
-        video.item.map { SavedVideo.Companion.shared.from(video: $0) }
-    }
-
-    private func start() async {
-        if let saved { library.store.watched(video: saved, positionSeconds: nil) }
-        playback.watching = video
-        resume()
-        if page.value == nil { await loadPage() }
-    }
-
-    private func resume() {
-        let before = library.state.history.first { $0.id == video.id }
-        let start = before.map { $0.isUnfinished ? Double($0.positionSeconds) : 0 } ?? 0
-        playback.load(video.id, start: start)
+    private func dislike() {
+        disliked.toggle()
+        if disliked, library.state.isLiked(id: video.id), let saved { library.store.toggleLike(video: saved) }
+        if Services.engine.signedIn {
+            let now = disliked
+            let id = video.id
+            Task {
+                if now {
+                    _ = try? await Services.engine.actions.dislike(videoId: id)
+                } else {
+                    _ = try? await Services.engine.actions.unrate(videoId: id)
+                }
+            }
+        }
     }
 
     private func loadPage() async {
+        if let loaded = page.value, "\(loaded.id)" == video.id { return }
         page = .loading
-        if let found = (try? await Services.engine.videoPage(id: video.id)) ?? nil {
-            related.seed(found.related)
-            page = .ready(found)
-        } else {
+        guard let found = (try? await Services.engine.videoPage(id: video.id)) ?? nil else {
             page = .failed
+            return
+        }
+        related.seed(found.related)
+        page = .ready(found)
+        disliked = found.likeStatus == "DISLIKE"
+        if let key = found.commentsKey {
+            let list = CommentListModel(first: key)
+            comments = list
+            await list.start()
+        }
+        if prefs.current.dislikes {
+            votes = (try? await Services.engine.community.votes(videoId: video.id)) ?? nil
+        }
+        // Signed in, the account's own like and subscription come with the page.
+        if Services.engine.signedIn, let owner = found.channel {
+            if found.subscribed && !library.state.isSubscribed(channelId: owner.id) {
+                library.store.toggleSubscription(channel: SavedChannel(id: owner.id, name: owner.name, picture: owner.thumbnails.first?.url, at: 0))
+            }
+            if found.likeStatus == "LIKE" && !library.state.isLiked(id: video.id), let saved {
+                library.store.toggleLike(video: saved)
+            }
         }
     }
-
 }
 
-/// The player on a video's page: the picture, and controls that appear on a
-/// tap and fade away again while it plays. A double tap on the right half
-/// jumps ten seconds on, on the left half ten seconds back. Black in every
-/// theme, as films are.
+/// Like and dislike in one pill, split by a thin line, the way people know it.
+struct RatingPill: View {
+    @Environment(\.colors) private var colors
+    let liked: Bool
+    let disliked: Bool
+    let likes: String?
+    let dislikes: String?
+    let onLike: () -> Void
+    let onDislike: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button(action: onLike) {
+                HStack(spacing: 6) {
+                    SwiftUI.Image(systemName: liked ? "hand.thumbsup.fill" : "hand.thumbsup").font(.system(size: 15, weight: .semibold))
+                    Text(likes ?? "Like").font(TextStyle.label)
+                }
+                .foregroundStyle(liked ? colors.accent : colors.text)
+                .padding(.leading, 14)
+                .padding(.trailing, 12)
+                .frame(height: 40)
+            }
+            Rectangle().fill(colors.line).frame(width: 1, height: 22)
+            Button(action: onDislike) {
+                HStack(spacing: 6) {
+                    SwiftUI.Image(systemName: disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown").font(.system(size: 15, weight: .semibold))
+                    if let dislikes { Text(dislikes).font(TextStyle.label) }
+                }
+                .foregroundStyle(disliked ? colors.accent : colors.text)
+                .padding(.leading, 12)
+                .padding(.trailing, 14)
+                .frame(height: 40)
+            }
+        }
+        .buttonStyle(.plain)
+        .background(colors.surface, in: Capsule())
+    }
+}
+
+/// What the controls can do, beyond playing and seeking. Each is left out when nil.
+struct PlayerActions {
+    var onMinimize: (() -> Void)?
+    var onFullscreen: (() -> Void)?
+    var onSettings: (() -> Void)?
+    var onNext: (() -> Void)?
+    var onCaptions: (() -> Void)?
+    var captionsOn = false
+}
+
+/// The picture with its controls, which appear on a tap and fade away again
+/// while it plays: minimise, AirPlay, captions and settings along the top,
+/// play and next in the middle, and the time, full screen and seek bar along
+/// the bottom. A double tap on the right half jumps on, on the left half back.
+/// Black in every theme, as films are.
 struct PlayerBox: View {
     @EnvironmentObject private var playback: PlaybackModel
     @Environment(\.colors) private var colors
     let id: String
+    var actions = PlayerActions()
+    var fullscreen = false
+    var segments: [Segment] = []
+    var seekSeconds = 10
+    var caption: String?
     @State private var controls = true
     @State private var width: CGFloat = 1
     /// The last jump in seconds, and a count that changes on every one so the marker shows again.
@@ -150,7 +300,21 @@ struct PlayerBox: View {
         let mine = playback.id == id
         ZStack {
             Color.black
-            VideoSurface(player: playback.player)
+            VideoSurface(player: playback.player, main: true)
+            if let caption {
+                VStack {
+                    Spacer()
+                    Text(caption)
+                        .font(fullscreen ? TextStyle.title : TextStyle.label)
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+                        .padding(.bottom, controls ? 56 : 16)
+                        .padding(.horizontal, 24)
+                }
+            }
             if mine, let problem = playback.problem {
                 VStack(spacing: 12) {
                     Text(problem).font(TextStyle.body).foregroundStyle(.white).multilineTextAlignment(.center)
@@ -172,24 +336,7 @@ struct PlayerBox: View {
                     .transition(.opacity)
             }
             if controls && !(mine && playback.problem != nil) {
-                ZStack {
-                    Color.black.opacity(0.38)
-                    if mine && !playback.loading {
-                        Button { playback.toggle() } label: {
-                            SwiftUI.Image(systemName: playback.playing ? "pause.fill" : "play.fill")
-                                .font(.system(size: 28, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .frame(width: 64, height: 64)
-                                .background(Color.black.opacity(0.45), in: Circle())
-                        }
-                        .accessibilityLabel(playback.playing ? "Pause" : "Play")
-                    }
-                    VStack {
-                        Spacer()
-                        SeekBar(position: mine ? playback.position : 0, duration: mine ? playback.duration : 0) { playback.seek(to: $0) }
-                    }
-                }
-                .transition(.opacity)
+                controlsLayer(mine).transition(.opacity)
             }
         }
         .contentShape(Rectangle())
@@ -200,23 +347,82 @@ struct PlayerBox: View {
         })
         .gesture(
             SpatialTapGesture(count: 2)
-                .onEnded { tap in skip(tap.location.x < width / 2 ? -10 : 10) }
+                .onEnded { tap in skip(tap.location.x < width / 2 ? -seekSeconds : seekSeconds) }
                 .exclusively(before: TapGesture().onEnded { withAnimation(.easeOut(duration: 0.2)) { controls.toggle() } })
         )
-        .task(id: jump.count) {
-            guard jump.seconds != 0 else { return }
-            try? await Task.sleep(for: .milliseconds(650))
-            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.25)) { jump.seconds = 0 } }
-        }
         .task(id: "\(controls)|\(playback.playing)") {
             guard controls && playback.playing else { return }
             try? await Task.sleep(for: .seconds(3))
             if !Task.isCancelled { withAnimation(.easeOut(duration: 0.3)) { controls = false } }
         }
+        .task(id: jump.count) {
+            guard jump.seconds != 0 else { return }
+            try? await Task.sleep(for: .milliseconds(650))
+            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.25)) { jump.seconds = 0 } }
+        }
     }
-}
 
-extension PlayerBox {
+    private func controlsLayer(_ mine: Bool) -> some View {
+        ZStack {
+            Color.black.opacity(0.38)
+            VStack {
+                HStack(spacing: 0) {
+                    if let minimize = actions.onMinimize { glyph("chevron.down", "Minimise", minimize) }
+                    Spacer()
+                    AirPlayButton().frame(width: 44, height: 44)
+                    if let captions = actions.onCaptions { glyph("captions.bubble", actions.captionsOn ? "Captions off" : "Captions on", captions, on: actions.captionsOn) }
+                    if let settings = actions.onSettings { glyph("gearshape", "Settings", settings) }
+                }
+                Spacer()
+                HStack(spacing: 4) {
+                    let now = durationText(Int64(mine ? playback.position : 0))
+                    Text(mine && playback.duration > 0 ? "\(now) / \(durationText(Int64(playback.duration)))" : now)
+                        .font(TextStyle.label)
+                        .foregroundStyle(.white)
+                    Spacer()
+                    if let full = actions.onFullscreen {
+                        glyph(fullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", fullscreen ? "Leave full screen" : "Full screen", full)
+                    }
+                }
+                .padding(.leading, 14)
+                SeekBar(position: mine ? playback.position : 0, duration: mine ? playback.duration : 0, segments: segments) { playback.seek(to: $0) }
+            }
+            .padding(.top, 4)
+            HStack(spacing: 28) {
+                if mine && !playback.loading {
+                    Button { playback.toggle() } label: {
+                        SwiftUI.Image(systemName: playback.playing ? "pause.fill" : "play.fill")
+                            .font(.system(size: 28, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 64, height: 64)
+                            .background(Color.black.opacity(0.45), in: Circle())
+                    }
+                    .accessibilityLabel(playback.playing ? "Pause" : "Play")
+                }
+                if let next = actions.onNext {
+                    Button(action: next) {
+                        SwiftUI.Image(systemName: "forward.end.fill")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(Color.black.opacity(0.45), in: Circle())
+                    }
+                    .accessibilityLabel("Next video")
+                }
+            }
+        }
+    }
+
+    private func glyph(_ symbol: String, _ label: String, _ action: @escaping () -> Void, on: Bool = false) -> some View {
+        Button(action: action) {
+            SwiftUI.Image(systemName: symbol)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(on ? colors.accent : .white)
+                .frame(width: 44, height: 44)
+        }
+        .accessibilityLabel(label)
+    }
+
     private func skip(_ seconds: Int) {
         guard playback.id == id, playback.duration > 0 else { return }
         playback.seek(to: min(max(playback.position + Double(seconds), 0), playback.duration))
@@ -224,12 +430,25 @@ extension PlayerBox {
     }
 }
 
-/// Where the video is: a slim bar that thickens under the finger. Tap anywhere
-/// on it to jump there, or drag.
+/// The system's own AirPlay picker, for sending the video to a TV or speaker.
+struct AirPlayButton: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let picker = AVRoutePickerView()
+        picker.tintColor = .white
+        picker.prioritizesVideoDevices = true
+        return picker
+    }
+
+    func updateUIView(_ view: AVRoutePickerView, context: Context) {}
+}
+
+/// Where the video is: a slim bar that thickens under the finger, with the
+/// parts viewers marked to skip. Tap anywhere on it to jump there, or drag.
 struct SeekBar: View {
     @Environment(\.colors) private var colors
     let position: Double
     let duration: Double
+    var segments: [Segment] = []
     let onSeek: (Double) -> Void
     @State private var dragging: Double?
 
@@ -237,32 +456,33 @@ struct SeekBar: View {
         let shown = min(max(dragging ?? (duration > 0 ? position / duration : 0), 0), 1)
         let thick: CGFloat = dragging == nil ? 4 : 6
         let dot: CGFloat = dragging == nil ? 12 : 18
-        VStack(spacing: 2) {
-            let now = durationText(Int64(shown * duration))
-            Text(duration > 0 ? "\(now) / \(durationText(Int64(duration)))" : now)
-                .font(TextStyle.label)
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            GeometryReader { geometry in
-                let width = geometry.size.width
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.25)).frame(height: thick)
-                    Capsule().fill(colors.accent).frame(width: width * shown, height: thick)
-                    Circle().fill(colors.accent).frame(width: dot, height: dot).offset(x: width * shown - dot / 2)
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.25)).frame(height: thick)
+                ForEach(Array(segments.enumerated()), id: \.offset) { _, part in
+                    let start = duration > 0 ? Double(part.startMs) / 1000 / duration : 0
+                    let end = duration > 0 ? Double(part.endMs) / 1000 / duration : 0
+                    Rectangle()
+                        .fill(Color(hex: 0xE8C547))
+                        .frame(width: max(width * (end - start), 2), height: thick)
+                        .offset(x: width * start)
                 }
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { drag in dragging = min(max(drag.location.x / max(width, 1), 0), 1) }
-                        .onEnded { drag in
-                            if duration > 0 { onSeek(min(max(drag.location.x / max(width, 1), 0), 1) * duration) }
-                            dragging = nil
-                        }
-                )
+                Capsule().fill(colors.accent).frame(width: width * shown, height: thick)
+                Circle().fill(colors.accent).frame(width: dot, height: dot).offset(x: width * shown - dot / 2)
             }
-            .frame(height: 28)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { drag in dragging = min(max(drag.location.x / max(width, 1), 0), 1) }
+                    .onEnded { drag in
+                        if duration > 0 { onSeek(min(max(drag.location.x / max(width, 1), 0), 1) * duration) }
+                        dragging = nil
+                    }
+            )
         }
+        .frame(height: 28)
         .padding(.horizontal, 14)
         .animation(.easeOut(duration: 0.15), value: dragging == nil)
     }

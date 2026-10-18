@@ -1,0 +1,422 @@
+import BlazixCore
+import SwiftUI
+
+/// Comments loaded page by page from a first key: a video's comments, or one comment's replies.
+@MainActor
+final class CommentListModel: ObservableObject {
+    @Published private(set) var items: [Comment] = []
+    @Published private(set) var countText: String?
+    @Published private(set) var orders: [CommentOrder] = []
+    @Published private(set) var loading = false
+    @Published private(set) var failed = false
+    private var first: String
+    private var next: String?
+    private var started = false
+
+    var hasMore: Bool { next != nil }
+
+    init(first: String) {
+        self.first = first
+    }
+
+    func start() async {
+        guard !started else { return }
+        started = true
+        await load(first)
+    }
+
+    func more() async {
+        guard let key = next, !loading else { return }
+        await load(key)
+    }
+
+    /// Starts again in another order, such as Newest.
+    func reorder(_ order: CommentOrder) async {
+        items = []
+        next = nil
+        first = order.key
+        await load(order.key)
+    }
+
+    func retry() async { await load(next ?? first) }
+
+    private func load(_ key: String) async {
+        loading = true
+        failed = false
+        defer { loading = false }
+        guard let page = (try? await Services.engine.comments.page(key: key)) ?? nil else {
+            failed = true
+            return
+        }
+        if let count = page.countText { countText = count }
+        if !page.orders.isEmpty { orders = page.orders }
+        let known = Set(items.map { $0.id })
+        items += page.comments.filter { !known.contains($0.id) }
+        next = page.next
+    }
+}
+
+/// The comments, folded: how many, and the first one, opening the whole list on a tap.
+struct CommentsTeaser: View {
+    @Environment(\.colors) private var colors
+    @ObservedObject var list: CommentListModel
+    let onOpen: () -> Void
+
+    var body: some View {
+        Button(action: onOpen) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Text("Comments").font(TextStyle.title).foregroundStyle(colors.text)
+                    if let count = list.countText {
+                        Text(count.components(separatedBy: " ").first ?? count).font(TextStyle.caption).foregroundStyle(colors.muted)
+                    }
+                }
+                if let first = list.items.first {
+                    HStack(spacing: 10) {
+                        Avatarish(name: first.author, picture: first.authorPicture, size: 24)
+                        Text(first.text).font(TextStyle.caption).foregroundStyle(colors.text).lineLimit(2).multilineTextAlignment(.leading)
+                    }
+                } else if list.loading {
+                    Shimmer().frame(height: 24).clipShape(Capsule())
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(colors.surface, in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
+        }
+        .buttonStyle(PressStyle(pressed: 0.98))
+    }
+}
+
+/// A round picture of a person, with their first letter while it loads.
+struct Avatarish: View {
+    let name: String
+    let picture: String?
+    let size: CGFloat
+
+    var body: some View {
+        ZStack {
+            Initial(name: name.hasPrefix("@") ? String(name.dropFirst()) : name)
+            AsyncImage(url: picture.flatMap { URL(string: $0) }) { image in image.resizable().scaledToFill() } placeholder: { Color.clear }
+                .clipShape(Circle())
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// A video's comments in a sheet: their count, an order to pick, and replies that open in place.
+struct CommentsSheet: View {
+    @Environment(\.colors) private var colors
+    @ObservedObject var list: CommentListModel
+    @State private var order: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .lastTextBaseline, spacing: 8) {
+                Text("Comments").font(TextStyle.heading).foregroundStyle(colors.text)
+                if let count = list.countText {
+                    Text(count.components(separatedBy: " ").first ?? count).font(TextStyle.caption).foregroundStyle(colors.muted)
+                }
+            }
+            .padding(EdgeInsets(top: 20, leading: 20, bottom: 8, trailing: 20))
+            if !list.orders.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(list.orders, id: \.title) { each in
+                            Chip(label: each.title, selected: (order ?? list.orders.first?.title) == each.title) {
+                                order = each.title
+                                Task { await list.reorder(each) }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                }
+                .padding(.bottom, 8)
+            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 18) {
+                    ForEach(list.items, id: \.id) { comment in CommentRowView(comment: comment) }
+                    Group {
+                        if list.failed {
+                            ProblemView { Task { await list.retry() } }
+                        } else if list.loading || list.hasMore {
+                            ProgressView().tint(colors.accent).frame(maxWidth: .infinity)
+                        } else if list.items.isEmpty {
+                            Text("No comments yet.").font(TextStyle.caption).foregroundStyle(colors.muted)
+                        }
+                    }
+                    .task(id: list.items.count) { if list.hasMore && !list.failed { await list.more() } }
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 24)
+            }
+        }
+        .background(colors.surface)
+        .presentationDetents([.medium, .large])
+        .presentationBackground(colors.surface)
+        .task { await list.start() }
+    }
+}
+
+/// One comment: who wrote it and when, the words, its likes, and its replies, which open in place.
+struct CommentRowView: View {
+    @Environment(\.colors) private var colors
+    let comment: Comment
+    @State private var open = false
+    @State private var whole = false
+    @State private var replies: CommentListModel?
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Avatarish(name: comment.author, picture: comment.authorPicture, size: 32)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(comment.author).font(TextStyle.caption).foregroundStyle(comment.byCreator ? colors.accent : colors.muted).lineLimit(1)
+                    if let published = comment.published { Text("· \(published)").font(TextStyle.caption).foregroundStyle(colors.faint).lineLimit(1) }
+                }
+                Text(comment.text)
+                    .font(TextStyle.body)
+                    .foregroundStyle(colors.text)
+                    .lineLimit(whole ? nil : 5)
+                    .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { whole.toggle() } }
+                HStack(spacing: 16) {
+                    HStack(spacing: 4) {
+                        SwiftUI.Image(systemName: "hand.thumbsup").font(.system(size: 12))
+                        if let likes = comment.likes { Text(likes).font(TextStyle.caption) }
+                    }
+                    .foregroundStyle(colors.muted)
+                    if let count = comment.replies, let key = comment.repliesKey {
+                        Button(open ? "Hide replies" : "\(count) replies") {
+                            open.toggle()
+                            if replies == nil { replies = CommentListModel(first: key) }
+                        }
+                        .font(TextStyle.label)
+                        .foregroundStyle(colors.accent)
+                    }
+                }
+                if open, let thread = replies {
+                    RepliesView(list: thread).padding(.top, 8)
+                }
+            }
+        }
+    }
+}
+
+/// The replies under one comment, a page at a time.
+struct RepliesView: View {
+    @Environment(\.colors) private var colors
+    @ObservedObject var list: CommentListModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(list.items, id: \.id) { reply in CommentRowView(comment: reply) }
+            if list.loading { ProgressView().tint(colors.accent) }
+            if list.hasMore && !list.loading {
+                Button("More replies") { Task { await list.more() } }
+                    .font(TextStyle.label)
+                    .foregroundStyle(colors.accent)
+            }
+        }
+        .task { await list.start() }
+    }
+}
+
+/// The whole description, with the video's numbers above it. The words can be selected and copied.
+struct DescriptionSheet: View {
+    @Environment(\.colors) private var colors
+    let page: VideoPage
+    let likes: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(page.title).font(TextStyle.heading).foregroundStyle(colors.text)
+                HStack {
+                    stat(likes ?? page.likesText ?? "–", "Likes")
+                    stat(page.viewsText?.components(separatedBy: " ").first ?? "–", "Views")
+                    stat(page.dateText ?? page.relativeDateText ?? "–", "Published")
+                }
+                Text(page.description_)
+                    .font(TextStyle.body)
+                    .foregroundStyle(colors.text)
+                    .textSelection(.enabled)
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(colors.raised, in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
+            }
+            .padding(20)
+        }
+        .background(colors.surface)
+        .presentationDetents([.medium, .large])
+        .presentationBackground(colors.surface)
+    }
+
+    private func stat(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value).font(TextStyle.title).foregroundStyle(colors.text).lineLimit(1)
+            Text(label).font(TextStyle.caption).foregroundStyle(colors.muted)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// How to download a video: the best it comes in, a smaller size, or the
+/// sound alone. It stays inside the app and plays from Offline with no connection.
+struct DownloadSheet: View {
+    @EnvironmentObject private var downloads: DownloadsModel
+    @EnvironmentObject private var prefs: PreferencesModel
+    @Environment(\.colors) private var colors
+    @Environment(\.dismiss) private var dismiss
+    let video: ItemVideo
+
+    var body: some View {
+        let id = "\(video.id)"
+        let best = prefs.current.downloadQuality.maxHeight?.int32Value ?? 0
+        let kinds: [(String, String, Int32, Bool)] = [
+            (best == 0 ? "Best available" : "\(best)p", best == 0 ? "The highest quality this phone plays" : "From your download settings", best, false),
+            ("1080p", "Full HD", 1080, false),
+            ("720p", "HD, smaller", 720, false),
+            ("480p", "Smaller still", 480, false),
+            ("360p", "The smallest picture", 360, false),
+            ("Sound only", "For listening, the smallest of all", 0, true),
+        ]
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Download").font(TextStyle.heading).foregroundStyle(colors.text).padding(EdgeInsets(top: 20, leading: 20, bottom: 2, trailing: 20))
+            Text("Kept inside Blazix, to watch with no connection.").font(TextStyle.caption).foregroundStyle(colors.muted).padding(.horizontal, 20).padding(.bottom, 8)
+            if let existing = downloads.item(id) {
+                HStack {
+                    Text(downloads.label(id).0).font(TextStyle.title).foregroundStyle(colors.text)
+                    Spacer()
+                    Button("Remove") {
+                        downloads.downloads.remove(id: existing.id)
+                        dismiss()
+                    }
+                    .font(TextStyle.label)
+                    .foregroundStyle(colors.accent)
+                }
+                .padding(20)
+            } else {
+                ForEach(Array(kinds.enumerated()), id: \.offset) { _, kind in
+                    Button {
+                        downloads.downloads.add(video: video, maxHeight: kind.2, audioOnly: kind.3)
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 14) {
+                            SwiftUI.Image(systemName: "arrow.down.to.line").foregroundStyle(colors.accent)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(kind.0).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text)
+                                Text(kind.1).font(TextStyle.caption).foregroundStyle(colors.muted)
+                            }
+                            Spacer()
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 12)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .background(colors.surface)
+        .presentationDetents([.medium, .large])
+        .presentationBackground(colors.surface)
+    }
+}
+
+/// The player's own settings for what is playing now: quality, speed,
+/// captions, repeat, the sleep timer and autoplay.
+struct PlayerSettingsSheet: View {
+    @EnvironmentObject private var playback: PlaybackModel
+    @EnvironmentObject private var sheet: PlayerSheetModel
+    @EnvironmentObject private var prefs: PreferencesModel
+    @Environment(\.colors) private var colors
+    @Environment(\.dismiss) private var dismiss
+
+    private let speeds: [Float] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
+    private let timers: [SleepTimer] = [.off, SleepTimer(minutes: 15), SleepTimer(minutes: 30), SleepTimer(minutes: 45), SleepTimer(minutes: 60), SleepTimer(minutes: nil, atEnd: true)]
+
+    var body: some View {
+        NavigationStack {
+            List {
+                NavigationLink {
+                    choices("Quality") {
+                        pick("Auto", chosen: !playback.qualityPicked) { playback.setQuality(nil) }
+                        ForEach(playback.qualities, id: \.self) { height in
+                            pick("\(height)p", chosen: playback.qualityPicked && playback.quality == height) { playback.setQuality(height) }
+                        }
+                    }
+                } label: {
+                    row("Quality", playback.quality.map { playback.qualityPicked ? "\($0)p" : "Auto · \($0)p" } ?? "Auto")
+                }
+                NavigationLink {
+                    choices("Speed") {
+                        ForEach(speeds, id: \.self) { speed in
+                            pick(speedText(speed), chosen: playback.speed == speed) { playback.setSpeed(speed) }
+                        }
+                    }
+                } label: {
+                    row("Speed", speedText(playback.speed))
+                }
+                Toggle("Captions", isOn: $sheet.captions).tint(colors.accent)
+                Toggle("Repeat", isOn: Binding(get: { sheet.looping }, set: { on in
+                    sheet.looping = on
+                    playback.setLooping(on)
+                }))
+                .tint(colors.accent)
+                NavigationLink {
+                    choices("Sleep timer") {
+                        ForEach(Array(timers.enumerated()), id: \.offset) { _, timer in
+                            pick(timer.label, chosen: sheet.sleep == timer) { sheet.startSleep(timer) }
+                        }
+                    }
+                } label: {
+                    row("Sleep timer", sheet.sleep.label)
+                }
+                Toggle("Autoplay", isOn: Binding(get: { prefs.current.autoplay }, set: { on in prefs.update { $0.with(autoplay: on) } }))
+                    .tint(colors.accent)
+            }
+            .scrollContentBackground(.hidden)
+            .background(colors.surface)
+            .navigationTitle("Player")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.medium, .large])
+        .presentationBackground(colors.surface)
+    }
+
+    private func row(_ title: String, _ value: String) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(value).foregroundStyle(colors.accent)
+        }
+    }
+
+    private func choices<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        List { content() }
+            .scrollContentBackground(.hidden)
+            .background(colors.surface)
+            .navigationTitle(title)
+    }
+
+    private func pick(_ title: String, chosen: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            action()
+            dismiss()
+        } label: {
+            HStack {
+                Text(title).foregroundStyle(chosen ? colors.accent : colors.text)
+                Spacer()
+                if chosen { SwiftUI.Image(systemName: "checkmark").foregroundStyle(colors.accent) }
+            }
+        }
+    }
+}
+
+/// 1 as "Normal", 1.5 as "1.5×".
+func speedText(_ speed: Float) -> String {
+    if speed == 1 { return "Normal" }
+    let text = String(format: "%g", speed)
+    return "\(text)×"
+}
