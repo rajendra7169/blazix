@@ -22,6 +22,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -44,6 +45,8 @@ import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.play.Playback
 import com.blazify.video.ui.play.PlayerState
+import com.blazify.video.ui.play.CommentList
+import com.blazify.video.ui.play.CommentsSheet
 import com.blazify.video.ui.play.RoundButton
 import com.blazify.video.ui.theme.Blazix
 import kotlinx.coroutines.launch
@@ -160,6 +163,14 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
     val state by playback.state.collectAsState()
     val mine = state.takeIf { it.id == id } ?: PlayerState(id = id, loading = true)
     var noted by remember { mutableStateOf(false) }
+    var showComments by remember { mutableStateOf(false) }
+    // The comments come from the short's own page, read the first time they are opened.
+    val comments by produceState<CommentList?>(null, id, showComments) {
+        if (showComments && value == null) {
+            value = services.engine.videoPage(id)?.commentsKey?.let { CommentList(services.engine.comments, it) }
+        }
+    }
+    if (showComments) comments?.let { list -> CommentsSheet(list, onClose = { showComments = false }) }
     LaunchedEffect(active, mine.title) {
         val title = mine.title
         if (active && title != null && !noted) {
@@ -210,6 +221,7 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
             RoundButton(if (liked) BlazixIcons.HeartFilled else BlazixIcons.Heart, if (liked) "Liked" else "Like", Modifier, 52) {
                 services.library.toggleLike(SavedVideo(id, mine.title.orEmpty(), mine.channelName, isShort = true, picture = picture(id)))
             }
+            RoundButton(BlazixIcons.Comment, "Comments", Modifier, 52) { showComments = true }
             val later = library.isInWatchLater(id)
             RoundButton(if (later) BlazixIcons.Check else BlazixIcons.Later, "Watch later", Modifier, 52) {
                 services.library.toggleWatchLater(SavedVideo(id, mine.title.orEmpty(), mine.channelName, isShort = true, picture = picture(id)))
