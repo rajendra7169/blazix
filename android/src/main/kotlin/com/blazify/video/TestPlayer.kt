@@ -21,7 +21,7 @@ fun ExoPlayer.play(resolution: Resolution.Playable) {
     val http = DefaultHttpDataSource.Factory()
         .setUserAgent(resolution.userAgent)
         .setAllowCrossProtocolRedirects(true)
-    val progressive = ProgressiveMediaSource.Factory(http)
+    val progressive = ProgressiveMediaSource.Factory(ChunkedDataSource.Factory(http))
 
     fun source(stream: Stream): MediaSource =
         progressive.createMediaSource(MediaItem.fromUri((stream.link as StreamLink.Plain).url))

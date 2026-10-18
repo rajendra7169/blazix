@@ -124,3 +124,13 @@ data. Until then, playback relies on `vision` and `tv`, which need no token.
   bitrate, which looks like the media server pacing a single open-ended
   request. Fetching in chunks of a few MB is the known way around this. It is
   the next playback improvement.
+
+### 2026-10-18, later: chunked downloads
+
+- Measured from the development machine on one file: an open-ended request
+  (`bytes=0-`) is paced at 11.7 Mbit/s, while a bounded 10 MB request comes in
+  at 70 Mbit/s.
+- The Android player now reads media as back-to-back 10 MB requests. The file
+  size comes from the link's own `clen` parameter, so the last piece is exact.
+- On the phone, 25 s after pressing play: before, playback stalled at 5.2 s;
+  after, it was at 24.1 s with 75.7 s buffered.

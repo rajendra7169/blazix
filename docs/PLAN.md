@@ -79,8 +79,10 @@ children are one known case):
   and no crashes in the logs. Android done on 2026-10-18 (Redmi Note 8): it
   plays with 0 errors and 0 dropped frames once the decoder limits are
   respected. The iPhone waits for its first build.
-- [ ] **Chunked downloads**: fetch media in pieces of a few MB, so the media
-  server doesn't pace one long request and playback starts at once.
+- [x] **Chunked downloads**: fetch media in pieces of a few MB, so the media
+  server doesn't pace one long request and playback starts at once. On the
+  phone, 25 s after pressing play: before, stuck at 5.2 s with an empty
+  buffer; after, at 24.1 s with 75.7 s buffered and 0 dropped frames.
 
 ## Phase 2: the real apps
 
