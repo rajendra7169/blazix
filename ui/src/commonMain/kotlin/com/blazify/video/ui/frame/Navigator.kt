@@ -1,9 +1,14 @@
 package com.blazify.video.ui.frame
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import com.blazify.video.core.browse.Item
+import com.blazify.video.core.browse.Topic
 
 /** The five places the bottom bar leads to. */
 enum class Tab { Home, Shorts, Explore, Offline, Library }
@@ -12,11 +17,50 @@ enum class Tab { Home, Shorts, Explore, Offline, Library }
 sealed interface Screen {
     data class Root(val tab: Tab) : Screen
 
+    /** A video with its player. The item is kept so its title and picture show before the page loads. */
+    data class Watch(val video: Item.Video) : Screen
+
+    /** Short videos one at a time, starting at [startId]. */
+    data class Shorts(val startId: String) : Screen
+
+    data class Channel(val id: String, val name: String?) : Screen
+
+    data class Playlist(val id: String, val title: String?) : Screen
+
+    data class TopicPage(val topic: Topic) : Screen
+
+    /** Every item of one shelf, from its "See all". */
+    data class Shelf(val reason: String?, val title: String, val items: List<Item>) : Screen
+
+    /** One of the library's lists. */
+    data class Saved(val list: SavedList) : Screen
+
     /** A developer screen showing every building block, while the app is being built. */
     data object BuildingBlocks : Screen
 
     /** The customisation hub. */
     data object LookAndFeel : Screen
+}
+
+enum class SavedList(val title: String) {
+    History("History"),
+    Liked("Liked videos"),
+    WatchLater("Watch later"),
+    Subscriptions("Subscriptions"),
+    Playlists("Saved playlists"),
+}
+
+/**
+ * One screen in a stack, with the state it keeps while it is there: what it
+ * loaded, how far it was scrolled, what was typed. Going deeper and coming back
+ * finds the screen exactly as it was left.
+ */
+@Stable
+class Entry internal constructor(val screen: Screen) {
+    private val kept = mutableMapOf<String, Any?>()
+
+    @Suppress("UNCHECKED_CAST")
+    internal fun <T> keep(name: String, create: () -> T): T = kept.getOrPut(name, create) as T
 }
 
 /**
@@ -30,9 +74,9 @@ class Navigator(start: Tab = Tab.Home) {
     var tab by mutableStateOf(start)
         private set
 
-    private var stacks by mutableStateOf(Tab.entries.associateWith { listOf<Screen>(Screen.Root(it)) })
+    private var stacks by mutableStateOf(Tab.entries.associateWith { listOf(Entry(Screen.Root(it))) })
 
-    val current: Screen get() = stacks.getValue(tab).last()
+    val current: Entry get() = stacks.getValue(tab).last()
 
     val canGoBack: Boolean get() = stacks.getValue(tab).size > 1 || tab != Tab.Home
 
@@ -45,8 +89,17 @@ class Navigator(start: Tab = Tab.Home) {
     }
 
     fun open(screen: Screen) {
-        stacks = stacks + (tab to stacks.getValue(tab) + screen)
+        stacks = stacks + (tab to stacks.getValue(tab) + Entry(screen))
     }
+
+    /** Opens whatever [item] is: a video (short ones in the short-video player), a channel or a playlist. */
+    fun open(item: Item) = open(
+        when (item) {
+            is Item.Video -> if (item.isShort) Screen.Shorts(item.id.value) else Screen.Watch(item)
+            is Item.Channel -> Screen.Channel(item.id, item.name)
+            is Item.Playlist -> Screen.Playlist(item.id, item.title)
+        },
+    )
 
     /** One step back: the previous screen in this tab, else Home. False when there is nowhere to go. */
     fun back(): Boolean {
@@ -63,4 +116,17 @@ class Navigator(start: Tab = Tab.Home) {
             else -> false
         }
     }
+}
+
+internal val LocalEntry = staticCompositionLocalOf<Entry> { Entry(Screen.Root(Tab.Home)) }
+
+/**
+ * Like `remember`, but kept for as long as the screen is in its stack rather
+ * than only while it is showing. [name] tells a screen's kept values apart.
+ */
+@Composable
+fun <T> rememberKept(name: String, vararg keys: Any?, create: () -> T): T {
+    val entry = LocalEntry.current
+    val fullName = name + keys.joinToString(prefix = "|", separator = "|")
+    return remember(entry, fullName) { entry.keep(fullName, create) }
 }
