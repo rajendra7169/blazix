@@ -164,8 +164,19 @@ struct WatchPage: View {
                     onLike: like,
                     onDislike: dislike
                 )
+                // Partway in, the person can share the moment they are at, as the link's start.
                 if let link = URL(string: "https://youtu.be/\(video.id)") {
-                    ShareLink(item: link) { pill("arrowshape.turn.up.right", "Share", on: false) }
+                    let now = Int(playback.position)
+                    if playback.id == video.id, !playback.live, now >= 10, let fromNow = URL(string: "https://youtu.be/\(video.id)?t=\(now)") {
+                        Menu {
+                            ShareLink("From \(durationText(Int64(now)))", item: fromNow)
+                            ShareLink("From the start", item: link)
+                        } label: {
+                            pill("arrowshape.turn.up.right", "Share", on: false)
+                        }
+                    } else {
+                        ShareLink(item: link) { pill("arrowshape.turn.up.right", "Share", on: false) }
+                    }
                 }
                 // A broadcast that is live now can only be watched, not kept.
                 if video.item?.isLive != true && !(playback.id == video.id && playback.live) {

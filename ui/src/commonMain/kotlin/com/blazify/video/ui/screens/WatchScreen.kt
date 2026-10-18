@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,7 +19,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +51,7 @@ import com.blazify.video.core.browse.compactCount
 import com.blazify.video.core.library.SavedChannel
 import com.blazify.video.core.library.SavedVideo
 import com.blazify.video.ui.blocks.ActionPill
+import com.blazify.video.ui.blocks.ChoiceCard
 import com.blazify.video.ui.blocks.DownloadSheet
 import com.blazify.video.ui.blocks.Initial
 import com.blazify.video.ui.blocks.Load
@@ -136,6 +140,7 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
     var showComments by remember { mutableStateOf(false) }
     var describing by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    var sharingFrom by remember { mutableStateOf<Long?>(null) }
     var downloading by remember { mutableStateOf(false) }
     val saved = SavedVideo.from(video)
     val list = rememberKept("list") { LazyListState() }
@@ -217,7 +222,13 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
                         onDislike = ::dislike,
                     )
                 }
-                item { ActionPill(BlazixIcons.Share, "Share", { services.share("https://youtu.be/$id") }) }
+                item {
+                    ActionPill(BlazixIcons.Share, "Share", {
+                        // Partway in, the person can share the moment they are at, as the link's start.
+                        val now = services.playback.state.value.takeIf { it.id == id && !it.live }?.positionMs ?: 0
+                        if (now >= SHARE_FROM_MS) sharingFrom = now / 1000 else services.share("https://youtu.be/$id")
+                    })
+                }
                 // A broadcast that is live now can only be watched, not kept.
                 if (services.downloads != null && !video.isLive && !liveNow) {
                     item {
@@ -258,6 +269,16 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
     }
 
     if (saving) SaveSheet(saved, onDismiss = { saving = false })
+    sharingFrom?.let { seconds ->
+        ShareSheet(
+            seconds,
+            onShare = { fromNow ->
+                services.share(if (fromNow) "https://youtu.be/$id?t=$seconds" else "https://youtu.be/$id")
+                sharingFrom = null
+            },
+            onClose = { sharingFrom = null },
+        )
+    }
     if (downloading) DownloadSheet(video, onClose = { downloading = false })
     // A time tapped in the words jumps the video there, with the sheet put away so it shows;
     // a link to the service's own pages opens here, any other in the browser.
@@ -370,6 +391,22 @@ private fun ChaptersRow(chapters: List<Chapter>, onPick: (Chapter) -> Unit) {
                     )
                 }
             }
+        }
+    }
+}
+
+/** Shares partway in are offered from this far on. */
+private const val SHARE_FROM_MS = 10_000L
+
+/** Share the link as it is, or from the moment the person is at. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ShareSheet(seconds: Long, onShare: (fromNow: Boolean) -> Unit, onClose: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onClose, containerColor = Blazix.colors.surface) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Share", style = Blazix.type.heading)
+            ChoiceCard("From ${durationText(seconds)}", "Starts where you are now", selected = false, onClick = { onShare(true) }, modifier = Modifier.fillMaxWidth())
+            ChoiceCard("From the start", "The video's own link", selected = false, onClick = { onShare(false) }, modifier = Modifier.fillMaxWidth())
         }
     }
 }
