@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.util.Rational
+import android.view.OrientationEventListener
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -90,6 +91,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (!navigator.player.fullscreen) requestedOrientation = upright
         val app = app
         lifecycleScope.launch(Dispatchers.Default) { app.engine.warmUp() }
         setContent {
@@ -133,6 +135,56 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        if (turning.canDetectOrientation()) turning.enable()
+    }
+
+    override fun onPause() {
+        turning.disable()
+        super.onPause()
+    }
+
+    /** Phones stay upright outside full screen, as the app is laid out for them; tablets turn freely. */
+    private val upright: Int
+        get() = if (resources.configuration.smallestScreenWidthDp >= 600) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
+
+    private enum class Held { Unknown, Upright, Sideways }
+
+    private var held = Held.Unknown
+
+    /**
+     * Turning the phone on its side while a video's page is open goes full screen, and
+     * upright again leaves it. Only a turn counts, never how the phone is held at the
+     * moment, so a video put into full screen by its button stays there until the phone
+     * has been turned sideways and back; and only when the system lets the screen rotate.
+     */
+    private val turning by lazy {
+        object : OrientationEventListener(this) {
+            override fun onOrientationChanged(degrees: Int) {
+                if (degrees == ORIENTATION_UNKNOWN) return
+                val now = when (degrees) {
+                    in 0..20, in 340..359 -> Held.Upright
+                    in 70..110, in 250..290 -> Held.Sideways
+                    // In between, nothing changes, so a tilted phone doesn't flick back and forth.
+                    else -> return
+                }
+                if (now == held) return
+                val before = held
+                held = now
+                if (before == Held.Unknown || !rotationAllowed()) return
+                val player = navigator.player
+                when (now) {
+                    Held.Sideways -> if (player.video != null && player.expanded && !player.fullscreen) player.fullscreen = true
+                    Held.Upright -> if (player.fullscreen) player.fullscreen = false
+                    Held.Unknown -> Unit
+                }
+            }
+        }
+    }
+
+    private fun rotationAllowed() = Settings.System.getInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
 
     override fun onStart() {
         super.onStart()
@@ -184,7 +236,7 @@ class MainActivity : ComponentActivity() {
 
     /** Full screen turns the device sideways and hides the system bars; leaving it puts both back. */
     private fun fullscreen(on: Boolean) {
-        requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else upright
         val bars = WindowCompat.getInsetsController(window, window.decorView)
         if (on) {
             bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
