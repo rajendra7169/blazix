@@ -44,6 +44,8 @@ class Services(
     val popupAllowed: (() -> Boolean)? = null,
     /** Takes the person to where they allow the popup player. */
     val allowPopup: () -> Unit = {},
+    /** True on a network that may cost money, such as mobile data. */
+    val meteredNetwork: () -> Boolean = { false },
 ) {
     /** Starts downloading a video, where downloads are set up; the Offline tab shows how it goes. */
     var download: (video: Item.Video) -> Unit = {}

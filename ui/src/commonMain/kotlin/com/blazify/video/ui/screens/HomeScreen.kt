@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +43,8 @@ import com.blazify.video.ui.frame.Screen
 import com.blazify.video.ui.frame.Tab
 import com.blazify.video.ui.frame.rememberAccount
 import com.blazify.video.ui.frame.rememberKept
+import com.blazify.video.ui.play.LocalPreview
+import com.blazify.video.ui.play.rememberPreview
 import com.blazify.video.ui.frame.rememberPreferences
 import com.blazify.video.ui.frame.rememberLibrary
 import com.blazify.video.ui.frame.services
@@ -78,6 +81,8 @@ fun HomeScreen(navigator: Navigator) {
     }
     val list = rememberKept("list", topic) { LazyListState() }
 
+    val preview = rememberPreview(list, navigator)
+    CompositionLocalProvider(LocalPreview provides preview) {
     LazyColumn(
         Modifier.fillMaxSize(),
         state = list,
@@ -108,6 +113,7 @@ fun HomeScreen(navigator: Navigator) {
             Load.Failed -> item("failed") { ProblemState(onRetry = shelves::retry) }
             is Load.Ready -> shelves(state.value, layout, navigator, prefs.shortsInFeeds)
         }
+    }
     }
 }
 

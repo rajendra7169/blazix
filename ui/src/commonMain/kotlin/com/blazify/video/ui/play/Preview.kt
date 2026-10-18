@@ -1,0 +1,121 @@
+package com.blazify.video.ui.play
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.blazify.video.ui.frame.Navigator
+import com.blazify.video.ui.frame.rememberPreferences
+import com.blazify.video.ui.frame.services
+import com.blazify.video.ui.theme.Blazix
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlin.math.abs
+
+/** The video previewing in a feed right now, by id, for its card to show it playing. */
+val LocalPreview = compositionLocalOf<String?> { null }
+
+/**
+ * Which video in [list] to preview: when the list stops scrolling, the large
+ * card nearest the middle plays silently in its picture. Opening it carries
+ * on from that moment, with sound. Nothing previews while the player is open,
+ * while scrolling, when previews are off, or on mobile data unless allowed.
+ */
+@Composable
+fun rememberPreview(list: LazyListState, navigator: Navigator): String? {
+    val services = services
+    val prefs = rememberPreferences()
+    var preview by remember { mutableStateOf<String?>(null) }
+    val allowed = prefs.previews && (prefs.previewsOnMobile || !services.meteredNetwork()) && navigator.player.video == null
+    LaunchedEffect(list, allowed) {
+        if (!allowed) {
+            preview = null
+            return@LaunchedEffect
+        }
+        snapshotFlow { list.isScrollInProgress }.collectLatest { scrolling ->
+            if (scrolling) {
+                preview = null
+                return@collectLatest
+            }
+            delay(PREVIEW_AFTER_MS)
+            val layout = list.layoutInfo
+            val middle = (layout.viewportStartOffset + layout.viewportEndOffset) / 2
+            preview = layout.visibleItemsInfo
+                .filter { (it.key as? String)?.let(::previewId) != null }
+                .filter { it.offset >= layout.viewportStartOffset - it.size / 3 && it.offset + it.size <= layout.viewportEndOffset + it.size / 3 }
+                .minByOrNull { abs(it.offset + it.size / 2 - middle) }
+                ?.let { previewId(it.key as String) }
+        }
+    }
+    LaunchedEffect(preview) {
+        val id = preview
+        val playback = services.playback
+        if (id == null) {
+            // A preview that ended without being opened lets go of the player.
+            val now = playback.state.value
+            if (navigator.player.video == null && now.muted && now.id != null) playback.stop()
+            return@LaunchedEffect
+        }
+        playback.load(id, 0, loop = false)
+        playback.setMuted(true)
+    }
+    return preview
+}
+
+/** The id in a feed row's key, when the row is a single video drawn as a large card. */
+private fun previewId(key: String): String? = key.substringAfterLast("v:", "").takeIf { it.length == 11 && !key.contains("two:") && !key.contains("shorts:") }
+
+/** The preview playing over a card's picture: the video, a sound button and how far along it is. */
+@Composable
+fun BoxScope.PreviewLayer(id: String) {
+    val playback = services.playback
+    val state by playback.state.collectAsState()
+    if (state.id != id || !(state.playing || state.positionMs > 0)) return
+    playback.Picture(Modifier.fillMaxSize(), fill = true)
+    Text(
+        if (state.muted) "Sound off" else "Sound on",
+        style = Blazix.type.label.copy(color = Color.White),
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .padding(10.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.55f))
+            .clickable { playback.setMuted(!state.muted) }
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    )
+    if (state.durationMs > 0) {
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.25f))) {
+            Box(
+                Modifier
+                    .fillMaxWidth((state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f))
+                    .fillMaxHeight()
+                    .background(Blazix.colors.accent),
+            )
+        }
+    }
+}
+
+private const val PREVIEW_AFTER_MS = 900L

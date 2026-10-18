@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -114,6 +115,7 @@ class MainActivity : ComponentActivity() {
                             fullscreen = ::fullscreen,
                             popupAllowed = { PopupService.allowed(this) },
                             allowPopup = ::allowPopup,
+                            meteredNetwork = { (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered },
                         )
                     }
                     BlazixApp(services, navigator, devTools = {

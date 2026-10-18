@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.look.CardLayout
+import com.blazify.video.ui.play.LocalPreview
+import com.blazify.video.ui.play.PreviewLayer
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 
@@ -42,13 +44,16 @@ fun VideoCard(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
             .clickable(interactionSource = press, indication = null, onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        val previewing = LocalPreview.current == video.id.value
         Thumbnail(
             video.picture,
             Modifier.fillMaxWidth().aspectRatio(16f / 9f),
             shape = if (edgeToEdge) RectangleShape else BlazixShapes.card,
-            corner = video.cornerLabel(),
+            corner = video.cornerLabel().takeIf { !previewing },
             badge = video.badges.firstOrNull { it in HIGHLIGHT_BADGES },
-        )
+        ) {
+            if (previewing) PreviewLayer(video.id.value)
+        }
         Row(Modifier.padding(horizontal = if (edgeToEdge) Gutter else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Initial(video.channelName, Modifier.size(36.dp))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
