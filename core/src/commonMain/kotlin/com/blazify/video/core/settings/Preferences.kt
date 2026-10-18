@@ -48,6 +48,10 @@ data class Preferences(
     val resume: Boolean = true,
     val seekSeconds: Int = 10,
     val onLeave: LeaveAction = LeaveAction.Popup,
+    /** Play videos in the language they were made in, not a dubbed track. */
+    val originalAudio: Boolean = true,
+    /** Bring videos mastered louder than the rest down to an even level. */
+    val evenVolume: Boolean = true,
     // Feeds
     val shortsInFeeds: Boolean = true,
     val previews: Boolean = true,

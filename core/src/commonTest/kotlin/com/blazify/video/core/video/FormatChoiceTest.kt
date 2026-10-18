@@ -136,4 +136,18 @@ class FormatChoiceTest {
         assertEquals(2160, qualityForScreen(3000))
         assertEquals(360, qualityForScreen(100))
     }
+
+    @Test
+    fun theOriginalLanguageWinsOverADubTheServicePicks() {
+        val dub = stream(1, StreamKind.AUDIO, "opus", track = AudioTrackInfo("en.3", "English (United States) dubbed", isDefault = true))
+        val original = stream(2, StreamKind.AUDIO, "opus", track = AudioTrackInfo("hi.4", "Hindi (original)", isDefault = false))
+        val tagged = stream(
+            3, StreamKind.AUDIO, "opus", track = AudioTrackInfo("es.4", "Spanish", isDefault = false),
+            link = StreamLink.Plain("https://media.example/3?xtags=acont%3Doriginal%3Alang%3Des"),
+        )
+        assertEquals(2, separate(chooseFormats(listOf(vp9at1080, dub, original), PlaybackWish())).audio.itag)
+        assertEquals(3, separate(chooseFormats(listOf(vp9at1080, dub, tagged), PlaybackWish())).audio.itag, "named so in the link")
+        assertEquals(1, separate(chooseFormats(listOf(vp9at1080, dub, original), PlaybackWish(originalAudio = false))).audio.itag)
+        assertEquals(1, separate(chooseFormats(listOf(vp9at1080, dub, original), PlaybackWish(audioTrackId = "en.3"))).audio.itag, "a track asked for wins")
+    }
 }

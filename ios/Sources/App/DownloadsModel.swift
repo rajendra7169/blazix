@@ -17,7 +17,7 @@ final class DownloadsModel: ObservableObject {
             .appendingPathComponent("downloads", isDirectory: true)
         downloads = Services.engine.downloads(folder: folder.path) {
             // AVPlayer plays H.264 video and AAC sound everywhere, so downloads are made of those.
-            PlaybackWish(maxHeight: nil, videoCodecs: [VideoCodec.h264], audioCodecs: [AudioCodec.aac], allowHdr: false, preferDrc: false, audioTrackId: nil, decodeLimits: [:])
+            PlaybackWish(maxHeight: nil, videoCodecs: [VideoCodec.h264], audioCodecs: [AudioCodec.aac], allowHdr: false, preferDrc: false, audioTrackId: nil, originalAudio: true, decodeLimits: [:])
         }
         items = downloads.current
         watching = downloads.watch { [weak self] next in

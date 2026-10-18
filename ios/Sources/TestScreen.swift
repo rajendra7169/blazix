@@ -21,6 +21,7 @@ struct TestScreen: View {
         allowHdr: false,
         preferDrc: false,
         audioTrackId: nil,
+        originalAudio: true,
         decodeLimits: [:]
     )
 

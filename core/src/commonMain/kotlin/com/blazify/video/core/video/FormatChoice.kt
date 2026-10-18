@@ -24,6 +24,11 @@ data class PlaybackWish(
     val preferDrc: Boolean = false,
     /** An audio track id to prefer, such as an original language; otherwise the default track. */
     val audioTrackId: String? = null,
+    /**
+     * With no track asked for, plays the video in the language it was made in rather
+     * than a dubbed track, even when the service would pick the dub by default.
+     */
+    val originalAudio: Boolean = true,
     /** What the decoder handles per codec. A codec missing here has no known limit. */
     val decodeLimits: Map<VideoCodec, DecodeLimit> = emptyMap(),
 )
@@ -33,6 +38,22 @@ private fun PlaybackWish.decodes(stream: Stream, codec: VideoCodec): Boolean {
     val quality = stream.quality ?: return true
     return quality <= if ((stream.fps ?: 30) > 30) limit.maxHeightAtHighFrameRate else limit.maxHeight
 }
+
+/**
+ * True for audio in the language the video was made in, when the video also has
+ * dubbed tracks: the service names that track "original" and tags its links so.
+ */
+val Stream.isOriginalAudio: Boolean
+    get() {
+        if (audioTrack == null) return false
+        if (audioTrack.name?.contains("original", ignoreCase = true) == true) return true
+        val url = when (val link = link) {
+            is StreamLink.Plain -> link.url
+            is StreamLink.Scrambled -> link.url
+            StreamLink.None -> return false
+        }
+        return "acont%3Doriginal" in url || "acont=original" in url
+    }
 
 /**
  * How sharp a stream's picture is, by its shorter side, the way qualities are named:
@@ -123,6 +144,7 @@ private fun bestAudio(streams: List<Stream>, wish: PlaybackWish): Stream? {
 
     val track = wish.audioTrackId?.let { id -> audio.filter { (stream, _) -> stream.audioTrack?.id == id } }
         ?.takeIf { it.isNotEmpty() }
+        ?: audio.filter { (stream, _) -> wish.originalAudio && stream.isOriginalAudio }.takeIf { it.isNotEmpty() }
         ?: audio.filter { (stream, _) -> stream.audioTrack?.isDefault != false }.ifEmpty { audio }
 
     return track
@@ -154,3 +176,6 @@ val FormatChoice.quality: Int?
 
 /** This wish no taller than [height]; 0 leaves it as it is. For apps that can't pass a missing number. */
 fun PlaybackWish.capped(height: Int): PlaybackWish = if (height > 0) copy(maxHeight = height) else this
+
+/** This wish with the original-language preference set, for apps that can't call copy with names. */
+fun PlaybackWish.preferringOriginal(on: Boolean): PlaybackWish = copy(originalAudio = on)

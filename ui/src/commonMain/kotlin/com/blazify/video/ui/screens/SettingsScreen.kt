@@ -76,6 +76,8 @@ fun SettingsScreen(navigator: Navigator) {
                     }
                     ToggleRow("Captions", "Show captions when a video has them", prefs.captions, { on -> update { it.copy(captions = on) } })
                     ToggleRow("Pick up where you left off", "Start videos you didn't finish from where you stopped", prefs.resume, { on -> update { it.copy(resume = on) } })
+                    ToggleRow("Original audio", "Play videos in the language they were made in, not a dubbed version", prefs.originalAudio, { on -> update { it.copy(originalAudio = on) } })
+                    ToggleRow("Even volume", "Quieten videos mastered louder than the rest", prefs.evenVolume, { on -> update { it.copy(evenVolume = on) } })
                     ValueRow("Double tap jumps", "${prefs.seekSeconds} seconds") {
                         picker = Picker("Double tap jumps", listOf(5, 10, 15, 30).map { Choice(it, "$it seconds", null) }, prefs.seekSeconds) { s -> update { it.copy(seekSeconds = s) } }
                     }

@@ -35,6 +35,7 @@ import com.blazify.video.core.video.PlaybackWish
 import com.blazify.video.core.video.Stream
 import com.blazify.video.core.video.StreamLink
 import com.blazify.video.core.video.chooseFormats
+import com.blazify.video.core.video.levelledVolume
 import com.blazify.video.core.video.qualitiesFor
 import com.blazify.video.core.video.quality
 import com.blazify.video.core.video.qualityForScreen
@@ -93,6 +94,8 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     private var asked: Ask? = null
     private var askedAt = 0L
     private var playing: Resolution.Playable? = null
+    // The volume this video plays at when not muted: lower for one mastered louder than the rest.
+    private var gain = 1f
     private val found = LinkedHashMap<String, Found>()
     private val finding = mutableMapOf<String, Deferred<Resolution?>>()
 
@@ -152,7 +155,10 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         val metered = (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
         // Auto plays as sharp as this screen shows, no sharper.
         val screen = context.resources.displayMetrics.let { minOf(it.widthPixels, it.heightPixels) }
-        return baseWish.copy(maxHeight = (if (metered) prefs.qualityOnMobile else prefs.qualityOnWifi).maxHeight ?: qualityForScreen(screen))
+        return baseWish.copy(
+            maxHeight = (if (metered) prefs.qualityOnMobile else prefs.qualityOnWifi).maxHeight ?: qualityForScreen(screen),
+            originalAudio = prefs.originalAudio,
+        )
     }
 
     /** Finds the streams for [id] once, sharing a search already under way and keeping the answer a while. */
@@ -256,6 +262,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
             is FormatChoice.Combined -> source(choice.stream)
             is FormatChoice.AudioOnly -> source(choice.audio)
         }
+        level(info.loudnessDb)
         player.setMediaSource(source, positionMs)
         player.prepare()
         player.playWhenReady = true
@@ -277,10 +284,17 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
             .setMediaId(info.id.value)
             .setMediaMetadata(about)
             .build()
+        level(info.loudnessDb)
         player.setMediaSource(HlsMediaSource.Factory(http).createMediaSource(item))
         player.prepare()
         player.playWhenReady = true
         if (askedAt > 0) Log.i(LOG_TAG, "live stream set after ${System.currentTimeMillis() - askedAt} ms")
+    }
+
+    /** Sets this video's volume from how loud it is, when the setting asks for an even level. */
+    private fun level(loudnessDb: Double?) {
+        gain = if (preferences.current.evenVolume) levelledVolume(loudnessDb) else 1f
+        if (player.volume != 0f) player.volume = gain
     }
 
     private fun playLocal(id: String, local: LocalMedia, positionMs: Long) {
@@ -297,6 +311,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
             progressive.createMediaSource(MediaItem.Builder().setUri(Uri.fromFile(File(path))).setMediaId(id).setMediaMetadata(about).build())
 
         val source = local.videoFile?.let { MergingMediaSource(source(it), source(local.audioFile)) } ?: source(local.audioFile)
+        level(null)
         player.setMediaSource(source, positionMs)
         player.prepare()
         player.playWhenReady = true
@@ -357,7 +372,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     }
 
     override fun setMuted(muted: Boolean) {
-        player.volume = if (muted) 0f else 1f
+        player.volume = if (muted) 0f else gain
         readPlayer()
     }
 

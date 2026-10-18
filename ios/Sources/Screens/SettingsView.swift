@@ -31,6 +31,8 @@ struct SettingsView: View {
                 picker("Speed", [Float(0.25), 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map { ($0, speedText($0)) }, current.speed) { s in prefs.update { $0.with(speed: s) } }
                 toggle("Captions", "Show captions when a video has them", current.captions) { on in prefs.update { $0.with(captions: on) } }
                 toggle("Pick up where you left off", "Start videos you didn't finish from where you stopped", current.resume) { on in prefs.update { $0.with(resume: on) } }
+                toggle("Original audio", "Play videos in the language they were made in, not a dubbed version", current.originalAudio) { on in prefs.update { $0.with(originalAudio: on) } }
+                toggle("Even volume", "Quieten videos mastered louder than the rest", current.evenVolume) { on in prefs.update { $0.with(evenVolume: on) } }
                 picker("Double tap jumps", [Int32(5), 10, 15, 30].map { ($0, "\($0) seconds") }, current.seekSeconds) { s in prefs.update { $0.with(seekSeconds: s) } }
                 // iPhone floats videos over other apps in the system's own window, so the popup is picture in picture here.
                 picker("When you leave the app", Array(leaving.dropFirst()), current.onLeave == LeaveAction.popup ? LeaveAction.pictureInPicture : current.onLeave) { a in prefs.update { $0.with(onLeave: a) } }

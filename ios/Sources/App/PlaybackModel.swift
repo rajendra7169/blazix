@@ -63,6 +63,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         allowHdr: false,
         preferDrc: false,
         audioTrackId: nil,
+        originalAudio: true,
         decodeLimits: [:]
     )
 
@@ -102,7 +103,12 @@ final class PlaybackModel: NSObject, ObservableObject {
         let screen = UIScreen.main.nativeBounds
         let cap = (expensive ? prefs.qualityOnMobile : prefs.qualityOnWifi).maxHeight?.int32Value
             ?? FormatChoiceKt.qualityForScreen(pixels: Int32(min(screen.width, screen.height)))
-        return baseWish.capped(height: cap)
+        return baseWish.capped(height: cap).preferringOriginal(on: prefs.originalAudio)
+    }
+
+    /// The volume for a video this loud: lower for one mastered louder than the rest, when the setting asks.
+    private func gain(_ loudnessDb: KotlinDouble?) -> Float {
+        (preferences?.current.evenVolume ?? true) ? LoudnessKt.levelledVolume(loudnessDb: loudnessDb) : 1
     }
 
     /// Finds the streams for `id` once, sharing a search already under way and keeping the answer half an hour.
@@ -188,6 +194,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         guard "\(playable.info.id)" == id else { return }
         resolving = false
         player.replaceCurrentItem(with: item)
+        player.volume = gain(playable.info.loudnessDb)
         if seconds > 0 { _ = await player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600)) }
         player.rate = speed
         player.isMuted = muted
@@ -204,6 +211,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         resolving = false
         let asset = AVURLAsset(url: url, options: [AVURLAssetHTTPUserAgentKey: broadcast.userAgent])
         player.replaceCurrentItem(with: AVPlayerItem(asset: asset))
+        player.volume = gain(broadcast.info.loudnessDb)
         player.isMuted = muted
         player.play()
         updateNowPlaying()
@@ -230,6 +238,7 @@ final class PlaybackModel: NSObject, ObservableObject {
             guard let made, self.id == id else { return fail("This download can't be played.") }
             resolving = false
             player.replaceCurrentItem(with: made)
+            player.volume = 1
             if start > 0 { _ = await player.seek(to: CMTime(seconds: start, preferredTimescale: 600)) }
             player.rate = speed
             player.isMuted = muted
