@@ -38,6 +38,7 @@ struct PlayerOverlay: View {
         if let video = sheet.video {
             content(video)
                 .task(id: video.id) { await open(video) }
+                .task(id: video.id) { await fillRadio(after: video) }
                 .onChange(of: sheet.expanded) { _, now in
                     withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { sheet.collapse = now ? 0 : 1 }
                 }
@@ -115,10 +116,13 @@ struct PlayerOverlay: View {
             } else if p < 0.999 {
                 // Behind the open page the app fades out of view, and the page sinks away as the player is put away.
                 colors.ground.opacity(Double(1 - p)).ignoresSafeArea()
-                WatchPage(video: video)
-                    .frame(width: width, height: max(0, height - open.maxY))
-                    .offset(y: open.maxY + p * max(0, height - open.maxY) * 0.3)
-                    .opacity(Double(max(0, 1 - p * 2)))
+                // A song has the music player instead, laid over everything below.
+                if !video.isSong {
+                    WatchPage(video: video)
+                        .frame(width: width, height: max(0, height - open.maxY))
+                        .offset(y: open.maxY + p * max(0, height - open.maxY) * 0.3)
+                        .opacity(Double(max(0, 1 - p * 2)))
+                }
             }
             if !whole && !floating && p > 0.5 {
                 dockBar(video)
@@ -143,6 +147,16 @@ struct PlayerOverlay: View {
             .gesture(drag(range: height * 0.6), including: whole || moving ? .subviews : .all)
             .gesture(floatDrag(floatRect, width: width, height: height, top: top), including: moving ? .all : .subviews)
             .simultaneousGesture(TapGesture().onEnded { sheet.expand() }, including: small ? .all : .subviews)
+            // A song shows as a music player over its video, which plays on underneath for the sound,
+            // the mini player and picture in picture; pulled down, it fades and sinks as the page does,
+            // gone from sight by halfway. It stays until the player is put away, as the video's page
+            // does, so a pull that started on it isn't cut off before it is let go.
+            if video.isSong && !whole && p < 0.999 {
+                MusicPlayerPage(video: video, top: top, pull: drag(range: height * 0.6)) { settings = true }
+                    .frame(width: width, height: height)
+                    .offset(y: p * height * 0.3)
+                    .opacity(Double(max(0, 1 - p * 2)))
+            }
         }
     }
 
@@ -339,12 +353,17 @@ struct PlayerOverlay: View {
     }
 
     /// When it ends: the sleep timer may say stop; otherwise autoplay counts down to what
-    /// plays next, which the person can start at once or cancel.
+    /// plays next, which the person can start at once or cancel. Songs follow one another
+    /// at once, as in a music player.
     private func atEnd(_ video: VideoData) {
         guard playback.id == video.id, !sheet.looping else { return }
         if sheet.sleep.atEnd {
             sheet.slept()
         } else if prefs.current.autoplay, sheet.next != nil {
+            if video.isSong {
+                sheet.advance()
+                return
+            }
             counting?.cancel()
             counting = Task { @MainActor in
                 for left in stride(from: 5, through: 1, by: -1) {
@@ -362,6 +381,16 @@ struct PlayerOverlay: View {
         counting?.cancel()
         counting = nil
         countdown = nil
+    }
+
+    /// After the songs asked for, a song's radio plays on, endlessly: songs like it, found as
+    /// it starts, whether the player is open, put away or in picture in picture.
+    private func fillRadio(after video: VideoData) async {
+        guard video.isSong, sheet.upNext.isEmpty else { return }
+        let found = (try? await Services.engine.music.radio(videoId: video.id, playlistId: nil)) ?? nil
+        guard let radio = found, !Task.isCancelled, sheet.video?.id == video.id else { return }
+        let after = radio.songs.filter { "\($0.id)" != video.id }.map { VideoData($0.toVideo()) }
+        sheet.upNext = sheet.shuffled ? after.shuffled() : after
     }
 
     /// The next video over the finished one: what it is, how soon it starts, and the choice to start or stay.

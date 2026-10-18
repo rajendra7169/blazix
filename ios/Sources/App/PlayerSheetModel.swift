@@ -107,6 +107,29 @@ final class PlayerSheetModel: ObservableObject {
         queue = Array(videos.dropFirst())
     }
 
+    /// Plays `songs` from the one at `from`, the rest after it, as an album or a list of
+    /// songs does; with `shuffle`, all of them in a mixed order. Once the queue runs out,
+    /// the song's radio carries on.
+    func playSongs(_ songs: [Song], from: Int = 0, shuffle: Bool = false) {
+        let order = shuffle ? songs.shuffled() : Array(songs.dropFirst(max(from, 0)))
+        guard let first = order.first else { return }
+        open(VideoData(first.toVideo()))
+        queue = order.dropFirst().map { VideoData($0.toVideo()) }
+        shuffled = shuffle
+    }
+
+    /// True when the songs queued were mixed into a random order.
+    @Published var shuffled = false
+
+    /// Mixes what is queued and what plays next into a random order, or leaves them as they are.
+    func shuffleUpNext(_ on: Bool) {
+        shuffled = on
+        if on {
+            queue = queue.shuffled()
+            upNext = upNext.shuffled()
+        }
+    }
+
     /// Moves on to what plays next, keeping the player open or minimised as it is.
     func advance() {
         guard let coming = next else { return }

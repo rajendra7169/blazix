@@ -278,6 +278,9 @@ private struct BrowseView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
+                MusicDoor { open(.music) }
+                    .padding(.top, 8)
+                    .riseIn(0)
                 if picks?.isEmpty != true {
                     SectionHeader(title: "You may like").padding(.top, 8)
                     if let picks {
@@ -319,6 +322,39 @@ private struct BrowseView: View {
             let found = (try? await Services.engine.home.picks(library: library.state, count: 7)) ?? []
             picks = found.map { VideoData($0) }
         }
+    }
+}
+
+/// The way into the music hub: a warm card with what is inside it.
+private struct MusicDoor: View {
+    @Environment(\.colors) private var colors
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                LineIcon(.music, size: 26)
+                    .foregroundStyle(colors.onAccent)
+                    .frame(width: 48, height: 48)
+                    .background(colors.onAccent.opacity(0.16), in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Music").font(TextStyle.heading).foregroundStyle(colors.onAccent)
+                    Text("Songs, albums, artists, charts, moods and the words to songs")
+                        .font(TextStyle.caption)
+                        .foregroundStyle(colors.onAccent.opacity(0.85))
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                LineIcon(.forward, size: 20).foregroundStyle(colors.onAccent)
+            }
+            .padding(18)
+            .background(
+                LinearGradient(colors: [colors.accent, colors.accent.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
+        }
+        .buttonStyle(PressStyle(pressed: 0.98))
     }
 }
 

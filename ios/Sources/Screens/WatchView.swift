@@ -702,6 +702,9 @@ struct SeekBar: View {
     var playing = false
     /// The style to draw, when not the one the look and feel chose.
     var style: SeekBarStyle?
+    /// On a page, such as the music player's, rather than over a picture: the track takes
+    /// the text colour in place of white, and the bar runs to the page's margins.
+    var onPage = false
     let onSeek: (Double) -> Void
     @State private var dragging: Double?
 
@@ -712,17 +715,18 @@ struct SeekBar: View {
         let thick: CGFloat = dragging == nil ? look.rest : look.held
         let dot: CGFloat = dragging == nil ? look.dotRest : look.dotHeld
         let waving = chosen == SeekBarStyle.wave && playing && dragging == nil
+        let ink = onPage ? colors.text : Color.white
         GeometryReader { geometry in
             let width = geometry.size.width
             ZStack(alignment: .leading) {
                 // How much each part is watched again: faint at rest, clearer while dragging.
                 if replays.count > 1 && (look.hill || dragging != nil) {
                     ReplayHill(replays: replays)
-                        .fill(Color.white.opacity(dragging == nil ? 0.12 : 0.32))
+                        .fill(ink.opacity(dragging == nil ? 0.12 : 0.32))
                         .frame(width: width, height: 22)
                         .offset(y: -(thick / 2 + 13))
                 }
-                Capsule().fill(Color.white.opacity(0.25)).frame(height: thick)
+                Capsule().fill(ink.opacity(onPage ? 0.14 : 0.25)).frame(height: thick)
                 ForEach(Array(segments.enumerated()), id: \.offset) { _, part in
                     let start = duration > 0 ? Double(part.startMs) / 1000 / duration : 0
                     let end = duration > 0 ? Double(part.endMs) / 1000 / duration : 0
@@ -765,7 +769,7 @@ struct SeekBar: View {
             )
         }
         .frame(height: 28)
-        .padding(.horizontal, 14)
+        .padding(.horizontal, onPage ? 0 : 14)
         .animation(.easeOut(duration: 0.15), value: dragging == nil)
     }
 }
