@@ -118,7 +118,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         playback.setLooping(false)
         // A link that names a moment starts there; otherwise where the person stopped, if they want that.
         val asked = sheet.startAt.also { sheet.startAt = null }
-        playback.load(id, asked ?: if (prefs.resume) before?.takeIf { it.isUnfinished }?.positionSeconds ?: 0 else 0, loop = false)
+        playback.load(id, asked ?: if (prefs.resume) before?.takeIf { it.isUnfinished }?.let(::resumeAt) ?: 0 else 0, loop = false)
         playback.setMuted(false)
         playback.setSpeed(prefs.speed)
     }
@@ -504,3 +504,22 @@ private fun DockBar(state: PlayerState, title: String, channel: String?, modifie
         }
     }
 }
+
+/**
+ * Where to pick a video up again: a little before where it was left, more the
+ * longer ago that was, so the thread isn't lost after a break.
+ */
+@OptIn(kotlin.time.ExperimentalTime::class)
+private fun resumeAt(saved: SavedVideo): Long {
+    val away = kotlin.time.Clock.System.now().toEpochMilliseconds() - saved.at
+    val back = when {
+        away > 7 * DAY_MS -> 15
+        away > DAY_MS -> 10
+        away > HOUR_MS -> 5
+        else -> 0
+    }
+    return (saved.positionSeconds - back).coerceAtLeast(0)
+}
+
+private const val HOUR_MS = 3_600_000L
+private const val DAY_MS = 24 * HOUR_MS

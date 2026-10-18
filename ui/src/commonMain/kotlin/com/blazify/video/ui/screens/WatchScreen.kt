@@ -83,6 +83,7 @@ import com.blazify.video.ui.play.CommentList
 import com.blazify.video.ui.play.CommentRow
 import com.blazify.video.ui.play.CommentsSheet
 import com.blazify.video.ui.play.DescriptionSheet
+import com.blazify.video.ui.play.TranscriptSheet
 import com.blazify.video.ui.play.PlayerSheet
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
@@ -149,6 +150,7 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
     LaunchedEffect(loaded?.likeStatus) { if (loaded?.likeStatus == "DISLIKE") disliked = true }
     var showComments by remember { mutableStateOf(false) }
     var describing by remember { mutableStateOf(false) }
+    var reading by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var sharingFrom by remember { mutableStateOf<Long?>(null) }
     var downloading by remember { mutableStateOf(false) }
@@ -250,6 +252,9 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
                     val kept = library.isInWatchLater(id) || library.myPlaylists.any { it.has(id) }
                     ActionPill(if (kept) BlazixIcons.SaveFilled else BlazixIcons.Save, if (kept) "Saved" else "Save", { saving = true }, on = kept)
                 }
+                if (!video.isLive && !liveNow) {
+                    item { ActionPill(BlazixIcons.Lyrics, "Transcript", { reading = true }) }
+                }
             }
         }
         loaded?.chapters?.takeIf { it.isNotEmpty() }?.let { chapters ->
@@ -314,6 +319,12 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
     }
     val follow: (String) -> Unit = { link -> if (!navigator.openLink(link)) runCatching { uris.openUri(link) } }
     if (showComments && comments != null) CommentsSheet(comments, onClose = { showComments = false }, onTime = jumpTo, onLink = follow)
+    if (reading) {
+        TranscriptSheet(id, onClose = { reading = false }, onTime = { ms ->
+            reading = false
+            services.playback.seekTo(ms)
+        })
+    }
     if (describing && loaded != null) {
         DescriptionSheet(loaded, votes?.let { compactCount(it.likes) }, onClose = { describing = false }, onTime = jumpTo, onLink = follow)
     }

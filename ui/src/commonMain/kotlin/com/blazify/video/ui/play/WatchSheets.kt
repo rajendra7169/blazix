@@ -26,6 +26,16 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import com.blazify.video.ui.blocks.durationText
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import com.blazify.video.ui.frame.rememberPreferences
+import com.blazify.video.ui.blocks.EmptyState
+import com.blazify.video.ui.blocks.RowsSkeleton
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.produceState
+import com.blazify.video.core.browse.CaptionLine
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -267,5 +277,55 @@ private fun Stat(value: String, label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(value, style = Blazix.type.title, maxLines = 1)
         Text(label, style = Blazix.type.caption)
+    }
+}
+
+/**
+ * Everything said in the video, line by line with its time, from its captions in
+ * the language chosen for them: searchable, and a tap on a line plays from there.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TranscriptSheet(id: String, onClose: () -> Unit, onTime: (Long) -> Unit) {
+    val services = services
+    val prefs = rememberPreferences()
+    val language = prefs.captionLanguage ?: androidx.compose.ui.text.intl.Locale.current.language
+    val lines by produceState<List<CaptionLine>?>(null, id, language) { value = offScreen { services.engine.captions.linesFor(id, language) }.orEmpty() }
+    var typed by remember { mutableStateOf("") }
+    val colors = Blazix.colors
+    ModalBottomSheet(onDismissRequest = onClose, containerColor = colors.surface) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.9f).navigationBarsPadding().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Transcript", style = Blazix.type.heading)
+            Row(
+                Modifier.fillMaxWidth().height(44.dp).clip(BlazixShapes.pill).background(colors.raised).padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(BlazixIcons.Search, null, tint = colors.muted, modifier = Modifier.size(18.dp))
+                Box(Modifier.weight(1f)) {
+                    if (typed.isEmpty()) Text("Find words in the video", style = Blazix.type.body.copy(color = colors.faint))
+                    BasicTextField(typed, { typed = it }, singleLine = true, textStyle = Blazix.type.body, cursorBrush = SolidColor(colors.accent), modifier = Modifier.fillMaxWidth())
+                }
+            }
+            val all = lines
+            when {
+                all == null -> RowsSkeleton(6)
+                all.isEmpty() -> EmptyState(BlazixIcons.Lyrics, "No transcript", "This video has no captions to read from.")
+                else -> {
+                    val shown = if (typed.isBlank()) all else all.filter { it.text.contains(typed.trim(), ignoreCase = true) }
+                    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(shown) { line ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(BlazixShapes.small).clickable { onTime(line.startMs) }.padding(vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(durationText(line.startMs / 1000), style = Blazix.type.label.copy(color = colors.accent), modifier = Modifier.width(56.dp))
+                                Text(line.text, style = Blazix.type.body, modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
