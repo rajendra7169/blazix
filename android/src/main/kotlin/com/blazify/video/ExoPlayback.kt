@@ -36,6 +36,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
@@ -44,6 +45,7 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.source.TrackGroupArray
 import androidx.media3.exoplayer.trackselection.ExoTrackSelection
 import androidx.media3.exoplayer.upstream.Allocator
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
@@ -63,9 +65,11 @@ import com.blazify.video.core.video.qualitiesFor
 import com.blazify.video.core.video.quality
 import com.blazify.video.core.video.qualityForScreen
 import com.blazify.video.ui.play.Playback
+import com.blazify.video.ui.play.PlaybackStats
 import com.blazify.video.ui.play.PlayerState
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Deferred
@@ -175,6 +179,12 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
 
     /** Hears from [made] while it is the one playing; while it stands by, only that what it holds can't be played. */
     private fun listenTo(made: ExoPlayer) {
+        // Frames the screen missed, for Stats for nerds.
+        made.addAnalyticsListener(object : AnalyticsListener {
+            override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
+                if (made === player) dropped += droppedFrames
+            }
+        })
         made.addListener(object : Player.Listener {
             // How long from asking to the first picture, for checking start-up speed on a device.
             override fun onRenderedFirstFrame() {
@@ -427,6 +437,8 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     }
 
     private fun start(resolution: Resolution.Playable, choice: FormatChoice, positionMs: Long) {
+        streaming = choice
+        dropped = 0
         level(resolution.info.loudnessDb)
         player.setMediaSource(sourceFor(resolution, choice), positionMs)
         player.prepare()
@@ -588,6 +600,50 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         if (now.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO) == on) return
         player.trackSelectionParameters = now.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, on).build()
     }
+
+    // What Stats for nerds shows: the streams playing and the frames dropped since they started.
+    private var streaming: FormatChoice? = null
+    private var dropped = 0
+
+    override fun stats(): PlaybackStats? {
+        val id = current.value.id ?: return null
+        val lines = mutableListOf("Video" to id)
+        playing?.let { lines += "Found through" to "${it.door.key}${if (it.wholeFile) "" else ", links that stop partway"}" }
+        if (playing == null && context.app.downloads.local(id) != null) lines += "Playing from" to "This device"
+        val choice = streaming.takeIf { playing != null }
+        val video = player.videoFormat
+        if (video != null) {
+            val stream = (choice as? FormatChoice.Separate)?.video ?: (choice as? FormatChoice.Combined)?.stream
+            lines += "Picture" to listOfNotNull(
+                "${video.width}×${video.height}",
+                (stream?.fps ?: video.frameRate.takeIf { it > 0 }?.roundToInt())?.let { "$it fps" },
+                stream?.codecs?.firstOrNull() ?: video.codecs ?: video.sampleMimeType,
+                (stream?.bitrate ?: video.bitrate.takeIf { it > 0 })?.let { rateText(it.toLong()) },
+                stream?.itag?.let { "itag $it" },
+            ).joinToString(" · ")
+        }
+        val audio = player.audioFormat
+        if (audio != null) {
+            val stream = (choice as? FormatChoice.Separate)?.audio ?: (choice as? FormatChoice.AudioOnly)?.audio
+            lines += "Sound" to listOfNotNull(
+                stream?.codecs?.firstOrNull() ?: audio.codecs ?: audio.sampleMimeType,
+                audio.sampleRate.takeIf { it > 0 }?.let { "${it / 1000f} kHz" },
+                audio.channelCount.takeIf { it > 0 }?.let { if (it == 1) "mono" else if (it == 2) "stereo" else "$it channels" },
+                (stream?.bitrate ?: audio.bitrate.takeIf { it > 0 })?.let { rateText(it.toLong()) },
+                stream?.itag?.let { "itag $it" },
+                stream?.audioTrack?.name,
+            ).joinToString(" · ")
+        }
+        lines += "Buffered ahead" to "%.1f s".format((player.bufferedPosition - player.currentPosition).coerceAtLeast(0) / 1000f)
+        lines += "Dropped frames" to dropped.toString()
+        lines += "Connection" to rateText(DefaultBandwidthMeter.getSingletonInstance(context).bitrateEstimate)
+        if (preferences.current.evenVolume) lines += "Even volume" to "${(gain * 100).roundToInt()}%"
+        return PlaybackStats(lines)
+    }
+
+    /** 2400000 bits a second as "2.4 Mbps". */
+    private fun rateText(bitsPerSecond: Long): String =
+        if (bitsPerSecond >= 1_000_000) "%.1f Mbps".format(bitsPerSecond / 1_000_000f) else "${bitsPerSecond / 1000} kbps"
 
     /** What Next and Previous do outside the app, set by the player on screen. */
     class Skips(val next: (() -> Unit)?, val previous: (() -> Unit)?)

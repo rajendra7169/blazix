@@ -11,6 +11,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** How the video playing is played, for the curious, as named lines: shown under Stats for nerds. */
+data class PlaybackStats(val lines: List<Pair<String, String>>)
+
 /** What the player is doing, for the screens to draw their own controls from. */
 data class PlayerState(
     /** The video loaded, or null when nothing is. */
@@ -82,6 +85,9 @@ interface Playback {
      * on headphones and on a watch. Null hides the button there.
      */
     fun setSkips(next: (() -> Unit)?, previous: (() -> Unit)?) {}
+
+    /** How what plays now is played: where it was found, its formats, the buffer and the connection. Null when nothing plays. */
+    fun stats(): PlaybackStats? = null
 
     /** Repeats the video when it ends. */
     fun setLooping(loop: Boolean)

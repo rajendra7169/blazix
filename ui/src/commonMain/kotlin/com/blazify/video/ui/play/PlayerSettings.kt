@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -16,20 +17,21 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import com.blazify.video.ui.blocks.offScreen
-import com.blazify.video.ui.frame.services
-import androidx.compose.runtime.produceState
-import com.blazify.video.core.video.CaptionTrack
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.blazify.video.core.video.CaptionTrack
 import com.blazify.video.ui.blocks.ToggleRow
+import com.blazify.video.ui.blocks.offScreen
+import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.theme.Blazix
+import kotlinx.coroutines.delay
 
 /** When the sleep timer stops playing: after some minutes, or when this video ends. */
 data class SleepTimer(val minutes: Int?, val atEnd: Boolean) {
@@ -44,7 +46,7 @@ data class SleepTimer(val minutes: Int?, val atEnd: Boolean) {
     }
 }
 
-private enum class Page { Main, Quality, Speed, Captions, Audio, Sleep }
+private enum class Page { Main, Quality, Speed, Captions, Audio, Sleep, Stats }
 
 /**
  * The player's own settings for what is playing now: quality, speed,
@@ -86,6 +88,7 @@ fun PlayerSettingsSheet(
                     })
                     ChoiceRow("Sleep timer", sheet.sleep.label) { page = Page.Sleep }
                     ToggleRow("Autoplay", "Play the next video when this one ends", autoplay, onAutoplay)
+                    ChoiceRow("Stats for nerds", "") { page = Page.Stats }
                 }
                 Page.Quality -> {
                     Header("Quality") { page = Page.Main }
@@ -131,6 +134,24 @@ fun PlayerSettingsSheet(
                         Pick(track.name ?: track.id.orEmpty(), null, state.audioTrack == track.id) {
                             playback.setAudioTrack(track.id)
                             onClose()
+                        }
+                    }
+                }
+                Page.Stats -> {
+                    Header("Stats for nerds") { page = Page.Main }
+                    // Read again every second while shown, so the buffer and the connection move.
+                    val stats by produceState(playback.stats(), state.id) {
+                        while (true) {
+                            value = playback.stats()
+                            delay(1000)
+                        }
+                    }
+                    val lines = stats?.lines.orEmpty()
+                    if (lines.isEmpty()) Text("Nothing is playing.", style = Blazix.type.caption, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                    lines.forEach { (name, value) ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 7.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(name, style = Blazix.type.caption, modifier = Modifier.width(118.dp))
+                            Text(value, style = Blazix.type.body, modifier = Modifier.weight(1f))
                         }
                     }
                 }
