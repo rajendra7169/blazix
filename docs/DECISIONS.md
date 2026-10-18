@@ -73,3 +73,17 @@ Settled choices, newest last. Change one only on purpose, and note why here.
 - **Kotlin 2.4.** The script runner's iPhone library is built with Kotlin 2.4,
   and an older compiler refuses it, so the project follows the current stable
   Kotlin.
+
+## 2026-10-18: an optional account
+
+- **Signing in is optional.** History, likes, playlists and follows live on the
+  device and work with no account. Signing in only adds the person's own
+  recommendations and subscriptions to Home.
+- **Google's own page, never our own form.** The person signs in on Google's
+  page inside the app; Blazix keeps the cookies that page leaves and never
+  sees the password.
+- **Playback stays anonymous.** Only browsing is signed; videos are fetched the
+  same way with or without an account, so playing never puts the account at
+  risk.
+- **To do:** move the kept sign-in from the settings storage into the
+  platform's secure storage (Keystore on Android, Keychain on iPhone).
