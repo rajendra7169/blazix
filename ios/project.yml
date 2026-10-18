@@ -13,6 +13,9 @@ targets:
     platform: iOS
     sources:
       - Sources
+      # The fonts are the shared module's own files, not copies.
+      - path: ../ui/src/commonMain/composeResources/font
+        buildPhase: resources
     dependencies:
       # The shared engine, built by Gradle before this project is generated.
       # It is a static framework, so it is linked in and not embedded.
@@ -27,6 +30,9 @@ targets:
         UIBackgroundModes:
           - audio
         UILaunchScreen: {}
+        UIAppFonts:
+          - bricolage_grotesque.ttf
+          - instrument_sans.ttf
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

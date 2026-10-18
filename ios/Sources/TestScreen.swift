@@ -26,6 +26,11 @@ struct TestScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .lastTextBaseline, spacing: 2) {
+                    Text("blazix").font(TextStyle.display).foregroundStyle(Palette.text)
+                    Circle().fill(Palette.accent).frame(width: 8, height: 8)
+                }
+                Text("Engine test screen").font(TextStyle.caption).foregroundStyle(Palette.muted)
                 VideoPlayer(player: testPlayer.player)
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .background(Color.black)
@@ -44,10 +49,13 @@ struct TestScreen: View {
 
                 Text(report)
                     .font(.system(.footnote, design: .monospaced))
+                    .foregroundStyle(Palette.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding()
         }
+        .background(Palette.ground)
+        .tint(Palette.accent)
     }
 
     private func play() {
