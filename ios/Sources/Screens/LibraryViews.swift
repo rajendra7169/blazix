@@ -46,7 +46,7 @@ struct LibraryView: View {
                 }
                 CardGroup {
                     ForEach(SavedKind.allCases, id: \.self) { kind in
-                        PlaceRow(symbol: savedSymbol(kind), title: kind.rawValue, detail: countText(state, kind)) { open(.saved(kind)) }
+                        PlaceRow(glyph: savedGlyph(kind), title: kind.rawValue, detail: countText(state, kind)) { open(.saved(kind)) }
                     }
                 }
                 .riseIn(3)
@@ -68,19 +68,19 @@ struct LibraryView: View {
                 }
                 SectionHeader(title: "Make it yours").padding(.top, 4)
                 CardGroup {
-                    PlaceRow(symbol: "person.crop.circle", title: "Account", detail: account.account.map { $0.name ?? "Signed in" } ?? "Not signed in") { open(.account) }
-                    PlaceRow(symbol: "paintpalette", title: "Look & feel", detail: "Theme, colours, layout and motion") { open(.lookAndFeel) }
-                    PlaceRow(symbol: "gearshape", title: "Settings", detail: "Playing, feeds, downloads and privacy") { open(.settings) }
+                    PlaceRow(glyph: .person, title: "Account", detail: account.account.map { $0.name ?? "Signed in" } ?? "Not signed in") { open(.account) }
+                    PlaceRow(glyph: .palette, title: "Look & feel", detail: "Theme, colours, layout and motion") { open(.lookAndFeel) }
+                    PlaceRow(glyph: .settings, title: "Settings", detail: "Playing, feeds, downloads and privacy") { open(.settings) }
                     PlaceRow(
-                        symbol: "clock",
+                        glyph: .later,
                         title: "Time watched",
                         detail: "Today \(watchedText(library.state.watchedOn(day: localDay()))) · this week \(watchedText(library.state.watchedInWeekTo(day: localDay())))"
                     ) { open(.settings) }
                 }
                 SectionHeader(title: "While Blazix is being built").padding(.top, 4)
                 CardGroup {
-                    PlaceRow(symbol: "square.grid.2x2", title: "Building blocks", detail: "Every part of the design on one screen") { open(.buildingBlocks) }
-                    PlaceRow(symbol: "wrench.and.screwdriver", title: "Engine test screen", detail: "Paste a link and see how it plays") { open(.engineTest) }
+                    PlaceRow(glyph: .wrench, title: "Building blocks", detail: "Every part of the design on one screen") { open(.buildingBlocks) }
+                    PlaceRow(glyph: .play, title: "Engine test screen", detail: "Paste a link and see how it plays") { open(.engineTest) }
                 }
             }
             .padding(.horizontal, 20)
@@ -93,13 +93,13 @@ struct LibraryView: View {
     }
 }
 
-func savedSymbol(_ kind: SavedKind) -> String {
+func savedGlyph(_ kind: SavedKind) -> Glyph {
     switch kind {
-    case .history: "clock.arrow.circlepath"
-    case .liked: "heart"
-    case .watchLater: "clock"
-    case .subscriptions: "checkmark"
-    case .playlists: "bookmark"
+    case .history: .history
+    case .liked: .heart
+    case .watchLater: .later
+    case .subscriptions: .check
+    case .playlists: .save
     }
 }
 
@@ -143,7 +143,7 @@ struct SavedListView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if list.isEmpty {
-                        EmptyStateView(symbol: savedSymbol(kind), title: emptyTitle, help: emptyHelp)
+                        EmptyStateView(glyph: savedGlyph(kind), title: emptyTitle, help: emptyHelp)
                     } else {
                         FeedView(items: list)
                     }
@@ -209,7 +209,7 @@ struct OfflineView: View {
                 SectionHeader(title: "Ready to watch offline")
                 if ready.isEmpty {
                     EmptyStateView(
-                        symbol: "arrow.down.to.line",
+                        glyph: .offline,
                         title: "Nothing saved for offline yet",
                         help: "Tap Download under any video or short video. It plays here with no internet, and it stays inside Blazix."
                     )
@@ -225,10 +225,7 @@ struct OfflineView: View {
                             VStack(alignment: .trailing, spacing: 2) {
                                 Text(sizeText(item.bytesDone)).font(TextStyle.caption).foregroundStyle(colors.muted)
                                 Text(item.audioOnly ? "Sound" : (item.height > 0 ? "\(item.height)p" : "")).font(TextStyle.caption).foregroundStyle(colors.accent)
-                                Button { removing = item } label: {
-                                    SwiftUI.Image(systemName: "xmark").foregroundStyle(colors.muted).frame(width: 36, height: 36)
-                                }
-                                .accessibilityLabel("Remove download")
+                                IconButton(.close, label: "Remove download", tint: colors.muted) { removing = item }
                             }
                         }
                     }
@@ -274,16 +271,10 @@ struct OfflineView: View {
                 .frame(height: 4)
                 Text(state).font(TextStyle.caption).foregroundStyle(colors.muted)
             }
-            Button {
+            IconButton(running ? .pause : .play, label: running ? "Pause" : "Carry on") {
                 if running { downloads.downloads.pause(id: item.id) } else { downloads.downloads.resume(id: item.id) }
-            } label: {
-                SwiftUI.Image(systemName: running ? "pause.fill" : "play.fill").foregroundStyle(colors.text).frame(width: 36, height: 36)
             }
-            .accessibilityLabel(running ? "Pause" : "Carry on")
-            Button { removing = item } label: {
-                SwiftUI.Image(systemName: "xmark").foregroundStyle(colors.muted).frame(width: 36, height: 36)
-            }
-            .accessibilityLabel("Cancel")
+            IconButton(.close, label: "Cancel", tint: colors.muted) { removing = item }
         }
     }
 }
@@ -317,16 +308,16 @@ struct MyPlaylistView: View {
                     Text(playlist.name).font(TextStyle.heading).foregroundStyle(colors.text)
                     HStack(spacing: 8) {
                         if !playlist.videos.isEmpty {
-                            ActionPill(symbol: "play.fill", label: "Play all") { sheet.playAll(playlist.videos.compactMap { $0.toItem() }.map(VideoData.init)) }
+                            ActionPill(glyph: .play, label: "Play all") { sheet.playAll(playlist.videos.compactMap { $0.toItem() }.map(VideoData.init)) }
                         }
-                        ActionPill(symbol: "pencil", label: "Rename") {
+                        ActionPill(glyph: .palette, label: "Rename") {
                             newName = playlist.name
                             renaming = true
                         }
-                        ActionPill(symbol: "trash", label: "Delete") { deleting = true }
+                        ActionPill(glyph: .close, label: "Delete") { deleting = true }
                     }
                     if playlist.videos.isEmpty {
-                        EmptyStateView(symbol: "bookmark", title: "Nothing here yet", help: "Tap Save under any video and pick this playlist.")
+                        EmptyStateView(glyph: .save, title: "Nothing here yet", help: "Tap Save under any video and pick this playlist.")
                     } else if editing {
                         ForEach(playlist.videos, id: \.id) { saved in
                             HStack {
@@ -340,7 +331,7 @@ struct MyPlaylistView: View {
                         FeedView(items: playlist.videos.compactMap { $0.toItem() })
                     }
                 } else {
-                    EmptyStateView(symbol: "bookmark", title: "This playlist is gone", help: "It was deleted.")
+                    EmptyStateView(glyph: .save, title: "This playlist is gone", help: "It was deleted.")
                 }
             }
             .padding(.horizontal, 20)

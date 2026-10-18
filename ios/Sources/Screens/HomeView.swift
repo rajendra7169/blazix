@@ -41,13 +41,7 @@ struct HomeView: View {
                 HStack {
                     Wordmark()
                     Spacer()
-                    Button(action: onSearch) {
-                        SwiftUI.Image(systemName: "magnifyingglass")
-                            .font(.system(size: 20, weight: .medium))
-                            .foregroundStyle(colors.text)
-                            .frame(width: 44, height: 44)
-                    }
-                    .accessibilityLabel("Search")
+                    IconButton(.search, label: "Search", action: onSearch)
                     Button { open(.account) } label: { Avatar(account: account.account, size: 32).frame(width: 44, height: 44) }
                         .accessibilityLabel("Account")
                 }

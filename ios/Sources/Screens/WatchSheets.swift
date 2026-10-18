@@ -181,7 +181,7 @@ struct CommentRowView: View {
                     .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { whole.toggle() } }
                 HStack(spacing: 16) {
                     HStack(spacing: 4) {
-                        SwiftUI.Image(systemName: "hand.thumbsup").font(.system(size: 12))
+                        LineIcon(.thumbUp, size: 15)
                         if let likes = comment.likes { Text(likes).font(TextStyle.caption) }
                     }
                     .foregroundStyle(colors.muted)
@@ -303,7 +303,7 @@ struct DownloadSheet: View {
                         dismiss()
                     } label: {
                         HStack(spacing: 14) {
-                            SwiftUI.Image(systemName: "arrow.down.to.line").foregroundStyle(colors.accent)
+                            LineIcon(.offline, size: 20).foregroundStyle(colors.accent)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(kind.0).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text)
                                 Text(kind.1).font(TextStyle.caption).foregroundStyle(colors.muted)

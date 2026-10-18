@@ -127,3 +127,30 @@ struct SheetHeader: View {
         .padding(.top, 12)
     }
 }
+
+/// A round control on the picture: a white icon on a dark circle.
+struct RoundButton: View {
+    let glyph: Glyph
+    let label: String
+    var size: CGFloat = 44
+    let action: () -> Void
+
+    init(_ glyph: Glyph, label: String, size: CGFloat = 44, action: @escaping () -> Void) {
+        self.glyph = glyph
+        self.label = label
+        self.size = size
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            LineIcon(glyph, size: size * 0.45)
+                .foregroundStyle(.white)
+                .frame(width: size, height: size)
+                .background(Color.black.opacity(0.45), in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}

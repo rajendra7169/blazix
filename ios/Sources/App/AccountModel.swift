@@ -80,7 +80,7 @@ struct Avatar: View {
     var body: some View {
         ZStack {
             Circle().fill(colors.raised)
-            SwiftUI.Image(systemName: "person.fill").font(.system(size: size * 0.45)).foregroundStyle(colors.muted)
+            LineIcon(.person, size: size * 0.5).foregroundStyle(colors.muted)
             if let picture = account?.picture, let url = URL(string: picture) {
                 RemotePicture(url: url, points: size)
             }

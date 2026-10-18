@@ -77,9 +77,10 @@ struct VideoCard: View {
     var why: String?
     var edgeToEdge = false
     var action: () -> Void = {}
+    @State private var menuOpen = false
 
     var body: some View {
-        Button(action: action) {
+        Button { if !menuOpen { action() } } label: {
             VStack(alignment: .leading, spacing: 10) {
                 Thumbnail(url: video.picture, corner: preview == video.id ? nil : video.corner, badge: video.badge, radius: edgeToEdge ? 0 : Corners.card)
                     .overlay { if preview == video.id { PreviewLayer(id: video.id) } }
@@ -106,6 +107,7 @@ struct VideoCard: View {
             .multilineTextAlignment(.leading)
         }
         .buttonStyle(PressStyle(pressed: 0.98))
+        .holdsMenu(for: video, open: $menuOpen)
     }
 }
 
@@ -114,9 +116,10 @@ struct VideoRow: View {
     @Environment(\.colors) private var colors
     let video: VideoData
     var action: () -> Void = {}
+    @State private var menuOpen = false
 
     var body: some View {
-        Button(action: action) {
+        Button { if !menuOpen { action() } } label: {
             HStack(alignment: .top, spacing: 12) {
                 Thumbnail(url: video.picture, corner: video.corner, radius: Corners.small)
                     .frame(width: 160, height: 90)
@@ -133,6 +136,7 @@ struct VideoRow: View {
             .multilineTextAlignment(.leading)
         }
         .buttonStyle(PressStyle(pressed: 0.98))
+        .holdsMenu(for: video, open: $menuOpen)
     }
 }
 
@@ -141,9 +145,10 @@ struct VideoTile: View {
     @Environment(\.colors) private var colors
     let video: VideoData
     var action: () -> Void = {}
+    @State private var menuOpen = false
 
     var body: some View {
-        Button(action: action) {
+        Button { if !menuOpen { action() } } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Thumbnail(url: video.picture, corner: video.corner, radius: Corners.small)
                     .aspectRatio(16 / 9, contentMode: .fit)
@@ -154,6 +159,7 @@ struct VideoTile: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(PressStyle(pressed: 0.97))
+        .holdsMenu(for: video, open: $menuOpen)
     }
 }
 

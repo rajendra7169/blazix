@@ -19,7 +19,7 @@ struct ExploreView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                SwiftUI.Image(systemName: "magnifyingglass").foregroundStyle(colors.muted)
+                LineIcon(.search, size: 20).foregroundStyle(colors.muted)
                 TextField("", text: $text, prompt: Text("Search videos, channels, playlists").foregroundStyle(colors.faint))
                     .font(TextStyle.body)
                     .foregroundStyle(colors.text)
@@ -29,22 +29,14 @@ struct ExploreView: View {
                     .autocorrectionDisabled()
                     .onSubmit { search(text) }
                 if !text.isEmpty {
-                    Button {
+                    IconButton(.close, label: "Clear", tint: colors.muted) {
                         text = ""
                         query = nil
-                    } label: {
-                        SwiftUI.Image(systemName: "xmark").foregroundStyle(colors.muted).frame(width: 40, height: 40)
                     }
-                    .accessibilityLabel("Clear")
                 } else {
-                    Button {
+                    IconButton(.mic, label: voice.listening ? "Stop listening" : "Search by voice", tint: voice.listening ? colors.accent : colors.muted) {
                         if voice.listening { voice.stop() } else { voice.start { said in search(said) } }
-                    } label: {
-                        SwiftUI.Image(systemName: voice.listening ? "waveform" : "mic")
-                            .foregroundStyle(voice.listening ? colors.accent : colors.muted)
-                            .frame(width: 40, height: 40)
                     }
-                    .accessibilityLabel(voice.listening ? "Stop listening" : "Search by voice")
                 }
             }
             .padding(.leading, 16)
@@ -55,7 +47,10 @@ struct ExploreView: View {
 
             if voice.listening {
                 VStack(spacing: 12) {
-                    SwiftUI.Image(systemName: "waveform").font(.system(size: 40)).foregroundStyle(colors.accent)
+                    LineIcon(.mic, size: 30)
+                        .foregroundStyle(colors.accent)
+                        .frame(width: 64, height: 64)
+                        .background(colors.accent.opacity(0.14), in: Circle())
                     Text(voice.heard.isEmpty ? "Listening…" : voice.heard).font(TextStyle.heading).foregroundStyle(colors.text).multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -81,25 +76,22 @@ struct ExploreView: View {
         return ScrollView {
             LazyVStack(spacing: 0) {
                 ForEach(Array(mine), id: \.self) { words in
-                    suggestionRow("clock.arrow.circlepath", words) { library.store.forgetSearch(query: words) }
+                    suggestionRow(.history, words) { library.store.forgetSearch(query: words) }
                 }
                 ForEach(suggestions.filter { !mine.contains($0) }, id: \.self) { words in
-                    suggestionRow("magnifyingglass", words, forget: nil)
+                    suggestionRow(.search, words, forget: nil)
                 }
             }
         }
     }
 
-    private func suggestionRow(_ symbol: String, _ words: String, forget: (() -> Void)?) -> some View {
+    private func suggestionRow(_ glyph: Glyph, _ words: String, forget: (() -> Void)?) -> some View {
         HStack(spacing: 16) {
-            SwiftUI.Image(systemName: symbol).foregroundStyle(colors.muted).frame(width: 20)
+            LineIcon(glyph, size: 20).foregroundStyle(colors.muted)
             Text(words).font(TextStyle.body).foregroundStyle(colors.text).lineLimit(1)
             Spacer(minLength: 0)
             if let forget {
-                Button(action: forget) {
-                    SwiftUI.Image(systemName: "xmark").foregroundStyle(colors.faint).frame(width: 40, height: 40)
-                }
-                .accessibilityLabel("Forget this search")
+                IconButton(.close, label: "Forget this search", tint: colors.faint, action: forget)
             }
         }
         .padding(.leading, 24)
@@ -157,11 +149,12 @@ private struct ResultsView: View {
                         let count = Int(options.narrowedBy)
                         Button { narrowing = true } label: {
                             HStack(spacing: 6) {
-                                SwiftUI.Image(systemName: "slider.horizontal.3").font(.system(size: 14, weight: .semibold))
+                                LineIcon(.tune, size: 18)
                                 Text(count > 0 ? "Filters · \(count)" : "Filters").font(TextStyle.label)
                             }
                             .foregroundStyle(count > 0 ? colors.ground : colors.text)
-                            .padding(.horizontal, 14)
+                            .padding(.leading, 12)
+                            .padding(.trailing, 16)
                             .frame(height: 40)
                             .background(count > 0 ? colors.text : colors.surface, in: Capsule())
                             .overlay(Capsule().stroke(count > 0 ? colors.text : colors.line, lineWidth: 1))
@@ -173,7 +166,7 @@ private struct ResultsView: View {
                     }
                 }
                 PagedFeed(model: results) {
-                    EmptyStateView(symbol: "magnifyingglass", title: "Nothing found", help: "Try other words, fewer of them, or fewer filters.")
+                    EmptyStateView(glyph: .search, title: "Nothing found", help: "Try other words, fewer of them, or fewer filters.")
                 }
             }
             .padding(.horizontal, 20)

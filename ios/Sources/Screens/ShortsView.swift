@@ -96,15 +96,8 @@ struct ShortsView: View {
                 ShortsSkeleton()
             }
             if startId != nil {
-                Button { dismiss() } label: {
-                    SwiftUI.Image(systemName: "chevron.left")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 40, height: 40)
-                        .background(Color.black.opacity(0.45), in: Circle())
-                }
-                .padding(12)
-                .accessibilityLabel("Back")
+                RoundButton(.back, label: "Back", size: 40) { dismiss() }
+                    .padding(12)
             }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -194,11 +187,7 @@ struct ShortPage: View {
                 }
                 .padding(32)
             } else if mine && !playback.loading && !playback.playing {
-                SwiftUI.Image(systemName: "play.fill")
-                    .font(.system(size: 28, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 64, height: 64)
-                    .background(Color.black.opacity(0.45), in: Circle())
+                RoundButton(.play, label: "Play", size: 64) { playback.toggle() }
             }
             VStack {
                 Spacer()
@@ -214,19 +203,13 @@ struct ShortPage: View {
                     Spacer(minLength: 0)
                     VStack(spacing: 14) {
                         let liked = library.state.isLiked(id: id)
-                        sideButton(liked ? "heart.fill" : "heart", liked ? "Liked" : "Like", under: page?.likesText ?? "Like") { library.store.toggleLike(video: saved) }
-                        sideButton("bubble.left", "Comments", under: page?.commentsText ?? "Comments") { Task { await openComments() } }
-                        if let link = URL(string: "https://youtube.com/shorts/\(id)") {
-                            VStack(spacing: 4) {
-                                ShareLink(item: link) { sideCircle("arrowshape.turn.up.right") }
-                                    .accessibilityLabel("Share")
-                                sideLabel("Share")
-                            }
-                        }
+                        sideButton(liked ? .heartFilled : .heart, liked ? "Liked" : "Like", under: page?.likesText ?? "Like") { library.store.toggleLike(video: saved) }
+                        sideButton(.comment, "Comments", under: page?.commentsText ?? "Comments") { Task { await openComments() } }
+                        sideButton(.share, "Share", under: "Share") { openShareSheet(for: "https://youtube.com/shorts/\(id)") }
                         let later = library.state.isInWatchLater(id: id)
-                        sideButton(later ? "checkmark" : "clock", "Watch later", under: later ? "Saved" : "Save") { library.store.toggleWatchLater(video: saved) }
+                        sideButton(later ? .check : .later, "Watch later", under: later ? "Saved" : "Save") { library.store.toggleWatchLater(video: saved) }
                         let download = downloads.label(id)
-                        sideButton(download.1 ? "checkmark.circle" : "arrow.down.to.line", download.0, under: download.0) {
+                        sideButton(download.1 ? .check : .offline, download.0, under: download.0) {
                             if !download.1 {
                                 let best = prefs.current.downloadQuality.maxHeight?.int32Value ?? 0
                                 downloads.downloads.add(id: id, title: playback.title ?? "", channelName: playback.channelName, picture: picture?.absoluteString, lengthSeconds: Int64(playback.duration), isShort: true, maxHeight: best, audioOnly: false)
@@ -279,20 +262,11 @@ struct ShortPage: View {
     }
 
     /// One of the buttons down the side, with its count or name under it.
-    private func sideButton(_ symbol: String, _ label: String, under: String, action: @escaping () -> Void) -> some View {
+    private func sideButton(_ glyph: Glyph, _ label: String, under: String, action: @escaping () -> Void) -> some View {
         VStack(spacing: 4) {
-            Button(action: action) { sideCircle(symbol) }
-                .accessibilityLabel(label)
+            RoundButton(glyph, label: label, size: 48, action: action)
             sideLabel(under)
         }
-    }
-
-    private func sideCircle(_ symbol: String) -> some View {
-        SwiftUI.Image(systemName: symbol)
-            .font(.system(size: 19, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: 48, height: 48)
-            .background(Color.black.opacity(0.45), in: Circle())
     }
 
     private func sideLabel(_ text: String) -> some View {

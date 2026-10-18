@@ -23,6 +23,8 @@ struct WatchPage: View {
     @State private var describing = false
     @State private var saving = false
     @State private var downloading = false
+    @State private var sharingFrom: Int?
+    @State private var shareLink: String?
     @State private var showComments = false
     @State private var comments: CommentListModel?
     @StateObject private var related = PagedModel(
@@ -83,6 +85,17 @@ struct WatchPage: View {
         }
         .sheet(isPresented: $saving) { if let saved { SaveSheet(video: saved) } }
         .sheet(isPresented: $downloading) { if let item = video.item { DownloadSheet(video: item) } }
+        // The share sheet opens once this one has gone, so it isn't put away with it.
+        .sheet(isPresented: Binding(get: { sharingFrom != nil }, set: { if !$0 { sharingFrom = nil } }), onDismiss: {
+            guard let link = shareLink else { return }
+            shareLink = nil
+            openShareSheet(for: link)
+        }) {
+            ShareFromSheet(seconds: sharingFrom ?? 0) { fromNow in
+                shareLink = fromNow ? "https://youtu.be/\(video.id)?t=\(sharingFrom ?? 0)" : "https://youtu.be/\(video.id)"
+                sharingFrom = nil
+            }
+        }
         .sheet(isPresented: $showComments) {
             if let comments {
                 CommentsSheet(list: comments)
@@ -170,46 +183,26 @@ struct WatchPage: View {
                     onLike: like,
                     onDislike: dislike
                 )
-                // Partway in, the person can share the moment they are at, as the link's start.
-                if let link = URL(string: "https://youtu.be/\(video.id)") {
-                    let now = Int(playback.position)
-                    if playback.id == video.id, !playback.live, now >= 10, let fromNow = URL(string: "https://youtu.be/\(video.id)?t=\(now)") {
-                        Menu {
-                            ShareLink("From \(durationText(Int64(now)))", item: fromNow)
-                            ShareLink("From the start", item: link)
-                        } label: {
-                            pill("arrowshape.turn.up.right", "Share", on: false)
-                        }
-                    } else {
-                        ShareLink(item: link) { pill("arrowshape.turn.up.right", "Share", on: false) }
-                    }
-                }
+                ActionPill(glyph: .share, label: "Share", action: shareVideo)
                 // A broadcast that is live now can only be watched, not kept.
                 if video.item?.isLive != true && !(playback.id == video.id && playback.live) {
-                    Button { downloading = true } label: {
-                        let state = downloads.label(video.id)
-                        pill(state.1 ? "checkmark.circle" : "arrow.down.to.line", state.0, on: state.1)
-                    }
-                    .buttonStyle(PressStyle())
+                    let state = downloads.label(video.id)
+                    ActionPill(glyph: .offline, label: state.0, on: state.1) { downloading = true }
                 }
-                Button { saving = true } label: {
-                    let kept = library.state.isInWatchLater(id: video.id) || library.state.myPlaylists.contains { $0.has(videoId: video.id) }
-                    pill(kept ? "bookmark.fill" : "bookmark", kept ? "Saved" : "Save", on: kept)
-                }
-                .buttonStyle(PressStyle())
+                let kept = library.state.isInWatchLater(id: video.id) || library.state.myPlaylists.contains { $0.has(videoId: video.id) }
+                ActionPill(glyph: kept ? .saveFilled : .save, label: kept ? "Saved" : "Save", on: kept) { saving = true }
             }
         }
     }
 
-    private func pill(_ symbol: String, _ label: String, on: Bool) -> some View {
-        HStack(spacing: 8) {
-            SwiftUI.Image(systemName: symbol).font(.system(size: 15, weight: .semibold))
-            Text(label).font(TextStyle.label)
+    /// Partway in, the person can share the moment they are at, as the link's start.
+    private func shareVideo() {
+        let now = Int(playback.position)
+        if playback.id == video.id, !playback.live, now >= 10 {
+            sharingFrom = now
+        } else {
+            openShareSheet(for: "https://youtu.be/\(video.id)")
         }
-        .foregroundStyle(on ? colors.accent : colors.text)
-        .padding(.horizontal, 14)
-        .frame(height: 40)
-        .background(on ? colors.accent.opacity(0.16) : colors.surface, in: Capsule())
     }
 
     private var saved: SavedVideo? { video.item.map { SavedVideo.Companion.shared.from(video: $0) } }
@@ -299,7 +292,7 @@ struct RatingPill: View {
         HStack(spacing: 0) {
             Button(action: onLike) {
                 HStack(spacing: 6) {
-                    SwiftUI.Image(systemName: liked ? "hand.thumbsup.fill" : "hand.thumbsup").font(.system(size: 15, weight: .semibold))
+                    LineIcon(liked ? .thumbUpFilled : .thumbUp, size: 18)
                     Text(likes ?? "Like").font(TextStyle.label)
                 }
                 .foregroundStyle(liked ? colors.accent : colors.text)
@@ -310,7 +303,7 @@ struct RatingPill: View {
             Rectangle().fill(colors.line).frame(width: 1, height: 22)
             Button(action: onDislike) {
                 HStack(spacing: 6) {
-                    SwiftUI.Image(systemName: disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown").font(.system(size: 15, weight: .semibold))
+                    LineIcon(disliked ? .thumbDownFilled : .thumbDown, size: 18)
                     if let dislikes { Text(dislikes).font(TextStyle.label) }
                 }
                 .foregroundStyle(disliked ? colors.accent : colors.text)
@@ -516,11 +509,11 @@ struct PlayerBox: View {
             Color.black.opacity(0.38)
             VStack {
                 HStack(spacing: 0) {
-                    if let minimize = actions.onMinimize { glyph("chevron.down", "Minimise", minimize) }
+                    if let minimize = actions.onMinimize { glyph(.down, "Minimise", minimize) }
                     Spacer()
                     AirPlayButton().frame(width: 44, height: 44)
-                    if let captions = actions.onCaptions { glyph("captions.bubble", actions.captionsOn ? "Captions off" : "Captions on", captions, on: actions.captionsOn) }
-                    if let settings = actions.onSettings { glyph("gearshape", "Settings", settings) }
+                    if let captions = actions.onCaptions { glyph(.captions, actions.captionsOn ? "Captions off" : "Captions on", captions, on: actions.captionsOn) }
+                    if let settings = actions.onSettings { glyph(.settings, "Settings", settings) }
                 }
                 Spacer()
                 HStack(spacing: 4) {
@@ -548,7 +541,7 @@ struct PlayerBox: View {
                         .buttonStyle(.plain)
                     }
                     if let full = actions.onFullscreen {
-                        glyph(fullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", fullscreen ? "Leave full screen" : "Full screen", full)
+                        glyph(fullscreen ? .exitFullscreen : .fullscreen, fullscreen ? "Leave full screen" : "Full screen", full)
                     }
                 }
                 .padding(.leading, 14)
@@ -560,47 +553,23 @@ struct PlayerBox: View {
             }
             .padding(.top, 4)
             HStack(spacing: 28) {
-                if let previous = actions.onPrevious {
-                    Button(action: previous) {
-                        SwiftUI.Image(systemName: "backward.end.fill")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 44, height: 44)
-                            .background(Color.black.opacity(0.45), in: Circle())
-                    }
-                    .accessibilityLabel("Previous")
-                }
+                if let previous = actions.onPrevious { RoundButton(.previous, label: "Previous", action: previous) }
                 if mine && !playback.loading {
-                    Button { playback.toggle() } label: {
-                        SwiftUI.Image(systemName: playback.playing ? "pause.fill" : "play.fill")
-                            .font(.system(size: 28, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 64, height: 64)
-                            .background(Color.black.opacity(0.45), in: Circle())
-                    }
-                    .accessibilityLabel(playback.playing ? "Pause" : "Play")
+                    RoundButton(playback.playing ? .pause : .play, label: playback.playing ? "Pause" : "Play", size: 64) { playback.toggle() }
                 }
-                if let next = actions.onNext {
-                    Button(action: next) {
-                        SwiftUI.Image(systemName: "forward.end.fill")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 44, height: 44)
-                            .background(Color.black.opacity(0.45), in: Circle())
-                    }
-                    .accessibilityLabel("Next video")
-                }
+                if let next = actions.onNext { RoundButton(.next, label: "Next video", action: next) }
             }
         }
     }
 
-    private func glyph(_ symbol: String, _ label: String, _ action: @escaping () -> Void, on: Bool = false) -> some View {
+    private func glyph(_ icon: Glyph, _ label: String, _ action: @escaping () -> Void, on: Bool = false) -> some View {
         Button(action: action) {
-            SwiftUI.Image(systemName: symbol)
-                .font(.system(size: 18, weight: .semibold))
+            LineIcon(icon, size: 22)
                 .foregroundStyle(on ? colors.accent : .white)
                 .frame(width: 44, height: 44)
+                .contentShape(Circle())
         }
+        .buttonStyle(.plain)
         .accessibilityLabel(label)
     }
 

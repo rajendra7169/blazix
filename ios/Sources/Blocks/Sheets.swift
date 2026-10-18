@@ -14,11 +14,11 @@ struct SaveSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Save to").font(TextStyle.heading).foregroundStyle(colors.text).padding(.horizontal, 20).padding(.vertical, 12)
-                row("clock", "Watch later", detail: nil, on: library.state.isInWatchLater(id: video.id)) {
+                row(.later, "Watch later", detail: nil, on: library.state.isInWatchLater(id: video.id)) {
                     library.store.toggleWatchLater(video: video)
                 }
                 ForEach(library.state.myPlaylists, id: \.id) { playlist in
-                    row("bookmark", playlist.name, detail: videosText(playlist.videos.count), on: playlist.has(videoId: video.id)) {
+                    row(.save, playlist.name, detail: videosText(playlist.videos.count), on: playlist.has(videoId: video.id)) {
                         library.store.toggleInPlaylist(id: playlist.id, video: video)
                     }
                 }
@@ -27,8 +27,8 @@ struct SaveSheet: View {
                     naming = true
                 } label: {
                     HStack(spacing: 16) {
-                        SwiftUI.Image(systemName: "plus")
-                            .font(.system(size: 16, weight: .bold))
+                        Text("+")
+                            .font(TextStyle.heading)
                             .foregroundStyle(colors.onAccent)
                             .frame(width: 36, height: 36)
                             .background(colors.accent, in: Circle())
@@ -50,10 +50,10 @@ struct SaveSheet: View {
         }
     }
 
-    private func row(_ symbol: String, _ title: String, detail: String?, on: Bool, action: @escaping () -> Void) -> some View {
+    private func row(_ glyph: Glyph, _ title: String, detail: String?, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 16) {
-                SwiftUI.Image(systemName: symbol)
+                LineIcon(glyph, size: 18)
                     .foregroundStyle(colors.accent)
                     .frame(width: 36, height: 36)
                     .background(colors.raised, in: Circle())
@@ -62,9 +62,12 @@ struct SaveSheet: View {
                     if let detail { Text(detail).font(TextStyle.caption).foregroundStyle(colors.muted) }
                 }
                 Spacer()
-                SwiftUI.Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 22))
-                    .foregroundStyle(on ? colors.accent : colors.faint)
+                ZStack {
+                    Circle().fill(on ? colors.accent : colors.raised)
+                    if on { LineIcon(.check, size: 16).foregroundStyle(colors.onAccent) }
+                }
+                .frame(width: 24, height: 24)
+                .accessibilityLabel(on ? "Saved here" : "Not saved here")
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)

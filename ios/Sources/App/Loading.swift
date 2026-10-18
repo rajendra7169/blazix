@@ -183,14 +183,13 @@ struct RowsSkeleton: View {
 /// A friendly empty screen: what would be here, and how it gets filled.
 struct EmptyStateView: View {
     @Environment(\.colors) private var colors
-    let symbol: String
+    let glyph: Glyph
     let title: String
     let help: String
 
     var body: some View {
         VStack(spacing: 10) {
-            SwiftUI.Image(systemName: symbol)
-                .font(.system(size: 26, weight: .medium))
+            LineIcon(glyph, size: 30)
                 .foregroundStyle(colors.accent)
                 .frame(width: 64, height: 64)
                 .background(colors.accent.opacity(0.14), in: Circle())

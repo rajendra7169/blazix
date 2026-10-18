@@ -233,7 +233,7 @@ private struct ChannelHome: View {
             ChannelShelf(shelf: shelf)
         }
         if channel.featured == nil && channel.sections.isEmpty {
-            EmptyStateView(symbol: "house", title: "Nothing on Home", help: "Look through the channel's other tabs.")
+            EmptyStateView(glyph: .home, title: "Nothing on Home", help: "Look through the channel's other tabs.")
         }
     }
 }
@@ -363,7 +363,7 @@ private struct ChannelTabItems: View {
             ShortsGrid(model: model)
         } else {
             PagedFeed(model: model) {
-                EmptyStateView(symbol: "tray", title: "Nothing here yet", help: "This tab of the channel is empty.")
+                EmptyStateView(glyph: .library, title: "Nothing here yet", help: "This tab of the channel is empty.")
             }
         }
     }
@@ -390,7 +390,7 @@ private struct ShortsGrid: View {
             } else if model.hasMore || model.loading {
                 Shimmer().frame(height: 6).clipShape(Capsule())
             } else if model.items.isEmpty {
-                EmptyStateView(symbol: "play.rectangle", title: "No short videos", help: "This channel hasn't made any yet.")
+                EmptyStateView(glyph: .shorts, title: "No short videos", help: "This channel hasn't made any yet.")
             }
         }
         .task { await model.start() }
@@ -496,7 +496,7 @@ private struct ChannelPosts: View {
             } else if model.hasMore || model.loading {
                 Shimmer().frame(height: 6).clipShape(Capsule())
             } else if model.posts.isEmpty {
-                EmptyStateView(symbol: "text.bubble", title: "No posts", help: "This channel hasn't posted anything yet.")
+                EmptyStateView(glyph: .comment, title: "No posts", help: "This channel hasn't posted anything yet.")
             }
         }
         .task { await model.start() }
@@ -642,7 +642,7 @@ private struct ChannelSearchResults: View {
 
     var body: some View {
         PagedFeed(model: model) {
-            EmptyStateView(symbol: "magnifyingglass", title: "Nothing here matches", help: "Try other words, or look through the channel's tabs.")
+            EmptyStateView(glyph: .search, title: "Nothing here matches", help: "Try other words, or look through the channel's tabs.")
         }
     }
 }

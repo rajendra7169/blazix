@@ -99,7 +99,6 @@ struct FeedRowView: View {
                     VideoRow(video: video) { open(.watch(video)) }
                 }
             }
-            .contextMenu { ItemMenu(video: video) }
         case .channel(let channel):
             Button { open(channel) } label: {
                 ChannelRow(
@@ -122,7 +121,7 @@ struct FeedRowView: View {
         case .two(let videos):
             HStack(alignment: .top, spacing: 12) {
                 ForEach(videos) { video in
-                    VideoTile(video: video) { open(.watch(video)) }.contextMenu { ItemMenu(video: video) }
+                    VideoTile(video: video) { open(.watch(video)) }
                 }
                 if videos.count == 1 { Color.clear.frame(maxWidth: .infinity) }
             }
@@ -140,7 +139,7 @@ struct ShortsStrip: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                SwiftUI.Image(systemName: "play.square.stack").foregroundStyle(colors.accent)
+                LineIcon(.shorts, size: 20).foregroundStyle(colors.accent)
                 Text("Shorts").font(TextStyle.title).foregroundStyle(colors.text)
             }
             // The strip scrolls from edge to edge, while its first tile keeps the page's margin.
@@ -285,7 +284,7 @@ struct ContinueRail: View {
 /// A pill with an icon and a word, such as Like or Save. It warms to the accent when on.
 struct ActionPill: View {
     @Environment(\.colors) private var colors
-    let symbol: String
+    let glyph: Glyph
     let label: String
     var on = false
     var enabled = true
@@ -295,7 +294,7 @@ struct ActionPill: View {
         let ink = !enabled ? colors.faint : on ? colors.accent : colors.text
         Button(action: action) {
             HStack(spacing: 8) {
-                SwiftUI.Image(systemName: symbol).font(.system(size: 15, weight: .semibold))
+                LineIcon(glyph, size: 18)
                 Text(label).font(TextStyle.label)
             }
             .foregroundStyle(ink)
@@ -312,7 +311,7 @@ struct ActionPill: View {
 /// A row in a list of places or settings: an icon, what it is, and an arrow.
 struct PlaceRow: View {
     @Environment(\.colors) private var colors
-    let symbol: String
+    let glyph: Glyph
     let title: String
     let detail: String?
     let action: () -> Void
@@ -320,8 +319,7 @@ struct PlaceRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                SwiftUI.Image(systemName: symbol)
-                    .font(.system(size: 16, weight: .medium))
+                LineIcon(glyph, size: 20)
                     .foregroundStyle(colors.accent)
                     .frame(width: 38, height: 38)
                     .background(colors.raised, in: Circle())
@@ -330,7 +328,7 @@ struct PlaceRow: View {
                     if let detail { Text(detail).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1) }
                 }
                 Spacer(minLength: 0)
-                SwiftUI.Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(colors.faint)
+                LineIcon(.forward, size: 18).foregroundStyle(colors.faint)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
@@ -397,33 +395,106 @@ extension LibraryState {
     }
 }
 
-/// What can be done with a video without opening it, from a long press: play
-/// it next, keep it for later, download it, share it, or say it isn't wanted.
-struct ItemMenu: View {
+/// What can be done with a video without opening it, from a long press: play it
+/// next, save it, download it, share it, or say it isn't wanted, which leaves it,
+/// or its whole channel, out of feeds on this phone.
+struct ItemMenuSheet: View {
+    private enum Step { case menu, save, download }
+
     @EnvironmentObject private var sheet: PlayerSheetModel
     @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var downloads: DownloadsModel
-    @EnvironmentObject private var prefs: PreferencesModel
+    @Environment(\.colors) private var colors
+    @Environment(\.dismiss) private var dismiss
     let video: VideoData
+    let onShare: () -> Void
+    @State private var step = Step.menu
 
     var body: some View {
-        Button { sheet.playNext(video) } label: { Label(sheet.video == nil ? "Play" : "Play next", systemImage: "text.line.first.and.arrowtriangle.forward") }
-        if let item = video.item {
-            Button { library.store.toggleWatchLater(video: SavedVideo.Companion.shared.from(video: item)) } label: {
-                Label(library.state.isInWatchLater(id: video.id) ? "Remove from Watch later" : "Watch later", systemImage: "clock")
+        switch step {
+        case .save:
+            if let item = video.item { SaveSheet(video: SavedVideo.Companion.shared.from(video: item)) }
+        case .download:
+            if let item = video.item { DownloadSheet(video: item) }
+        case .menu:
+            VStack(alignment: .leading, spacing: 0) {
+                Text(video.title).font(TextStyle.title).foregroundStyle(colors.text).lineLimit(2)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 6)
+                row(.next, sheet.video == nil ? "Play" : "Play next") {
+                    sheet.playNext(video)
+                    dismiss()
+                }
+                if video.item != nil {
+                    row(.save, "Save") { step = .save }
+                    row(.offline, "Download") { step = .download }
+                }
+                row(.share, "Share", action: onShare)
+                row(.close, "Not interested") {
+                    library.store.notInterested(id: video.id)
+                    dismiss()
+                }
+                if let channel = video.item?.channelId {
+                    row(.close, "Don't recommend \(video.channel ?? "this channel")") {
+                        library.store.dontRecommend(channelId: channel)
+                        dismiss()
+                    }
+                }
+                Spacer(minLength: 0)
             }
-            Button { downloads.downloads.add(video: item, maxHeight: prefs.current.downloadQuality.maxHeight?.int32Value ?? 0, audioOnly: false) } label: {
-                Label("Download", systemImage: "arrow.down.to.line")
+            .padding(.top, 24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(colors.surface)
+            .presentationDetents([.medium])
+            .presentationBackground(colors.surface)
+            .presentationDragIndicator(.visible)
+        }
+    }
+
+    private func row(_ glyph: Glyph, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 16) {
+                LineIcon(glyph, size: 20).foregroundStyle(colors.text)
+                Text(title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text).lineLimit(1)
+                Spacer(minLength: 0)
             }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
+            .contentShape(Rectangle())
         }
-        if let link = URL(string: "https://youtu.be/\(video.id)") {
-            ShareLink(item: link) { Label("Share", systemImage: "square.and.arrow.up") }
-        }
-        Button(role: .destructive) { library.store.notInterested(id: video.id) } label: { Label("Not interested", systemImage: "hand.raised") }
-        if let channel = video.item?.channelId {
-            Button(role: .destructive) { library.store.dontRecommend(channelId: channel) } label: {
-                Label("Don't recommend \(video.channel ?? "this channel")", systemImage: "nosign")
+        .buttonStyle(.plain)
+    }
+}
+
+extension View {
+    /// A long press opens the video's menu, as it does on every video in the app.
+    /// `open` is the card's own, so its tap can stand aside while the menu is up.
+    func holdsMenu(for video: VideoData, open: Binding<Bool>) -> some View {
+        modifier(HoldsMenu(video: video, open: open))
+    }
+}
+
+private struct HoldsMenu: ViewModifier {
+    let video: VideoData
+    @Binding var open: Bool
+    @State private var sharing = false
+
+    func body(content: Content) -> some View {
+        content
+            .simultaneousGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                open = true
+            })
+            .accessibilityAction(named: "More") { open = true }
+            // The share sheet opens once the menu has gone, so it isn't put away with it.
+            .sheet(isPresented: $open, onDismiss: {
+                guard sharing else { return }
+                sharing = false
+                openShareSheet(for: "https://youtu.be/\(video.id)")
+            }) {
+                ItemMenuSheet(video: video) {
+                    sharing = true
+                    open = false
+                }
             }
-        }
     }
 }

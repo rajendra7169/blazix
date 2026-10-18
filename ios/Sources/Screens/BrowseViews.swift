@@ -47,10 +47,10 @@ struct PlaylistView: View {
         }
         HStack(spacing: 8) {
             if videos.items.contains(where: { $0 is ItemVideo }) {
-                ActionPill(symbol: "play.fill", label: "Play all") { sheet.playAll(videos.items.compactMap { $0 as? ItemVideo }.map(VideoData.init)) }
+                ActionPill(glyph: .play, label: "Play all") { sheet.playAll(videos.items.compactMap { $0 as? ItemVideo }.map(VideoData.init)) }
             }
             let saved = library.state.isSaved(playlistId: playlist.id)
-            ActionPill(symbol: saved ? "bookmark.fill" : "bookmark", label: saved ? "Saved" : "Save", on: saved) {
+            ActionPill(glyph: saved ? .saveFilled : .save, label: saved ? "Saved" : "Save", on: saved) {
                 library.store.togglePlaylist(playlist: SavedPlaylist.Companion.shared.from(page: playlist))
             }
         }

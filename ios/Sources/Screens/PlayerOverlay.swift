@@ -200,8 +200,7 @@ struct PlayerOverlay: View {
                         playback.stop()
                         sheet.close()
                     } label: {
-                        SwiftUI.Image(systemName: "xmark")
-                            .font(.system(size: 12, weight: .bold))
+                        LineIcon(.close, size: 15)
                             .foregroundStyle(.white)
                             .frame(width: 28, height: 28)
                             .background(Color.black.opacity(0.55), in: Circle())
@@ -211,8 +210,7 @@ struct PlayerOverlay: View {
                 Spacer()
                 HStack {
                     Button { playback.toggle() } label: {
-                        SwiftUI.Image(systemName: playback.playing ? "pause.fill" : "play.fill")
-                            .font(.system(size: 12, weight: .bold))
+                        LineIcon(playback.playing ? .pause : .play, size: 14)
                             .foregroundStyle(.white)
                             .frame(width: 28, height: 28)
                             .background(Color.black.opacity(0.55), in: Circle())
@@ -249,23 +247,11 @@ struct PlayerOverlay: View {
                 }
                 .padding(.horizontal, 12)
                 Spacer(minLength: 0)
-                Button { playback.toggle() } label: {
-                    SwiftUI.Image(systemName: playback.playing ? "pause.fill" : "play.fill")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(colors.text)
-                        .frame(width: 44, height: 44)
-                }
-                .accessibilityLabel(playback.playing ? "Pause" : "Play")
-                Button {
+                IconButton(playback.playing ? .pause : .play, label: playback.playing ? "Pause" : "Play") { playback.toggle() }
+                IconButton(.close, label: "Close", tint: colors.muted) {
                     playback.stop()
                     sheet.close()
-                } label: {
-                    SwiftUI.Image(systemName: "xmark")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(colors.muted)
-                        .frame(width: 44, height: 44)
                 }
-                .accessibilityLabel("Close")
             }
             .padding(.leading, miniHeight * 16 / 9)
             if playback.duration > 0 {
