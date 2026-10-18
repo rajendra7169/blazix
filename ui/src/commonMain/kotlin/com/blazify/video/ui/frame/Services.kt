@@ -1,16 +1,21 @@
 package com.blazify.video.ui.frame
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.blazify.video.core.Engine
+import com.blazify.video.core.browse.Item
 import com.blazify.video.core.library.LibraryState
 import com.blazify.video.core.library.LibraryStore
 import com.blazify.video.core.look.AppearanceStore
 import com.blazify.video.ui.play.Playback
 
 /** What every screen needs from the platform: the engine, the stores and the player. */
+@Stable
 class Services(
     val engine: Engine,
     val appearance: AppearanceStore,
@@ -18,7 +23,10 @@ class Services(
     val playback: Playback,
     /** True where the system offers wallpaper colours (Android 12 and later). */
     val wallpaperAvailable: Boolean = false,
-)
+) {
+    /** The video opened last, which keeps playing in the mini player after its page is left. */
+    var watching: Item.Video? by mutableStateOf(null)
+}
 
 val LocalServices = staticCompositionLocalOf<Services> { error("BlazixApp provides the services") }
 

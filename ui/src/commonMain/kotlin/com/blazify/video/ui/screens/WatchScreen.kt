@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -50,12 +49,12 @@ import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.play.PlayerBox
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
-import kotlin.math.abs
 
 /**
  * A video's page: the player, what the video is, the person's own actions on
  * it, its channel, its description and what to watch next. It picks up where
- * the person stopped last time, and remembers where they are as they watch.
+ * the person stopped last time. Leaving the page keeps the video playing in
+ * the mini player.
  */
 @Composable
 fun WatchScreen(video: Item.Video, navigator: Navigator) {
@@ -71,29 +70,8 @@ fun WatchScreen(video: Item.Video, navigator: Navigator) {
     LaunchedEffect(id) {
         val before = services.library.current.history.firstOrNull { it.id == id }
         services.library.watched(SavedVideo.from(video))
+        services.watching = video
         playback.load(id, before?.takeIf { it.isUnfinished }?.positionSeconds ?: 0, loop = false)
-    }
-    // Notes where the person is every few seconds, and once more when they leave.
-    LaunchedEffect(id) {
-        var noted = -1L
-        playback.state.collect { now ->
-            if (now.id == id && now.durationMs > 0) {
-                val seconds = now.positionMs / 1000
-                if (abs(seconds - noted) >= 5) {
-                    noted = seconds
-                    services.library.progress(id, seconds, now.durationMs / 1000)
-                }
-            }
-        }
-    }
-    DisposableEffect(id) {
-        onDispose {
-            val now = playback.state.value
-            if (now.id == id) {
-                services.library.progress(id, now.positionMs / 1000, now.durationMs / 1000)
-                playback.pause()
-            }
-        }
     }
 
     val related = rememberPaged(
