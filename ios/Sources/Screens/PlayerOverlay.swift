@@ -52,8 +52,13 @@ struct PlayerOverlay: View {
                         sheet.slept()
                     }
                 }
-                .task(id: "\(video.id)|\(sheet.captions)") {
-                    lines = sheet.captions ? (((try? await Services.engine.captions.linesFor(id: video.id, language: "en")) ?? nil) ?? []) : []
+                // Captions, read once per video while they are on, in the language picked, set or the phone's.
+                .task(id: "\(video.id)|\(sheet.captions)|\(sheet.captionsLanguage(prefs.current))") {
+                    lines = []
+                    guard sheet.captions else { return }
+                    let language = sheet.captionsLanguage(prefs.current)
+                    let found = ((try? await Services.engine.captions.linesFor(id: video.id, language: language)) ?? nil) ?? []
+                    if !Task.isCancelled { lines = found }
                 }
                 .sheet(isPresented: $settings) { PlayerSettingsSheet() }
         }

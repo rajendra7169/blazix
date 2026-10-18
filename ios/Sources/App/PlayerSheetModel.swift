@@ -32,6 +32,8 @@ final class PlayerSheetModel: ObservableObject {
     @Published var replays: [Float] = []
     @Published var mostReplayed: [Double] = []
     @Published var captions = false
+    /// The language captions are shown in, chosen in the player; nil takes the setting, else the phone's own.
+    @Published var captionLanguage: String?
     @Published var looping = false
     @Published private(set) var sleep = SleepTimer.off
     @Published private(set) var sleepStarts = 0
@@ -160,4 +162,12 @@ final class PlayerSheetModel: ObservableObject {
     }
 
     func slept() { sleep = .off }
+
+    /// The language to show captions in: the one picked in the player, else the setting's, else the phone's own.
+    func captionsLanguage(_ prefs: Preferences) -> String {
+        captionLanguage ?? prefs.captionLanguage ?? phoneLanguage
+    }
 }
+
+/// The phone's own language as a code such as "en", for captions when none was picked.
+let phoneLanguage = Locale.current.language.languageCode?.identifier ?? "en"
