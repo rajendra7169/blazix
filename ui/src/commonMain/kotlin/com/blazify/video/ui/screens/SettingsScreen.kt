@@ -80,7 +80,13 @@ fun SettingsScreen(navigator: Navigator) {
                         picker = Picker("Double tap jumps", listOf(5, 10, 15, 30).map { Choice(it, "$it seconds", null) }, prefs.seekSeconds) { s -> update { it.copy(seekSeconds = s) } }
                     }
                     ValueRow("When you leave the app", LEAVE.first { it.value == prefs.onLeave }.title) {
-                        picker = Picker("When you leave the app", LEAVE, prefs.onLeave) { a -> update { it.copy(onLeave = a) } }
+                        picker = Picker("When you leave the app", LEAVE, prefs.onLeave) { a ->
+                            update { it.copy(onLeave = a) }
+                            if (a == LeaveAction.Popup && services.popupAllowed?.invoke() == false) services.allowPopup()
+                        }
+                    }
+                    if (prefs.onLeave == LeaveAction.Popup && services.popupAllowed?.invoke() == false) {
+                        ValueRow("Allow the popup player", "Open") { services.allowPopup() }
                     }
                 }
             }
