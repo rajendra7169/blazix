@@ -115,6 +115,7 @@ class MainActivity : ComponentActivity() {
                             fullscreen = ::fullscreen,
                             popupAllowed = { PopupService.allowed(this) },
                             allowPopup = ::allowPopup,
+                            downloads = app.downloads,
                             meteredNetwork = { (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered },
                         )
                     }

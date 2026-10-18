@@ -6,6 +6,7 @@ import com.blazify.video.core.account.AccountStore
 import com.blazify.video.core.library.LibraryStore
 import com.blazify.video.core.look.AppearanceStore
 import com.blazify.video.core.settings.PreferencesStore
+import com.blazify.video.core.video.PlaybackWish
 
 /**
  * What lives as long as the app does, not just a screen: the engine, the
@@ -19,6 +20,19 @@ class BlazixApplication : Application() {
     val library by lazy { LibraryStore() }
     val preferences by lazy { PreferencesStore() }
     val playback by lazy { ExoPlayback(this, engine, preferences) }
+
+    /** Downloads, in the app's own folder, at what this device plays and the download settings ask for. */
+    val downloads by lazy {
+        engine.downloads(java.io.File(filesDir, "downloads").path) {
+            PlaybackWish(videoCodecs = deviceVideoCodecs(), decodeLimits = deviceDecodeLimits())
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Downloads keep going with the app closed, with their progress in a notification.
+        DownloadService.follow(this)
+    }
 }
 
 /** The app's long-lived parts, from any Android component. */

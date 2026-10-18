@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.util.Log
+import java.io.File
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -15,6 +16,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -23,6 +25,7 @@ import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.compose.ContentFrame
 import com.blazify.video.core.Engine
+import com.blazify.video.core.download.LocalMedia
 import com.blazify.video.core.service.Resolution
 import com.blazify.video.core.settings.PreferencesStore
 import com.blazify.video.core.video.FormatChoice
@@ -170,6 +173,11 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         player.clearMediaItems()
         playing = null
         current.value = PlayerState(id = id, loading = true, speed = now.speed, muted = now.muted)
+        // Downloaded videos play from the device, with no connection.
+        context.app.downloads.local(id)?.let { local ->
+            playLocal(id, local, startSeconds * 1000)
+            return
+        }
         loading = scope.launch {
             when (val resolution = find(id).await()) {
                 is Resolution.Playable -> {
@@ -215,6 +223,36 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         player.setMediaSource(source, positionMs)
         player.prepare()
         player.playWhenReady = true
+    }
+
+    private fun playLocal(id: String, local: LocalMedia, positionMs: Long) {
+        val item = context.app.downloads.state(id)
+        val files = DefaultDataSource.Factory(context)
+        val progressive = ProgressiveMediaSource.Factory(files)
+        val about = MediaMetadata.Builder()
+            .setTitle(item?.title)
+            .setArtist(item?.channelName)
+            .setArtworkUri(item?.picture?.let(Uri::parse))
+            .build()
+
+        fun source(path: String): MediaSource =
+            progressive.createMediaSource(MediaItem.Builder().setUri(Uri.fromFile(File(path))).setMediaId(id).setMediaMetadata(about).build())
+
+        val source = local.videoFile?.let { MergingMediaSource(source(it), source(local.audioFile)) } ?: source(local.audioFile)
+        player.setMediaSource(source, positionMs)
+        player.prepare()
+        player.playWhenReady = true
+        current.update {
+            it.copy(
+                title = item?.title,
+                channelName = item?.channelName,
+                durationMs = (item?.lengthSeconds ?: 0) * 1000,
+                qualities = listOfNotNull(item?.height?.takeIf { h -> h > 0 }),
+                quality = item?.height?.takeIf { h -> h > 0 },
+                qualityPicked = true,
+                loading = false,
+            )
+        }
     }
 
     override fun setQuality(height: Int?) {
