@@ -1,13 +1,19 @@
 package com.blazify.video.ui.theme
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -16,34 +22,51 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.blazify.video.core.look.Appearance
+import com.blazify.video.core.look.MotionLevel
+import com.blazify.video.core.look.Palette
 import com.blazify.video.ui.resources.Res
 import com.blazify.video.ui.resources.bricolage_grotesque
 import com.blazify.video.ui.resources.instrument_sans
 import org.jetbrains.compose.resources.Font
 
 /**
- * Blazix's colours. The same values live in the iPhone app's Theme.swift, so
- * both apps look the same; change them together.
+ * The colours to draw with, from the shared engine's palette. Every component
+ * takes its colours from here, never from a literal, so light, dark, pure
+ * black and dynamic colour reach everything at once.
  */
 @Immutable
 data class BlazixColors(
-    /** The screen behind everything. */
-    val ground: Color = Color(0xFF0A0A0B),
-    /** Cards and fields. */
-    val surface: Color = Color(0xFF161618),
-    /** Things that sit on a card: chips, the mini player. */
-    val raised: Color = Color(0xFF1E1E21),
-    val line: Color = Color(0xFF2A2A2E),
-    val text: Color = Color(0xFFF3EFE8),
-    /** Secondary text. Still 7:1 against the ground. */
-    val muted: Color = Color(0xFFA39E96),
-    val faint: Color = Color(0xFF7C7770),
-    /** The one accent: ember. */
-    val accent: Color = Color(0xFFFF8A3D),
-    /** Text and icons placed on the accent. */
-    val onAccent: Color = Color(0xFF1A0E05),
-    val good: Color = Color(0xFF4CC38A),
-)
+    val ground: Color,
+    val surface: Color,
+    val raised: Color,
+    val line: Color,
+    val bar: Color,
+    val text: Color,
+    val muted: Color,
+    val faint: Color,
+    val accent: Color,
+    val onAccent: Color,
+    val good: Color,
+    /** Behind labels on pictures; dark in both modes. */
+    val scrim: Color,
+    val isDark: Boolean,
+) {
+    /** Text on a scrim, which is always light because the scrim is always dark. */
+    val onScrim: Color get() = ON_SCRIM
+
+    companion object {
+        private val ON_SCRIM = Color(0xFFF3EFE8)
+
+        fun of(palette: Palette) = BlazixColors(
+            ground = Color(palette.ground), surface = Color(palette.surface), raised = Color(palette.raised),
+            line = Color(palette.line), bar = Color(palette.bar), text = Color(palette.text),
+            muted = Color(palette.muted), faint = Color(palette.faint), accent = Color(palette.accent),
+            onAccent = Color(palette.onAccent), good = Color(palette.good), scrim = Color(palette.scrim),
+            isDark = palette.isDark,
+        )
+    }
+}
 
 @Immutable
 data class BlazixType(
@@ -77,14 +100,23 @@ object BlazixMotion {
     const val ENTER_MS = 550
     /** Each item in a list starts this much after the one before it. */
     const val STAGGER_MS = 50
+    /** How long colours take to glide to a new theme, such as a new video's artwork. */
+    const val RECOLOR_MS = 600
 }
 
-private val LocalColors = staticCompositionLocalOf { BlazixColors() }
+private val LocalColors = staticCompositionLocalOf<BlazixColors> { error("BlazixTheme is missing") }
 private val LocalType = staticCompositionLocalOf<BlazixType> { error("BlazixTheme is missing") }
+private val LocalAppearance = staticCompositionLocalOf { Appearance() }
 
 object Blazix {
     val colors: BlazixColors @Composable get() = LocalColors.current
     val type: BlazixType @Composable get() = LocalType.current
+
+    /** Every look-and-feel choice, for components with more than one style. */
+    val appearance: Appearance @Composable get() = LocalAppearance.current
+
+    /** Whether things may move, and how much. */
+    val motion: MotionLevel @Composable get() = LocalAppearance.current.motion
 }
 
 /**
@@ -115,20 +147,53 @@ private fun blazixType(colors: BlazixColors): BlazixType {
     )
 }
 
+/** Every colour of [target], gliding to new values instead of jumping. */
 @Composable
-fun BlazixTheme(colors: BlazixColors = BlazixColors(), content: @Composable () -> Unit) {
-    val type = blazixType(colors)
-    val material = darkColorScheme(
-        primary = colors.accent,
-        onPrimary = colors.onAccent,
-        background = colors.ground,
-        onBackground = colors.text,
-        surface = colors.surface,
-        onSurface = colors.text,
-        surfaceVariant = colors.raised,
-        onSurfaceVariant = colors.muted,
-        outline = colors.line,
+private fun animated(target: BlazixColors, motion: MotionLevel): BlazixColors {
+    val spec = tween<Color>(if (motion == MotionLevel.Off) 0 else BlazixMotion.RECOLOR_MS, easing = BlazixMotion.easeOut)
+    @Composable
+    fun glide(color: Color) = animateColorAsState(color, spec, label = "recolor").value
+    return BlazixColors(
+        ground = glide(target.ground), surface = glide(target.surface), raised = glide(target.raised),
+        line = glide(target.line), bar = glide(target.bar), text = glide(target.text), muted = glide(target.muted),
+        faint = glide(target.faint), accent = glide(target.accent), onAccent = glide(target.onAccent),
+        good = glide(target.good), scrim = target.scrim, isDark = target.isDark,
     )
+}
+
+/**
+ * The theme for everything inside it, built from [appearance]. [artworkSeed]
+ * is the colour picked from what is playing and [wallpaperSeed] the system's,
+ * when the platform has one; either may be null.
+ */
+@Composable
+fun BlazixTheme(
+    appearance: Appearance = Appearance(),
+    artworkSeed: Int? = null,
+    wallpaperSeed: Int? = null,
+    systemIsDark: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit,
+) {
+    val palette = remember(appearance, artworkSeed, wallpaperSeed, systemIsDark) {
+        appearance.palette(systemIsDark, artworkSeed, wallpaperSeed)
+    }
+    val colors = animated(BlazixColors.of(palette), appearance.motion)
+    val type = blazixType(colors)
+
+    val material = if (colors.isDark) {
+        darkColorScheme(
+            primary = colors.accent, onPrimary = colors.onAccent, background = colors.ground, onBackground = colors.text,
+            surface = colors.surface, onSurface = colors.text, surfaceVariant = colors.raised,
+            onSurfaceVariant = colors.muted, outline = colors.line,
+        )
+    } else {
+        lightColorScheme(
+            primary = colors.accent, onPrimary = colors.onAccent, background = colors.ground, onBackground = colors.text,
+            surface = colors.surface, onSurface = colors.text, surfaceVariant = colors.raised,
+            onSurfaceVariant = colors.muted, outline = colors.line,
+        )
+    }
+
     // Material's own components (buttons, fields, dialogs) use the same families.
     val base = Typography()
     fun TextStyle.sans() = copy(fontFamily = type.sansFamily)
@@ -141,7 +206,7 @@ fun BlazixTheme(colors: BlazixColors = BlazixColors(), content: @Composable () -
         bodyLarge = base.bodyLarge.sans(), bodyMedium = base.bodyMedium.sans(), bodySmall = base.bodySmall.sans(),
         labelLarge = base.labelLarge.sans(), labelMedium = base.labelMedium.sans(), labelSmall = base.labelSmall.sans(),
     )
-    CompositionLocalProvider(LocalColors provides colors, LocalType provides type) {
+    CompositionLocalProvider(LocalColors provides colors, LocalType provides type, LocalAppearance provides appearance) {
         MaterialTheme(colorScheme = material, typography = typography, content = content)
     }
 }

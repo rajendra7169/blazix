@@ -27,7 +27,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -52,7 +51,7 @@ private val ITEMS = listOf(
 /** The five tabs. The chosen one turns ember and grows a soft pill behind its icon. */
 @Composable
 fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().background(Color(0xFF0F0F11))) {
+    Column(modifier.fillMaxWidth().background(Blazix.colors.bar)) {
         HorizontalDivider(color = Blazix.colors.raised)
         Row(
             Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).height(68.dp),

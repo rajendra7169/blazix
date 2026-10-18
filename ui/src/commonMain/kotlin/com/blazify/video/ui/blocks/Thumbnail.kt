@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -66,7 +65,7 @@ fun Thumbnail(
         corner?.let { Label(it, Modifier.align(Alignment.BottomEnd).padding(8.dp, 8.dp, 8.dp, if (progress != null) 12.dp else 8.dp)) }
         badge?.let { Label(it, Modifier.align(Alignment.TopStart).padding(8.dp)) }
         if (progress != null) {
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.Black.copy(alpha = 0.55f))) {
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Blazix.colors.scrim)) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f)).background(Blazix.colors.accent))
             }
         }
@@ -79,12 +78,12 @@ fun Thumbnail(
 fun Label(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        color = Blazix.colors.text,
+        color = Blazix.colors.onScrim,
         fontSize = 12.sp,
         fontWeight = FontWeight.SemiBold,
         fontFamily = Blazix.type.sansFamily,
         modifier = modifier
-            .background(Color(0xD90A0A0B), RoundedCornerShape(6.dp))
+            .background(Blazix.colors.scrim, RoundedCornerShape(6.dp))
             .padding(horizontal = 7.dp, vertical = 2.dp),
     )
 }
