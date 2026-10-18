@@ -160,6 +160,26 @@ struct FeedSkeleton: View {
     }
 }
 
+/// The shape of `rows` videos in a list, picture on the left and words on the right, while they load.
+struct RowsSkeleton: View {
+    var rows = 3
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(0..<rows, id: \.self) { _ in
+                HStack(alignment: .top, spacing: 12) {
+                    Shimmer().frame(width: 160, height: 90).clipShape(RoundedRectangle(cornerRadius: Corners.small, style: .continuous))
+                    VStack(alignment: .leading, spacing: 8) {
+                        Shimmer().frame(height: 14).clipShape(Capsule())
+                        Shimmer().frame(width: 100, height: 12).clipShape(Capsule())
+                    }
+                    .padding(.top, 2)
+                }
+            }
+        }
+    }
+}
+
 /// A friendly empty screen: what would be here, and how it gets filled.
 struct EmptyStateView: View {
     @Environment(\.colors) private var colors

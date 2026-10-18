@@ -79,6 +79,28 @@ class HomeFeed internal constructor(
     }
 
     /**
+     * A few videos picked for the person, for the top of Explore: the service's own picks for someone
+     * signed in, then videos like the ones they watched lately, taken in turn so no one video fills the
+     * list, leaving out short videos and what they have already watched. Someone who has watched nothing
+     * yet gets the first videos from the topic pages.
+     */
+    suspend fun picks(library: LibraryState, count: Int = PICKS): List<Item.Video> = coroutineScope {
+        val account = if (signedIn()) async { browsePage("FEwhat_to_watch")?.items.orEmpty().filterIsInstance<Item.Video>() } else null
+        val recent = library.history.filter { !it.isShort && it.title.isNotBlank() }.distinctBy { it.channelId ?: it.id }.take(PICK_SOURCES)
+        val related = recent.map { seen ->
+            async { VideoId.of(seen.id)?.let { videos.get(it) }?.related?.items.orEmpty().filterIsInstance<Item.Video>() }
+        }
+        val watched = library.history.mapTo(HashSet()) { it.id }
+        val fitting = { video: Item.Video -> !video.isShort && video.id.value !in watched }
+        val liked = (account?.await().orEmpty() + roundRobin(related.awaitAll())).filter(fitting).distinctBy { it.id }
+        if (liked.size >= count) return@coroutineScope liked.take(count)
+        val topical = HOME_TOPICS.map { topic ->
+            async { topics.get(topic)?.firstOrNull()?.items.orEmpty().filterIsInstance<Item.Video>() }
+        }
+        (liked + roundRobin(topical.awaitAll()).filter(fitting)).distinctBy { it.id }.take(count)
+    }
+
+    /**
      * The signed-in person's own home feed, the same one the service's app
      * shows them, a page at a time. Null when no one is signed in or the
      * service didn't answer.
@@ -106,6 +128,8 @@ class HomeFeed internal constructor(
         const val RECENT_POOL = 12
         const val TOPIC_POOL = 3
         const val FOLLOWED_CHANNELS = 8
+        const val PICKS = 7
+        const val PICK_SOURCES = 4
         val HOME_TOPICS = listOf(Topic.Music, Topic.News, Topic.Learning, Topic.Sports, Topic.Live)
     }
 }

@@ -97,7 +97,7 @@ extension VideoData {
     /// A video from the engine, as the cards and rows show it.
     init(_ video: ItemVideo) {
         let id = "\(video.id)"
-        let meta = [video.viewsText, video.publishedText].compactMap { $0 }.filter { !$0.isEmpty }
+        let meta = [video.viewsText.map(viewsWords), video.publishedText].compactMap { $0 }.filter { !$0.isEmpty }
         self.init(
             id: id,
             title: video.title,
@@ -109,6 +109,12 @@ extension VideoData {
         )
         item = video
     }
+}
+
+/// Some lists give a bare count such as "22M": it reads as "22M views", as the others say.
+func viewsWords(_ text: String) -> String {
+    let trimmed = text.trimmingCharacters(in: .whitespaces)
+    return trimmed.range(of: #"^[\d.,]+\s*[KMB]?$"#, options: .regularExpression) != nil ? "\(trimmed) views" : text
 }
 
 /// 465 as "7:45", 3723 as "1:02:03".

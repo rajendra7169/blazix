@@ -273,15 +273,28 @@ private let features: [(SearchFeature, String)] = [
     (SearchFeature.vr180, "VR180"),
 ]
 
-/// Before searching: recent searches and the topic pages as tiles.
+/// Before searching: videos picked for the person, recent searches and the topic pages as tiles.
 private struct BrowseView: View {
     @Environment(\.open) private var open
+    @EnvironmentObject private var library: LibraryModel
     let recent: [String]
     let pick: (String) -> Void
+    /// Seven videos picked for the person; nil while they are found, empty when there are none.
+    @State private var picks: [VideoData]?
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
+                if picks?.isEmpty != true {
+                    SectionHeader(title: "You may like").padding(.top, 8)
+                    if let picks {
+                        ForEach(picks) { video in
+                            VideoRow(video: video) { if let item = video.item { open(item) } }
+                        }
+                    } else {
+                        RowsSkeleton(rows: 7)
+                    }
+                }
                 if !recent.isEmpty {
                     SectionHeader(title: "Recent searches").padding(.top, 8)
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -307,6 +320,11 @@ private struct BrowseView: View {
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
+        }
+        // Found again when the person has watched something new.
+        .task(id: library.state.history.first?.id) {
+            let found = (try? await Services.engine.home.picks(library: library.state, count: 7)) ?? []
+            picks = found.map { VideoData($0) }
         }
     }
 }

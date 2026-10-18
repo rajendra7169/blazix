@@ -14,9 +14,14 @@ fun durationText(seconds: Long): String {
 
 /** The line under a video's title: channel, views and when, whichever are known. */
 fun Item.Video.metaLine(withChannel: Boolean = true): String =
-    listOfNotNull(channelName.takeIf { withChannel }, viewsText, publishedText)
+    listOfNotNull(channelName.takeIf { withChannel }, viewsText?.let(::viewsWords), publishedText)
         .filter { it.isNotBlank() }
         .joinToString(" · ")
+
+/** Some lists give a bare count such as "22M": it reads as "22M views", as the others say. */
+internal fun viewsWords(text: String): String = if (BARE_COUNT.matches(text.trim())) "${text.trim()} views" else text
+
+private val BARE_COUNT = Regex("""[\d.,]+\s*[KMB]?""")
 
 /** The picture to show for a video, the largest one offered. */
 val Item.Video.picture: String? get() = thumbnails.firstOrNull()?.url

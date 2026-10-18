@@ -82,7 +82,9 @@ import com.blazify.video.ui.blocks.EmptyState
 import com.blazify.video.ui.blocks.IconButton
 import com.blazify.video.ui.blocks.Load
 import com.blazify.video.ui.blocks.PrimaryButton
+import com.blazify.video.ui.blocks.RowsSkeleton
 import com.blazify.video.ui.blocks.SectionHeader
+import com.blazify.video.ui.blocks.VideoRow
 import com.blazify.video.ui.blocks.bakedCorners
 import com.blazify.video.ui.blocks.bakesCorners
 import com.blazify.video.ui.blocks.pagedFeed
@@ -367,7 +369,25 @@ private val FEATURES = listOf(
 @Composable
 private fun Browse(recent: List<String>, onPick: (String) -> Unit, navigator: Navigator) {
     val list = rememberKept("browse-list") { LazyListState() }
+    val services = services
+    // Seven videos picked for the person, found again when they have watched something new.
+    val newest = rememberLibrary().history.firstOrNull()?.id
+    val picks = rememberLoad("picks", newest) { services.engine.home.picks(services.library.current).takeIf { it.isNotEmpty() } }
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        when (val state = picks.state) {
+            Load.Loading -> {
+                item("picks-title") { SectionHeader("You may like", Modifier.padding(top = 8.dp)) }
+                item("picks-loading") { RowsSkeleton(PICKS) }
+            }
+            is Load.Ready -> {
+                item("picks-title") { SectionHeader("You may like", Modifier.padding(top = 8.dp)) }
+                items(state.value, key = { "pick:${it.id.value}" }) { video ->
+                    VideoRow(video, { navigator.open(video) }, Modifier.animateItem())
+                }
+            }
+            // Nothing to pick from right now: the topics and searches are still here.
+            Load.Failed -> Unit
+        }
         if (recent.isNotEmpty()) {
             item("recent-title") { SectionHeader("Recent searches", Modifier.padding(top = 8.dp)) }
             item("recent") {
@@ -388,6 +408,9 @@ private fun Browse(recent: List<String>, onPick: (String) -> Unit, navigator: Na
         }
     }
 }
+
+/** How many videos "You may like" shows. */
+private const val PICKS = 7
 
 /**
  * A topic as a tile: its own colour, its name, and three of today's videos

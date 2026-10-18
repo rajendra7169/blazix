@@ -18,6 +18,7 @@ enum class Topic(val title: String, internal val browseId: String, val argb: Lon
     Learning("Learning", "UCtFRv9O2AHqOZjjynzrv-xg", 0xFFF4511E),
     Gaming("Gaming", "UCOpNcN46UbXVtpKMrmU4Abg", 0xFF3949AB),
     Fashion("Fashion & beauty", "UCrpQ4p1Ql_hG8rKXIKM1MOQ", 0xFFD81B60),
+    Vr("360° & VR", "UCzuqhhs6NWbgTzMuM09WKDQ", 0xFF00897B),
 }
 
 /**

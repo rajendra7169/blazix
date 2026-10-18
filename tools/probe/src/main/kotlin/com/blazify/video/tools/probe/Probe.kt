@@ -67,6 +67,7 @@ fun main(args: Array<String>) = runBlocking {
     if (args.firstOrNull() == "shorts") return@runBlocking shorts(args.drop(1).joinToString(" "))
     if (args.firstOrNull() == "suggest") return@runBlocking suggest(args.drop(1).joinToString(" "))
     if (args.firstOrNull() == "home") return@runBlocking home(args.getOrNull(1), args.getOrNull(2))
+    if (args.firstOrNull() == "picks") return@runBlocking picks(args.getOrNull(1))
     if (args.firstOrNull() == "through") return@runBlocking through(args.getOrNull(1).orEmpty(), args.getOrNull(2).orEmpty())
     val id = args.firstOrNull()?.let(VideoId::fromLink) ?: run {
         System.err.println("Give a video link or id.")
@@ -292,6 +293,16 @@ private suspend fun shorts(query: String) {
 private suspend fun suggest(typed: String) {
     val engine = Engine()
     println(engine.suggestions.of(typed))
+    engine.close()
+}
+
+private suspend fun picks(videoId: String?) {
+    val engine = Engine()
+    val library = LibraryState(history = listOfNotNull(videoId?.let { SavedVideo(it, "the video given") }))
+    val started = System.currentTimeMillis()
+    val picks = engine.home.picks(library)
+    println("${picks.size} picks in ${System.currentTimeMillis() - started} ms")
+    picks.forEach { println("  ${it.id.value} · ${it.title.take(50)} · ${it.channelName} · ${it.viewsText} · thumbnail ${it.thumbnails.firstOrNull() != null}") }
     engine.close()
 }
 

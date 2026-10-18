@@ -8,7 +8,7 @@ enum Services {
 }
 
 /// The topic pages, in the order the chips and tiles show them.
-let allTopics: [Topic] = [Topic.music, Topic.news, Topic.sports, Topic.live, Topic.learning, Topic.gaming, Topic.fashion]
+let allTopics: [Topic] = [Topic.music, Topic.news, Topic.sports, Topic.live, Topic.learning, Topic.gaming, Topic.fashion, Topic.vr]
 
 /// Home: what to pick up again, then shelves made from what the person watched
 /// and follows, and today's topic pages. The chips switch to one topic.
