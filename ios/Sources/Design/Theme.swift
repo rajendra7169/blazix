@@ -22,6 +22,9 @@ struct ThemeColors: Equatable {
     /// Behind labels on pictures; dark in both modes.
     var scrim: Color
     var isDark: Bool
+    /// How big the words are, carried with the colours so every view that draws
+    /// with them is drawn again when the size changes.
+    var textScale: CGFloat = 1
 
     /// Text on a scrim, which is always light because the scrim is always dark.
     var onScrim: Color { Color(hex: 0xF3EFE8) }
@@ -92,6 +95,10 @@ extension Color {
 /// Bricolage Grotesque for display, Instrument Sans for everything else. Both
 /// are variable fonts, so a weight is a position on the font's weight axis.
 enum Typeface {
+    /// How big the words are, from the look and feel: 1 is the size the app was drawn for.
+    static var scale: CGFloat = 1
+    private static var made: [String: Font] = [:]
+
     static func display(_ size: CGFloat, weight: CGFloat = 700) -> Font {
         font("Bricolage Grotesque", size: size, weight: weight)
     }
@@ -104,26 +111,31 @@ enum Typeface {
     private static let weightAxis = NSNumber(value: 0x7767_6874)
 
     private static func font(_ family: String, size: CGFloat, weight: CGFloat) -> Font {
+        let scaled = (size * scale).rounded(.toNearestOrEven)
+        let key = "\(family)|\(scaled)|\(weight)"
+        if let known = made[key] { return known }
         let descriptor = UIFontDescriptor(fontAttributes: [
             .family: family,
             UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [weightAxis: weight],
         ])
-        return Font(UIFont(descriptor: descriptor, size: size))
+        let font = Font(UIFont(descriptor: descriptor, size: scaled))
+        made[key] = font
+        return font
     }
 }
 
 /// The text styles, matching the shared Kotlin theme's.
 enum TextStyle {
     /// The wordmark and screen titles.
-    static let display = Typeface.display(28)
+    static var display: Font { Typeface.display(28) }
     /// Section headings.
-    static let heading = Typeface.display(20)
+    static var heading: Font { Typeface.display(20) }
     /// Video titles and row titles.
-    static let title = Typeface.sans(15, weight: 600)
-    static let body = Typeface.sans(14)
+    static var title: Font { Typeface.sans(15, weight: 600) }
+    static var body: Font { Typeface.sans(14) }
     /// Channel names, view counts, small print.
-    static let caption = Typeface.sans(12)
-    static let label = Typeface.sans(13, weight: 600)
+    static var caption: Font { Typeface.sans(12) }
+    static var label: Font { Typeface.sans(13, weight: 600) }
 }
 
 enum Corners {

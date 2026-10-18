@@ -416,7 +416,22 @@ struct PlayerBox: View {
                     .transition(.opacity)
             }
             if controls && !(mine && playback.problem != nil) {
-                controlsLayer(mine).transition(.opacity)
+                PlayerControls(
+                    position: mine ? playback.position : 0,
+                    duration: mine ? playback.duration : 0,
+                    playing: mine && playback.playing,
+                    loading: !mine || playback.loading,
+                    live: mine && playback.live,
+                    actions: actions,
+                    fullscreen: fullscreen,
+                    segments: segments,
+                    chapters: chapters,
+                    replays: replays,
+                    mostReplayed: mostReplayed,
+                    onToggle: { playback.toggle() },
+                    onSeek: { playback.seek(to: $0) }
+                )
+                .transition(.opacity)
             }
             }
         }
@@ -504,75 +519,6 @@ struct PlayerBox: View {
             }
     }
 
-    private func controlsLayer(_ mine: Bool) -> some View {
-        ZStack {
-            Color.black.opacity(0.38)
-            VStack {
-                HStack(spacing: 0) {
-                    if let minimize = actions.onMinimize { glyph(.down, "Minimise", minimize) }
-                    Spacer()
-                    AirPlayButton().frame(width: 44, height: 44)
-                    if let captions = actions.onCaptions { glyph(.captions, actions.captionsOn ? "Captions off" : "Captions on", captions, on: actions.captionsOn) }
-                    if let settings = actions.onSettings { glyph(.settings, "Settings", settings) }
-                }
-                Spacer()
-                HStack(spacing: 4) {
-                    if mine && playback.live {
-                        LivePill()
-                    } else {
-                        let now = durationText(Int64(mine ? playback.position : 0))
-                        let chapter = chapters.last { Double($0.startMs) / 1000 <= playback.position }?.title
-                        Text((mine && playback.duration > 0 ? "\(now) / \(durationText(Int64(playback.duration)))" : now) + (chapter.map { "  ·  \($0)" } ?? ""))
-                            .font(TextStyle.label)
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                    }
-                    Spacer()
-                    // The next moment viewers replay most, a tap away.
-                    if mine, !playback.live, let peak = mostReplayed.first(where: { $0 > playback.position + 5 }) {
-                        Button { playback.seek(to: peak - 2) } label: {
-                            Text("Most replayed ▸")
-                                .font(Typeface.sans(12, weight: 600))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(Color.white.opacity(0.16), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    if let full = actions.onFullscreen {
-                        glyph(fullscreen ? .exitFullscreen : .fullscreen, fullscreen ? "Leave full screen" : "Full screen", full)
-                    }
-                }
-                .padding(.leading, 14)
-                if mine && playback.live {
-                    Spacer().frame(height: 12)
-                } else {
-                    SeekBar(position: mine ? playback.position : 0, duration: mine ? playback.duration : 0, segments: segments, chapters: chapters, replays: replays) { playback.seek(to: $0) }
-                }
-            }
-            .padding(.top, 4)
-            HStack(spacing: 28) {
-                if let previous = actions.onPrevious { RoundButton(.previous, label: "Previous", action: previous) }
-                if mine && !playback.loading {
-                    RoundButton(playback.playing ? .pause : .play, label: playback.playing ? "Pause" : "Play", size: 64) { playback.toggle() }
-                }
-                if let next = actions.onNext { RoundButton(.next, label: "Next video", action: next) }
-            }
-        }
-    }
-
-    private func glyph(_ icon: Glyph, _ label: String, _ action: @escaping () -> Void, on: Bool = false) -> some View {
-        Button(action: action) {
-            LineIcon(icon, size: 22)
-                .foregroundStyle(on ? colors.accent : .white)
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-    }
-
     private func skip(_ seconds: Int) {
         guard playback.id == id, playback.duration > 0 else { return }
         playback.seek(to: min(max(playback.position + Double(seconds), 0), playback.duration))
@@ -592,28 +538,184 @@ struct AirPlayButton: UIViewRepresentable {
     func updateUIView(_ view: AVRoutePickerView, context: Context) {}
 }
 
-/// Where the video is: a slim bar that thickens under the finger, with the
-/// parts viewers marked to skip. Tap anywhere on it to jump there, or drag.
+/// The controls over the picture, laid out in the style the look and feel chose: big
+/// round buttons in the middle, one row along the bottom as on a cinema screen, or only
+/// play and the bar. The player and the Look & feel previews both draw this, so a
+/// preview is the real thing.
+struct PlayerControls: View {
+    @Environment(\.colors) private var colors
+    @Environment(\.appearance) private var appearance
+    let position: Double
+    let duration: Double
+    let playing: Bool
+    let loading: Bool
+    let live: Bool
+    let actions: PlayerActions
+    let fullscreen: Bool
+    var segments: [Segment] = []
+    var chapters: [Chapter] = []
+    var replays: [Float] = []
+    var mostReplayed: [Double] = []
+    /// The layout and bar to draw, when not the ones the look and feel chose.
+    var style: PlayerStyle?
+    var seekStyle: SeekBarStyle?
+    let onToggle: () -> Void
+    let onSeek: (Double) -> Void
+
+    var body: some View {
+        let layout = style ?? appearance.player
+        ZStack {
+            Color.black.opacity(layout == PlayerStyle.minimal ? 0.26 : 0.38)
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    if let minimize = actions.onMinimize { glyph(.down, "Minimise", minimize) }
+                    Spacer()
+                    AirPlayButton().frame(width: 44, height: 44)
+                    if layout != PlayerStyle.minimal, let captions = actions.onCaptions {
+                        glyph(.captions, actions.captionsOn ? "Captions off" : "Captions on", captions, on: actions.captionsOn)
+                    }
+                    if let settings = actions.onSettings { glyph(.settings, "Settings", settings) }
+                }
+                Spacer()
+                if layout == PlayerStyle.cinema {
+                    // The bar first, then one row of controls under it, as on a big screen.
+                    bar
+                    HStack(spacing: 0) {
+                        if !loading { glyph(playing ? .pause : .play, playing ? "Pause" : "Play", onToggle) }
+                        if let previous = actions.onPrevious { glyph(.previous, "Previous", previous) }
+                        if let next = actions.onNext { glyph(.next, "Next video", next) }
+                        time.padding(.leading, 6)
+                        Spacer(minLength: 0)
+                        fullscreenButton
+                    }
+                    .padding(.horizontal, 4)
+                    .padding(.bottom, 2)
+                } else {
+                    HStack(spacing: 4) {
+                        time
+                        Spacer()
+                        // The next moment viewers replay most, a tap away.
+                        if layout == PlayerStyle.classic, !live, let peak = mostReplayed.first(where: { $0 > position + 5 }) {
+                            Button { onSeek(peak - 2) } label: {
+                                Text("Most replayed ▸")
+                                    .font(Typeface.sans(12, weight: 600))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(Color.white.opacity(0.16), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        fullscreenButton
+                    }
+                    .padding(.leading, 14)
+                    bar
+                }
+            }
+            .padding(.top, 4)
+            if layout == PlayerStyle.classic {
+                HStack(spacing: 28) {
+                    if let previous = actions.onPrevious { RoundButton(.previous, label: "Previous", action: previous) }
+                    if !loading { RoundButton(playing ? .pause : .play, label: playing ? "Pause" : "Play", size: 64, action: onToggle) }
+                    if let next = actions.onNext { RoundButton(.next, label: "Next video", action: next) }
+                }
+            } else if layout == PlayerStyle.minimal, !loading {
+                RoundButton(playing ? .pause : .play, label: playing ? "Pause" : "Play", size: 56, action: onToggle)
+            }
+        }
+    }
+
+    @ViewBuilder private var bar: some View {
+        if live {
+            Spacer().frame(height: 12)
+        } else {
+            SeekBar(position: position, duration: duration, segments: segments, chapters: chapters, replays: replays, playing: playing, style: seekStyle, onSeek: onSeek)
+        }
+    }
+
+    @ViewBuilder private var time: some View {
+        if live {
+            LivePill()
+        } else {
+            let now = durationText(Int64(position))
+            let chapter = chapters.last { Double($0.startMs) / 1000 <= position }?.title
+            Text((duration > 0 ? "\(now) / \(durationText(Int64(duration)))" : now) + (chapter.map { "  ·  \($0)" } ?? ""))
+                .font(TextStyle.label)
+                .foregroundStyle(.white)
+                .lineLimit(1)
+        }
+    }
+
+    @ViewBuilder private var fullscreenButton: some View {
+        if let full = actions.onFullscreen {
+            glyph(fullscreen ? .exitFullscreen : .fullscreen, fullscreen ? "Leave full screen" : "Full screen", full)
+        }
+    }
+
+    private func glyph(_ icon: Glyph, _ label: String, _ action: @escaping () -> Void, on: Bool = false) -> some View {
+        Button(action: action) {
+            LineIcon(icon, size: 22)
+                .foregroundStyle(on ? colors.accent : .white)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+/// How each seek bar style is drawn: its thickness at rest and held, its dot, its chapter gaps and its replay hill.
+private struct SeekLook {
+    let rest: CGFloat
+    let held: CGFloat
+    let dotRest: CGFloat
+    let dotHeld: CGFloat
+    let gaps: Bool
+    let hill: Bool
+
+    static func of(_ style: SeekBarStyle) -> SeekLook {
+        switch style {
+        case SeekBarStyle.slim: SeekLook(rest: 3, held: 5, dotRest: 0, dotHeld: 14, gaps: true, hill: false)
+        case SeekBarStyle.wave: SeekLook(rest: 4, held: 6, dotRest: 12, dotHeld: 18, gaps: false, hill: false)
+        case SeekBarStyle.bold: SeekLook(rest: 8, held: 12, dotRest: 0, dotHeld: 0, gaps: false, hill: false)
+        case SeekBarStyle.dot: SeekLook(rest: 4, held: 6, dotRest: 16, dotHeld: 20, gaps: true, hill: true)
+        default: SeekLook(rest: 4, held: 6, dotRest: 12, dotHeld: 18, gaps: true, hill: true)
+        }
+    }
+}
+
+/// Where the video is, in the style the look and feel chose: a slim line, the standard
+/// bar with gaps between chapters, a wave while it plays, a thick rounded bar, or a bar
+/// with its dot always showing. Each thickens under the finger and shows the parts
+/// viewers marked to skip. Tap anywhere on it to jump there, or drag.
 struct SeekBar: View {
     @Environment(\.colors) private var colors
+    @Environment(\.appearance) private var appearance
     let position: Double
     let duration: Double
     var segments: [Segment] = []
     var chapters: [Chapter] = []
     /// How much each stretch is replayed, drawn as a soft hill over the bar.
     var replays: [Float] = []
+    /// Whether the video is playing, which sets the wave rolling.
+    var playing = false
+    /// The style to draw, when not the one the look and feel chose.
+    var style: SeekBarStyle?
     let onSeek: (Double) -> Void
     @State private var dragging: Double?
 
     var body: some View {
+        let chosen = style ?? appearance.seekBar
+        let look = SeekLook.of(chosen)
         let shown = min(max(dragging ?? (duration > 0 ? position / duration : 0), 0), 1)
-        let thick: CGFloat = dragging == nil ? 4 : 6
-        let dot: CGFloat = dragging == nil ? 12 : 18
+        let thick: CGFloat = dragging == nil ? look.rest : look.held
+        let dot: CGFloat = dragging == nil ? look.dotRest : look.dotHeld
+        let waving = chosen == SeekBarStyle.wave && playing && dragging == nil
         GeometryReader { geometry in
             let width = geometry.size.width
             ZStack(alignment: .leading) {
                 // How much each part is watched again: faint at rest, clearer while dragging.
-                if replays.count > 1 {
+                if replays.count > 1 && (look.hill || dragging != nil) {
                     ReplayHill(replays: replays)
                         .fill(Color.white.opacity(dragging == nil ? 0.12 : 0.32))
                         .frame(width: width, height: 22)
@@ -628,13 +730,27 @@ struct SeekBar: View {
                         .frame(width: max(width * (end - start), 2), height: thick)
                         .offset(x: width * start)
                 }
-                Capsule().fill(colors.accent).frame(width: width * shown, height: thick)
-                // A small gap where one chapter ends and the next begins.
-                ForEach(Array(chapters.dropFirst().enumerated()), id: \.offset) { _, chapter in
-                    Rectangle().fill(Color.black).frame(width: 2, height: thick)
-                        .offset(x: width * (duration > 0 ? Double(chapter.startMs) / 1000 / duration : 0) - 1)
+                if waving {
+                    // The played part as a wave, rolling on while the video plays.
+                    TimelineView(.animation) { context in
+                        let roll = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.4) / 1.4
+                        WaveLine(upTo: width * shown, roll: roll, height: 3, length: 22)
+                            .stroke(colors.accent, style: StrokeStyle(lineWidth: thick, lineCap: .round, lineJoin: .round))
+                    }
+                    .frame(width: width, height: 28)
+                } else {
+                    Capsule().fill(colors.accent).frame(width: width * shown, height: thick)
                 }
-                Circle().fill(colors.accent).frame(width: dot, height: dot).offset(x: width * shown - dot / 2)
+                // A small gap where one chapter ends and the next begins.
+                if look.gaps {
+                    ForEach(Array(chapters.dropFirst().enumerated()), id: \.offset) { _, chapter in
+                        Rectangle().fill(Color.black).frame(width: 2, height: thick)
+                            .offset(x: width * (duration > 0 ? Double(chapter.startMs) / 1000 / duration : 0) - 1)
+                    }
+                }
+                if dot > 0 {
+                    Circle().fill(colors.accent).frame(width: dot, height: dot).offset(x: width * shown - dot / 2)
+                }
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
@@ -650,6 +766,28 @@ struct SeekBar: View {
         .frame(height: 28)
         .padding(.horizontal, 14)
         .animation(.easeOut(duration: 0.15), value: dragging == nil)
+    }
+}
+
+/// A sine line from the left edge to `upTo`, centred in its frame, shifted along by `roll` (0 to 1).
+private struct WaveLine: Shape {
+    let upTo: CGFloat
+    let roll: Double
+    let height: CGFloat
+    let length: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let middle = rect.midY
+        func y(_ x: CGFloat) -> CGFloat { middle + height * CGFloat(sin((Double(x / length) + roll) * 2 * .pi)) }
+        path.move(to: CGPoint(x: 0, y: y(0)))
+        var x: CGFloat = 2
+        while x < upTo {
+            path.addLine(to: CGPoint(x: x, y: y(x)))
+            x += 2
+        }
+        if upTo > 0 { path.addLine(to: CGPoint(x: upTo, y: y(upTo))) }
+        return path
     }
 }
 

@@ -209,7 +209,10 @@ struct BottomBar: View {
                                 LineIcon(tab.glyph, size: 22)
                             }
                             .frame(height: 30)
-                            Text(tab.title).font(Typeface.sans(11, weight: chosen ? 600 : 400))
+                            // The name shows under every tab, under the open one only, or nowhere, as the look and feel says.
+                            if appearance.tabLabels == TabLabels.always || (appearance.tabLabels == TabLabels.selected && chosen) {
+                                Text(tab.title).font(Typeface.sans(11, weight: chosen ? 600 : 400))
+                            }
                         }
                         .foregroundStyle(chosen ? colors.accent : colors.muted)
                         .frame(maxWidth: .infinity, minHeight: 68)

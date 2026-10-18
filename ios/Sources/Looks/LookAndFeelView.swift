@@ -2,54 +2,73 @@ import BlazixCore
 import SwiftUI
 
 /// The customisation hub: a live preview made of the app's real parts, and the
-/// choices under it. Every change is saved at once and shows in the preview and
-/// everywhere else in the same moment.
+/// choices under it. Each section shows what it changes: the app for the theme,
+/// layout, text and motion, a playing video for the player and the seek bar, and
+/// the app with its mini player for that. Every change is saved at once and shows
+/// in the preview and everywhere else in the same moment.
 struct LookAndFeelView: View {
     @Environment(\.colors) private var colors
     @Environment(\.appearance) private var appearance
-    @State private var part = HubPart.theme
+    @EnvironmentObject private var prefs: PreferencesModel
+    /// Kept outside the screen, so the section stays open when a choice redraws everything.
+    @AppStorage("lookAndFeelPart") private var partName = HubPart.theme.rawValue
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Look & feel").font(TextStyle.display).foregroundStyle(colors.text)
+        let part = HubPart(rawValue: partName) ?? .theme
+        VStack(spacing: 0) {
+            ScreenHeader("Look & feel")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
                     Text("Every change shows here and across the app at once.")
                         .font(TextStyle.caption).foregroundStyle(colors.muted)
-                }
-                .riseIn(0)
-                LivePreview().frame(maxWidth: .infinity).riseIn(1)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    Segments(options: HubPart.allCases, selected: part, label: \.title) { chosen in
-                        withAnimation(appearance.moving(.easeOut(duration: 0.28))) { part = chosen }
+                        .riseIn(0)
+                    Group {
+                        switch part {
+                        case .player, .seekBar: PlayerPreview(style: appearance.player, seek: appearance.seekBar)
+                        case .miniPlayer: PhonePreview(mini: prefs.current.miniPlayer)
+                        default: PhonePreview(mini: nil)
+                        }
                     }
-                }
-                .riseIn(2)
-                Group {
-                    switch part {
-                    case .theme: ThemeChoices()
-                    case .layout: LayoutChoices()
-                    case .motion: MotionChoices()
+                    .frame(maxWidth: .infinity)
+                    .riseIn(1)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        Segments(options: HubPart.allCases, selected: part, label: \.title) { chosen in
+                            withAnimation(appearance.moving(.easeOut(duration: 0.28))) { partName = chosen.rawValue }
+                        }
                     }
+                    .riseIn(2)
+                    Group {
+                        switch part {
+                        case .theme: ThemeChoices()
+                        case .player: PlayerChoices()
+                        case .seekBar: SeekBarChoices()
+                        case .miniPlayer: MiniPlayerChoices()
+                        case .layout: LayoutChoices()
+                        case .text: TextChoices()
+                        case .motion: MotionChoices()
+                        }
+                    }
+                    .id(part)
+                    .transition(.opacity)
                 }
-                .id(part)
-                .transition(.opacity)
+                .padding(EdgeInsets(top: 0, leading: 20, bottom: 32, trailing: 20))
             }
-            .padding(20)
         }
-        // The way back, as on every screen opened from another; the title is the big one below.
-        .safeAreaInset(edge: .top, spacing: 0) { ScreenHeader("").background(colors.ground) }
         .background(colors.ground)
     }
 }
 
-private enum HubPart: CaseIterable {
-    case theme, layout, motion
+private enum HubPart: String, CaseIterable {
+    case theme, player, seekBar, miniPlayer, layout, text, motion
 
     var title: String {
         switch self {
         case .theme: "Theme"
+        case .player: "Player"
+        case .seekBar: "Seek bar"
+        case .miniPlayer: "Mini player"
         case .layout: "Layout"
+        case .text: "Text"
         case .motion: "Motion"
         }
     }
@@ -62,7 +81,10 @@ private struct ThemeChoices: View {
     @Environment(\.colors) private var colors
 
     private let modes = [ThemeMode.system, ThemeMode.light, ThemeMode.dark]
-    private let accents = [Accent.ember, Accent.amber, Accent.sky, Accent.mint, Accent.rose, Accent.violet]
+    private let accents = [
+        Accent.ember, Accent.amber, Accent.sky, Accent.mint, Accent.rose, Accent.violet,
+        Accent.blaze, Accent.red, Accent.teal, Accent.lime, Accent.blue, Accent.pink,
+    ]
     private let sources = [
         Choice(value: ColorSource.artwork, title: "What's playing", help: "Each video tints the app with its own colour"),
         Choice(value: ColorSource.accent, title: "One accent", help: "Always the colour you pick below"),
@@ -79,7 +101,8 @@ private struct ThemeChoices: View {
             ToggleRow(
                 title: "Pure black",
                 help: "Black backgrounds in dark mode, easy on screens that light each pixel",
-                isOn: Binding(get: { appearance.pureBlack }, set: { on in theme.update { $0.with(pureBlack: on) } })
+                isOn: Binding(get: { appearance.pureBlack }, set: { on in theme.update { $0.with(pureBlack: on) } }),
+                glyph: .moon
             )
             .background(colors.surface, in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
 
@@ -92,12 +115,11 @@ private struct ThemeChoices: View {
             if appearance.colorSource != ColorSource.accent {
                 Text("Used whenever nothing else gives a colour.").font(TextStyle.caption).foregroundStyle(colors.muted)
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(accents, id: \.self) { accent in
-                        Swatch(color: Color(argb: accent.argb), selected: appearance.accent == accent, label: accent.name) {
-                            theme.update { $0.with(accent: accent) }
-                        }
+            let flow = FlowRows(spacing: 12)
+            flow {
+                ForEach(accents, id: \.self) { accent in
+                    Swatch(color: Color(argb: accent.argb), selected: appearance.accent == accent, label: accent.name) {
+                        theme.update { $0.with(accent: accent) }
                     }
                 }
             }
@@ -105,7 +127,107 @@ private struct ThemeChoices: View {
     }
 }
 
-/// How lists of videos are laid out everywhere.
+/// How the controls over a video are laid out.
+private struct PlayerChoices: View {
+    @EnvironmentObject private var theme: ThemeModel
+    @Environment(\.colors) private var colors
+
+    private let options = [
+        Choice(value: PlayerStyle.classic, title: "Classic", help: "Big round play, previous and next in the middle"),
+        Choice(value: PlayerStyle.cinema, title: "Cinema", help: "Nothing over the picture: one row of controls along the bottom"),
+        Choice(value: PlayerStyle.minimal, title: "Minimal", help: "Only play and the bar, so the picture stays clear"),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "Controls over the video")
+            Text("Tap the preview's picture to see the controls the way they appear.")
+                .font(TextStyle.caption).foregroundStyle(colors.muted)
+            ChoiceCards(options: options, selected: theme.appearance.player) { style in
+                theme.update { $0.with(player: style) }
+            }
+        }
+    }
+}
+
+/// The seek bar's styles, each a card with that very bar playing inside it.
+private struct SeekBarChoices: View {
+    @EnvironmentObject private var theme: ThemeModel
+
+    private let options: [(SeekBarStyle, String, String)] = [
+        (SeekBarStyle.chapters, "Chapters", "The standard bar, with a gap between chapters"),
+        (SeekBarStyle.slim, "Slim", "A thin line that grows a dot under your finger"),
+        (SeekBarStyle.bold, "Bold", "A thick rounded bar, easy to grab"),
+        (SeekBarStyle.wave, "Wave", "The played part rolls like a wave while it plays"),
+        (SeekBarStyle.dot, "Dot", "Its dot always showing, so you always see where you are"),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "Seek bar")
+            ForEach(options, id: \.1) { style, title, help in
+                SeekChoice(style: style, title: title, help: help, selected: theme.appearance.seekBar == style) {
+                    theme.update { $0.with(seekBar: style) }
+                }
+            }
+        }
+    }
+}
+
+private struct SeekChoice: View {
+    @Environment(\.colors) private var colors
+    let style: SeekBarStyle
+    let title: String
+    let help: String
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Corners.card, style: .continuous)
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text)
+                Text(help).font(TextStyle.caption).foregroundStyle(colors.muted)
+                TimelineView(.animation(minimumInterval: 0.1)) { context in
+                    SeekBar(position: sampleSeconds(context.date), duration: sampleLength, chapters: sampleChapters,
+                            replays: sampleReplays, playing: true, style: style) { _ in }
+                }
+                .padding(.vertical, 6)
+                .background(Color.black, in: RoundedRectangle(cornerRadius: Corners.small, style: .continuous))
+                .allowsHitTesting(false)
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(colors.surface, in: shape)
+            .overlay(shape.strokeBorder(selected ? colors.accent : colors.line, lineWidth: selected ? 2 : 1))
+            .contentShape(shape)
+        }
+        .buttonStyle(PressStyle(pressed: 0.98))
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+}
+
+/// Floating or above the tabs: how a video looks once it is put away.
+private struct MiniPlayerChoices: View {
+    @EnvironmentObject private var prefs: PreferencesModel
+
+    private let options = [
+        Choice(value: MiniPlayer.floating, title: "Floating", help: "A small window you can move anywhere; drop it on the tabs to close it"),
+        Choice(value: MiniPlayer.docked, title: "Above the tabs", help: "A bar with the title, play and close"),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "When a video is put away")
+            ChoiceCards(options: options, selected: prefs.current.miniPlayer) { style in
+                prefs.update { $0.with(miniPlayer: style) }
+            }
+        }
+    }
+}
+
+/// How lists of videos are laid out everywhere, and what the bottom bar says.
 private struct LayoutChoices: View {
     @EnvironmentObject private var theme: ThemeModel
 
@@ -114,12 +236,42 @@ private struct LayoutChoices: View {
         Choice(value: CardLayout.list, title: "List", help: "Picture on the left, more videos on screen"),
         Choice(value: CardLayout.grid, title: "Grid", help: "Two columns, for browsing quickly"),
     ]
+    private let labels = [
+        Choice(value: TabLabels.always, title: "Always", help: "Every tab shows its name under its icon"),
+        Choice(value: TabLabels.selected, title: "Only the open tab", help: "Quieter: the other tabs are icons only"),
+        Choice(value: TabLabels.never, title: "Never", help: "Icons only, for the cleanest bar"),
+    ]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(title: "Lists of videos")
             ChoiceCards(options: options, selected: theme.appearance.cards) { layout in
                 theme.update { $0.with(cards: layout) }
+            }
+            SectionHeader(title: "Names in the bottom bar")
+            ChoiceCards(options: labels, selected: theme.appearance.tabLabels) { shown in
+                theme.update { $0.with(tabLabels: shown) }
+            }
+        }
+    }
+}
+
+/// How big the words are everywhere.
+private struct TextChoices: View {
+    @EnvironmentObject private var theme: ThemeModel
+
+    private let options = [
+        Choice(value: TextScale.small, title: "Small", help: "More on screen at once"),
+        Choice(value: TextScale.standard, title: "Standard", help: "The size the app was drawn for"),
+        Choice(value: TextScale.large, title: "Large", help: "Easier to read at arm's length"),
+        Choice(value: TextScale.largest, title: "Largest", help: "The biggest words, for comfortable reading"),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "Size of the words")
+            ChoiceCards(options: options, selected: theme.appearance.text) { scale in
+                theme.update { $0.with(text: scale) }
             }
         }
     }
@@ -147,25 +299,30 @@ private struct MotionChoices: View {
 
 /// A small phone showing the real app: the same feed and bottom bar, drawn at
 /// full size and scaled down, so it can never drift from what the app shows.
-private struct LivePreview: View {
+/// With `mini`, the mini player sits over it in that style.
+private struct PhonePreview: View {
     @Environment(\.colors) private var colors
+    let mini: MiniPlayer?
     @State private var tab = AppTab.home
     private let scale: CGFloat = 0.56
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
-        VStack(spacing: 0) {
-            HStack(alignment: .lastTextBaseline, spacing: 2) {
-                Text("blazix").font(TextStyle.display).foregroundStyle(colors.text)
-                Circle().fill(colors.accent).frame(width: 8, height: 8)
+        ZStack(alignment: .bottomTrailing) {
+            VStack(spacing: 0) {
+                HStack(alignment: .lastTextBaseline, spacing: 2) {
+                    Text("blazix").font(TextStyle.display).foregroundStyle(colors.text)
+                    Circle().fill(colors.accent).frame(width: 8, height: 8)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(EdgeInsets(top: 20, leading: 20, bottom: 12, trailing: 20))
+                VideoFeed(videos: Samples.videos)
+                    .padding(.horizontal, 20)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .clipped()
+                BottomBar(selected: $tab)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(EdgeInsets(top: 20, leading: 20, bottom: 12, trailing: 20))
-            VideoFeed(videos: Samples.videos)
-                .padding(.horizontal, 20)
-                .frame(maxHeight: .infinity, alignment: .top)
-                .clipped()
-            BottomBar(selected: $tab)
+            if let mini { miniPlayer(mini) }
         }
         .frame(width: 360, height: 700)
         .background(colors.ground)
@@ -177,4 +334,88 @@ private struct LivePreview: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Preview of the app with these choices")
     }
+
+    @ViewBuilder private func miniPlayer(_ style: MiniPlayer) -> some View {
+        let video = Samples.videos[1]
+        if style == MiniPlayer.floating {
+            Thumbnail(url: video.picture, radius: Corners.small)
+                .frame(width: 176, height: 99)
+                .shadow(color: .black.opacity(0.4), radius: 10, y: 4)
+                .padding(.trailing, 12)
+                .padding(.bottom, 92)
+        } else {
+            HStack(spacing: 0) {
+                Thumbnail(url: video.picture, radius: 0).frame(width: 114, height: 64)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(video.title).font(TextStyle.label).foregroundStyle(colors.text).lineLimit(1)
+                    Text(video.channel ?? "").font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
+                }
+                .padding(.horizontal, 12)
+                Spacer(minLength: 0)
+                LineIcon(.pause, size: 22).foregroundStyle(colors.text)
+                LineIcon(.close, size: 20).foregroundStyle(colors.muted).padding(.horizontal, 14)
+            }
+            .frame(height: 64)
+            .background(colors.raised)
+            .clipShape(RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
+            .padding(.horizontal, 8)
+            .padding(.bottom, 80)
+        }
+    }
 }
+
+/// A video playing with the real controls over it, in the chosen layout and seek
+/// bar. Tapping the picture hides and shows the controls, as in the player.
+private struct PlayerPreview: View {
+    let style: PlayerStyle
+    let seek: SeekBarStyle
+    @State private var controls = true
+
+    var body: some View {
+        ZStack {
+            Color.black
+            Thumbnail(url: Samples.videos[0].picture, radius: 0)
+            if controls {
+                TimelineView(.animation(minimumInterval: 0.1)) { context in
+                    PlayerControls(
+                        position: sampleSeconds(context.date),
+                        duration: sampleLength,
+                        playing: true,
+                        loading: false,
+                        live: false,
+                        actions: PlayerActions(onMinimize: {}, onPrevious: {}, onFullscreen: {}, onSettings: {}, onNext: {}, onCaptions: {}),
+                        fullscreen: false,
+                        chapters: sampleChapters,
+                        replays: sampleReplays,
+                        style: style,
+                        seekStyle: seek,
+                        onToggle: {},
+                        onSeek: { _ in }
+                    )
+                }
+                .allowsHitTesting(false)
+            }
+        }
+        .aspectRatio(16 / 9, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
+        .contentShape(Rectangle())
+        .onTapGesture { controls.toggle() }
+    }
+}
+
+/// A sample video a third of the way in and moving, so a bar shows how it plays.
+private let sampleLength: Double = 635
+
+private func sampleSeconds(_ date: Date) -> Double {
+    let cycle = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 12) / 12
+    return sampleLength * (0.28 + 0.2 * cycle)
+}
+
+private let sampleChapters = [
+    Chapter(title: "Opening", startMs: 0, picture: nil),
+    Chapter(title: "The meadow", startMs: 150_000, picture: nil),
+    Chapter(title: "Troublemakers", startMs: 330_000, picture: nil),
+    Chapter(title: "The plan", startMs: 480_000, picture: nil),
+]
+
+private let sampleReplays: [Float] = [0.2, 0.35, 0.3, 0.5, 0.9, 0.6, 0.4, 0.3, 0.7, 0.45, 0.3, 0.2]
