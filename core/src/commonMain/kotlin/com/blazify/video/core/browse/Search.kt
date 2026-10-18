@@ -6,12 +6,27 @@ import com.blazify.video.core.service.WebApi
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.put
 
+/** What a search looks for. The service does the sorting, so every page is full of the kind asked for. */
+enum class SearchFilter(internal val params: String?) {
+    All(null),
+    Videos("EgIQAQ=="),
+    Shorts("EgIQCQ=="),
+    Channels("EgIQAg=="),
+    Playlists("EgIQAw=="),
+}
+
 /** Searches the service: videos, channels, playlists and short videos, one page at a time. */
 class Search(private val api: WebApi) {
 
     /** The first page for [query], or null when the service gave no answer. */
-    suspend fun first(query: String): Page? =
-        api.call("search") { put("query", query) }?.let(::readSearchPage)
+    suspend fun first(query: String): Page? = first(query, SearchFilter.All)
+
+    /** The first page of [filter]'s kind of results for [query]. Later pages keep the same kind. */
+    suspend fun first(query: String, filter: SearchFilter): Page? =
+        api.call("search") {
+            put("query", query)
+            filter.params?.let { put("params", it) }
+        }?.let(::readSearchPage)
 
     /** The page after the one whose [Page.next] key is [next]. */
     suspend fun more(next: String): Page? =

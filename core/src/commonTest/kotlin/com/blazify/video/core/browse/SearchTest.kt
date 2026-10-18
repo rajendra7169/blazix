@@ -154,6 +154,10 @@ class SearchTest {
 
             search.more(first.next!!)
             assertTrue("\"continuation\":\"next-page-key\"" in bodies[1])
+            assertTrue("params" !in bodies[0], "an unfiltered search sends no filter")
+
+            search.first("open films", SearchFilter.Shorts)
+            assertTrue("\"params\":\"EgIQCQ==\"" in bodies[2])
         }
     }
 }
