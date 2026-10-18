@@ -3,7 +3,8 @@ import SwiftUI
 
 /// A video's page: the player, what the video is, the person's own actions on
 /// it, its channel, its description and what to watch next. It picks up where
-/// the person stopped last time, and remembers where they are as they watch.
+/// the person stopped last time. Leaving the page keeps the video playing in
+/// the mini player.
 struct WatchView: View {
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var playback: PlaybackModel
@@ -14,7 +15,6 @@ struct WatchView: View {
 
     @State private var page: Loadable<VideoPage> = .loading
     @State private var describing = false
-    @State private var noted: Int64 = -1
     @State private var saving = false
     @StateObject private var related = PagedModel(
         first: { nil },
@@ -56,10 +56,11 @@ struct WatchView: View {
         }
         .task { await start() }
         .onChange(of: showing) { _, now in
-            if now { resume() } else { leave() }
+            if now { resume() }
+            playback.pageShowing = now ? video.id : nil
         }
-        .onChange(of: playback.position) { _, seconds in note(seconds) }
-        .onDisappear { leave() }
+        .onAppear { playback.pageShowing = video.id }
+        .onDisappear { if playback.pageShowing == video.id { playback.pageShowing = nil } }
     }
 
     private var details: some View {
@@ -109,6 +110,7 @@ struct WatchView: View {
 
     private func start() async {
         if let saved { library.store.watched(video: saved, positionSeconds: nil) }
+        playback.watching = video
         resume()
         if page.value == nil { await loadPage() }
     }
@@ -129,21 +131,6 @@ struct WatchView: View {
         }
     }
 
-    /// Notes where the person is every few seconds.
-    private func note(_ seconds: Double) {
-        guard playback.id == video.id, playback.duration > 0 else { return }
-        let whole = Int64(seconds)
-        if abs(whole - noted) >= 5 {
-            noted = whole
-            library.store.progress(id: video.id, positionSeconds: whole, lengthSeconds: Int64(playback.duration))
-        }
-    }
-
-    private func leave() {
-        guard playback.id == video.id else { return }
-        library.store.progress(id: video.id, positionSeconds: Int64(playback.position), lengthSeconds: Int64(playback.duration))
-        playback.pause()
-    }
 }
 
 /// The player on a video's page: the picture, and controls that appear on a

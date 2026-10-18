@@ -27,6 +27,10 @@ final class PlaybackModel: ObservableObject {
     @Published private(set) var position: Double = 0
     @Published private(set) var duration: Double = 0
     @Published private(set) var problem: String?
+    /// The video opened last, which keeps playing in the mini player after its page is left.
+    @Published var watching: VideoData?
+    /// The video whose page is showing right now, if any; the mini player steps aside for it.
+    @Published var pageShowing: String?
 
     // AVPlayer decodes H.264 video and AAC audio everywhere; the other codecs
     // the service offers come as WebM, which it cannot open.

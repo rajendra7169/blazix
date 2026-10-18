@@ -30,10 +30,13 @@ enum AppTab: CaseIterable, Hashable {
 /// The whole app inside its frame: each tab keeps its own stack of screens,
 /// and switching tabs fades the old one out while the new one rises in.
 struct AppFrame: View {
+    @EnvironmentObject private var playback: PlaybackModel
+    @EnvironmentObject private var library: LibraryModel
     @Environment(\.colors) private var colors
     @Environment(\.appearance) private var appearance
     @State private var tab: AppTab = .home
     @State private var stacks: [AppTab: [Route]] = [:]
+    @State private var noted: (id: String, seconds: Int64) = ("", -1)
 
     var body: some View {
         VStack(spacing: 0) {
@@ -56,9 +59,35 @@ struct AppFrame: View {
             .animates(Motion.enter, value: tab)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
+            if let video = playback.watching, miniShown {
+                MiniPlayer(video: video) {
+                    stacks[tab, default: []].append(.watch(video))
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             BottomBar(selected: $tab) { stacks[$0] = [] }
         }
+        .animates(Motion.enter, value: miniShown)
         .background(colors.ground)
+        .onChange(of: playback.position) { _, seconds in noteProgress(seconds) }
+    }
+
+    /// The mini player shows while the video opened last is still the one
+    /// playing and its page isn't showing. Short videos take the player over,
+    /// so it steps aside for them.
+    private var miniShown: Bool {
+        guard let video = playback.watching else { return false }
+        return playback.id == video.id && playback.problem == nil && playback.pageShowing != video.id
+    }
+
+    /// Notes where the person is in the video they opened, every few seconds, wherever they are in the app.
+    private func noteProgress(_ seconds: Double) {
+        guard let video = playback.watching, playback.id == video.id, playback.duration > 0 else { return }
+        let whole = Int64(seconds)
+        if noted.id != video.id || abs(whole - noted.seconds) >= 5 {
+            noted = (video.id, whole)
+            library.store.progress(id: video.id, positionSeconds: whole, lengthSeconds: Int64(playback.duration))
+        }
     }
 
     private func path(_ tab: AppTab) -> Binding<[Route]> {
