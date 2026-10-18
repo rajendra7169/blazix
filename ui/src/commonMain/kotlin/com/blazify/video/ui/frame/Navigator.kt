@@ -88,6 +88,9 @@ class Navigator(start: Tab = Tab.Home) {
     /** The player over the whole app. */
     val player = PlayerSheet()
 
+    /** The short video playing on the screen of short videos while that screen shows, for picture in picture. */
+    var shortPlaying: String? by mutableStateOf(null)
+
     var tab by mutableStateOf(start)
         private set
 

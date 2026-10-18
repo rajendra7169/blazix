@@ -632,7 +632,8 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     override fun PictureOf(id: String, modifier: Modifier, fill: Boolean, cover: @Composable () -> Unit) {
         val now = holders
         val holder = when (id) {
-            now.frontId -> now.front
+            // While the popup player shows the video, it has the player; this picture takes it back after.
+            now.frontId -> now.front.takeIf { pictures.isEmpty() }
             now.standby?.id -> now.standby?.player
             else -> null
         }

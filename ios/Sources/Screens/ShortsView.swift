@@ -183,8 +183,9 @@ struct ShortPage: View {
             .clipped()
             // The video over it, already showing its first picture when it was got ready ahead; until
             // the player has a picture its layer is clear, so swiping never shows a black screen.
+            // The short playing is also the picture the system's floating window takes over when the app is left.
             if let holder = playback.holder(of: id) {
-                VideoSurface(player: holder, fill: true)
+                VideoSurface(player: holder, fill: true, main: active && holder === playback.player)
             }
             if mine, let problem = playback.problem {
                 VStack(spacing: 12) {

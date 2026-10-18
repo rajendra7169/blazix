@@ -110,6 +110,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch(Dispatchers.Default) { app.engine.warmUp() }
         // Whether leaving opens the picture-in-picture window depends on something playing.
         lifecycleScope.launch { playback.state.map { it.playing }.distinctUntilChanged().collect { refreshPictureInPicture() } }
+        lifecycleScope.launch { snapshotFlow { shortShowing }.collect { refreshPictureInPicture() } }
         setContent {
             val wallpaper = remember { wallpaperSeed(this) }
             val look by app.appearance.appearance.collectAsState()
@@ -294,7 +295,7 @@ class MainActivity : ComponentActivity() {
     /** The person pressed Home or switched apps: the video goes where Settings say. */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (navigator.player.video == null || !playback.state.value.playing) return
+        if ((navigator.player.video == null && !shortShowing) || !playback.state.value.playing) return
         when (app.preferences.current.onLeave) {
             LeaveAction.Popup -> if (PopupService.allowed(this)) PopupService.show(this) else enterPictureInPicture()
             LeaveAction.PictureInPicture -> enterPictureInPicture()
@@ -326,8 +327,11 @@ class MainActivity : ComponentActivity() {
         refreshPictureInPicture()
     }
 
-    /** The video is put away as the mini player, rather than open on its page or full screen. */
-    private val tucked: Boolean get() = !navigator.player.expanded && !navigator.player.fullscreen
+    /** A short video plays on the screen of short videos, with no other video open. */
+    private val shortShowing: Boolean get() = navigator.player.video == null && navigator.shortPlaying != null
+
+    /** The video is put away as the mini player, rather than open on its page or full screen, or a short video. */
+    private val tucked: Boolean get() = !navigator.player.expanded && !navigator.player.fullscreen && !shortShowing
 
     /**
      * Where the window grows out of: the video, at its own shape, where it rests. The system only grows the
@@ -336,7 +340,9 @@ class MainActivity : ComponentActivity() {
      * slice of whatever is in the middle of the screen, until the video draws. The app goes away as it
      * always does instead, and the window opens a moment later with the video already in it.
      */
-    private fun pictureSource(): Rect? = pictureRect?.let(::videoIn)
+    private fun pictureSource(): Rect? =
+        if (shortShowing) window.decorView.takeIf { it.width > 0 && it.height > 0 }?.let { videoIn(Rect(0, 0, it.width, it.height)) }
+        else pictureRect?.let(::videoIn)
 
     /** The part of [area] the video covers when shown whole in it, at the video's own shape. */
     private fun videoIn(area: Rect): Rect {
@@ -356,7 +362,7 @@ class MainActivity : ComponentActivity() {
 
     /** True when leaving the app should open the picture-in-picture window. */
     private fun wantsPictureInPicture(): Boolean {
-        if (navigator.player.video == null || !playback.state.value.playing) return false
+        if ((navigator.player.video == null && !shortShowing) || !playback.state.value.playing) return false
         return when (app.preferences.current.onLeave) {
             LeaveAction.PictureInPicture -> true
             LeaveAction.Popup -> !PopupService.allowed(this)

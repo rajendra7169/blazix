@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +68,9 @@ import kotlin.math.abs
  * each platform can open its own test screen. In [pictureInPicture] only the
  * video shows, the same one as in the app, so the window opens without a gap.
  */
+/** True while the app is the system's picture-in-picture window, where only the video shows. */
+val LocalPictureInPicture = compositionLocalOf { false }
+
 @Composable
 fun BlazixApp(
     services: Services,
@@ -90,11 +94,13 @@ fun BlazixApp(
         LaunchedEffect(services) { if (services.engine.signedIn) services.engine.syncAccount(services.library) }
         val density = LocalDensity.current
         var barHeight by remember { mutableStateOf(0.dp) }
-        CompositionLocalProvider(LocalItemMenu provides { menu = it }) {
+        // A short video in the window is its own screen, without the tabs; anything else is the player's.
+        val shortInWindow = pictureInPicture && navigator.player.video == null && navigator.shortPlaying != null
+        CompositionLocalProvider(LocalItemMenu provides { menu = it }, LocalPictureInPicture provides pictureInPicture) {
         Box(Modifier.fillMaxSize().background(Blazix.colors.ground)) {
-            HiddenWhile(pictureInPicture) {
+            HiddenWhile(pictureInPicture && !shortInWindow) {
             Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).windowInsetsPadding(WindowInsets.statusBars)) {
+                Box(Modifier.weight(1f).then(if (shortInWindow) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars))) {
                     AnimatedContent(
                         targetState = navigator.current,
                         transitionSpec = {
@@ -109,13 +115,15 @@ fun BlazixApp(
                         }
                     }
                 }
-                // Room for the mini player bar, so it never covers the end of a list. The floating one needs none.
-                if (navigator.player.video != null && prefs.miniPlayer == MiniPlayer.Docked) Spacer(Modifier.height(MiniRoom))
-                BottomBar(
-                    selected = navigator.tab,
-                    onSelect = navigator::select,
-                    modifier = Modifier.onSizeChanged { barHeight = with(density) { it.height.toDp() } },
-                )
+                if (!shortInWindow) {
+                    // Room for the mini player bar, so it never covers the end of a list. The floating one needs none.
+                    if (navigator.player.video != null && prefs.miniPlayer == MiniPlayer.Docked) Spacer(Modifier.height(MiniRoom))
+                    BottomBar(
+                        selected = navigator.tab,
+                        onSelect = navigator::select,
+                        modifier = Modifier.onSizeChanged { barHeight = with(density) { it.height.toDp() } },
+                    )
+                }
             }
             }
             PlayerOverlay(navigator, barHeight, pictureInPicture = pictureInPicture)

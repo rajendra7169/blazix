@@ -51,6 +51,7 @@ import com.blazify.video.ui.blocks.PrimaryButton
 import com.blazify.video.ui.blocks.Thumbnail
 import com.blazify.video.ui.blocks.downloadLabel
 import com.blazify.video.ui.blocks.offScreen
+import com.blazify.video.ui.frame.LocalPictureInPicture
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.note
 import com.blazify.video.ui.frame.rememberKept
@@ -148,6 +149,7 @@ fun ShortsScreen(startId: String?, navigator: Navigator) {
         // Short videos take the one player, so the video in the mini player gives way, as it does in the service's own app.
         if (navigator.player.video != null) navigator.player.close()
         playback.load(id, 0, loop = true)
+        navigator.shortPlaying = id
         playback.setMuted(false)
         playback.setSpeed(1f)
         // The next ones are found, and the very next fetched, while this one plays, so a swipe starts at once.
@@ -163,12 +165,21 @@ fun ShortsScreen(startId: String?, navigator: Navigator) {
         onDispose {
             if (playback.state.value.id in queue.ids) playback.pause()
             playback.ready(null)
+            if (navigator.shortPlaying in queue.ids) navigator.shortPlaying = null
         }
     }
 
+    // In the picture-in-picture window only the short video playing shows, and it can't be swiped.
+    val inWindow = LocalPictureInPicture.current
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         when {
-            queue.ids.isNotEmpty() -> VerticalPager(pager, Modifier.fillMaxSize(), key = { queue.ids[it] }, beyondViewportPageCount = 1) { index ->
+            queue.ids.isNotEmpty() -> VerticalPager(
+                pager,
+                Modifier.fillMaxSize(),
+                key = { queue.ids[it] },
+                beyondViewportPageCount = 1,
+                userScrollEnabled = !inWindow,
+            ) { index ->
                 ShortPage(queue.ids[index], index == showing, playback, navigator)
             }
             queue.failed -> Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -178,7 +189,7 @@ fun ShortsScreen(startId: String?, navigator: Navigator) {
             }
             else -> ShortsSkeleton()
         }
-        if (startId != null) RoundButton(BlazixIcons.Back, "Back", Modifier.padding(12.dp), 40) { navigator.back() }
+        if (startId != null && !inWindow) RoundButton(BlazixIcons.Back, "Back", Modifier.padding(12.dp), 40) { navigator.back() }
     }
 }
 
@@ -211,6 +222,7 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
         // The video, already showing its first picture when it was got ready ahead; its own upright
         // picture until then, so swiping never shows a black screen.
         playback.PictureOf(id, Modifier.fillMaxSize(), fill = true) { Poster(id, Modifier.fillMaxSize()) }
+        if (LocalPictureInPicture.current) return@Box
         if (active && mine.problem != null) {
             Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(mine.problem, style = Blazix.type.body.copy(color = WHITE))
