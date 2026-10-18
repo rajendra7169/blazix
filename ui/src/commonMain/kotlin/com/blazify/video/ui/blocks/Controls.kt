@@ -24,7 +24,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -114,6 +116,60 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, action: String? 
         Text(title, style = Blazix.type.heading, modifier = Modifier.weight(1f))
         action?.let {
             Text(it, style = Blazix.type.caption, modifier = Modifier.clickable(onClick = onAction).padding(vertical = 4.dp))
+        }
+    }
+}
+
+/** A round colour to pick, ringed and ticked when chosen. */
+@Composable
+fun Swatch(color: Color, selected: Boolean, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val ring by animateDpAsState(if (selected) 3.dp else 0.dp, tween(BlazixMotion.QUICK_MS * 2, easing = BlazixMotion.easeOut))
+    val press = rememberPress()
+    Box(
+        modifier
+            .size(48.dp)
+            .pressScale(press, 0.9f)
+            .clip(CircleShape)
+            .border(ring, Blazix.colors.text, CircleShape)
+            .padding(ring + 2.dp)
+            .clip(CircleShape)
+            .background(color)
+            .clickable(interactionSource = press, indication = null, onClick = onClick)
+            .semantics { this.selected = selected; role = Role.RadioButton; contentDescription = label },
+    )
+}
+
+/**
+ * One option among several, with a line saying what it does. The chosen one
+ * gets an ember edge; the whole card is the target.
+ */
+@Composable
+fun ChoiceCard(title: String, help: String?, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = Blazix.colors
+    val edge by animateColorAsState(if (selected) colors.accent else colors.line, tween(BlazixMotion.QUICK_MS * 2))
+    val press = rememberPress()
+    Column(
+        modifier
+            .pressScale(press, 0.98f)
+            .clip(BlazixShapes.card)
+            .background(colors.surface)
+            .border(if (selected) 2.dp else 1.dp, edge, BlazixShapes.card)
+            .clickable(interactionSource = press, indication = null, onClick = onClick)
+            .semantics { this.selected = selected; role = Role.RadioButton }
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize))
+        help?.let { Text(it, style = Blazix.type.caption) }
+    }
+}
+
+/** A row of chips where exactly one is chosen, such as System, Light and Dark. */
+@Composable
+fun <T> Segments(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { option ->
+            Chip(label(option), selected = option == selected, onClick = { onSelect(option) })
         }
     }
 }

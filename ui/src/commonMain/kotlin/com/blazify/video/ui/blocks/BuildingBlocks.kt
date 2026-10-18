@@ -21,11 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.blazify.video.core.VideoId
-import com.blazify.video.core.browse.Item
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
-import com.blazify.video.core.video.Image as Picture
 
 /**
  * Every building block on one screen, for checking how they look and move on
@@ -74,27 +71,3 @@ fun BuildingBlocks() {
         }
     }
 }
-
-private fun picture(id: String) = listOf(Picture("https://i.ytimg.com/vi/$id/hqdefault.jpg", 480, 360))
-
-private fun video(id: String, title: String, channel: String, length: Long, views: String, published: String, badges: List<String> = emptyList()) =
-    Item.Video(
-        id = VideoId.of(id)!!, title = title, channelName = channel, channelId = null, lengthSeconds = length,
-        viewsText = views, publishedText = published, thumbnails = picture(id), isLive = false, isShort = false, badges = badges,
-    )
-
-private val SAMPLE_VIDEOS = listOf(
-    video("aqz-KE-bpKQ", "A big rabbit, a sunny meadow and three troublemakers", "Blender Foundation", 635, "Creative Commons", "open film", listOf("4K")),
-    video("WhWc3b3KhnY", "A shepherd girl and her dog chase spring", "Blender Studio", 465, "Creative Commons", "open film"),
-    video("eRsGyueVLvQ", "A lonely girl searches for her dragon", "Blender Foundation", 888, "Creative Commons", "open film"),
-)
-
-private val SAMPLE_CHANNEL = Item.Channel(
-    id = "UC_sample", name = "Open Film Studio", handle = "@openfilms", subscribersText = "577K subscribers",
-    description = null, thumbnails = emptyList(),
-)
-
-private val SAMPLE_PLAYLIST = Item.Playlist(
-    id = "PL_sample", title = "Open films, oldest first", channelName = "Open Film Studio", sizeText = "17 videos",
-    thumbnails = picture("eRsGyueVLvQ"),
-)

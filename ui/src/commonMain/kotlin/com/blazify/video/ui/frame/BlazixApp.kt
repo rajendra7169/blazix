@@ -20,8 +20,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.blazify.video.core.look.AppearanceStore
 import com.blazify.video.ui.blocks.BuildingBlocks
 import com.blazify.video.ui.blocks.PrimaryButton
+import com.blazify.video.ui.looks.LookAndFeel
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixMotion
 
@@ -35,7 +37,9 @@ import com.blazify.video.ui.theme.BlazixMotion
  */
 @Composable
 fun BlazixApp(
+    store: AppearanceStore,
     navigator: Navigator = remember { Navigator() },
+    wallpaperAvailable: Boolean = false,
     devTools: (@Composable () -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxSize().background(Blazix.colors.ground)) {
@@ -52,6 +56,7 @@ fun BlazixApp(
                 when (screen) {
                     is Screen.Root -> TabRoot(screen.tab, navigator, devTools)
                     Screen.BuildingBlocks -> BuildingBlocks()
+                    Screen.LookAndFeel -> LookAndFeel(store, wallpaperAvailable)
                 }
             }
         }
@@ -66,6 +71,7 @@ private fun TabRoot(tab: Tab, navigator: Navigator, devTools: (@Composable () ->
         Text(tab.name, style = Blazix.type.display)
         Text("This screen is built in a later step.", style = Blazix.type.caption)
         if (tab == Tab.Library) {
+            PrimaryButton("Look & feel", onClick = { navigator.open(Screen.LookAndFeel) })
             PrimaryButton("See the building blocks", onClick = { navigator.open(Screen.BuildingBlocks) })
             devTools?.invoke()
         }

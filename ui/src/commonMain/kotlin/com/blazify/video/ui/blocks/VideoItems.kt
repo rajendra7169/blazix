@@ -17,10 +17,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.blazify.video.core.browse.Item
+import com.blazify.video.core.look.CardLayout
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 
@@ -143,10 +145,14 @@ fun Initial(name: String?, modifier: Modifier = Modifier) {
     Box(modifier.clip(CircleShape).background(nameColor(name)), contentAlignment = Alignment.Center) {
         Text(
             name?.trim()?.firstOrNull()?.uppercase() ?: "",
-            style = Blazix.type.heading.copy(color = Blazix.colors.ground, fontSize = Blazix.type.title.fontSize),
+            // The circle is a pale colour in light and dark mode alike, so its
+            // letter is always dark ink.
+            style = Blazix.type.heading.copy(color = INITIAL_INK, fontSize = Blazix.type.title.fontSize),
         )
     }
 }
+
+private val INITIAL_INK = Color(0xFF1A1A1C)
 
 private val HIGHLIGHT_BADGES = setOf("4K", "8K", "HDR", "LIVE", "New")
 
@@ -154,4 +160,43 @@ private fun Item.Video.cornerLabel(): String? = when {
     isLive -> "LIVE"
     lengthSeconds != null -> durationText(lengthSeconds!!)
     else -> null
+}
+
+/** A video in a grid: picture on top, two lines of title under it. */
+@Composable
+fun VideoTile(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val press = rememberPress()
+    Column(
+        modifier
+            .pressScale(press, 0.97f)
+            .clickable(interactionSource = press, indication = null, onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Thumbnail(video.picture, Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = BlazixShapes.small, corner = video.cornerLabel())
+        Text(video.title, style = Blazix.type.title.copy(fontSize = Blazix.type.label.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(video.metaLine(withChannel = false), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/**
+ * Videos laid out the way the person chose in Look & Feel: large cards, a list
+ * of rows, or a two-column grid. Every screen that lists videos uses this, so
+ * one choice changes them all. [startIndex] carries the rise-in order on from
+ * whatever sits above.
+ */
+@Composable
+fun VideoFeed(videos: List<Item.Video>, onOpen: (Item.Video) -> Unit, modifier: Modifier = Modifier, startIndex: Int = 0) {
+    val layout = Blazix.appearance.cards
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (layout == CardLayout.Large) 22.dp else 14.dp)) {
+        when (layout) {
+            CardLayout.Large -> videos.forEachIndexed { i, v -> VideoCard(v, { onOpen(v) }, Modifier.riseIn(startIndex + i)) }
+            CardLayout.List -> videos.forEachIndexed { i, v -> VideoRow(v, { onOpen(v) }, Modifier.riseIn(startIndex + i)) }
+            CardLayout.Grid -> videos.chunked(2).forEachIndexed { i, pair ->
+                Row(Modifier.riseIn(startIndex + i), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    pair.forEach { v -> VideoTile(v, { onOpen(v) }, Modifier.weight(1f)) }
+                    if (pair.size == 1) Box(Modifier.weight(1f))
+                }
+            }
+        }
+    }
 }
