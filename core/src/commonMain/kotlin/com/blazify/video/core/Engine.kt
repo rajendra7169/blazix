@@ -17,6 +17,7 @@ import com.blazify.video.core.browse.Topics
 import com.blazify.video.core.browse.VideoPage
 import com.blazify.video.core.browse.VideoPages
 import com.blazify.video.core.home.HomeFeed
+import com.blazify.video.core.home.SubscriptionFeed
 import com.blazify.video.core.library.LibraryStore
 import com.blazify.video.core.music.Music
 import com.blazify.video.core.music.MusicApi
@@ -63,6 +64,9 @@ class Engine internal constructor(private val http: Http, private val account: A
     val shorts = ShortsFeed(web, search)
     val suggestions = Suggestions(http, country = feedCountry)
     val home = HomeFeed(videos, playlists, topics, web, signedIn = { account?.current != null })
+
+    /** The newest videos of the channels followed on this device, with no account. */
+    val subscriptionFeed = SubscriptionFeed(http, playlists, ::nowMillis)
     val accounts = Accounts(web)
     val comments = Comments(web)
     val community = Community(http)

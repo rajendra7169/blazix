@@ -30,6 +30,7 @@ import com.blazify.video.core.home.HomeShelf
 import com.blazify.video.core.look.CardLayout
 import com.blazify.video.ui.blocks.Chip
 import com.blazify.video.ui.blocks.ContinueRail
+import com.blazify.video.ui.blocks.EmptyState
 import com.blazify.video.ui.blocks.FeedSkeleton
 import com.blazify.video.ui.blocks.IconButton
 import com.blazify.video.ui.blocks.Load
@@ -81,6 +82,12 @@ fun HomeScreen(navigator: Navigator) {
         first = { if (!own) null else if (subscriptions) services.engine.home.subscriptions() else services.engine.home.recommended() },
         more = { services.engine.home.more(it) },
     )
+    // Not signed in, Subscriptions is the newest from the channels followed on this device.
+    val followed = library.subscriptions
+    val local = subscriptions && !signedIn && topic == null
+    val latest = rememberLoad("followed", "$round|${followed.size}|$local") {
+        if (!local) null else services.engine.subscriptionFeed.latest(followed, shorts = true).takeIf { it.isNotEmpty() }
+    }
     val shelves = rememberLoad("shelves", "$topic|$signedIn") {
         val chosen = topic
         if (chosen == null) {
@@ -103,7 +110,9 @@ fun HomeScreen(navigator: Navigator) {
     val list = rememberKept("list", topic) { LazyListState() }
 
     val preview = rememberPreview(list, navigator)
-    LaunchedEffect(shelves.state, feed.loading) { if (shelves.state !is Load.Loading && !feed.loading) refreshing = false }
+    LaunchedEffect(shelves.state, feed.loading, latest.state) {
+        if (shelves.state !is Load.Loading && !feed.loading && latest.state !is Load.Loading) refreshing = false
+    }
     CompositionLocalProvider(LocalPreview provides preview) {
     // Pulling Home down builds it again, from what the person did since.
     PullToRefreshBox(
@@ -111,7 +120,7 @@ fun HomeScreen(navigator: Navigator) {
         onRefresh = {
             refreshing = true
             snapshot = services.library.current
-            if (own) round++ else shelves.retry()
+            if (own || local) round++ else shelves.retry()
         },
         modifier = Modifier.fillMaxSize(),
     ) {
@@ -140,7 +149,7 @@ fun HomeScreen(navigator: Navigator) {
                         subscriptions = false
                     })
                 }
-                if (signedIn) {
+                if (signedIn || followed.isNotEmpty()) {
                     item { Chip("Subscriptions", subscriptions && topic == null, { topic = null; subscriptions = true }) }
                 }
                 items(Topic.entries) { each -> Chip(each.title, topic == each, { topic = each; subscriptions = false }) }
@@ -151,7 +160,20 @@ fun HomeScreen(navigator: Navigator) {
                 ContinueRail(library.unfinished.take(12), { saved -> saved.toItem()?.let(navigator::open) }, Modifier.riseIn(2))
             }
         }
-        if (own) {
+        if (local) {
+            item("followed-title") { ShelfHeader("Your subscriptions", "Latest uploads", Modifier.padding(top = 4.dp)) }
+            when (val state = latest.state) {
+                Load.Loading -> item("followed-loading") { FeedSkeleton() }
+                Load.Failed -> item("followed-failed") {
+                    if (followed.isEmpty()) {
+                        EmptyState(BlazixIcons.Bell, "No channels followed yet", "Tap Subscribe on a channel and its new videos come here.")
+                    } else {
+                        ProblemState(onRetry = latest::retry)
+                    }
+                }
+                is Load.Ready -> feed(if (prefs.shortsInFeeds) state.value else state.value.withoutShorts(), layout, navigator::open, keyPrefix = "followed:")
+            }
+        } else if (own) {
             item("feed-title") {
                 ShelfHeader(if (subscriptions) "Your subscriptions" else "Your YouTube", if (subscriptions) "Latest uploads" else "Recommended for you", Modifier.padding(top = 4.dp))
             }

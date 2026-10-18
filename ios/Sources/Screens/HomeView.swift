@@ -33,6 +33,9 @@ struct HomeView: View {
 
     private var own: Bool { account.account != nil && topic == nil }
 
+    /// Not signed in, Subscriptions is the newest from the channels followed on this phone.
+    private var local: Bool { subscriptions && account.account == nil && topic == nil }
+
     private var key: String { "\(topic?.title ?? "all")|\(attempt)|\(account.account != nil)" }
 
     var body: some View {
@@ -57,7 +60,7 @@ struct HomeView: View {
                             topic = nil
                             subscriptions = false
                         }
-                        if account.account != nil {
+                        if account.account != nil || !library.state.subscriptions.isEmpty {
                             Chip(label: "Subscriptions", selected: subscriptions && topic == nil) {
                                 topic = nil
                                 subscriptions = true
@@ -77,7 +80,10 @@ struct HomeView: View {
                     ContinueRail(videos: Array(library.state.unfinished.prefix(12))).riseIn(2)
                 }
 
-                if own {
+                if local {
+                    ShelfHeader(reason: "Your subscriptions", title: "Latest uploads").padding(.top, 4)
+                    FollowedFeed().id(round)
+                } else if own {
                     // Signed in, Home is the person's own endless feed, as in the service's app, or their subscriptions.
                     ShelfHeader(reason: subscriptions ? "Your subscriptions" : "Your YouTube", title: subscriptions ? "Latest uploads" : "Recommended for you")
                         .padding(.top, 4)
@@ -97,7 +103,7 @@ struct HomeView: View {
         .scrollPosition(id: $middle, anchor: .center)
         .environment(\.preview, preview)
         .refreshable {
-            if own {
+            if own || local {
                 round += 1
             } else {
                 loadedKey = nil
@@ -213,6 +219,36 @@ private struct OwnFeed: View {
                 }
             }
             if model.hasMore && !model.failed { await model.loadMore() }
+        }
+    }
+}
+
+/// The newest videos of the channels followed on this phone, newest first, with no account.
+private struct FollowedFeed: View {
+    @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var prefs: PreferencesModel
+    @State private var videos: Loadable<[ItemVideo]> = .loading
+    @State private var attempt = 0
+
+    var body: some View {
+        Group {
+            switch videos {
+            case .loading: FeedSkeleton()
+            case .failed:
+                if library.state.subscriptions.isEmpty {
+                    EmptyStateView(glyph: .bell, title: "No channels followed yet", help: "Tap Subscribe on a channel and its new videos come here.")
+                } else {
+                    ProblemView { attempt += 1 }
+                }
+            case .ready(let list):
+                FeedView(items: prefs.current.shortsInFeeds ? list : list.filter { !$0.isShort })
+            }
+        }
+        .task(id: attempt) {
+            videos = .loading
+            let channels = library.state.subscriptions
+            let found = (try? await Services.engine.subscriptionFeed.latest(channels: channels, shorts: true)) ?? []
+            videos = found.isEmpty ? .failed : .ready(found)
         }
     }
 }
