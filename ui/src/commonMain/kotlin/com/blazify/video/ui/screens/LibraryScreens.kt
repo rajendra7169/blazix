@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,6 +20,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,15 +33,25 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.library.LibraryState
+import com.blazify.video.core.library.MyPlaylist
+import com.blazify.video.ui.blocks.ActionPill
+import com.blazify.video.ui.blocks.ConfirmDialog
 import com.blazify.video.ui.blocks.ContinueRail
 import com.blazify.video.ui.blocks.EmptyState
+import com.blazify.video.ui.blocks.IconButton
 import com.blazify.video.ui.blocks.Initial
+import com.blazify.video.ui.blocks.NameDialog
 import com.blazify.video.ui.blocks.PlaceRow
 import com.blazify.video.ui.blocks.ScreenHeader
 import com.blazify.video.ui.blocks.SectionHeader
 import com.blazify.video.ui.blocks.ShelfHeader
+import com.blazify.video.ui.blocks.Thumbnail
+import com.blazify.video.ui.blocks.VideoRow
 import com.blazify.video.ui.blocks.feed
+import com.blazify.video.ui.blocks.pressScale
+import com.blazify.video.ui.blocks.rememberPress
 import com.blazify.video.ui.blocks.riseIn
+import com.blazify.video.ui.blocks.videosText
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.SavedList
 import com.blazify.video.ui.frame.Screen
@@ -53,8 +68,16 @@ import com.blazify.video.ui.theme.BlazixShapes
  */
 @Composable
 fun LibraryScreen(navigator: Navigator, devTools: (@Composable () -> Unit)?) {
+    val services = services
     val library = rememberLibrary()
     val list = rememberKept("list") { LazyListState() }
+    var naming by remember { mutableStateOf(false) }
+    if (naming) {
+        NameDialog("New playlist", "", "Create", onDone = { name ->
+            navigator.open(Screen.MyPlaylist(services.library.createPlaylist(name, null)))
+            naming = false
+        }, onDismiss = { naming = false })
+    }
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item("title") { Text("Library", style = Blazix.type.display, modifier = Modifier.padding(top = 12.dp).riseIn(0)) }
         if (library.unfinished.isNotEmpty()) {
@@ -87,6 +110,18 @@ fun LibraryScreen(navigator: Navigator, devTools: (@Composable () -> Unit)?) {
                 SavedList.entries.forEach { each ->
                     PlaceRow(icon(each), each.title, countOf(library, each), { navigator.open(Screen.Saved(each)) })
                 }
+            }
+        }
+        item("mine-title") {
+            SectionHeader("Your playlists", Modifier.padding(top = 4.dp), action = "New playlist", onAction = { naming = true })
+        }
+        if (library.myPlaylists.isEmpty()) {
+            item("mine-empty") {
+                Text("Make playlists of your own: tap Save under any video and pick New playlist.", style = Blazix.type.caption)
+            }
+        } else {
+            items(library.myPlaylists, key = { "mine:" + it.id }) { playlist ->
+                MyPlaylistRow(playlist) { navigator.open(Screen.MyPlaylist(playlist.id)) }
             }
         }
         item("yours-title") { SectionHeader("Make it yours", Modifier.padding(top = 4.dp)) }
@@ -214,5 +249,89 @@ fun OfflineScreen(navigator: Navigator) {
                 Modifier.riseIn(2),
             )
         }
+    }
+}
+
+/** One of the person's playlists in a list: its cover, name and size. */
+@Composable
+private fun MyPlaylistRow(playlist: MyPlaylist, onClick: () -> Unit) {
+    val press = rememberPress()
+    Row(
+        Modifier.fillMaxWidth().pressScale(press, 0.98f).clickable(interactionSource = press, indication = null, onClick = onClick),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Thumbnail(playlist.picture, Modifier.width(120.dp).aspectRatio(16f / 9f), shape = BlazixShapes.small, corner = playlist.videos.size.toString())
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(playlist.name, style = Blazix.type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(videosText(playlist.videos.size), style = Blazix.type.caption)
+        }
+    }
+}
+
+/** A playlist the person made: play it, rename it, take videos out, or delete it. */
+@Composable
+fun MyPlaylistScreen(id: String, navigator: Navigator) {
+    val services = services
+    val library = rememberLibrary()
+    val playlist = library.myPlaylist(id)
+    var editing by rememberKept("editing") { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    val list = rememberKept("list") { LazyListState() }
+    val layout = Blazix.appearance.cards
+
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader(playlist?.name ?: "Playlist", { navigator.back() }) {
+            if (playlist != null && playlist.videos.isNotEmpty()) {
+                Text(
+                    if (editing) "Done" else "Edit",
+                    style = Blazix.type.label.copy(color = Blazix.colors.accent),
+                    modifier = Modifier.clip(BlazixShapes.pill).clickable { editing = !editing }.padding(12.dp, 8.dp),
+                )
+            }
+        }
+        if (playlist == null) {
+            EmptyState(BlazixIcons.Save, "This playlist is gone", "It was deleted.")
+            return@Column
+        }
+        LazyColumn(Modifier.weight(1f), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            item("cover") {
+                Thumbnail(playlist.picture, Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = BlazixShapes.card, corner = videosText(playlist.videos.size))
+            }
+            item("name") { Text(playlist.name, style = Blazix.type.heading) }
+            item("actions") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    playlist.videos.firstOrNull()?.toItem()?.let { first -> ActionPill(BlazixIcons.Play, "Play", { navigator.open(first) }) }
+                    ActionPill(BlazixIcons.Palette, "Rename", { renaming = true })
+                    ActionPill(BlazixIcons.Close, "Delete", { deleting = true })
+                }
+            }
+            when {
+                playlist.videos.isEmpty() -> item("empty") {
+                    EmptyState(BlazixIcons.Save, "Nothing here yet", "Tap Save under any video and pick this playlist.")
+                }
+                editing -> items(playlist.videos, key = { "edit:" + it.id }) { saved ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        saved.toItem()?.let { VideoRow(it, {}, Modifier.weight(1f)) }
+                        IconButton(BlazixIcons.Close, "Take out of this playlist", { services.library.removeFromPlaylist(id, saved.id) }, tint = Blazix.colors.muted)
+                    }
+                }
+                else -> feed(playlist.videos.mapNotNull { it.toItem() }, layout, navigator::open)
+            }
+        }
+    }
+    if (renaming) {
+        NameDialog("Rename playlist", playlist?.name.orEmpty(), "Save", onDone = { name ->
+            services.library.renamePlaylist(id, name)
+            renaming = false
+        }, onDismiss = { renaming = false })
+    }
+    if (deleting) {
+        ConfirmDialog("Delete this playlist?", "The videos stay on the service; only this list goes.", "Delete", onConfirm = {
+            deleting = false
+            services.library.deletePlaylist(id)
+            navigator.back()
+        }, onDismiss = { deleting = false })
     }
 }

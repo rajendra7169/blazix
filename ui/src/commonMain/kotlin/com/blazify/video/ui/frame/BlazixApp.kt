@@ -23,6 +23,7 @@ import com.blazify.video.ui.screens.ChannelScreen
 import com.blazify.video.ui.screens.ExploreScreen
 import com.blazify.video.ui.screens.HomeScreen
 import com.blazify.video.ui.screens.LibraryScreen
+import com.blazify.video.ui.screens.MyPlaylistScreen
 import com.blazify.video.ui.screens.OfflineScreen
 import com.blazify.video.ui.screens.PlaylistScreen
 import com.blazify.video.ui.screens.SavedScreen
@@ -86,6 +87,7 @@ private fun Route(screen: Screen, navigator: Navigator, devTools: (@Composable (
         is Screen.TopicPage -> TopicScreen(screen.topic, navigator)
         is Screen.Shelf -> ShelfScreen(screen.reason, screen.title, screen.items, navigator)
         is Screen.Saved -> SavedScreen(screen.list, navigator)
+        is Screen.MyPlaylist -> MyPlaylistScreen(screen.id, navigator)
         Screen.BuildingBlocks -> BuildingBlocks()
         Screen.LookAndFeel -> LookAndFeel(services.appearance, services.wallpaperAvailable)
     }
