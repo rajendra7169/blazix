@@ -186,6 +186,30 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
         )
     }
 
+    /** Follows every channel in [channels] not followed yet, newest first. How many were new. */
+    fun follow(channels: List<SavedChannel>): Int {
+        var added = 0
+        change { library ->
+            val known = library.subscriptions.map { it.id }.toSet()
+            val fresh = channels.distinctBy { it.id }.filter { it.id !in known }.map { it.copy(at = now()) }
+            added = fresh.size
+            library.copy(subscriptions = fresh + library.subscriptions)
+        }
+        return added
+    }
+
+    /** Gives followed channels the names and pictures in [channels], matched by id, such as after following them by link. */
+    fun describeChannels(channels: List<SavedChannel>) = change { library ->
+        val named = channels.associateBy { it.id }
+        library.copy(subscriptions = library.subscriptions.map { mine -> named[mine.id]?.let { mine.copy(name = it.name, picture = it.picture ?: mine.picture) } ?: mine })
+    }
+
+    /**
+     * Brings back [state] from a backup: in place of everything kept here, or, with
+     * [merge], joined with it, so nothing here is lost and the newest of each wins.
+     */
+    fun restore(state: LibraryState, merge: Boolean) = change { library -> if (merge) joinedWith(library, state) else state }
+
     fun removeFromHistory(id: String) = change { it.copy(history = it.history.filter { video -> video.id != id }) }
 
     fun clearHistory() = change { it.copy(history = emptyList()) }
@@ -224,3 +248,26 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
 /** [list] without [entry] if it was in it, else with [entry] first. */
 private fun <T> toggled(list: List<T>, entry: T, key: (T) -> String): List<T> =
     if (list.any { key(it) == key(entry) }) list.filter { key(it) != key(entry) } else listOf(entry) + list
+
+/** Two libraries as one: every list joined without repeats, the newest copy of each entry kept. */
+internal fun joinedWith(mine: LibraryState, theirs: LibraryState): LibraryState {
+    fun <T> joined(a: List<T>, b: List<T>, key: (T) -> String, at: (T) -> Long): List<T> =
+        (a + b).groupBy(key).values.map { copies -> copies.maxBy(at) }.sortedByDescending(at)
+    return mine.copy(
+        history = joined(mine.history, theirs.history, { it.id }, { it.at }).take(RESTORED_HISTORY),
+        liked = joined(mine.liked, theirs.liked, { it.id }, { it.at }),
+        watchLater = joined(mine.watchLater, theirs.watchLater, { it.id }, { it.at }),
+        subscriptions = joined(mine.subscriptions, theirs.subscriptions, { it.id }, { it.at }),
+        playlists = joined(mine.playlists, theirs.playlists, { it.id }, { it.at }),
+        searches = (mine.searches + theirs.searches).distinct(),
+        myPlaylists = (mine.myPlaylists + theirs.myPlaylists).groupBy { it.id }.values.map { copies -> copies.maxBy { it.videos.size } },
+        hiddenVideos = (mine.hiddenVideos + theirs.hiddenVideos).distinct(),
+        hiddenChannels = (mine.hiddenChannels + theirs.hiddenChannels).distinct(),
+        watchedSeconds = (mine.watchedSeconds.keys + theirs.watchedSeconds.keys).associateWith { day ->
+            maxOf(mine.watchedSeconds[day] ?: 0, theirs.watchedSeconds[day] ?: 0)
+        },
+    )
+}
+
+/** As much history as the library keeps. */
+private const val RESTORED_HISTORY = 500

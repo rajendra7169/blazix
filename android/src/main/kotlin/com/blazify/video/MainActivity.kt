@@ -88,6 +88,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
@@ -146,6 +147,8 @@ class MainActivity : ComponentActivity() {
                             volume = ::changeVolume,
                             linkSettings = ::openLinkSettings.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.S },
                             pictureMoved = ::pictureMoved,
+                            openFile = ::openFile,
+                            saveFile = ::saveFile,
                             meteredNetwork = { (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered },
                         )
                     }
@@ -484,6 +487,63 @@ class MainActivity : ComponentActivity() {
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_PROMPT, "Search")
         runCatching { speech.launch(ask) }
+    }
+
+    private var picked: ((String?) -> Unit)? = null
+    private val opener = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val done = picked ?: return@registerForActivityResult
+        picked = null
+        if (uri == null) return@registerForActivityResult done(null)
+        lifecycleScope.launch {
+            done(withContext(Dispatchers.IO) { runCatching { readPicked(uri) }.getOrNull() })
+        }
+    }
+
+    /** The text of a picked file; from a ZIP, such as the service's own data export, the file in it about subscriptions. */
+    private fun readPicked(uri: Uri): String? {
+        val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+        if (bytes.size > 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
+            java.util.zip.ZipInputStream(bytes.inputStream()).use { zip ->
+                var entry = zip.nextEntry
+                var fallback: String? = null
+                while (entry != null) {
+                    val name = entry.name.lowercase()
+                    if (!entry.isDirectory && (name.endsWith(".csv") || name.endsWith(".json") || name.endsWith(".opml") || name.endsWith(".xml"))) {
+                        val text = zip.readBytes().decodeToString()
+                        if ("subscription" in name) return text
+                        if (fallback == null) fallback = text
+                    }
+                    entry = zip.nextEntry
+                }
+                return fallback
+            }
+        }
+        return bytes.decodeToString()
+    }
+
+    /** The system's file picker: hands back the picked file's text. */
+    private fun openFile(onRead: (String?) -> Unit) {
+        picked = onRead
+        runCatching { opener.launch(arrayOf("*/*")) }.onFailure { picked = null; onRead(null) }
+    }
+
+    private var saving: Pair<String, (Boolean) -> Unit>? = null
+    private val saver = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val (text, done) = saving ?: return@registerForActivityResult
+        saving = null
+        if (uri == null) return@registerForActivityResult done(false)
+        lifecycleScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching { contentResolver.openOutputStream(uri)?.use { it.write(text.encodeToByteArray()) } != null }.getOrDefault(false)
+            }
+            done(saved)
+        }
+    }
+
+    /** The system's save dialog: the person picks where [text] goes, starting from the name [name]. */
+    private fun saveFile(name: String, text: String, onDone: (Boolean) -> Unit) {
+        saving = text to onDone
+        runCatching { saver.launch(name) }.onFailure { saving = null; onDone(false) }
     }
 
     /** Since Android 12, links open in an app only once the person allows it, on this system page. */

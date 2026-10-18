@@ -1,6 +1,7 @@
 package com.blazify.video.core.browse
 
 import com.blazify.video.core.VideoId
+import com.blazify.video.core.library.SavedChannel
 import com.blazify.video.core.net.Recent
 import com.blazify.video.core.net.arr
 import com.blazify.video.core.net.bool
@@ -118,6 +119,13 @@ class Channels(private val api: WebApi, now: () -> Long = { 0 }) {
             ChannelTabPage(collectItems(content), readSorts(content))
         }
     }
+
+    /** The channel id a handle or old address such as "@name" stands for, or the id itself; null when it stands for nothing. */
+    suspend fun idOf(handle: String): String? = resolve(handle)
+
+    /** [channel] with its name and picture from its page, for one known only by its id. */
+    suspend fun describe(channel: SavedChannel): SavedChannel =
+        get(channel.id)?.let { page -> channel.copy(name = page.name, picture = page.avatar.firstOrNull()?.url ?: channel.picture) } ?: channel
 
     // Channels named by their handle or an old address, such as "@name", "c/name" or "user/name", and the ids they are.
     private val handles = mutableMapOf<String, String>()

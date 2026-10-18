@@ -6,7 +6,7 @@ import SwiftUI
 /// views redraw when anything changes, here or in the Look & Feel hub.
 @MainActor
 final class ThemeModel: ObservableObject {
-    private let store = AppearanceStore()
+    let store = AppearanceStore()
     private var watching: KotlinAutoCloseable?
 
     @Published private(set) var appearance: Appearance {

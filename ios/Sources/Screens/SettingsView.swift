@@ -1,5 +1,6 @@
 import BlazixCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// A choice with several answers, picked in a sheet.
 private struct Picking: Identifiable {
@@ -28,11 +29,18 @@ private struct Picking: Identifiable {
 struct SettingsView: View {
     @EnvironmentObject private var prefs: PreferencesModel
     @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var theme: ThemeModel
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
     @State private var picking: Picking?
     @State private var clearing: String?
     @State private var blocking = false
+    /// What happened to the last backup, restore or import, said under Your data.
+    @State private var note: String?
+    @State private var exporting = false
+    @State private var backup = TextFile(text: "")
+    @State private var importing: DataImport?
+    @State private var pasting = false
 
     var body: some View {
         let current = prefs.current
@@ -107,9 +115,23 @@ struct SettingsView: View {
                             picking = Picking("Remind me to take a break", breaks, current.breakMinutes) { m in prefs.update { $0.with(breakMinutes: m) } }
                         }
                     }
+                    SectionHeader(title: "Your data").padding(.top, 8)
+                    CardGroup {
+                        ValueRow(glyph: .exportFile, title: "Back up everything", value: nil, help: "History, likes, follows, playlists, settings and look, in one file") {
+                            let made = Int64(Date().timeIntervalSince1970 * 1000)
+                            backup = TextFile(text: Backups.shared.export(library: library.store, preferences: prefs.store, appearance: theme.store, made: made))
+                            exporting = true
+                        }
+                        ValueRow(glyph: .importFile, title: "Restore a backup", value: nil, help: "Joined with what is here, so nothing is lost") { importing = .restore }
+                        ValueRow(glyph: .bell, title: "Import subscriptions", value: nil, help: "From another app, a feed reader, or the service's own data export") { importing = .subscriptions }
+                        ValueRow(glyph: .link, title: "Follow channels by link", value: nil, help: "Paste channel links or @handles") { pasting = true }
+                    }
+                    if let note {
+                        Text(note).font(TextStyle.caption).foregroundStyle(colors.accent).padding(.leading, 4)
+                    }
                     SectionHeader(title: "More").padding(.top, 8)
                     CardGroup {
-                        ValueRow(glyph: .palette, title: "Look & feel", value: "Theme, colours, layout and motion") { open(.lookAndFeel) }
+                        ValueRow(glyph: .palette, title: "Look & feel", value: nil, help: "Theme, colours, player, seek bar, layout and text") { open(.lookAndFeel) }
                         ValueRow(glyph: .person, title: "Account", value: nil) { open(.account) }
                     }
                 }
@@ -119,6 +141,34 @@ struct SettingsView: View {
         }
         .background(colors.ground)
         .sheet(item: $picking) { PickerSheet(picking: $0) }
+        .fileExporter(isPresented: $exporting, document: backup, contentType: .json, defaultFilename: "blazix-backup") { result in
+            if case .success = result { note = "Backed up your history, likes, Watch later, follows, playlists, settings and look." }
+        }
+        .fileImporter(isPresented: Binding(get: { importing != nil }, set: { if !$0 { importing = nil } }), allowedContentTypes: [.json, .commaSeparatedText, .plainText, .xml, .data]) { result in
+            let kind = importing
+            importing = nil
+            guard case .success(let url) = result, let kind else { return }
+            let reachable = url.startAccessingSecurityScopedResource()
+            defer { if reachable { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url) else { return note = "That file couldn't be read." }
+            if data.starts(with: [0x50, 0x4B]) {
+                return note = "That's a ZIP: open it in the Files app first, then pick the subscriptions file inside it."
+            }
+            let text = String(decoding: data, as: UTF8.self)
+            switch kind {
+            case .restore:
+                if let restored = Backups.shared.restore(text: text, library: library.store, preferences: prefs.store, appearance: theme.store, merge: true) {
+                    note = "Restored \(restored.videos) videos, \(restored.channels) channels and \(restored.playlists) playlists, joined with what was here."
+                } else {
+                    note = "That file isn't a Blazix backup."
+                }
+            case .subscriptions:
+                Task { note = await followFrom(text, library: library) }
+            }
+        }
+        .nameDialog("Follow channels", isPresented: $pasting, initial: "", confirm: "Follow") { text in
+            Task { note = await followFrom(text, library: library) }
+        }
         .sheet(isPresented: $blocking) { BlockedWordsSheet() }
         .confirmDialog(
             clearing == "history" ? "Clear history?" : "Clear searches?",
@@ -168,19 +218,22 @@ private struct ValueRow: View {
     let glyph: Glyph
     let title: String
     let value: String?
+    var help: String?
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
                 SettingIcon(glyph: glyph)
-                Text(title)
-                    .font(Typeface.sans(14, weight: 600))
-                    .foregroundStyle(colors.text)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .layoutPriority(1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text)
+                    if let help { Text(help).font(TextStyle.caption).foregroundStyle(colors.muted) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
+                // The value is short, such as "720p"; a long one, such as a list of words, is cut so the name keeps its room.
                 if let value {
-                    Text(value).font(TextStyle.label).foregroundStyle(colors.accent).lineLimit(1)
+                    Text(value).font(TextStyle.label).foregroundStyle(colors.accent).lineLimit(1).frame(maxWidth: 140, alignment: .trailing)
                 }
             }
             .multilineTextAlignment(.leading)
@@ -270,5 +323,53 @@ private struct BlockedWordsSheet: View {
             prefs.update { $0.with(blockedWords: words + [word]) }
         }
         typed = ""
+    }
+}
+
+/// Which file the importer was opened for.
+private enum DataImport {
+    case restore, subscriptions
+}
+
+/// A file of text, such as a backup, for the system's save dialog.
+struct TextFile: FileDocument {
+    static var readableContentTypes: [UTType] { [.json, .plainText] }
+    var text: String
+
+    init(text: String) {
+        self.text = text
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        text = String(decoding: configuration.file.regularFileContents ?? Data(), as: UTF8.self)
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: Data(text.utf8))
+    }
+}
+
+/// Follows the channels named in `text`, a file from another app or links pasted, and fills in
+/// the names of any known only by their id. What to tell the person.
+@MainActor
+func followFrom(_ text: String, library: LibraryModel) async -> String {
+    var all = Backups.shared.channelsIn(text: text)
+    for handle in Backups.shared.handlesIn(text: text) {
+        if let id = try? await Services.engine.channels.idOf(handle: handle), !all.contains(where: { $0.id == id }) {
+            all.append(SavedChannel(id: id, name: id, picture: nil, at: 0))
+        }
+    }
+    if all.isEmpty { return "No channels found there." }
+    let added = library.store.follow(channels: all)
+    // Those known only by their id get their names and pictures from their pages.
+    var named: [SavedChannel] = []
+    for channel in all.filter({ $0.name == $0.id }).prefix(60) {
+        if let described = try? await Services.engine.channels.describe(channel: channel) { named.append(described) }
+    }
+    if !named.isEmpty { library.store.describeChannels(channels: named) }
+    switch added {
+    case 0: return all.count == 1 ? "You already follow that channel." : "You already follow all \(all.count) of those channels."
+    case 1: return "Following 1 new channel."
+    default: return "Following \(added) new channels."
     }
 }

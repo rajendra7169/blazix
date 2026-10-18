@@ -60,6 +60,10 @@ class Services(
     val linkSettings: (() -> Unit)? = null,
     /** Told where the video rests in the window whenever that changes, so a picture-in-picture window can grow out of it. */
     val pictureMoved: ((Rect) -> Unit)? = null,
+    /** Lets the person pick a file and hands back its text, or null when none was picked; null where the platform can't. */
+    val openFile: ((onRead: (String?) -> Unit) -> Unit)? = null,
+    /** Saves [text] as a file the person names and places, starting from [name], and says whether it was saved. */
+    val saveFile: ((name: String, text: String, onDone: (Boolean) -> Unit) -> Unit)? = null,
 )
 
 val LocalServices = staticCompositionLocalOf<Services> { error("BlazixApp provides the services") }

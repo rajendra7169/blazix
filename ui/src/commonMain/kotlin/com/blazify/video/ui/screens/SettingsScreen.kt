@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.text.BasicTextField
@@ -35,6 +36,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.blazify.video.core.library.Backups
+import com.blazify.video.core.library.SavedChannel
+import com.blazify.video.ui.frame.Services
+import com.blazify.video.ui.blocks.NameDialog
+import com.blazify.video.ui.blocks.offScreen
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.blazify.video.core.settings.LeaveAction
 import com.blazify.video.core.settings.MiniPlayer
 import com.blazify.video.core.settings.Preferences
@@ -72,6 +80,10 @@ fun SettingsScreen(navigator: Navigator) {
     var picker by remember { mutableStateOf<Picker<*>?>(null) }
     var clearing by remember { mutableStateOf<String?>(null) }
     var blocking by remember { mutableStateOf(false) }
+    // What happened to the last backup, restore or import, said under Your data.
+    var note by remember { mutableStateOf<String?>(null) }
+    var pasting by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     fun update(change: (Preferences) -> Preferences) = services.preferences.update(change)
 
     Column(Modifier.fillMaxSize()) {
@@ -161,11 +173,41 @@ fun SettingsScreen(navigator: Navigator) {
                     }
                 }
             }
+            item("data") { SectionHeader("Your data", Modifier.padding(top = 8.dp)) }
+            item("data-rows") {
+                Column {
+                    Card {
+                        services.saveFile?.let { save ->
+                            ValueRow(BlazixIcons.ExportFile, "Back up everything", null, help = "History, likes, follows, playlists, settings and look, in one file") {
+                                val text = Backups.export(services.library, services.preferences, services.appearance, nowMillis())
+                                save("blazix-backup.json", text) { saved ->
+                                    note = if (saved) "Backed up your history, likes, Watch later, follows, playlists, settings and look." else null
+                                }
+                            }
+                        }
+                        services.openFile?.let { open ->
+                            ValueRow(BlazixIcons.ImportFile, "Restore a backup", null, help = "Joined with what is here, so nothing is lost") {
+                                open { text ->
+                                    if (text == null) return@open
+                                    note = Backups.restore(text, services.library, services.preferences, services.appearance, merge = true)?.let {
+                                        "Restored ${it.videos} videos, ${it.channels} channels and ${it.playlists} playlists, joined with what was here."
+                                    } ?: "That file isn't a Blazix backup."
+                                }
+                            }
+                            ValueRow(BlazixIcons.Bell, "Import subscriptions", null, help = "From another app, a feed reader, or the service's own data export") {
+                                open { text -> if (text != null) scope.launch { note = followFrom(text, services) } }
+                            }
+                        }
+                        ValueRow(BlazixIcons.Link, "Follow channels by link", null, help = "Paste channel links or @handles") { pasting = true }
+                    }
+                    note?.let { Text(it, style = Blazix.type.caption.copy(color = Blazix.colors.accent), modifier = Modifier.padding(top = 8.dp, start = 4.dp)) }
+                }
+            }
             item("more") { SectionHeader("More", Modifier.padding(top = 8.dp)) }
             item("more-rows") {
                 Card {
-                    ValueRow(BlazixIcons.Palette, "Look & feel", "Theme, colours, layout and motion") { navigator.open(Screen.LookAndFeel) }
-                    services.linkSettings?.let { open -> ValueRow(BlazixIcons.Link, "Open video links here", "Let links from other apps play in Blazix", onClick = open) }
+                    ValueRow(BlazixIcons.Palette, "Look & feel", null, help = "Theme, colours, player, seek bar, layout and text") { navigator.open(Screen.LookAndFeel) }
+                    services.linkSettings?.let { open -> ValueRow(BlazixIcons.Link, "Open video links here", null, help = "Let links from other apps play in Blazix", onClick = open) }
                     ValueRow(BlazixIcons.Person, "Account", null) { navigator.open(Screen.Account) }
                 }
             }
@@ -173,6 +215,12 @@ fun SettingsScreen(navigator: Navigator) {
     }
 
     picker?.let { open -> PickerSheet(open) { picker = null } }
+    if (pasting) {
+        NameDialog("Follow channels", "", "Follow", onDone = { text ->
+            pasting = false
+            scope.launch { note = followFrom(text, services) }
+        }, onDismiss = { pasting = false })
+    }
     if (blocking) BlockedWordsSheet(prefs.blockedWords, { words -> update { it.copy(blockedWords = words) } }, onClose = { blocking = false })
     clearing?.let { what ->
         ConfirmDialog(
@@ -210,15 +258,19 @@ private fun Card(content: @Composable () -> Unit) {
 
 /** A setting that opens a choice: its name, and its current value on the right. */
 @Composable
-private fun ValueRow(icon: ImageVector, title: String, value: String?, onClick: () -> Unit) {
+private fun ValueRow(icon: ImageVector, title: String, value: String?, help: String? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         SettingIcon(icon)
-        Text(title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), modifier = Modifier.weight(1f))
-        value?.let { Text(it, style = Blazix.type.label.copy(color = Blazix.colors.accent), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize))
+            help?.let { Text(it, style = Blazix.type.caption) }
+        }
+        // The value is short, such as "720p"; a long one, such as a list of words, is cut so the name keeps its room.
+        value?.let { Text(it, style = Blazix.type.label.copy(color = Blazix.colors.accent), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp)) }
     }
 }
 
@@ -294,3 +346,29 @@ private val MINI_PLAYERS = listOf(
     Choice(MiniPlayer.Floating, "Floating", "A small window you can move anywhere; drop it on the tabs to close it"),
     Choice(MiniPlayer.Docked, "Above the tabs", "A bar with the title, play and close"),
 )
+
+/**
+ * Follows the channels named in [text], a file from another app or links pasted,
+ * and fills in the names of any known only by their id. What to tell the person.
+ */
+internal suspend fun followFrom(text: String, services: Services): String {
+    val listed = offScreen { Backups.channelsIn(text) }
+    val handles = Backups.handlesIn(text).mapNotNull { handle -> services.engine.channels.idOf(handle)?.let { SavedChannel(it, it) } }
+    val all = (listed + handles).distinctBy { it.id }
+    if (all.isEmpty()) return "No channels found there."
+    val added = services.library.follow(all)
+    // Those known only by their id get their names and pictures from their pages.
+    val bare = all.filter { it.name == it.id }.take(NAMES_LOOKED_UP)
+    if (bare.isNotEmpty()) services.library.describeChannels(bare.map { services.engine.channels.describe(it) })
+    return when (added) {
+        0 -> "You already follow ${if (all.size == 1) "that channel" else "all ${all.size} of those channels"}."
+        1 -> "Following 1 new channel."
+        else -> "Following $added new channels."
+    }
+}
+
+/** How many channels known only by id have their names looked up after an import. */
+private const val NAMES_LOOKED_UP = 60
+
+@OptIn(kotlin.time.ExperimentalTime::class)
+private fun nowMillis(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
