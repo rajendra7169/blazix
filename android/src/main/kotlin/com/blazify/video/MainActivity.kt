@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.media3.common.Player
 import androidx.media3.ui.compose.PlayerSurface
 import com.blazify.video.core.Engine
 import com.blazify.video.core.service.DoorAttempt
@@ -84,13 +85,27 @@ private fun TestScreen(engine: Engine) {
     }
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf("") }
+    var pressedAt by remember { mutableStateOf(0L) }
+    var startedIn by remember { mutableStateOf<Long?>(null) }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying && startedIn == null && pressedAt > 0) {
+                    startedIn = System.currentTimeMillis() - pressedAt
+                }
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
     val frames = remember { DroppedFrames().also(player::addAnalyticsListener) }
 
     // Where playback is against the clock, so a phone falling behind shows.
     LaunchedEffect(player) {
         while (true) {
             if (player.duration > 0) {
-                progress = "at %.1f s of %.1f s, buffered to %.1f s, dropped frames %d".format(
+                progress = "started in %s, at %.1f s of %.1f s, buffered to %.1f s, dropped frames %d".format(
+                    startedIn?.let { "%.1f s".format(it / 1000.0) } ?: "…",
                     player.currentPosition / 1000.0, player.duration / 1000.0,
                     player.bufferedPosition / 1000.0, frames.count,
                 )
@@ -103,6 +118,8 @@ private fun TestScreen(engine: Engine) {
         if (busy) return
         busy = true
         report = "Asking…"
+        pressedAt = System.currentTimeMillis()
+        startedIn = null
         scope.launch {
             val resolution = engine.resolve(link, PlaybackWish(videoCodecs = codecs, decodeLimits = limits))
             report = describe(resolution)
