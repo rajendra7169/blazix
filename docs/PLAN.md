@@ -23,7 +23,7 @@ comes first. The UI is designed in parallel and built in phase 2.
   and reports which ones return playable links from this network.
 - [ ] **Format choice**: pick the best video-only and audio-only streams for a
   quality limit and the codecs the device can decode.
-- [ ] **Stream check**: confirm the chosen link really answers before playing.
+- [x] **Stream check**: confirm the chosen link really answers before playing.
   If it doesn't, the next door is tried.
 - [ ] **Player script**: fetch the service's player script and read its
   signature timestamp.
