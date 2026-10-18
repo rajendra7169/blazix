@@ -96,6 +96,12 @@ Android and iPhone together, and on desktop as soon as it has a window.
   the mini player above them, and moving between screens.
 - [x] **Building blocks**: thumbnails with images, video cards and rows, chips,
   switches and section headings, with their animations.
+- [x] **Look & Feel hub**: light, dark or the system, pure black, colour from
+  what's playing, the wallpaper (Android) or an accent, the layout of video
+  lists and how much things move, with a live preview built from the app's own
+  parts. Choices are kept in the shared engine, so every platform reads the
+  same ones and builds the same colours. The player, mini player, popup and
+  seek bar get their own choices here as each of them is built.
 - [ ] **Explore and search** on real results.
 - [ ] **Watch**: the player, its controls with chapters, and the video page.
 - [ ] **Channel** and **playlist**.

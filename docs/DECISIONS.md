@@ -59,3 +59,17 @@ Settled choices, newest last. Change one only on purpose, and note why here.
   rounded cards, small smooth animations that switch off when the phone asks
   for reduced motion, and five tabs: Home, Shorts, Explore, Offline, Library.
   Settings are grouped, searchable, and each row shows its current value.
+
+## 2026-10-18: customisation first
+
+- **Look & Feel is the centre of the app.** Light, dark and the system mode;
+  pure black; colour from what's playing, the wallpaper or a chosen accent; and
+  a style choice for every component that has more than one look (mini player,
+  seek bar, popup, player, video lists, motion). The choices live in the shared
+  engine, so Android, iPhone and desktop save, read and colour them the same way.
+- **One component, one place.** Each screen is built from the shared blocks,
+  and a component reads its own style from the saved choices, so a choice
+  changes the whole app at once.
+- **Kotlin 2.4.** The script runner's iPhone library is built with Kotlin 2.4,
+  and an older compiler refuses it, so the project follows the current stable
+  Kotlin.
