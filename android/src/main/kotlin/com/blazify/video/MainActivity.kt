@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.media3.ui.compose.PlayerSurface
 import com.blazify.video.core.Engine
+import com.blazify.video.core.look.Appearance
 import com.blazify.video.ui.frame.BlazixApp
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.theme.Blazix
@@ -62,7 +63,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            BlazixTheme {
+            val wallpaper = remember { wallpaperSeed(this) }
+            BlazixTheme(appearance = Appearance(), wallpaperSeed = wallpaper) {
+                SystemBarIcons(dark = Blazix.colors.isDark)
                 val navigator = remember { Navigator() }
                 var testing by remember { mutableStateOf(false) }
                 BackHandler(enabled = testing || navigator.canGoBack) {
