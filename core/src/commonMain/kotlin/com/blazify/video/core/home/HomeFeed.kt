@@ -2,6 +2,8 @@ package com.blazify.video.core.home
 
 import com.blazify.video.core.VideoId
 import com.blazify.video.core.browse.Item
+import com.blazify.video.core.browse.Page
+import com.blazify.video.core.net.arr
 import com.blazify.video.core.browse.Playlists
 import com.blazify.video.core.browse.Topic
 import com.blazify.video.core.browse.Topics
@@ -75,6 +77,22 @@ class HomeFeed internal constructor(
             followed.takeIf { it.isNotEmpty() }?.let { HomeShelf("Your subscriptions", "New from channels you follow", it) },
         ) + because.drop(1).awaitAll().filterNotNull() + topical.awaitAll().filterNotNull()
     }
+
+    /**
+     * The signed-in person's own home feed, the same one the service's app
+     * shows them, a page at a time. Null when no one is signed in or the
+     * service didn't answer.
+     */
+    suspend fun recommended(): Page? = if (signedIn()) browsePage("FEwhat_to_watch") else null
+
+    /** The latest from the signed-in person's subscriptions, a page at a time. */
+    suspend fun subscriptions(): Page? = if (signedIn()) browsePage("FEsubscriptions") else null
+
+    /** The page after the one whose [Page.next] key is [next], for either feed. */
+    suspend fun more(next: String): Page? =
+        api.call("browse") { put("continuation", next) }?.let { collectItems(it.arr("onResponseReceivedActions")) }
+
+    private suspend fun browsePage(id: String): Page? = api.call("browse") { put("browseId", id) }?.let { collectItems(it) }
 
     /** A feed only the signed-in person has, as one shelf. */
     private suspend fun accountShelf(browseId: String, reason: String, title: String): HomeShelf? =
