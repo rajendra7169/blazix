@@ -33,6 +33,18 @@ sealed interface Resolution {
         override val attempts: List<DoorAttempt>,
     ) : Resolution
 
+    /**
+     * A broadcast that is live now: one address, [manifest], that keeps growing as
+     * it goes, rather than files. The player must send [userAgent] with every request.
+     */
+    data class Live(
+        val info: VideoInfo,
+        val manifest: String,
+        val door: ClientProfile,
+        val userAgent: String,
+        override val attempts: List<DoorAttempt>,
+    ) : Resolution
+
     /** Every door that answered refused, and [reason] is what the service said. */
     data class Refused(val reason: String, override val attempts: List<DoorAttempt>) : Resolution
 
@@ -58,13 +70,13 @@ class StreamResolver(
 
     suspend fun resolve(id: VideoId, wish: PlaybackWish, audioOnly: Boolean = false): Resolution {
         val first = resolveOnce(id, wish, audioOnly)
-        if (first is Resolution.Playable && first.wholeFile) return first
+        if (first is Resolution.Live || (first is Resolution.Playable && first.wholeFile)) return first
         // A visitor id the service has started to distrust gets every door the
         // bot check. A fresh one usually doesn't, so it is worth one more round.
         if (first.attempts.none { BOT_CHECK in it.outcome }) return first
         visitor.forget()
         val second = resolveOnce(id, wish, audioOnly)
-        return if (second is Resolution.Playable || first !is Resolution.Playable) second else first
+        return if (second is Resolution.Playable || second is Resolution.Live || first !is Resolution.Playable) second else first
     }
 
     private suspend fun resolveOnce(id: VideoId, wish: PlaybackWish, audioOnly: Boolean): Resolution {
@@ -103,6 +115,24 @@ class StreamResolver(
                 attempts += DoorAttempt(door.key, "${refused.status}: ${refused.reason.orEmpty()}")
                 refusals += refused.reason ?: refused.status
                 continue
+            }
+
+            // A broadcast that is live now comes as one growing address, not as files,
+            // and can only be watched, not kept.
+            if (info.isLive) {
+                if (audioOnly) {
+                    attempts += DoorAttempt(door.key, "live: can't be kept")
+                    continue
+                }
+                val manifest = info.hlsManifestUrl ?: run {
+                    attempts += DoorAttempt(door.key, "live, but no live address")
+                    continue
+                }
+                if (check.check(manifest, door.userAgent) != StreamCheck.Outcome.Works) {
+                    attempts += DoorAttempt(door.key, "live address refused")
+                    continue
+                }
+                return Resolution.Live(info, manifest, door, door.userAgent, attempts.toList())
             }
 
             // A door that needs the player script hands out links with challenges:

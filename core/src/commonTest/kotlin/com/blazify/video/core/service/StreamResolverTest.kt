@@ -46,6 +46,11 @@ class StreamResolverTest {
          ]}}
     """
 
+    private fun live(manifest: Boolean) = """
+        {"playabilityStatus":{"status":"OK"},"videoDetails":{"title":"A live test","isLive":true},
+         "streamingData":{${if (manifest) "\"hlsManifestUrl\":\"https://media.example/live.m3u8\"" else ""}}}
+    """
+
     private fun refused(reason: String) = """{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"$reason"}}"""
 
     /** Which answer each door gets, by client name, and whether media links answer past the start. */
@@ -204,5 +209,23 @@ Link.prototype.set=function(k,v){this.p[k]=v};Link.prototype.get=function(k){ret
 var flip=function(s){return s.split("").reverse().join("")};
 var Qz;Qz=function(N,L,v){L=L===void 0?"":L;v=v===void 0?"":v;N=new Link(N,!0);N.set("alr","yes");N.p.n&&N.set("n",flip(N.p.n));v&&N.set(L,flip(v));return N};
 })(_yt_player);"""
+    }
+
+    @Test
+    fun aLiveBroadcastPlaysFromItsLiveAddress() = test {
+        val service = Service(mapOf("FIRST" to live(manifest = false), "SECOND" to live(manifest = true)))
+        val result = assertIs<Resolution.Live>(resolver(service, listOf(door("first"), door("second"))).resolve(id, PlaybackWish()))
+        assertEquals("https://media.example/live.m3u8", result.manifest)
+        assertEquals("second", result.door.key)
+        assertEquals("agent-second", result.userAgent)
+        assertEquals("live, but no live address", result.attempts.single().outcome)
+    }
+
+    @Test
+    fun aLiveBroadcastCantBeKept() = test {
+        val service = Service(mapOf("FIRST" to live(manifest = true)))
+        val result = resolver(service, listOf(door("first"))).resolve(id, PlaybackWish(), audioOnly = true)
+        assertIs<Resolution.NothingWorked>(result)
+        assertEquals("live: can't be kept", result.attempts.single().outcome)
     }
 }

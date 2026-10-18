@@ -154,9 +154,12 @@ struct WatchPage: View {
                 if let link = URL(string: "https://youtu.be/\(video.id)") {
                     ShareLink(item: link) { pill("arrowshape.turn.up.right", "Share", on: false) }
                 }
-                Button { downloading = true } label: {
-                    let state = downloads.label(video.id)
-                    pill(state.1 ? "checkmark.circle" : "arrow.down.to.line", state.0, on: state.1)
+                // A broadcast that is live now can only be watched, not kept.
+                if video.item?.isLive != true && !(playback.id == video.id && playback.live) {
+                    Button { downloading = true } label: {
+                        let state = downloads.label(video.id)
+                        pill(state.1 ? "checkmark.circle" : "arrow.down.to.line", state.0, on: state.1)
+                    }
                 }
                 .buttonStyle(PressStyle())
                 Button { saving = true } label: {
@@ -440,19 +443,27 @@ struct PlayerBox: View {
                 }
                 Spacer()
                 HStack(spacing: 4) {
-                    let now = durationText(Int64(mine ? playback.position : 0))
-                    let chapter = chapters.last { Double($0.startMs) / 1000 <= playback.position }?.title
-                    Text((mine && playback.duration > 0 ? "\(now) / \(durationText(Int64(playback.duration)))" : now) + (chapter.map { "  ·  \($0)" } ?? ""))
-                        .font(TextStyle.label)
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
+                    if mine && playback.live {
+                        LivePill()
+                    } else {
+                        let now = durationText(Int64(mine ? playback.position : 0))
+                        let chapter = chapters.last { Double($0.startMs) / 1000 <= playback.position }?.title
+                        Text((mine && playback.duration > 0 ? "\(now) / \(durationText(Int64(playback.duration)))" : now) + (chapter.map { "  ·  \($0)" } ?? ""))
+                            .font(TextStyle.label)
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                    }
                     Spacer()
                     if let full = actions.onFullscreen {
                         glyph(fullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", fullscreen ? "Leave full screen" : "Full screen", full)
                     }
                 }
                 .padding(.leading, 14)
-                SeekBar(position: mine ? playback.position : 0, duration: mine ? playback.duration : 0, segments: segments, chapters: chapters) { playback.seek(to: $0) }
+                if mine && playback.live {
+                    Spacer().frame(height: 12)
+                } else {
+                    SeekBar(position: mine ? playback.position : 0, duration: mine ? playback.duration : 0, segments: segments, chapters: chapters) { playback.seek(to: $0) }
+                }
             }
             .padding(.top, 4)
             HStack(spacing: 28) {
@@ -611,5 +622,18 @@ final class SystemVolume {
         }
         let slider = control.subviews.compactMap { $0 as? UISlider }.first
         slider?.value = Float(value)
+    }
+}
+
+/// Marks a broadcast that is live now, where the time would be.
+struct LivePill: View {
+    var body: some View {
+        HStack(spacing: 5) {
+            Circle().fill(.white).frame(width: 6, height: 6)
+            Text("LIVE").font(Typeface.sans(12, weight: 700)).foregroundStyle(.white)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(Color(hex: 0xE53935), in: Capsule())
     }
 }

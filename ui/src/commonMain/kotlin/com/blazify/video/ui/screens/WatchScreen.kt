@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -94,6 +95,9 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
     val layout = Blazix.appearance.cards
     val scope = rememberCoroutineScope()
     val page = rememberLoad("page", id) { services.engine.videoPage(id) }
+    // Read through a derived value, so the page redraws when the video turns out to be live, not on every tick.
+    val playing = services.playback.state.collectAsState()
+    val liveNow by remember(id) { derivedStateOf { playing.value.id == id && playing.value.live } }
     val loaded = (page.state as? Load.Ready)?.value
     val votes by produceState<Votes?>(null, id, prefs.dislikes) { value = if (prefs.dislikes) offScreen { services.engine.community.votes(id) } else null }
     val related = rememberPaged(
@@ -207,7 +211,8 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
                     )
                 }
                 item { ActionPill(BlazixIcons.Share, "Share", { services.share("https://youtu.be/$id") }) }
-                if (services.downloads != null) {
+                // A broadcast that is live now can only be watched, not kept.
+                if (services.downloads != null && !video.isLive && !liveNow) {
                     item {
                         val (label, lit) = downloadLabel(id)
                         ActionPill(BlazixIcons.Offline, label, { downloading = true }, on = lit)

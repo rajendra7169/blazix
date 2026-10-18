@@ -16,7 +16,7 @@ struct VideoData: Identifiable, Hashable {
     var item: ItemVideo? = nil
 }
 
-/// A video's picture: a shimmer while it loads, a fade when it arrives, and its
+/// A video's picture: a still placeholder while it loads, a fade when it arrives, and its
 /// labels on top. `progress` (0 to 1) draws how much has been watched.
 struct Thumbnail: View {
     @Environment(\.colors) private var colors

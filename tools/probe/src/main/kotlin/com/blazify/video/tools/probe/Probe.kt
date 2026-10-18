@@ -46,7 +46,8 @@ import kotlin.system.exitProcess
  * `home [video id] [channel id]` Home as someone who watched and follows those.
  * With `time <ids…>` it times finding each video the way the app does.
  * With `comments <id>` it shows the first comments, a reply page, the dislike
- * count and the marked sponsor parts.
+ * count and the marked sponsor parts. With `live` it takes a video that is live
+ * now and shows which doors hand out its live stream.
  */
 fun main(args: Array<String>) = runBlocking {
     if (args.firstOrNull() == "search") return@runBlocking search(args.drop(1).joinToString(" "))
@@ -58,6 +59,7 @@ fun main(args: Array<String>) = runBlocking {
     if (args.firstOrNull() == "time") return@runBlocking time(args.drop(1))
     if (args.firstOrNull() == "comments") return@runBlocking comments(args.getOrNull(1).orEmpty())
     if (args.firstOrNull() == "topics") return@runBlocking topics()
+    if (args.firstOrNull() == "live") return@runBlocking live()
     if (args.firstOrNull() == "shorts") return@runBlocking shorts(args.drop(1).joinToString(" "))
     if (args.firstOrNull() == "suggest") return@runBlocking suggest(args.drop(1).joinToString(" "))
     if (args.firstOrNull() == "home") return@runBlocking home(args.getOrNull(1), args.getOrNull(2))
@@ -238,6 +240,30 @@ private suspend fun topics() {
         val shelves = engine.topics.get(topic)
         println("${topic.title}: ${shelves?.size ?: "no answer"} shelves")
         shelves.orEmpty().take(4).forEach { println("  ${it.title.take(40)} · ${it.items.size} items") }
+    }
+    engine.close()
+}
+
+private suspend fun live() {
+    val engine = Engine()
+    val live = engine.topics.get(Topic.Live).orEmpty().flatMap { it.items }.filterIsInstance<Item.Video>()
+    println("videos on the Live page: ${live.size}")
+    val id = live.firstOrNull()?.id ?: return println("Nothing live.")
+    val http = Http()
+    val service = PlayerService(http)
+    val visitor = Visitor(http).id()
+    val script = PlayerScripts(http).current()
+    for (door in ClientProfiles.defaults.profiles) {
+        val timestamp = script?.signatureTimestamp.takeIf { door.needsPlayerScript }
+        when (val result = service.fetch(id, door, signatureTimestamp = timestamp, visitorData = visitor)) {
+            is PlayerResult.Failed -> println("%-12s failed: %s".format(door.key, result.problem))
+            is PlayerResult.Answered -> {
+                val info = result.info
+                println("%-12s live %s, hls %s, dash %s, streams %d, %s".format(
+                    door.key, info.isLive, info.hlsManifestUrl != null, info.dashManifestUrl != null, info.streams.size, info.playability,
+                ))
+            }
+        }
     }
     engine.close()
 }

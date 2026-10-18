@@ -13,6 +13,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -20,6 +21,7 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -129,11 +131,14 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     private fun readPlayer() {
         val now = current.value
         if (now.id == null || now.problem != null) return
+        // A live broadcast has no end: its moving window is not a length to show.
+        val live = player.isCurrentMediaItemLive
         current.value = now.copy(
             playing = player.isPlaying,
             loading = loading?.isActive == true || player.playbackState == Player.STATE_BUFFERING,
             positionMs = player.currentPosition.coerceAtLeast(0),
-            durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: now.durationMs,
+            durationMs = if (live) 0 else player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: now.durationMs,
+            live = live || now.live,
             bufferedMs = player.bufferedPosition.coerceAtLeast(0),
             ended = player.playbackState == Player.STATE_ENDED,
             speed = player.playbackParameters.speed,
@@ -170,7 +175,8 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
             } finally {
                 finding.remove(id)
             }
-            Log.i(LOG_TAG, "found $id in ${System.currentTimeMillis() - began} ms through ${(resolution as? Resolution.Playable)?.door?.key}")
+            val door = (resolution as? Resolution.Playable)?.door ?: (resolution as? Resolution.Live)?.door
+            Log.i(LOG_TAG, "found $id in ${System.currentTimeMillis() - began} ms through ${door?.key}")
             if (resolution is Resolution.Playable) {
                 found[id] = Found(resolution, System.currentTimeMillis())
                 while (found.size > KEEP_FOUND) found.remove(found.keys.first())
@@ -221,6 +227,10 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
                         )
                     }
                 }
+                is Resolution.Live -> {
+                    startLive(resolution)
+                    current.update { it.copy(title = resolution.info.title, channelName = resolution.info.channelName, live = true) }
+                }
                 is Resolution.Refused -> current.update { it.copy(problem = resolution.reason, loading = false) }
                 else -> current.update { it.copy(problem = "This video can't be played right now.", loading = false) }
             }
@@ -250,6 +260,27 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         player.prepare()
         player.playWhenReady = true
         if (askedAt > 0) Log.i(LOG_TAG, "streams set after ${System.currentTimeMillis() - askedAt} ms: ${choice.describe()}")
+    }
+
+    /** A broadcast that is live now, joined at its live edge; the player picks the quality as the network allows. */
+    private fun startLive(resolution: Resolution.Live) {
+        val http = DefaultHttpDataSource.Factory().setUserAgent(resolution.userAgent).setAllowCrossProtocolRedirects(true)
+        val info = resolution.info
+        val about = MediaMetadata.Builder()
+            .setTitle(info.title)
+            .setArtist(info.channelName)
+            .setArtworkUri(info.thumbnails.firstOrNull()?.url?.let(Uri::parse))
+            .build()
+        val item = MediaItem.Builder()
+            .setUri(resolution.manifest)
+            .setMimeType(MimeTypes.APPLICATION_M3U8)
+            .setMediaId(info.id.value)
+            .setMediaMetadata(about)
+            .build()
+        player.setMediaSource(HlsMediaSource.Factory(http).createMediaSource(item))
+        player.prepare()
+        player.playWhenReady = true
+        if (askedAt > 0) Log.i(LOG_TAG, "live stream set after ${System.currentTimeMillis() - askedAt} ms")
     }
 
     private fun playLocal(id: String, local: LocalMedia, positionMs: Long) {

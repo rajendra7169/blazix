@@ -393,6 +393,7 @@ private fun describe(resolution: Resolution?): String = when (resolution) {
         if (!resolution.wholeFile) appendLine("Warning: these links stop partway, so playback will end early.")
         append(attemptsText(resolution.attempts))
     }
+    is Resolution.Live -> "Live: \"${resolution.info.title}\" through the ${resolution.door.key} door\n" + attemptsText(resolution.attempts)
     is Resolution.Refused -> "Refused: ${resolution.reason}\n" + attemptsText(resolution.attempts)
     is Resolution.NothingWorked -> "No door worked.\n" + attemptsText(resolution.attempts)
 }

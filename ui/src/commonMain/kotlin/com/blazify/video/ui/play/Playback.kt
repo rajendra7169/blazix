@@ -34,6 +34,8 @@ data class PlayerState(
     val quality: Int? = null,
     /** True when the person picked the quality rather than leaving it to the settings. */
     val qualityPicked: Boolean = false,
+    /** True for a broadcast that is live now, which has no end to show or seek to. */
+    val live: Boolean = false,
 )
 
 /**

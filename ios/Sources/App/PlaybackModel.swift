@@ -49,6 +49,8 @@ final class PlaybackModel: NSObject, ObservableObject {
     @Published private(set) var qualities: [Int] = []
     @Published private(set) var quality: Int?
     @Published private(set) var qualityPicked = false
+    /// True for a broadcast that is live now, which has no end to show or seek to.
+    @Published private(set) var live = false
     /// True while the app is in the background with the picture hidden, so only the sound plays.
     @Published private(set) var backgrounded = false
 
@@ -148,6 +150,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         qualities = []
         quality = nil
         qualityPicked = false
+        live = false
         nowPlaying = nil
 
         // Downloaded videos play from the phone, with no connection.
@@ -168,6 +171,8 @@ final class PlaybackModel: NSObject, ObservableObject {
                 qualities = FormatChoiceKt.qualitiesFor(streams: playable.info.streams, wish: baseWish).map { $0.intValue }
                 quality = Self.height(of: playable.choice)
                 await start(playable, playable.choice, at: start)
+            } else if let broadcast = resolution as? ResolutionLive {
+                startLive(broadcast)
             } else if let refused = resolution as? ResolutionRefused {
                 fail(refused.reason)
             } else {
@@ -185,6 +190,20 @@ final class PlaybackModel: NSObject, ObservableObject {
         player.replaceCurrentItem(with: item)
         if seconds > 0 { _ = await player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600)) }
         player.rate = speed
+        player.isMuted = muted
+        player.play()
+        updateNowPlaying()
+    }
+
+    /// A broadcast that is live now, joined at its live edge; the system picks the quality as the network allows.
+    private func startLive(_ broadcast: ResolutionLive) {
+        guard let url = URL(string: broadcast.manifest) else { return fail("This broadcast can't be played right now.") }
+        title = broadcast.info.title
+        channelName = broadcast.info.channelName
+        live = true
+        resolving = false
+        let asset = AVURLAsset(url: url, options: [AVURLAssetHTTPUserAgentKey: broadcast.userAgent])
+        player.replaceCurrentItem(with: AVPlayerItem(asset: asset))
         player.isMuted = muted
         player.play()
         updateNowPlaying()

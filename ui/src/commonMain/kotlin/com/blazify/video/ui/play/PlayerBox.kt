@@ -41,9 +41,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.blazify.video.core.browse.Chapter
 import com.blazify.video.core.browse.Segment
 import com.blazify.video.ui.blocks.PrimaryButton
@@ -52,6 +54,7 @@ import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixMotion
+import com.blazify.video.ui.theme.BlazixShapes
 import kotlinx.coroutines.delay
 
 /** What the controls can do, beyond playing and seeking. Each is left out when null. */
@@ -219,20 +222,24 @@ fun PlayerBox(
                 }
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val now = durationText(state.positionMs / 1000)
-                        val chapter = chapters.lastOrNull { it.startMs <= state.positionMs }?.title
-                        Text(
-                            (if (state.durationMs > 0) "$now / ${durationText(state.durationMs / 1000)}" else now) + (chapter?.let { "  ·  $it" } ?: ""),
-                            style = Blazix.type.label.copy(color = WHITE),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
+                        if (state.live) {
+                            LivePill(Modifier.weight(1f))
+                        } else {
+                            val now = durationText(state.positionMs / 1000)
+                            val chapter = chapters.lastOrNull { it.startMs <= state.positionMs }?.title
+                            Text(
+                                (if (state.durationMs > 0) "$now / ${durationText(state.durationMs / 1000)}" else now) + (chapter?.let { "  ·  $it" } ?: ""),
+                                style = Blazix.type.label.copy(color = WHITE),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                         actions.onFullscreen?.let {
                             Glyph(if (fullscreen) BlazixIcons.ExitFullscreen else BlazixIcons.Fullscreen, if (fullscreen) "Leave full screen" else "Full screen", it)
                         }
                     }
-                    SeekBar(state, playback::seekTo, segments = segments, chapters = chapters)
+                    if (state.live) Spacer(Modifier.height(12.dp)) else SeekBar(state, playback::seekTo, segments = segments, chapters = chapters)
                 }
             }
         }
@@ -334,3 +341,20 @@ private val WHITE = Color(0xFFF7F4EF)
 private val SEGMENT = Color(0xFFE8C547)
 private const val JUMP_SHOWN_MS = 650L
 private const val CONTROLS_SHOWN_MS = 3000L
+
+/** Marks a broadcast that is live now, where the time would be. */
+@Composable
+private fun LivePill(modifier: Modifier = Modifier) {
+    Box(modifier) {
+        Row(
+            Modifier.clip(BlazixShapes.pill).background(LIVE_RED).padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(WHITE))
+            Text("LIVE", style = Blazix.type.label.copy(color = WHITE, fontSize = 12.sp, fontWeight = FontWeight.Bold))
+        }
+    }
+}
+
+private val LIVE_RED = Color(0xFFE53935)
