@@ -94,17 +94,6 @@ object ClientProfiles {
         needsPlayerScript = true,
     )
 
-    val tvEmbedded = ClientProfile(
-        key = "tv-embedded",
-        clientName = "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
-        clientVersion = "2.0",
-        clientNameId = 85,
-        userAgent = "Mozilla/5.0 (PlayStation; PlayStation 4/12.02) AppleWebKit/605.1.15 " +
-            "(KHTML, like Gecko) Version/15.4 Safari/605.1.15",
-        embedUrl = "https://www.youtube.com/",
-        needsPlayerScript = true,
-    )
-
     val web = ClientProfile(
         key = "web",
         clientName = "WEB",
@@ -130,7 +119,7 @@ object ClientProfiles {
     /** The order doors are tried in when nothing better is known. */
     val defaults = ClientProfileTable(
         version = 1,
-        profiles = listOf(vr, vision, phone, tv, tvEmbedded, web, android),
+        profiles = listOf(vr, vision, phone, tv, web, android),
     )
 
     /**

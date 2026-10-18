@@ -80,7 +80,8 @@ class PlayerServiceTest {
 
     @Test
     fun addsTheExtrasWhenGiven() = test {
-        service(json()).fetch(id, ClientProfiles.tvEmbedded, signatureTimestamp = 20727, poToken = "token", visitorData = "visitor")
+        val embedded = ClientProfiles.tv.copy(embedUrl = "https://www.youtube.com/")
+        service(json()).fetch(id, embedded, signatureTimestamp = 20727, poToken = "token", visitorData = "visitor")
 
         val body = sentBody()
         assertEquals(
