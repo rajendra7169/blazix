@@ -41,6 +41,7 @@ struct SettingsView: View {
     @State private var backup = TextFile(text: "")
     @State private var importing: DataImport?
     @State private var pasting = false
+    @State private var skipping = false
 
     var body: some View {
         let current = prefs.current
@@ -91,7 +92,10 @@ struct SettingsView: View {
                     }
                     SectionHeader(title: "Help from the community").padding(.top, 8)
                     CardGroup {
-                        toggle(.skip, "Skip sponsors", "Jump over sponsored parts that other viewers marked", current.skipSponsors) { on in prefs.update { $0.with(skipSponsors: on) } }
+                        toggle(.skip, "Skip sponsors", "Jump over parts that other viewers marked", current.skipSponsors) { on in prefs.update { $0.with(skipSponsors: on) } }
+                        if current.skipSponsors {
+                            ValueRow(glyph: .tune, title: "What to skip", value: "\(current.sponsorCategories.count) of \(skipKinds.count)") { skipping = true }
+                        }
                         toggle(.thumbDown, "Dislike counts", "Show how many disliked a video, as other viewers estimate it", current.dislikes) { on in prefs.update { $0.with(dislikes: on) } }
                     }
                     SectionHeader(title: "Downloads").padding(.top, 8)
@@ -170,6 +174,7 @@ struct SettingsView: View {
             Task { note = await followFrom(text, library: library) }
         }
         .sheet(isPresented: $blocking) { BlockedWordsSheet() }
+        .sheet(isPresented: $skipping) { SkipSheet() }
         .confirmDialog(
             clearing == "history" ? "Clear history?" : "Clear searches?",
             isPresented: Binding(get: { clearing != nil }, set: { if !$0 { clearing = nil } }),
@@ -371,5 +376,40 @@ func followFrom(_ text: String, library: LibraryModel) async -> String {
     case 0: return all.count == 1 ? "You already follow that channel." : "You already follow all \(all.count) of those channels."
     case 1: return "Following 1 new channel."
     default: return "Following \(added) new channels."
+    }
+}
+
+/// Every kind of part viewers mark to skip, in the order the settings list them.
+private let skipKinds: [SkipKind] = [
+    SkipKind.sponsor, SkipKind.selfpromotion, SkipKind.interaction, SkipKind.intro, SkipKind.outro,
+    SkipKind.preview, SkipKind.hook, SkipKind.filler, SkipKind.offtopic,
+]
+
+/// Which kinds of marked parts are skipped: each a switch, with what it is.
+private struct SkipSheet: View {
+    @EnvironmentObject private var prefs: PreferencesModel
+    @Environment(\.colors) private var colors
+
+    var body: some View {
+        let chosen = prefs.current.sponsorCategories
+        ScrollView {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("What to skip").font(TextStyle.heading).foregroundStyle(colors.text)
+                Text("Parts of videos other viewers marked, skipped as they come up.")
+                    .font(TextStyle.caption).foregroundStyle(colors.muted)
+                    .padding(.bottom, 8)
+                ForEach(skipKinds, id: \.key) { kind in
+                    ToggleRow(title: kind.title, help: kind.help, isOn: Binding(
+                        get: { chosen.contains(kind.key) },
+                        set: { on in prefs.update { $0.with(sponsorCategories: on ? chosen + [kind.key] : chosen.filter { $0 != kind.key }) } }
+                    ))
+                }
+            }
+            .padding(EdgeInsets(top: 28, leading: 20, bottom: 16, trailing: 20))
+        }
+        .background(colors.surface)
+        .presentationDetents([.medium, .large])
+        .presentationBackground(colors.surface)
+        .presentationDragIndicator(.visible)
     }
 }

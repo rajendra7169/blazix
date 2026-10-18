@@ -43,6 +43,8 @@ import com.blazify.video.ui.blocks.NameDialog
 import com.blazify.video.ui.blocks.offScreen
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import com.blazify.video.core.browse.SkipKind
+import androidx.compose.foundation.lazy.items
 import com.blazify.video.core.settings.LeaveAction
 import com.blazify.video.core.settings.MiniPlayer
 import com.blazify.video.core.settings.Preferences
@@ -83,6 +85,7 @@ fun SettingsScreen(navigator: Navigator) {
     // What happened to the last backup, restore or import, said under Your data.
     var note by remember { mutableStateOf<String?>(null) }
     var pasting by remember { mutableStateOf(false) }
+    var skipping by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     fun update(change: (Preferences) -> Preferences) = services.preferences.update(change)
 
@@ -141,7 +144,10 @@ fun SettingsScreen(navigator: Navigator) {
             item("community") { SectionHeader("Help from the community", Modifier.padding(top = 8.dp)) }
             item("community-rows") {
                 Card {
-                    ToggleRow("Skip sponsors", "Jump over sponsored parts that other viewers marked", prefs.skipSponsors, { on -> update { it.copy(skipSponsors = on) } }, icon = BlazixIcons.Skip)
+                    ToggleRow("Skip sponsors", "Jump over parts that other viewers marked", prefs.skipSponsors, { on -> update { it.copy(skipSponsors = on) } }, icon = BlazixIcons.Skip)
+                    if (prefs.skipSponsors) {
+                        ValueRow(BlazixIcons.Tune, "What to skip", "${prefs.sponsorCategories.size} of ${SkipKind.entries.size}") { skipping = true }
+                    }
                     ToggleRow("Dislike counts", "Show how many disliked a video, as other viewers estimate it", prefs.dislikes, { on -> update { it.copy(dislikes = on) } }, icon = BlazixIcons.ThumbDown)
                 }
             }
@@ -215,6 +221,7 @@ fun SettingsScreen(navigator: Navigator) {
     }
 
     picker?.let { open -> PickerSheet(open) { picker = null } }
+    if (skipping) SkipSheet(prefs.sponsorCategories, { kinds -> update { it.copy(sponsorCategories = kinds) } }, onClose = { skipping = false })
     if (pasting) {
         NameDialog("Follow channels", "", "Follow", onDone = { text ->
             pasting = false
@@ -372,3 +379,20 @@ private const val NAMES_LOOKED_UP = 60
 
 @OptIn(kotlin.time.ExperimentalTime::class)
 private fun nowMillis(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
+
+/** Which kinds of marked parts are skipped: each a switch, with what it is. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SkipSheet(chosen: List<String>, onChange: (List<String>) -> Unit, onClose: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
+            Text("What to skip", style = Blazix.type.heading, modifier = Modifier.padding(horizontal = 20.dp))
+            Text("Parts of videos other viewers marked, skipped as they come up.", style = Blazix.type.caption, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            LazyColumn {
+                items(SkipKind.entries) { kind ->
+                    ToggleRow(kind.title, kind.help, kind.key in chosen, { on -> onChange(if (on) chosen + kind.key else chosen - kind.key) })
+                }
+            }
+        }
+    }
+}

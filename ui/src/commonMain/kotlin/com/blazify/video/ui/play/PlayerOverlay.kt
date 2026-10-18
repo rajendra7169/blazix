@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import com.blazify.video.core.browse.CaptionLine
 import com.blazify.video.core.browse.Segment
+import com.blazify.video.core.browse.SkipKind
 import com.blazify.video.core.music.isSong
 import com.blazify.video.core.library.SavedVideo
 import com.blazify.video.core.settings.MiniPlayer
@@ -211,7 +212,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
             skipped?.let { category ->
                 Box(Modifier.fillMaxSize().padding(bottom = bottomInset + MiniRoom + 8.dp), contentAlignment = Alignment.BottomCenter) {
                     Text(
-                        "Skipped ${if (category == "sponsor") "a sponsor" else category.replace('_', ' ')}",
+                        "Skipped ${SkipKind.of(category)?.skipped ?: category.replace('_', ' ')}",
                         style = Blazix.type.label.copy(color = Blazix.colors.text),
                         modifier = Modifier.clip(BlazixShapes.pill).background(Blazix.colors.raised).padding(horizontal = 16.dp, vertical = 10.dp),
                     )

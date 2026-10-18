@@ -22,6 +22,25 @@ data class Votes(val likes: Long, val dislikes: Long)
 /** A part of a video that viewers marked on the open SponsorBlock project, such as a sponsor read. */
 data class Segment(val startMs: Long, val endMs: Long, val category: String)
 
+/** A kind of part viewers mark to skip: its key with the community project, and how to name it to people. */
+enum class SkipKind(val key: String, val title: String, val help: String, val skipped: String) {
+    Sponsor("sponsor", "Sponsors", "Paid promotions and paid referrals", "a sponsor"),
+    SelfPromotion("selfpromo", "Self promotion", "The creator's own merch, donations or shout-outs", "a self promotion"),
+    Interaction("interaction", "Reminders to interact", "Asking you to like, subscribe or follow", "a reminder to subscribe"),
+    Intro("intro", "Intros", "Intro animations, and pauses with nothing in them", "the intro"),
+    Outro("outro", "Endings", "End cards, credits and outros", "the ending"),
+    Preview("preview", "Previews and recaps", "What is coming up, or what happened before", "a preview"),
+    Hook("hook", "Hooks", "Teasers at the start that show what is coming", "a hook"),
+    Filler("filler", "Tangents and filler", "Asides and jokes not needed to follow the video", "a tangent"),
+    OffTopic("music_offtopic", "Talking in music videos", "The parts of a music video that aren't music", "a part without music"),
+    ;
+
+    companion object {
+        /** The kind with [key], or null for one this app doesn't know. */
+        fun of(key: String): SkipKind? = entries.firstOrNull { it.key == key }
+    }
+}
+
 /**
  * Help from open community projects: dislike counts, which the service no
  * longer shows, and the parts of videos viewers marked to skip. Both are
