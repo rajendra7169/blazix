@@ -1,16 +1,15 @@
 package com.blazify.video.core.account
 
 import com.blazify.video.core.browse.readImages
-import com.blazify.video.core.net.EngineJson
 import com.blazify.video.core.net.arr
 import com.blazify.video.core.net.find
 import com.blazify.video.core.net.obj
 import com.blazify.video.core.net.text
 import com.blazify.video.core.service.WebApi
+import com.blazify.video.core.settings.Kept
 import com.russhwolf.settings.Settings
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.builtins.nullable
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 
@@ -33,53 +32,34 @@ data class Account(
  * The engine reads it for every request, so signing in or out takes effect at
  * once.
  */
-class AccountStore(private val settings: Settings) {
+class AccountStore(settings: Settings) {
 
     /** A store in the platform's own settings storage. */
     constructor() : this(Settings())
 
-    private val state = MutableStateFlow(load())
-    private val watchers = mutableListOf<(Account?) -> Unit>()
+    private val kept = Kept<Account?>(settings, "account", Account.serializer().nullable) { null }
 
     /** The account as a flow, for platforms that collect flows. */
-    val account: StateFlow<Account?> = state.asStateFlow()
+    val account: StateFlow<Account?> = kept.flow
 
-    val current: Account? get() = state.value
+    val current: Account? get() = kept.value
 
     /** Signs in with the cookies the service's sign-in page left. False when they hold no sign-in. */
     fun signIn(cookies: String): Boolean {
         if (sapisid(cookies) == null) return false
-        set(Account(cookies))
+        kept.set(Account(cookies))
         return true
     }
 
     /** Fills in the name, handle and picture once the service has said who it is. */
     fun describe(name: String?, handle: String?, picture: String?) {
-        state.value?.let { set(it.copy(name = name, handle = handle, picture = picture)) }
+        kept.value?.let { kept.set(it.copy(name = name, handle = handle, picture = picture)) }
     }
 
-    fun signOut() = set(null)
+    fun signOut() = kept.set(null)
 
     /** Calls [onChange] now and after every change, until the returned handle is closed. */
-    fun watch(onChange: (Account?) -> Unit): AutoCloseable {
-        watchers += onChange
-        onChange(state.value)
-        return AutoCloseable { watchers -= onChange }
-    }
-
-    private fun set(account: Account?) {
-        if (account == state.value) return
-        if (account == null) settings.remove(KEY) else settings.putString(KEY, EngineJson.encodeToString(Account.serializer(), account))
-        state.value = account
-        watchers.toList().forEach { it(account) }
-    }
-
-    private fun load(): Account? =
-        settings.getStringOrNull(KEY)?.let { runCatching { EngineJson.decodeFromString(Account.serializer(), it) }.getOrNull() }
-
-    private companion object {
-        const val KEY = "account"
-    }
+    fun watch(onChange: (Account?) -> Unit): AutoCloseable = kept.watch(onChange)
 }
 
 /** Who is signed in, as the service's account menu says. */

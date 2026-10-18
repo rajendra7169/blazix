@@ -1,10 +1,8 @@
 package com.blazify.video.core.library
 
-import com.blazify.video.core.net.EngineJson
+import com.blazify.video.core.settings.Kept
 import com.russhwolf.settings.Settings
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -45,19 +43,18 @@ data class LibraryState(
  * is one JSON value in the platform's own settings storage, so it reads the
  * same on every platform, and a value that can't be read starts empty.
  */
-class LibraryStore(private val settings: Settings, private val now: () -> Long) {
+class LibraryStore(settings: Settings, private val now: () -> Long) {
 
     /** A store in the platform's own settings storage. */
     @OptIn(ExperimentalTime::class)
     constructor() : this(Settings(), { Clock.System.now().toEpochMilliseconds() })
 
-    private val state = MutableStateFlow(load())
-    private val watchers = mutableListOf<(LibraryState) -> Unit>()
+    private val kept = Kept(settings, KEY, LibraryState.serializer()) { LibraryState() }
 
     /** The library as a flow, for platforms that collect flows. */
-    val library: StateFlow<LibraryState> = state.asStateFlow()
+    val library: StateFlow<LibraryState> = kept.flow
 
-    val current: LibraryState get() = state.value
+    val current: LibraryState get() = kept.value
 
     /** Puts [video] at the top of the history, keeping where it was stopped unless [positionSeconds] says otherwise. */
     fun watched(video: SavedVideo, positionSeconds: Long? = null) = change { library ->
@@ -90,7 +87,7 @@ class LibraryStore(private val settings: Settings, private val now: () -> Long) 
 
     /** Makes a playlist called [name], with [first] in it when given, and gives back its id. */
     fun createPlaylist(name: String, first: SavedVideo?): String {
-        val id = "my-${now()}-${state.value.myPlaylists.size}"
+        val id = "my-${now()}-${kept.value.myPlaylists.size}"
         val playlist = MyPlaylist(id, name.trim().ifEmpty { "My playlist" }, listOfNotNull(first), now())
         change { it.copy(myPlaylists = listOf(playlist) + it.myPlaylists) }
         return id
@@ -136,24 +133,9 @@ class LibraryStore(private val settings: Settings, private val now: () -> Long) 
      * until the returned handle is closed. For platforms that don't collect
      * flows, such as the iPhone app.
      */
-    fun watch(onChange: (LibraryState) -> Unit): AutoCloseable {
-        watchers += onChange
-        onChange(state.value)
-        return AutoCloseable { watchers -= onChange }
-    }
+    fun watch(onChange: (LibraryState) -> Unit): AutoCloseable = kept.watch(onChange)
 
-    private fun change(edit: (LibraryState) -> LibraryState) {
-        val next = edit(state.value)
-        if (next == state.value) return
-        settings.putString(KEY, EngineJson.encodeToString(LibraryState.serializer(), next))
-        state.value = next
-        watchers.toList().forEach { it(next) }
-    }
-
-    private fun load(): LibraryState =
-        settings.getStringOrNull(KEY)
-            ?.let { runCatching { EngineJson.decodeFromString(LibraryState.serializer(), it) }.getOrNull() }
-            ?: LibraryState()
+    private fun change(edit: (LibraryState) -> LibraryState) = kept.change(edit)
 
     private companion object {
         const val KEY = "library"
