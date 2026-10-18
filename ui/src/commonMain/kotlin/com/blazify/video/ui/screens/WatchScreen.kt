@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +34,7 @@ import com.blazify.video.ui.blocks.ActionPill
 import com.blazify.video.ui.blocks.ChannelRow
 import com.blazify.video.ui.blocks.Chip
 import com.blazify.video.ui.blocks.Load
+import com.blazify.video.ui.blocks.SaveSheet
 import com.blazify.video.ui.blocks.SectionHeader
 import com.blazify.video.ui.blocks.Shimmer
 import com.blazify.video.ui.blocks.metaLine
@@ -102,6 +104,8 @@ fun WatchScreen(video: Item.Video, navigator: Navigator) {
     )
     val saved = SavedVideo.from(video)
     val list = rememberKept("list") { LazyListState() }
+    var saving by remember { mutableStateOf(false) }
+    if (saving) SaveSheet(saved, onDismiss = { saving = false })
 
     Column(Modifier.fillMaxSize()) {
         PlayerBox(player.takeIf { it.id == id } ?: player.copy(loading = true), playback, Modifier.fillMaxWidth().aspectRatio(16f / 9f), onBack = { navigator.back() })
@@ -130,8 +134,8 @@ fun WatchScreen(video: Item.Video, navigator: Navigator) {
                         )
                     }
                     item {
-                        val later = library.isInWatchLater(id)
-                        ActionPill(BlazixIcons.Later, if (later) "In Watch later" else "Watch later", { services.library.toggleWatchLater(saved) }, on = later)
+                        val kept = library.isInWatchLater(id) || library.myPlaylists.any { it.has(id) }
+                        ActionPill(if (kept) BlazixIcons.SaveFilled else BlazixIcons.Save, if (kept) "Saved" else "Save", { saving = true }, on = kept)
                     }
                     item { ActionPill(BlazixIcons.Offline, "Download soon", {}, enabled = false) }
                 }
