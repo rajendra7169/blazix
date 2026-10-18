@@ -40,7 +40,17 @@ struct PlayerOverlay: View {
         if let video = sheet.video {
             content(video)
                 .task(id: video.id) { await open(video) }
-                .task(id: video.id) { await fillRadio(after: video) }
+                .task(id: video.id) { await fillUpNext(after: video) }
+                // The lock screen, Control Center and headphones get the same Next and Previous as the player.
+                .task(id: "\(sheet.next != nil)|\(playback.live)") {
+                    let player = playback
+                    let queue = sheet
+                    player.setSkips(
+                        next: queue.next == nil ? nil : { queue.advance() },
+                        previous: player.live ? nil : { Self.goBack(player, queue) }
+                    )
+                }
+                .onDisappear { playback.setSkips(next: nil, previous: nil) }
                 // The song coming next is fetched ahead, whatever form the player is in, so songs follow without a gap.
                 .task(id: sheet.next?.id) {
                     guard video.isSong, let coming = sheet.next?.id else { return }
@@ -81,9 +91,7 @@ struct PlayerOverlay: View {
             onMinimize: { sheet.minimize() },
             // Partway in, Previous starts the video again; at its start it goes back to the one before,
             // or, with none before, starts this one again. Always there, as people expect it to be.
-            onPrevious: playback.live ? nil : {
-                if playback.position > 3 || !sheet.hasPrevious { playback.seek(to: 0) } else { sheet.previous() }
-            },
+            onPrevious: playback.live ? nil : { [playback, sheet] in Self.goBack(playback, sheet) },
             onFullscreen: { sheet.fullscreen.toggle() },
             onSettings: { settings = true },
             onNext: sheet.next.map { _ in { sheet.advance() } },
@@ -402,13 +410,29 @@ struct PlayerOverlay: View {
         countdown = nil
     }
 
-    /// After the songs asked for, a song's radio plays on, endlessly: songs like it, found as
-    /// it starts, whether the player is open, put away or in picture in picture.
-    private func fillRadio(after video: VideoData) async {
-        guard video.isSong, sheet.upNext.isEmpty else { return }
-        let found = (try? await Services.engine.music.radio(videoId: video.id, playlistId: nil)) ?? nil
-        guard let radio = found, !Task.isCancelled, sheet.video?.id == video.id else { return }
-        let after = radio.songs.filter { "\($0.id)" != video.id }.map { VideoData($0.toVideo()) }
+    /// Partway in, Previous starts the video again; at its start it goes back to the one before,
+    /// or, with none before, starts this one again. Always there, as people expect it to be.
+    private static func goBack(_ playback: PlaybackModel, _ sheet: PlayerSheetModel) {
+        if playback.position > 3 || !sheet.hasPrevious { playback.seek(to: 0) } else { sheet.previous() }
+    }
+
+    /// What plays next is found here, whether the page is open, put away or in picture in picture, so
+    /// autoplay and Next, in the app and on the lock screen, never run dry: after the songs asked for, a
+    /// song's radio plays on, endlessly; a video is followed by its related videos, unwatched ones first.
+    private func fillUpNext(after video: VideoData) async {
+        guard sheet.upNext.isEmpty else { return }
+        var after: [VideoData] = []
+        if video.isSong {
+            guard let radio = (try? await Services.engine.music.radio(videoId: video.id, playlistId: nil)) ?? nil else { return }
+            after = radio.songs.filter { "\($0.id)" != video.id }.map { VideoData($0.toVideo()) }
+        } else {
+            guard let page = (try? await Services.engine.videoPage(id: video.id)) ?? nil else { return }
+            let seen = Set(library.state.history.map { $0.id })
+            let related = page.related.items.compactMap { $0 as? ItemVideo }.filter { !$0.isShort && "\($0.id)" != video.id }.map(VideoData.init)
+            after = related.filter { !seen.contains($0.id) } + related.filter { seen.contains($0.id) }
+        }
+        // The video's page may have got there first, with more of the list.
+        guard !Task.isCancelled, sheet.video?.id == video.id, sheet.upNext.isEmpty else { return }
         sheet.upNext = sheet.shuffled ? after.shuffled() : after
     }
 

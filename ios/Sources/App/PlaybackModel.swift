@@ -1,6 +1,7 @@
 import AVFoundation
 import AVKit
 import BlazixCore
+import ImageIO
 import MediaPlayer
 import Network
 import SwiftUI
@@ -450,6 +451,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         playing = false
         loading = false
         problem = nil
+        artwork = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 
@@ -537,6 +539,30 @@ final class PlaybackModel: NSObject, ObservableObject {
             Task { @MainActor in self?.seek(to: seconds) }
             return .success
         }
+        // Next and Previous go where the player's own buttons go; off until the player says there is somewhere to go.
+        center.nextTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.skipNext?() }
+            return .success
+        }
+        center.previousTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.skipPrevious?() }
+            return .success
+        }
+        center.nextTrackCommand.isEnabled = false
+        center.previousTrackCommand.isEnabled = false
+    }
+
+    /// What Next and Previous do outside the app: on the lock screen, in Control Center and on headphones.
+    private var skipNext: (() -> Void)?
+    private var skipPrevious: (() -> Void)?
+
+    /// Sets what Next and Previous do outside the app, as the player on screen does; nil turns one off there.
+    func setSkips(next: (() -> Void)?, previous: (() -> Void)?) {
+        skipNext = next
+        skipPrevious = previous
+        let center = MPRemoteCommandCenter.shared()
+        center.nextTrackCommand.isEnabled = next != nil
+        center.previousTrackCommand.isEnabled = previous != nil
     }
 
     private func updateNowPlaying() {
@@ -548,7 +574,47 @@ final class PlaybackModel: NSObject, ObservableObject {
             MPNowPlayingInfoPropertyPlaybackRate: player.timeControlStatus == .playing ? Double(speed) : 0,
         ]
         if let channelName { info[MPMediaItemPropertyArtist] = channelName }
+        if let id {
+            if artwork?.id != id { fetchArtwork(id) }
+            if let picture = artwork?.picture { info[MPMediaItemPropertyArtwork] = picture }
+        }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    /// The picture on the lock screen, and the video it is for: fetched once per video.
+    private var artwork: (id: String, picture: MPMediaItemArtwork?)?
+
+    /// Fetches the lock screen's picture for `id` once, made small enough to keep, and shows it when it comes.
+    private func fetchArtwork(_ id: String) {
+        artwork = (id, nil)
+        guard let address = artworkAddress(id) else { return }
+        Task { @MainActor in
+            guard let (data, _) = try? await URLSession.shared.data(from: address) else { return }
+            let decoded = await Task.detached(priority: .utility) { Self.decodeArtwork(data) }.value
+            guard let image = decoded, artwork?.id == id else { return }
+            artwork = (id, MPMediaItemArtwork(boundsSize: image.size) { _ in image })
+            if self.id == id { updateNowPlaying() }
+        }
+    }
+
+    /// Where the lock screen's picture for `id` is: the largest of the video's own pictures,
+    /// a download's picture, or else the service's usual picture for the video.
+    private func artworkAddress(_ id: String) -> URL? {
+        let pictures = nowPlaying.flatMap { "\($0.info.id)" == id ? $0.info.thumbnails : nil } ?? []
+        let largest = pictures.max { ($0.width?.intValue ?? 0) * ($0.height?.intValue ?? 0) < ($1.width?.intValue ?? 0) * ($1.height?.intValue ?? 0) }
+        return URL(string: largest?.url ?? downloads?.state(id: id)?.picture ?? "https://i.ytimg.com/vi/\(id)/hqdefault.jpg")
+    }
+
+    /// Decodes the lock screen's picture at no more than 600 pixels across.
+    nonisolated private static func decodeArtwork(_ data: Data) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 600,
+        ]
+        guard let picture = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: picture)
     }
 
     // MARK: Making player items
