@@ -5,7 +5,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
@@ -36,16 +35,17 @@ import kotlinx.coroutines.delay
 /**
  * The popup player that floats over other apps: the video, and on a tap
  * controls to close it, go back to the app, play or pause. It goes wherever it
- * is dragged and grows or shrinks with two fingers; the window moving and
- * resizing is the platform's, through [onMove] and [onResize].
+ * is dragged and grows or shrinks with two fingers. Where the platform moves
+ * the window itself, from the screen's own touch positions, [onMove] and
+ * [onResize] are left out.
  */
 @Composable
 fun PopupPlayer(
     playback: Playback,
-    onMove: (dx: Float, dy: Float) -> Unit,
-    onResize: (scale: Float) -> Unit,
     onClose: () -> Unit,
     onOpenApp: () -> Unit,
+    onMove: ((dx: Float, dy: Float) -> Unit)? = null,
+    onResize: ((scale: Float) -> Unit)? = null,
 ) {
     val state by playback.state.collectAsState()
     var controls by remember { mutableStateOf(false) }
@@ -61,8 +61,18 @@ fun PopupPlayer(
             .clip(BlazixShapes.card)
             .background(Color.Black)
             .pointerInput(Unit) { detectTapGestures(onTap = { controls = !controls }, onDoubleTap = { onOpenApp() }) }
-            .pointerInput(Unit) { detectDragGestures { change, drag -> change.consume(); onMove(drag.x, drag.y) } }
-            .pointerInput(Unit) { detectTransformGestures { _, _, zoom, _ -> if (zoom != 1f) onResize(zoom) } },
+            .then(
+                if (onMove != null || onResize != null) {
+                    Modifier.pointerInput(Unit) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            onMove?.invoke(pan.x, pan.y)
+                            if (zoom != 1f) onResize?.invoke(zoom)
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         playback.Picture(Modifier.fillMaxSize(), fill = false)
         AnimatedVisibility(

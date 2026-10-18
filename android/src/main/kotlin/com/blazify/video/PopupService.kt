@@ -1,5 +1,6 @@
 package com.blazify.video
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -11,7 +12,11 @@ import android.graphics.PixelFormat
 import android.os.Build
 import android.provider.Settings
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
+import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.widget.FrameLayout
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
@@ -24,6 +29,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.blazify.video.ui.play.PopupPlayer
 import com.blazify.video.ui.theme.BlazixTheme
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -39,7 +45,7 @@ class PopupService : LifecycleService(), SavedStateRegistryOwner {
 
     private lateinit var windows: WindowManager
     private lateinit var params: WindowManager.LayoutParams
-    private var view: ComposeView? = null
+    private var view: FrameLayout? = null
 
     override fun onCreate() {
         savedState.performAttach()
@@ -61,7 +67,7 @@ class PopupService : LifecycleService(), SavedStateRegistryOwner {
             y = screen.heightPixels / 2
         }
         val playback = app.playback
-        view = ComposeView(this).apply {
+        val compose = ComposeView(this).apply {
             setViewTreeLifecycleOwner(this@PopupService)
             setViewTreeSavedStateRegistryOwner(this@PopupService)
             setContent {
@@ -69,8 +75,6 @@ class PopupService : LifecycleService(), SavedStateRegistryOwner {
                 BlazixTheme(appearance = look) {
                     PopupPlayer(
                         playback,
-                        onMove = ::move,
-                        onResize = ::resize,
                         onClose = {
                             playback.pause()
                             stopSelf()
@@ -83,12 +87,20 @@ class PopupService : LifecycleService(), SavedStateRegistryOwner {
                 }
             }
         }
-        windows.addView(view, params)
+        // The window's root view is the one Compose looks up its lifecycle on.
+        val frame = DragFrame(this).apply {
+            setViewTreeLifecycleOwner(this@PopupService)
+            setViewTreeSavedStateRegistryOwner(this@PopupService)
+        }
+        frame.addView(compose)
+        view = frame
+        windows.addView(frame, params)
     }
 
-    private fun move(dx: Float, dy: Float) {
-        params.x += dx.roundToInt()
-        params.y += dy.roundToInt()
+    private fun place(x: Int, y: Int) {
+        val screen = resources.displayMetrics
+        params.x = x.coerceIn(0, (screen.widthPixels - params.width).coerceAtLeast(0))
+        params.y = y.coerceIn(0, (screen.heightPixels - params.height).coerceAtLeast(0))
         view?.let { windows.updateViewLayout(it, params) }
     }
 
@@ -97,7 +109,63 @@ class PopupService : LifecycleService(), SavedStateRegistryOwner {
         val width = (params.width * scale).roundToInt().coerceIn((screen.widthPixels * 0.35f).roundToInt(), screen.widthPixels)
         params.width = width
         params.height = width * 9 / 16
-        view?.let { windows.updateViewLayout(it, params) }
+        place(params.x, params.y)
+    }
+
+    /**
+     * Moves the window with the finger and resizes it with two, from the
+     * screen's own touch positions, while taps go through to the controls.
+     */
+    private inner class DragFrame(context: Context) : FrameLayout(context) {
+        private val slop = ViewConfiguration.get(context).scaledTouchSlop
+        private var downX = 0f
+        private var downY = 0f
+        private var startX = 0
+        private var startY = 0
+        private var dragging = false
+        private val pinch = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                resize(detector.scaleFactor)
+                return true
+            }
+        })
+
+        override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX
+                    downY = event.rawY
+                    startX = params.x
+                    startY = params.y
+                    dragging = false
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> dragging = true
+                MotionEvent.ACTION_MOVE ->
+                    if (abs(event.rawX - downX) > slop || abs(event.rawY - downY) > slop) dragging = true
+            }
+            return dragging
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            pinch.onTouchEvent(event)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_MOVE ->
+                    if (event.pointerCount == 1 && !pinch.isInProgress) {
+                        place(startX + (event.rawX - downX).roundToInt(), startY + (event.rawY - downY).roundToInt())
+                    }
+                MotionEvent.ACTION_POINTER_UP -> {
+                    // After a pinch, the finger left down carries on moving from where the window is now.
+                    val stay = if (event.actionIndex == 0) 1 else 0
+                    downX = if (Build.VERSION.SDK_INT >= 29) event.getRawX(stay) else event.rawX
+                    downY = if (Build.VERSION.SDK_INT >= 29) event.getRawY(stay) else event.rawY
+                    startX = params.x
+                    startY = params.y
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> dragging = false
+            }
+            return true
+        }
     }
 
     private fun margin() = (16 * resources.displayMetrics.density).roundToInt()
