@@ -86,11 +86,13 @@ fun ChannelScreen(id: String, name: String?, navigator: Navigator) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(loaded?.name ?: name.orEmpty(), { navigator.back() })
         LazyColumn(Modifier.weight(1f), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            when (page.state) {
+            // The list reads where the load is itself: it can be laid out again before this screen is, so
+            // what the screen read a moment earlier may still say it is loading.
+            when (val state = page.state) {
                 Load.Loading -> item("loading") { FeedSkeleton() }
                 Load.Failed -> item("failed") { ProblemState(onRetry = page::retry) }
                 is Load.Ready -> {
-                    val channel = loaded!!
+                    val channel = state.value
                     channel.banner.firstOrNull()?.let { banner ->
                         item("banner") { Thumbnail(banner.url, Modifier.fillMaxWidth().aspectRatio(6.2f), shape = BlazixShapes.small) }
                     }
@@ -150,11 +152,11 @@ fun PlaylistScreen(id: String, title: String?, navigator: Navigator) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(loaded?.title ?: title.orEmpty(), { navigator.back() })
         LazyColumn(Modifier.weight(1f), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            when (page.state) {
+            when (val state = page.state) {
                 Load.Loading -> item("loading") { FeedSkeleton() }
                 Load.Failed -> item("failed") { ProblemState(onRetry = page::retry) }
                 is Load.Ready -> {
-                    val playlist = loaded!!
+                    val playlist = state.value
                     item("cover") {
                         Thumbnail(playlist.cover.firstOrNull()?.url, Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = BlazixShapes.card, corner = playlist.sizeText)
                     }
