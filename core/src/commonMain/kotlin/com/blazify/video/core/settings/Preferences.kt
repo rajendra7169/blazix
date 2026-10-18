@@ -1,0 +1,81 @@
+package com.blazify.video.core.settings
+
+import com.russhwolf.settings.Settings
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.Serializable
+
+/** What happens to a playing video when the person leaves the app. */
+enum class LeaveAction {
+    /** A small player floating over other apps, with controls, that can be dragged anywhere. */
+    Popup,
+
+    /** The system's picture-in-picture window. */
+    PictureInPicture,
+
+    /** The sound keeps playing, with controls on the lock screen. */
+    Background,
+
+    /** It pauses. */
+    Pause,
+}
+
+/** The highest quality to play or download. Auto is the best this device plays smoothly. */
+enum class Quality(val maxHeight: Int?) {
+    Auto(null),
+    P2160(2160),
+    P1440(1440),
+    P1080(1080),
+    P720(720),
+    P480(480),
+    P360(360),
+    ;
+
+    val label: String get() = maxHeight?.let { "${it}p" } ?: "Auto"
+}
+
+/** Every choice in Settings, apart from how the app looks, which lives in Look & Feel. */
+@Serializable
+data class Preferences(
+    // Playing
+    val autoplay: Boolean = true,
+    val qualityOnWifi: Quality = Quality.Auto,
+    val qualityOnMobile: Quality = Quality.P720,
+    val speed: Float = 1f,
+    val captions: Boolean = false,
+    val resume: Boolean = true,
+    val seekSeconds: Int = 10,
+    val onLeave: LeaveAction = LeaveAction.Popup,
+    // Feeds
+    val shortsInFeeds: Boolean = true,
+    val previews: Boolean = true,
+    val previewsOnMobile: Boolean = false,
+    // Help from the community
+    val skipSponsors: Boolean = true,
+    val sponsorCategories: List<String> = listOf("sponsor", "selfpromo", "interaction"),
+    val dislikes: Boolean = true,
+    // Downloads
+    val downloadQuality: Quality = Quality.Auto,
+    val downloadOnMobile: Boolean = false,
+    // Privacy
+    val pauseHistory: Boolean = false,
+    val keepSearches: Boolean = true,
+)
+
+/** Keeps the person's settings, shared by every platform. */
+class PreferencesStore(settings: Settings) {
+
+    /** A store in the platform's own settings storage. */
+    constructor() : this(Settings())
+
+    private val kept = Kept(settings, "preferences", Preferences.serializer()) { Preferences() }
+
+    /** The settings as a flow, for platforms that collect flows. */
+    val preferences: StateFlow<Preferences> = kept.flow
+
+    val current: Preferences get() = kept.value
+
+    fun update(change: (Preferences) -> Preferences) = kept.change(change)
+
+    /** Calls [onChange] now and after every change, until the returned handle is closed. For the iPhone app. */
+    fun watch(onChange: (Preferences) -> Unit): AutoCloseable = kept.watch(onChange)
+}
