@@ -44,6 +44,7 @@ import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Screen
 import com.blazify.video.ui.frame.rememberKept
 import com.blazify.video.ui.frame.rememberLibrary
+import com.blazify.video.ui.frame.rememberPreferences
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.play.PlayerBox
@@ -59,6 +60,7 @@ import com.blazify.video.ui.theme.BlazixShapes
 @Composable
 fun WatchScreen(video: Item.Video, navigator: Navigator) {
     val layout = Blazix.appearance.cards
+    val prefs = rememberPreferences()
     val services = services
     val id = video.id.value
     val library = rememberLibrary()
@@ -136,7 +138,7 @@ fun WatchScreen(video: Item.Video, navigator: Navigator) {
                 item("description") { Description(text) }
             }
             item("next") { SectionHeader("Up next") }
-            pagedFeed(related, layout, navigator::open, keyPrefix = "related:")
+            pagedFeed(related, layout, navigator::open, keyPrefix = "related:", withShorts = prefs.shortsInFeeds)
         }
     }
 }

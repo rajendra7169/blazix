@@ -46,6 +46,7 @@ import com.blazify.video.ui.blocks.rememberPaged
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.rememberKept
 import com.blazify.video.ui.frame.rememberLibrary
+import com.blazify.video.ui.frame.rememberPreferences
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.theme.Blazix
@@ -190,6 +191,7 @@ fun PlaylistScreen(id: String, title: String?, navigator: Navigator) {
 @Composable
 fun TopicScreen(topic: Topic, navigator: Navigator) {
     val layout = Blazix.appearance.cards
+    val prefs = rememberPreferences()
     val services = services
     val shelves = rememberLoad("shelves", topic) { services.engine.topics.get(topic)?.takeIf { it.isNotEmpty() } }
     val list = rememberKept("list") { LazyListState() }
@@ -203,6 +205,7 @@ fun TopicScreen(topic: Topic, navigator: Navigator) {
                     state.value.map { HomeShelf(topic.title, it.title, it.items) },
                     layout,
                     navigator,
+                    prefs.shortsInFeeds,
                 )
             }
         }

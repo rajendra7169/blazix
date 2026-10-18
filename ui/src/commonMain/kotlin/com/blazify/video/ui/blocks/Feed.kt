@@ -121,15 +121,20 @@ fun FeedRowView(row: FeedRow, onOpen: (Item) -> Unit, modifier: Modifier = Modif
 /**
  * [items] as a lazy feed. [keyPrefix] keeps keys apart when one list shows the
  * same video in two places, such as two shelves on Home. Only the first rows
- * rise in, so scrolling back up doesn't replay the entrance.
+ * rise in, so scrolling back up doesn't replay the entrance. [withShorts] off
+ * leaves short videos out, for people who keep them in the Shorts tab only.
  */
-fun LazyListScope.feed(items: List<Item>, layout: CardLayout, onOpen: (Item) -> Unit, keyPrefix: String = "") {
-    itemsIndexed(feedRows(items, layout), key = { _, row -> keyPrefix + row.key }) { index, row ->
+fun LazyListScope.feed(items: List<Item>, layout: CardLayout, onOpen: (Item) -> Unit, keyPrefix: String = "", withShorts: Boolean = true) {
+    val shown = if (withShorts) items else items.withoutShorts()
+    itemsIndexed(feedRows(shown, layout), key = { _, row -> keyPrefix + row.key }) { index, row ->
         FeedRowView(row, onOpen, if (index < RISING_ROWS) Modifier.riseIn(index) else Modifier)
     }
 }
 
 private const val RISING_ROWS = 6
+
+/** The items that aren't short videos. */
+fun List<Item>.withoutShorts(): List<Item> = filterNot { it is Item.Video && it.isShort }
 
 /** A sideways strip of short videos. */
 @Composable

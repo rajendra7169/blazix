@@ -56,6 +56,7 @@ import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Screen
 import com.blazify.video.ui.frame.rememberKept
 import com.blazify.video.ui.frame.rememberLibrary
+import com.blazify.video.ui.frame.rememberPreferences
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.theme.Blazix
@@ -182,6 +183,7 @@ private val FILTERS = listOf(
 @Composable
 private fun Results(query: String, filter: SearchFilter, onFilter: (SearchFilter) -> Unit, navigator: Navigator) {
     val layout = Blazix.appearance.cards
+    val prefs = rememberPreferences()
     val services = services
     val results = rememberPaged(
         "results",
@@ -196,7 +198,7 @@ private fun Results(query: String, filter: SearchFilter, onFilter: (SearchFilter
                 items(FILTERS) { (each, label) -> Chip(label, filter == each, { onFilter(each) }) }
             }
         }
-        pagedFeed(results, layout, navigator::open, keyPrefix = "result:") {
+        pagedFeed(results, layout, navigator::open, keyPrefix = "result:", withShorts = filter != SearchFilter.All || prefs.shortsInFeeds) {
             EmptyState(BlazixIcons.Search, "Nothing found", "Try other words, or fewer of them.")
         }
     }

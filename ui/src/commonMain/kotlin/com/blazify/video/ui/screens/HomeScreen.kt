@@ -34,11 +34,13 @@ import com.blazify.video.ui.blocks.feed
 import com.blazify.video.ui.blocks.rememberLoad
 import com.blazify.video.ui.blocks.riseIn
 import com.blazify.video.ui.blocks.shelfPreviewSize
+import com.blazify.video.ui.blocks.withoutShorts
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Screen
 import com.blazify.video.ui.frame.Tab
 import com.blazify.video.ui.frame.rememberAccount
 import com.blazify.video.ui.frame.rememberKept
+import com.blazify.video.ui.frame.rememberPreferences
 import com.blazify.video.ui.frame.rememberLibrary
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
@@ -65,6 +67,7 @@ fun HomeScreen(navigator: Navigator) {
         }
     }
     val layout = Blazix.appearance.cards
+    val prefs = rememberPreferences()
     val list = rememberKept("list", topic) { LazyListState() }
 
     LazyColumn(
@@ -95,15 +98,16 @@ fun HomeScreen(navigator: Navigator) {
         when (val state = shelves.state) {
             Load.Loading -> item("loading") { FeedSkeleton() }
             Load.Failed -> item("failed") { ProblemState(onRetry = shelves::retry) }
-            is Load.Ready -> shelves(state.value, layout, navigator)
+            is Load.Ready -> shelves(state.value, layout, navigator, prefs.shortsInFeeds)
         }
     }
 }
 
 /** Shelves on a feed: each one's header with "See all" when there is more, and its first items in the chosen layout. */
-fun LazyListScope.shelves(list: List<HomeShelf>, layout: CardLayout, navigator: Navigator) {
+fun LazyListScope.shelves(list: List<HomeShelf>, layout: CardLayout, navigator: Navigator, withShorts: Boolean = true) {
     val shown = shelfPreviewSize(layout)
-    list.forEachIndexed { index, shelf ->
+    val kept = if (withShorts) list else list.map { it.copy(items = it.items.withoutShorts()) }.filter { it.items.isNotEmpty() }
+    kept.forEachIndexed { index, shelf ->
         item("shelf$index") {
             ShelfHeader(
                 shelf.reason,
