@@ -44,5 +44,9 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: NO
+        # Swift 5 language mode: the newest Xcode would otherwise apply Swift 6's
+        # strict concurrency checks to code that talks to the Kotlin engine.
+        SWIFT_VERSION: "5.0"
+        SWIFT_STRICT_CONCURRENCY: minimal
         # The engine is Kotlin; its static framework needs the C++ runtime.
         OTHER_LDFLAGS: ["-lc++"]
