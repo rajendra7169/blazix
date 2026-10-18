@@ -114,6 +114,7 @@ fun ExploreScreen(navigator: Navigator) {
                 query = null
             },
             Modifier.padding(20.dp, 12.dp, 20.dp, 8.dp),
+            onHeard = ::search,
         )
         val shown = query
         when {
@@ -132,8 +133,10 @@ private fun SearchField(
     onFocus: (Boolean) -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
+    onHeard: (String) -> Unit = {},
 ) {
     val colors = Blazix.colors
+    val services = services
     Row(
         modifier.fillMaxWidth().height(52.dp).clip(BlazixShapes.pill).background(colors.surface).padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -153,7 +156,11 @@ private fun SearchField(
                 modifier = Modifier.fillMaxWidth().onFocusChanged { onFocus(it.isFocused) },
             )
         }
-        if (text.isNotEmpty()) IconButton(BlazixIcons.Close, "Clear", onClear, tint = colors.muted)
+        if (text.isNotEmpty()) {
+            IconButton(BlazixIcons.Close, "Clear", onClear, tint = colors.muted)
+        } else {
+            services.listen?.let { listen -> IconButton(BlazixIcons.Mic, "Search by voice", { listen(onHeard) }, tint = colors.muted) }
+        }
     }
 }
 

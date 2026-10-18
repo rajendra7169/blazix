@@ -49,6 +49,8 @@ class Services(
     val meteredNetwork: () -> Boolean = { false },
     /** Downloads to watch offline, where the platform keeps them. */
     val downloads: Downloads? = null,
+    /** Listens for spoken words and hands back what was said, where the platform can. */
+    val listen: ((onHeard: (String) -> Unit) -> Unit)? = null,
     /** Changes the screen's brightness by a fraction and gives back the new level, 0 to 1, where the platform allows it. */
     val brightness: ((change: Float) -> Float)? = null,
     /** Changes the volume by a fraction and gives back the new level, 0 to 1, where the platform allows it. */

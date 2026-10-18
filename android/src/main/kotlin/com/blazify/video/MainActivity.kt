@@ -10,11 +10,13 @@ import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.speech.RecognizerIntent
 import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -118,6 +120,7 @@ class MainActivity : ComponentActivity() {
                             popupAllowed = { PopupService.allowed(this) },
                             allowPopup = ::allowPopup,
                             downloads = app.downloads,
+                            listen = ::listen,
                             brightness = ::changeBrightness,
                             volume = ::changeVolume,
                             meteredNetwork = { (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered },
@@ -215,6 +218,20 @@ class MainActivity : ComponentActivity() {
 
     private var volumeLevel: Float? = null
     private var volumeAt = 0L
+
+    private var heard: ((String) -> Unit)? = null
+    private val speech = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { words -> heard?.invoke(words) }
+    }
+
+    /** The system's own speech recogniser, for searching by voice. */
+    private fun listen(onHeard: (String) -> Unit) {
+        heard = onHeard
+        val ask = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Search")
+        runCatching { speech.launch(ask) }
+    }
 
     private fun allowPopup() {
         startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
