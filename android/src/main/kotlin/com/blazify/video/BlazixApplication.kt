@@ -7,6 +7,9 @@ import com.blazify.video.core.library.LibraryStore
 import com.blazify.video.core.look.AppearanceStore
 import com.blazify.video.core.settings.PreferencesStore
 import com.blazify.video.core.video.PlaybackWish
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 
 /**
  * What lives as long as the app does, not just a screen: the engine, the
@@ -32,6 +35,8 @@ class BlazixApplication : Application() {
         super.onCreate()
         // Downloads keep going with the app closed, with their progress in a notification.
         DownloadService.follow(this)
+        // The look for new videos is made sure of, as stopping the app from the system's settings cancels it.
+        MainScope().launch(Dispatchers.Default) { if (preferences.current.uploadAlerts) UploadAlerts.schedule(this@BlazixApplication, true) }
     }
 }
 

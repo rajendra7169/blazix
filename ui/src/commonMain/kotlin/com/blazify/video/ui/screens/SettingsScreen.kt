@@ -147,6 +147,12 @@ fun SettingsScreen(navigator: Navigator) {
                     ToggleRow("Hide members-only videos", "Leave out videos only a channel's paying members can watch", prefs.hideMembersOnly, { on -> update { it.copy(hideMembersOnly = on) } }, icon = BlazixIcons.Lock)
                     ToggleRow("Hide watched videos", "Leave out videos you have already watched to the end", prefs.hideWatched, { on -> update { it.copy(hideWatched = on) } }, icon = BlazixIcons.Check)
                     ToggleRow("Short videos move on", "When a short video ends, the next one plays, instead of the same one again", prefs.shortsAutoAdvance, { on -> update { it.copy(shortsAutoAdvance = on) } }, icon = BlazixIcons.Shorts)
+                    services.uploadAlerts?.let { alerts ->
+                        ToggleRow("New video alerts", "A notification when a channel you follow puts out a video, looked for about every hour", prefs.uploadAlerts, { on ->
+                            update { it.copy(uploadAlerts = on) }
+                            alerts(on)
+                        }, icon = BlazixIcons.Bell)
+                    }
                     val library = rememberLibrary()
                     val hidden = library.hiddenVideos.size + library.hiddenChannels.size
                     if (hidden > 0) {

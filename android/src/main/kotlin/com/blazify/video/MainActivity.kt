@@ -1,9 +1,11 @@
 package com.blazify.video
 
+import android.Manifest
 import android.app.PictureInPictureParams
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.media.AudioManager
@@ -11,11 +13,11 @@ import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.view.WindowManager
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.util.Rational
 import android.view.OrientationEventListener
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -149,6 +151,7 @@ class MainActivity : ComponentActivity() {
                             pictureMoved = ::pictureMoved,
                             openFile = ::openFile,
                             saveFile = ::saveFile,
+                            uploadAlerts = ::uploadAlerts,
                             meteredNetwork = { (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered },
                         )
                     }
@@ -493,6 +496,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private var picked: ((String?) -> Unit)? = null
+    /** Starts or stops the hourly look for new videos, asking first to show notifications where Android needs that. */
+    private fun uploadAlerts(on: Boolean) {
+        if (on && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        UploadAlerts.schedule(this, on)
+    }
+
+    private val askToNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
     private val opener = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val done = picked ?: return@registerForActivityResult
         picked = null

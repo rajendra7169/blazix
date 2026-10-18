@@ -49,6 +49,22 @@ class SubscriptionFeed internal constructor(private val http: Http, private val 
             .map { it.video.copy(publishedText = ago(it.at, moment)) }
     }
 
+    /**
+     * What [channels] put out after [since], in milliseconds, newest first, each with the moment it
+     * came out; short videos only when [shorts]. Read from the channels' news feeds alone, fresh,
+     * which is quick: lengths are left out. For telling the person about new videos.
+     */
+    suspend fun newSince(channels: List<SavedChannel>, since: Long, shorts: Boolean): List<Pair<Item.Video, Long>> = coroutineScope {
+        val gate = Semaphore(PARALLEL)
+        channels.distinctBy { it.id }
+            .map { channel -> async { gate.withPermit { newsOf(channel) }.orEmpty() } }
+            .awaitAll()
+            .flatten()
+            .filter { it.at > since && (shorts || !it.video.isShort) }
+            .sortedByDescending { it.at }
+            .map { it.video to it.at }
+    }
+
     private suspend fun read(channel: SavedChannel): List<Dated>? = coroutineScope {
         val lengths = async {
             uploadsPlaylist(channel.id)?.let { playlists.get(it) }?.items?.items.orEmpty()

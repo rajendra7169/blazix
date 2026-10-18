@@ -60,6 +60,11 @@ class Services(
     val linkSettings: (() -> Unit)? = null,
     /** Told where the video rests in the window whenever that changes, so a picture-in-picture window can grow out of it. */
     val pictureMoved: ((Rect) -> Unit)? = null,
+    /**
+     * Starts or stops looking for new videos from the channels followed on this device, asking
+     * to show notifications where the system needs that; null where the platform can't.
+     */
+    val uploadAlerts: ((on: Boolean) -> Unit)? = null,
     /** Lets the person pick a file and hands back its text, or null when none was picked; null where the platform can't. */
     val openFile: ((onRead: (String?) -> Unit) -> Unit)? = null,
     /** Saves [text] as a file the person names and places, starting from [name], and says whether it was saved. */
