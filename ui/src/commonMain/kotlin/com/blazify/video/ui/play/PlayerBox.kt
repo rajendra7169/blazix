@@ -15,11 +15,14 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -47,15 +50,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.blazify.video.core.browse.Chapter
+import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.Segment
 import com.blazify.video.ui.blocks.PrimaryButton
+import com.blazify.video.ui.blocks.Thumbnail
+import com.blazify.video.ui.blocks.cornerLabel
 import com.blazify.video.ui.blocks.durationText
+import com.blazify.video.ui.blocks.picture
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixMotion
 import com.blazify.video.ui.theme.BlazixShapes
 import kotlinx.coroutines.delay
+
+/** What autoplay is about to start, shown over the finished video while it counts down. */
+class UpNextCard(val video: Item.Video, val secondsLeft: Int, val onPlay: () -> Unit, val onCancel: () -> Unit)
 
 /** What the controls can do, beyond playing and seeking. Each is left out when null. */
 class PlayerActions(
@@ -71,8 +81,9 @@ class PlayerActions(
  * The picture with its controls, which appear on a tap and fade away again
  * while it plays: minimise, captions and settings along the top, play and next
  * in the middle, and the time, full screen and seek bar along the bottom. A
- * double tap on the right half jumps on, on the left half back. Black in every
- * theme, as films are.
+ * double tap on the right half jumps on, on the left half back, and holding the
+ * picture plays at twice the speed until it is let go. Black in every theme, as
+ * films are.
  */
 @Composable
 fun PlayerBox(
@@ -85,11 +96,14 @@ fun PlayerBox(
     seekSeconds: Int = 10,
     caption: String? = null,
     chapters: List<Chapter> = emptyList(),
+    upNext: UpNextCard? = null,
 ) {
     var controls by remember { mutableStateOf(true) }
     // In full screen, what a vertical swipe is changing and its level now, for the marker.
     var level by remember { mutableStateOf<Pair<String, Float>?>(null) }
     val services = services
+    // While a finger holds the picture it plays at twice the speed; this is the speed to go back to.
+    var hurried by remember { mutableStateOf<Float?>(null) }
     // The last jump, and a count that changes on every one so the marker shows again.
     var jump by remember { mutableStateOf(0L to 0) }
     LaunchedEffect(jump) {
@@ -107,8 +121,22 @@ fun PlayerBox(
     Box(
         modifier
             .background(Color.Black)
-            .pointerInput(state.durationMs, seekSeconds) {
+            .pointerInput(state.durationMs, seekSeconds, state.live) {
                 detectTapGestures(
+                    onPress = {
+                        tryAwaitRelease()
+                        hurried?.let { before ->
+                            playback.setSpeed(before)
+                            hurried = null
+                        }
+                    },
+                    onLongPress = {
+                        if (!state.live && hurried == null) {
+                            hurried = playback.state.value.speed
+                            playback.setSpeed(2f)
+                            controls = false
+                        }
+                    },
                     onTap = { controls = !controls },
                     onDoubleTap = { at ->
                         if (state.durationMs > 0) {
@@ -185,6 +213,18 @@ fun PlayerBox(
             CircularProgressIndicator(Modifier.align(Alignment.Center).size(40.dp), color = Blazix.colors.accent, strokeWidth = 3.dp)
         }
         AnimatedVisibility(
+            visible = hurried != null,
+            enter = fadeIn(tween(BlazixMotion.QUICK_MS)),
+            exit = fadeOut(tween(BlazixMotion.QUICK_MS)),
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp),
+        ) {
+            Text(
+                "2×  ▸▸",
+                style = Blazix.type.label.copy(color = WHITE),
+                modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+        AnimatedVisibility(
             visible = jump.first != 0L,
             enter = fadeIn(tween(BlazixMotion.QUICK_MS)),
             exit = fadeOut(tween(BlazixMotion.ENTER_MS / 2)),
@@ -196,8 +236,9 @@ fun PlayerBox(
                 modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }
+        upNext?.let { card -> UpNext(card, compact = !fullscreen) }
         AnimatedVisibility(
-            visible = controls && state.problem == null,
+            visible = controls && state.problem == null && upNext == null,
             enter = fadeIn(tween(BlazixMotion.QUICK_MS)),
             exit = fadeOut(tween(BlazixMotion.ENTER_MS / 2)),
             modifier = Modifier.fillMaxSize(),
@@ -358,3 +399,39 @@ private fun LivePill(modifier: Modifier = Modifier) {
 }
 
 private val LIVE_RED = Color(0xFFE53935)
+
+/** The next video over the finished one: what it is, how soon it starts, and the choice to start or stay. */
+@Composable
+private fun BoxScope.UpNext(card: UpNextCard, compact: Boolean) {
+    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.72f)))
+    Column(
+        Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp),
+    ) {
+        Text("Up next in ${card.secondsLeft}", style = Blazix.type.label.copy(color = WHITE.copy(alpha = 0.8f)))
+        if (!compact) {
+            Thumbnail(card.video.picture, Modifier.width(220.dp).aspectRatio(16f / 9f), corner = card.video.cornerLabel())
+        }
+        Text(
+            card.video.title,
+            style = Blazix.type.title.copy(color = WHITE),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 420.dp),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                "Cancel",
+                style = Blazix.type.label.copy(color = WHITE),
+                modifier = Modifier.clip(BlazixShapes.pill).background(WHITE.copy(alpha = 0.16f)).clickable(onClick = card.onCancel).padding(horizontal = 18.dp, vertical = 10.dp),
+            )
+            Text(
+                "Play now",
+                style = Blazix.type.label.copy(color = Blazix.colors.onAccent),
+                modifier = Modifier.clip(BlazixShapes.pill).background(Blazix.colors.accent).clickable(onClick = card.onPlay).padding(horizontal = 18.dp, vertical = 10.dp),
+            )
+        }
+    }
+}

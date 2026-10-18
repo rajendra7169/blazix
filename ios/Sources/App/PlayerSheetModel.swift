@@ -33,6 +33,9 @@ final class PlayerSheetModel: ObservableObject {
     @Published private(set) var sleep = SleepTimer.off
     @Published private(set) var sleepStarts = 0
 
+    /// Where the next video opened should start, in seconds, when a link asked for a moment; taken once.
+    var startAt: Double?
+
     func open(_ video: VideoData) {
         if video.id != self.video?.id {
             self.video = video

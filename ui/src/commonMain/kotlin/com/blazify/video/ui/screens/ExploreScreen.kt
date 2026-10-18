@@ -104,6 +104,13 @@ fun ExploreScreen(navigator: Navigator) {
     fun search(words: String) {
         val trimmed = words.trim()
         if (trimmed.isEmpty()) return
+        // A pasted link opens what it links to, instead of searching for its letters.
+        if (trimmed.startsWith("http") && navigator.openLink(trimmed)) {
+            text = ""
+            keyboard?.hide()
+            focus.clearFocus()
+            return
+        }
         text = trimmed
         query = trimmed
         typing = false

@@ -167,7 +167,7 @@ private val INITIAL_INK = Color(0xFF1A1A1C)
 
 private val HIGHLIGHT_BADGES = setOf("4K", "8K", "HDR", "LIVE", "New")
 
-private fun Item.Video.cornerLabel(): String? = when {
+internal fun Item.Video.cornerLabel(): String? = when {
     isLive -> "LIVE"
     lengthSeconds != null -> durationText(lengthSeconds!!)
     else -> null

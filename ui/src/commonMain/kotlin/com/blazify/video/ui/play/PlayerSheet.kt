@@ -75,6 +75,9 @@ class PlayerSheet {
         if (!wasOpen) expanded = false
     }
 
+    /** Where the next video opened should start, in seconds, when a link asked for a moment; taken once. */
+    var startAt: Long? = null
+
     /** The open video's chapters, filled in by its page. */
     var chapters: List<Chapter> by mutableStateOf(emptyList())
 

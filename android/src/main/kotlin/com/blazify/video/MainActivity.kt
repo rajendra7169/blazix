@@ -8,10 +8,12 @@ import android.content.res.Configuration
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.util.Rational
+import android.widget.Toast
 import android.view.OrientationEventListener
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -92,6 +94,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (!navigator.player.fullscreen) requestedOrientation = upright
+        // Opened from a link: the video, playlist or channel opens over Home. Only once, not again after a rotation.
+        if (savedInstanceState == null) openLinkIn(intent)
         val app = app
         lifecycleScope.launch(Dispatchers.Default) { app.engine.warmUp() }
         setContent {
@@ -125,6 +129,7 @@ class MainActivity : ComponentActivity() {
                             listen = ::listen,
                             brightness = ::changeBrightness,
                             volume = ::changeVolume,
+                            linkSettings = ::openLinkSettings.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.S },
                             meteredNetwork = { (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered },
                         )
                     }
@@ -133,6 +138,24 @@ class MainActivity : ComponentActivity() {
                     })
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openLinkIn(intent)
+    }
+
+    /** Opens the link another app sent, whether opened as a link or shared as words with one in them. */
+    private fun openLinkIn(intent: Intent?) {
+        val text = when (intent?.action) {
+            Intent.ACTION_VIEW -> intent.dataString
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+            else -> null
+        } ?: return
+        val link = Regex("""https?://\S+""").find(text)?.value ?: text
+        if (!navigator.openLink(link)) {
+            Toast.makeText(this, "There's no video link in that", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -283,6 +306,12 @@ class MainActivity : ComponentActivity() {
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_PROMPT, "Search")
         runCatching { speech.launch(ask) }
+    }
+
+    /** Since Android 12, links open in an app only once the person allows it, on this system page. */
+    private fun openLinkSettings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        runCatching { startActivity(Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:$packageName"))) }
     }
 
     private fun allowPopup() {

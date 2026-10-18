@@ -174,7 +174,7 @@ struct CommentRowView: View {
                     Text(comment.author).font(TextStyle.caption).foregroundStyle(comment.byCreator ? colors.accent : colors.muted).lineLimit(1)
                     if let published = comment.published { Text("· \(published)").font(TextStyle.caption).foregroundStyle(colors.faint).lineLimit(1) }
                 }
-                Text(comment.text)
+                Text(linked(comment.text, accent: colors.accent))
                     .font(TextStyle.body)
                     .foregroundStyle(colors.text)
                     .lineLimit(whole ? nil : 5)
@@ -221,7 +221,8 @@ struct RepliesView: View {
     }
 }
 
-/// The whole description, with the video's numbers above it. The words can be selected and copied.
+/// The whole description, with the video's numbers above it. The words can be
+/// selected and copied; times in them jump the video there and links open.
 struct DescriptionSheet: View {
     @Environment(\.colors) private var colors
     let page: VideoPage
@@ -236,7 +237,7 @@ struct DescriptionSheet: View {
                     stat(page.viewsText?.components(separatedBy: " ").first ?? "–", "Views")
                     stat(page.dateText ?? page.relativeDateText ?? "–", "Published")
                 }
-                Text(page.description_)
+                Text(linked(page.description_, accent: colors.accent))
                     .font(TextStyle.body)
                     .foregroundStyle(colors.text)
                     .textSelection(.enabled)

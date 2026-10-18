@@ -68,14 +68,27 @@ struct WatchPage: View {
         .background(colors.ground)
         .task(id: video.id) { await loadPage() }
         .onChange(of: related.items.count) { _, _ in
-            sheet.upNext = related.items.compactMap { $0 as? ItemVideo }.filter { !$0.isShort && "\($0.id)" != video.id }.map(VideoData.init)
+            // Videos not watched yet come first, so autoplay doesn't go round in circles.
+            let seen = Set(library.state.history.map { $0.id })
+            let fresh = related.items.compactMap { $0 as? ItemVideo }.filter { !$0.isShort && "\($0.id)" != video.id }.map(VideoData.init)
+            sheet.upNext = fresh.filter { !seen.contains($0.id) } + fresh.filter { seen.contains($0.id) }
         }
         // What plays next is found while this one plays, so autoplay and Next start at once.
         .onChange(of: sheet.next?.id) { _, id in if let id { playback.prefetch(id) } }
         .sheet(isPresented: $saving) { if let saved { SaveSheet(video: saved) } }
         .sheet(isPresented: $downloading) { if let item = video.item { DownloadSheet(video: item) } }
-        .sheet(isPresented: $showComments) { if let comments { CommentsSheet(list: comments) } }
-        .sheet(isPresented: $describing) { if let loaded = page.value { DescriptionSheet(page: loaded, likes: votes.map { CommunityKt.compactCount(count: $0.likes) }) } }
+        .sheet(isPresented: $showComments) {
+            if let comments {
+                CommentsSheet(list: comments)
+                    .followsLinks(playback: playback, open: open, sheet: sheet) { showComments = false }
+            }
+        }
+        .sheet(isPresented: $describing) {
+            if let loaded = page.value {
+                DescriptionSheet(page: loaded, likes: votes.map { CommunityKt.compactCount(count: $0.likes) })
+                    .followsLinks(playback: playback, open: open, sheet: sheet) { describing = false }
+            }
+        }
     }
 
     private var details: some View {
@@ -320,6 +333,8 @@ struct PlayerBox: View {
     @State private var swipe: (kind: String, start: Double)?
     /// The last jump in seconds, and a count that changes on every one so the marker shows again.
     @State private var jump: (seconds: Int, count: Int) = (0, 0)
+    /// While a finger holds the picture it plays at twice the speed; this is the speed to go back to.
+    @State private var hurried: Float?
 
     var body: some View {
         let mine = playback.id == id
@@ -348,6 +363,17 @@ struct PlayerBox: View {
                 .padding(24)
             } else if !mine || playback.loading {
                 ProgressView().tint(colors.accent).scaleEffect(1.4)
+            }
+            if hurried != nil {
+                Text("2×  ▸▸")
+                    .font(TextStyle.label)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(Color.black.opacity(0.55), in: Capsule())
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .padding(.top, 16)
+                    .transition(.opacity)
             }
             if jump.seconds != 0 {
                 Text(jump.seconds < 0 ? "« \(-jump.seconds) s" : "\(jump.seconds) s »")
@@ -388,6 +414,22 @@ struct PlayerBox: View {
                 }
         })
         .simultaneousGesture(fullscreen ? adjusting : nil)
+        // Holding the picture plays at twice the speed until it is let go.
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.45)
+                .sequenced(before: DragGesture(minimumDistance: 0))
+                .onChanged { value in
+                    guard case .second(true, _) = value, hurried == nil, mine, !playback.live else { return }
+                    hurried = playback.speed
+                    playback.setSpeed(2)
+                    withAnimation(.easeOut(duration: 0.2)) { controls = false }
+                }
+                .onEnded { _ in
+                    guard let before = hurried else { return }
+                    playback.setSpeed(before)
+                    hurried = nil
+                }
+        )
         .gesture(
             SpatialTapGesture(count: 2)
                 .onEnded { tap in skip(tap.location.x < width / 2 ? -seekSeconds : seekSeconds) }

@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.blazify.video.core.browse.Item
+import com.blazify.video.core.browse.Link
 import com.blazify.video.core.browse.Topic
 import com.blazify.video.ui.play.PlayerSheet
 
@@ -106,6 +107,25 @@ class Navigator(start: Tab = Tab.Home) {
 
     fun open(screen: Screen) {
         stacks = stacks + (tab to stacks.getValue(tab) + Entry(screen))
+    }
+
+    /**
+     * Opens a link to one of the service's own pages, as shared in from another
+     * app, pasted, or tapped in a description: a video plays, from the time the
+     * link names when it names one, a short opens in the short-video player, and
+     * a playlist or channel opens as a page. False when it is none of these.
+     */
+    fun openLink(link: String): Boolean {
+        when (val target = Link.of(link)) {
+            is Link.Video -> {
+                player.startAt = target.startSeconds
+                open(target.video)
+            }
+            is Link.Playlist -> open(Screen.Playlist(target.id, ""))
+            is Link.Channel -> open(Screen.Channel(target.id, ""))
+            null -> return false
+        }
+        return true
     }
 
     /** Opens whatever [item] is: a video (short ones in the short-video player), a channel or a playlist. */

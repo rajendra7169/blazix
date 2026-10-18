@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -108,7 +109,9 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
     )
     LaunchedEffect(loaded) { sheet.chapters = loaded?.chapters.orEmpty() }
     LaunchedEffect(related.items) {
-        sheet.upNext = related.items.filterIsInstance<Item.Video>().filter { !it.isShort && it.id != video.id }
+        // Videos not watched yet come first, so autoplay doesn't go round in circles.
+        val seen = services.library.current.history.mapTo(HashSet()) { it.id }
+        sheet.upNext = related.items.filterIsInstance<Item.Video>().filter { !it.isShort && it.id != video.id }.sortedBy { it.id.value in seen }
     }
     // What plays next is found while this one plays, so autoplay and Next start at once.
     LaunchedEffect(sheet.next?.id) { sheet.next?.let { services.playback.prefetch(it.id.value) } }
@@ -252,9 +255,18 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
 
     if (saving) SaveSheet(saved, onDismiss = { saving = false })
     if (downloading) DownloadSheet(video, onClose = { downloading = false })
-    if (showComments && comments != null) CommentsSheet(comments, onClose = { showComments = false })
+    // A time tapped in the words jumps the video there, with the sheet put away so it shows;
+    // a link to the service's own pages opens here, any other in the browser.
+    val uris = LocalUriHandler.current
+    val jumpTo: (Long) -> Unit = { ms ->
+        showComments = false
+        describing = false
+        services.playback.seekTo(ms)
+    }
+    val follow: (String) -> Unit = { link -> if (!navigator.openLink(link)) runCatching { uris.openUri(link) } }
+    if (showComments && comments != null) CommentsSheet(comments, onClose = { showComments = false }, onTime = jumpTo, onLink = follow)
     if (describing && loaded != null) {
-        DescriptionSheet(loaded, votes?.let { compactCount(it.likes) }, onClose = { describing = false })
+        DescriptionSheet(loaded, votes?.let { compactCount(it.likes) }, onClose = { describing = false }, onTime = jumpTo, onLink = follow)
     }
 }
 

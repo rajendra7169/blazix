@@ -55,6 +55,8 @@ class Services(
     val brightness: ((change: Float) -> Float)? = null,
     /** Changes the volume by a fraction and gives back the new level, 0 to 1, where the platform allows it. */
     val volume: ((change: Float) -> Float)? = null,
+    /** Takes the person to where the system lets links to the service open in this app, where it asks for that. */
+    val linkSettings: (() -> Unit)? = null,
 )
 
 val LocalServices = staticCompositionLocalOf<Services> { error("BlazixApp provides the services") }

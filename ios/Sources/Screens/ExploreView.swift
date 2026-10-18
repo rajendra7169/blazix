@@ -6,6 +6,8 @@ import SwiftUI
 /// which the chips narrow to one kind.
 struct ExploreView: View {
     @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var sheet: PlayerSheetModel
+    @Environment(\.open) private var open
     @Environment(\.colors) private var colors
     @State private var text = ""
     @State private var query: String?
@@ -110,6 +112,12 @@ struct ExploreView: View {
     private func search(_ words: String) {
         let trimmed = words.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return }
+        // A pasted link opens what it links to, instead of searching for its letters.
+        if trimmed.hasPrefix("http"), open.link(trimmed, sheet: sheet) {
+            text = ""
+            typing = false
+            return
+        }
         text = trimmed
         query = trimmed
         typing = false

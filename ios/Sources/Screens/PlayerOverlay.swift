@@ -27,6 +27,9 @@ struct PlayerOverlay: View {
     @State private var dragStart: CGFloat?
     @State private var pulled: CGFloat = 0
     @State private var toast: String?
+    /// Seconds before autoplay starts the next video, while it counts down.
+    @State private var countdown: Int?
+    @State private var counting: Task<Void, Never>?
 
     var body: some View {
         if let video = sheet.video {
@@ -36,7 +39,7 @@ struct PlayerOverlay: View {
                     withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { sheet.collapse = now ? 0 : 1 }
                 }
                 .onChange(of: sheet.fullscreen) { _, now in turn(now) }
-                .onChange(of: playback.ended) { _, ended in if ended { atEnd(video) } }
+                .onChange(of: playback.ended) { _, ended in if ended { atEnd(video) } else { stopCountdown() } }
                 .onChange(of: playback.position) { _, seconds in tick(video, seconds) }
                 .task(id: sheet.sleepStarts) {
                     guard let minutes = sheet.sleep.minutes else { return }
@@ -67,6 +70,7 @@ struct PlayerOverlay: View {
             ZStack {
                 Color.black.ignoresSafeArea()
                 PlayerBox(id: video.id, actions: actions, fullscreen: true, segments: segments, seekSeconds: Int(prefs.current.seekSeconds), caption: caption, chapters: sheet.chapters)
+                    .overlay { upNextCard(compact: false) }
                     .aspectRatio(16 / 9, contentMode: .fit)
             }
             .gesture(DragGesture(minimumDistance: 30).onEnded { drag in if drag.translation.height > 64 { sheet.fullscreen = false } })
@@ -108,6 +112,7 @@ struct PlayerOverlay: View {
                     Group {
                         if p < 0.5 {
                             PlayerBox(id: video.id, actions: actions, segments: segments, seekSeconds: Int(prefs.current.seekSeconds), caption: caption, chapters: sheet.chapters)
+                                .overlay { upNextCard(compact: true) }
                         } else {
                             VideoSurface(player: playback.player, fill: true)
                         }
@@ -206,6 +211,7 @@ struct PlayerOverlay: View {
 
     /// A new video starts where the person stopped last time, unless they asked not to.
     private func open(_ video: VideoData) async {
+        stopCountdown()
         let prefs = prefs.current
         let before = library.state.history.first { $0.id == video.id }
         if !prefs.pauseHistory, let item = video.item {
@@ -213,7 +219,10 @@ struct PlayerOverlay: View {
         }
         sheet.captions = prefs.captions
         playback.setLooping(false)
-        let start = prefs.resume ? (before.map { $0.isUnfinished ? Double($0.positionSeconds) : 0 } ?? 0) : 0
+        // A link that names a moment starts there; otherwise where the person stopped, if they want that.
+        let asked = sheet.startAt
+        sheet.startAt = nil
+        let start = asked ?? (prefs.resume ? (before.map { $0.isUnfinished ? Double($0.positionSeconds) : 0 } ?? 0) : 0)
         playback.load(video.id, start: start)
         playback.setMuted(false)
         playback.setSpeed(prefs.speed)
@@ -245,13 +254,66 @@ struct PlayerOverlay: View {
         }
     }
 
-    /// When it ends: the sleep timer may say stop; otherwise autoplay moves on.
+    /// When it ends: the sleep timer may say stop; otherwise autoplay counts down to what
+    /// plays next, which the person can start at once or cancel.
     private func atEnd(_ video: VideoData) {
         guard playback.id == video.id, !sheet.looping else { return }
         if sheet.sleep.atEnd {
             sheet.slept()
-        } else if prefs.current.autoplay {
-            sheet.advance()
+        } else if prefs.current.autoplay, sheet.next != nil {
+            counting?.cancel()
+            counting = Task { @MainActor in
+                for left in stride(from: 5, through: 1, by: -1) {
+                    countdown = left
+                    try? await Task.sleep(for: .seconds(1))
+                    if Task.isCancelled { return }
+                }
+                countdown = nil
+                sheet.advance()
+            }
+        }
+    }
+
+    private func stopCountdown() {
+        counting?.cancel()
+        counting = nil
+        countdown = nil
+    }
+
+    /// The next video over the finished one: what it is, how soon it starts, and the choice to start or stay.
+    @ViewBuilder private func upNextCard(compact: Bool) -> some View {
+        if let left = countdown, let next = sheet.next {
+            ZStack {
+                Color.black.opacity(0.72)
+                VStack(spacing: compact ? 6 : 12) {
+                    Text("Up next in \(left)").font(TextStyle.label).foregroundStyle(.white.opacity(0.8))
+                    if !compact {
+                        Thumbnail(url: next.picture, corner: next.corner).frame(width: 220).aspectRatio(16 / 9, contentMode: .fit)
+                    }
+                    Text(next.title)
+                        .font(TextStyle.title)
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 420)
+                    HStack(spacing: 12) {
+                        Button { stopCountdown() } label: {
+                            Text("Cancel").font(TextStyle.label).foregroundStyle(.white)
+                                .padding(.horizontal, 18).padding(.vertical, 10)
+                                .background(Color.white.opacity(0.16), in: Capsule())
+                        }
+                        Button {
+                            stopCountdown()
+                            sheet.advance()
+                        } label: {
+                            PillLabel("Play now")
+                        }
+                    }
+                    .buttonStyle(PressStyle())
+                }
+                .padding(.horizontal, 24)
+            }
+            .transition(.opacity)
         }
     }
 

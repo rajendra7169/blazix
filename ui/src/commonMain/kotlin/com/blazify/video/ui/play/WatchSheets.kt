@@ -47,6 +47,7 @@ import com.blazify.video.ui.blocks.Chip
 import com.blazify.video.ui.blocks.Initial
 import com.blazify.video.ui.blocks.ProblemState
 import com.blazify.video.ui.blocks.Shimmer
+import com.blazify.video.ui.blocks.linkedText
 import com.blazify.video.ui.blocks.offScreen
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
@@ -115,7 +116,7 @@ class CommentList(private val comments: Comments, private var first: String) {
 /** A video's comments in a sheet: their count, an order to pick, and replies that open in place. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CommentsSheet(list: CommentList, onClose: () -> Unit) {
+fun CommentsSheet(list: CommentList, onClose: () -> Unit, onTime: (Long) -> Unit = {}, onLink: (String) -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var order by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(list) { list.start() }
@@ -140,7 +141,7 @@ fun CommentsSheet(list: CommentList, onClose: () -> Unit) {
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                items(list.items, key = { it.id }) { comment -> CommentRow(comment) }
+                items(list.items, key = { it.id }) { comment -> CommentRow(comment, onTime = onTime, onLink = onLink) }
                 item("footer") {
                     LaunchedEffect(list.items.size, list.hasMore) { if (list.hasMore && !list.failed) list.more() }
                     when {
@@ -154,9 +155,12 @@ fun CommentsSheet(list: CommentList, onClose: () -> Unit) {
     }
 }
 
-/** One comment: who wrote it and when, the words, its likes, and its replies, which open in place. */
+/**
+ * One comment: who wrote it and when, the words, its likes, and its replies, which
+ * open in place. Times in the words jump the video there and links open.
+ */
 @Composable
-fun CommentRow(comment: Comment, modifier: Modifier = Modifier) {
+fun CommentRow(comment: Comment, modifier: Modifier = Modifier, onTime: (Long) -> Unit = {}, onLink: (String) -> Unit = {}) {
     val services = services
     var open by remember { mutableStateOf(false) }
     var replies by remember { mutableStateOf<CommentList?>(null) }
@@ -177,8 +181,9 @@ fun CommentRow(comment: Comment, modifier: Modifier = Modifier) {
                 )
                 comment.published?.let { Text("· $it", style = Blazix.type.caption.copy(color = Blazix.colors.faint), maxLines = 1) }
             }
+            val accent = Blazix.colors.accent
             Text(
-                comment.text,
+                remember(comment.text, accent) { linkedText(comment.text, accent, onTime, onLink) },
                 style = Blazix.type.body,
                 maxLines = if (whole) Int.MAX_VALUE else 5,
                 overflow = TextOverflow.Ellipsis,
@@ -204,7 +209,7 @@ fun CommentRow(comment: Comment, modifier: Modifier = Modifier) {
             if (open && thread != null) {
                 LaunchedEffect(thread) { thread.start() }
                 Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    thread.items.forEach { reply -> CommentRow(reply) }
+                    thread.items.forEach { reply -> CommentRow(reply, onTime = onTime, onLink = onLink) }
                     if (thread.loading) CommentSkeleton()
                     if (thread.hasMore && !thread.loading) {
                         val scope = rememberCoroutineScope()
@@ -227,10 +232,13 @@ private fun CommentSkeleton() {
     }
 }
 
-/** The whole description, with the video's numbers above it. The words can be selected and copied. */
+/**
+ * The whole description, with the video's numbers above it. The words can be
+ * selected and copied; times in them jump the video there and links open.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DescriptionSheet(page: VideoPage, likes: String?, onClose: () -> Unit) {
+fun DescriptionSheet(page: VideoPage, likes: String?, onClose: () -> Unit, onTime: (Long) -> Unit = {}, onLink: (String) -> Unit = {}) {
     ModalBottomSheet(onDismissRequest = onClose, containerColor = Blazix.colors.surface) {
         Column(
             Modifier.fillMaxWidth().fillMaxHeight(0.9f).navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
@@ -243,7 +251,12 @@ fun DescriptionSheet(page: VideoPage, likes: String?, onClose: () -> Unit) {
                 Stat(page.dateText?.removePrefix("Premiered ")?.removePrefix("Streamed live on ") ?: page.relativeDateText ?: "–", "Published")
             }
             SelectionContainer {
-                Text(page.description, style = Blazix.type.body, modifier = Modifier.clip(BlazixShapes.card).background(Blazix.colors.raised).padding(14.dp))
+                val accent = Blazix.colors.accent
+                Text(
+                    remember(page.description, accent) { linkedText(page.description, accent, onTime, onLink) },
+                    style = Blazix.type.body,
+                    modifier = Modifier.clip(BlazixShapes.card).background(Blazix.colors.raised).padding(14.dp),
+                )
             }
         }
     }

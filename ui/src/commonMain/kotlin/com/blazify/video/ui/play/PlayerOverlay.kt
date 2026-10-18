@@ -60,6 +60,9 @@ import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** How long autoplay counts down before the next video starts. */
+private const val AUTOPLAY_SECONDS = 5
+
 /** The height of the mini player, and the room it takes above the tabs with its margins. */
 val MiniHeight = 64.dp
 val MiniRoom = MiniHeight + 12.dp
@@ -91,7 +94,9 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         if (!prefs.pauseHistory) services.library.watched(SavedVideo.from(video))
         sheet.captions = prefs.captions
         playback.setLooping(false)
-        playback.load(id, if (prefs.resume) before?.takeIf { it.isUnfinished }?.positionSeconds ?: 0 else 0, loop = false)
+        // A link that names a moment starts there; otherwise where the person stopped, if they want that.
+        val asked = sheet.startAt.also { sheet.startAt = null }
+        playback.load(id, asked ?: if (prefs.resume) before?.takeIf { it.isUnfinished }?.positionSeconds ?: 0 else 0, loop = false)
         playback.setMuted(false)
         playback.setSpeed(prefs.speed)
     }
@@ -101,15 +106,28 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
     LaunchedEffect(sheet.fullscreen) { services.fullscreen(sheet.fullscreen) }
     DisposableEffect(Unit) { onDispose { services.fullscreen(false) } }
 
-    // When it ends: the sleep timer may say stop; otherwise autoplay moves on.
+    // When it ends: the sleep timer may say stop; otherwise autoplay counts down to what plays next,
+    // which the person can start at once or cancel.
+    var dismissed by remember(id) { mutableStateOf(false) }
     LaunchedEffect(state.ended, state.id) {
+        if (!state.ended) dismissed = false
         if (!state.ended || state.id != id || sheet.looping) return@LaunchedEffect
         if (sheet.sleep.atEnd) {
+            dismissed = true
             sheet.slept()
-        } else if (prefs.autoplay) {
-            sheet.advance()
         }
     }
+    val coming = sheet.next.takeIf { state.ended && state.id == id && !sheet.looping && prefs.autoplay && !sheet.sleep.atEnd && !dismissed }
+    var left by remember { mutableStateOf(AUTOPLAY_SECONDS) }
+    LaunchedEffect(coming?.id) {
+        if (coming == null) return@LaunchedEffect
+        for (second in AUTOPLAY_SECONDS downTo 1) {
+            left = second
+            delay(1000)
+        }
+        sheet.advance()
+    }
+    val upNext = coming?.let { UpNextCard(it, left, onPlay = { sheet.advance() }, onCancel = { dismissed = true }) }
     LaunchedEffect(sheet.sleepStarts) {
         val minutes = sheet.sleep.minutes ?: return@LaunchedEffect
         delay(minutes * 60_000L)
@@ -154,11 +172,11 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
     CompositionLocalProvider(LocalEntry provides entry) {
         if (sheet.fullscreen) {
             Fullscreen(sheet) {
-                PlayerBox(mine, playback, Modifier.fillMaxSize(), actions, fullscreen = true, segments = segments, seekSeconds = prefs.seekSeconds, caption = caption, chapters = sheet.chapters)
+                PlayerBox(mine, playback, Modifier.fillMaxSize(), actions, fullscreen = true, segments = segments, seekSeconds = prefs.seekSeconds, caption = caption, chapters = sheet.chapters, upNext = upNext)
             }
         } else {
             Sheet(navigator, bottomInset, mine, modifier) { videoModifier ->
-                PlayerBox(mine, playback, videoModifier, actions, segments = segments, seekSeconds = prefs.seekSeconds, caption = caption, chapters = sheet.chapters)
+                PlayerBox(mine, playback, videoModifier, actions, segments = segments, seekSeconds = prefs.seekSeconds, caption = caption, chapters = sheet.chapters, upNext = upNext)
             }
         }
         skipped?.let { category ->

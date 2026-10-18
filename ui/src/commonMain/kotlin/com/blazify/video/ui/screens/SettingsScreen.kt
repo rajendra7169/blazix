@@ -129,6 +129,7 @@ fun SettingsScreen(navigator: Navigator) {
             item("more-rows") {
                 Card {
                     ValueRow("Look & feel", "Theme, colours, layout and motion") { navigator.open(Screen.LookAndFeel) }
+                    services.linkSettings?.let { open -> ValueRow("Open video links here", "Let links from other apps play in Blazix", onClick = open) }
                     ValueRow("Account", null) { navigator.open(Screen.Account) }
                 }
             }
