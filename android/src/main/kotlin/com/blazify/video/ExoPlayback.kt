@@ -3,6 +3,7 @@ package com.blazify.video
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Uri
+import android.os.Build
 import android.util.Log
 import java.io.File
 import androidx.annotation.OptIn
@@ -26,6 +27,8 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.compose.ContentFrame
+import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
+import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.blazify.video.core.Engine
 import com.blazify.video.core.download.LocalMedia
 import com.blazify.video.core.service.Resolution
@@ -398,7 +401,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
 
     @Composable
     override fun Picture(modifier: Modifier, fill: Boolean) {
-        ContentFrame(player = player, modifier = modifier, contentScale = if (fill) ContentScale.Crop else ContentScale.Fit)
+        ContentFrame(player = player, modifier = modifier, surfaceType = PICTURE_SURFACE, contentScale = if (fill) ContentScale.Crop else ContentScale.Fit)
     }
 
     fun release() {
@@ -429,3 +432,9 @@ private fun FormatChoice.describe(): String = when (this) {
     is FormatChoice.AudioOnly -> "audio ${audio.itag}"
 }
 
+/**
+ * What the picture is drawn into. Before Android 10 a surface view shows its video by
+ * clearing what was drawn under it in the window, which wiped the player page's
+ * background to black; a texture view draws like any other view, so it is used there.
+ */
+private val PICTURE_SURFACE = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW
