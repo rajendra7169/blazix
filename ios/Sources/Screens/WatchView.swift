@@ -14,6 +14,7 @@ struct WatchPage: View {
     @EnvironmentObject private var downloads: DownloadsModel
     @EnvironmentObject private var sheet: PlayerSheetModel
     @Environment(\.colors) private var colors
+    @Environment(\.appearance) private var appearance
     @Environment(\.open) private var open
     let video: VideoData
 
@@ -43,11 +44,28 @@ struct WatchPage: View {
                 }
                 if let comments { CommentsTeaser(list: comments) { showComments = true } }
                 if !sheet.queue.isEmpty {
-                    Text("Playing next").font(TextStyle.heading).foregroundStyle(colors.text)
-                    ForEach(sheet.queue) { queued in
-                        VideoRow(video: queued) {
-                            sheet.playNext(queued)
-                            sheet.advance()
+                    HStack(spacing: 0) {
+                        Text("Your queue").font(TextStyle.heading).foregroundStyle(colors.text)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text("\(sheet.queue.count)").font(TextStyle.label).foregroundStyle(colors.muted)
+                    }
+                    // Each one plays now on a tap, moves earlier or later, or is taken out.
+                    ForEach(Array(sheet.queue.enumerated()), id: \.element.id) { index, queued in
+                        HStack(spacing: 0) {
+                            VideoRow(video: queued) { sheet.playFromQueue(queued.id) }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            VStack(spacing: 0) {
+                                if index > 0 {
+                                    IconButton(.down, label: "Earlier", tint: colors.muted) { moveInQueue(index, up: true) }
+                                        .rotationEffect(.degrees(180))
+                                }
+                                if index < sheet.queue.count - 1 {
+                                    IconButton(.down, label: "Later", tint: colors.muted) { moveInQueue(index, up: false) }
+                                }
+                            }
+                            IconButton(.close, label: "Take out of the queue", tint: colors.muted) {
+                                withAnimation(appearance.moving(Motion.change)) { sheet.removeFromQueue(queued.id) }
+                            }
                         }
                     }
                 }
@@ -193,6 +211,10 @@ struct WatchPage: View {
                 ActionPill(glyph: kept ? .saveFilled : .save, label: kept ? "Saved" : "Save", on: kept) { saving = true }
             }
         }
+    }
+
+    private func moveInQueue(_ index: Int, up: Bool) {
+        withAnimation(appearance.moving(Motion.change)) { sheet.moveInQueue(from: index, up: up) }
     }
 
     /// Partway in, the person can share the moment they are at, as the link's start.
