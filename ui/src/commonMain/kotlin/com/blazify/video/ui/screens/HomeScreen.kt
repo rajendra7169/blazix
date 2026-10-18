@@ -1,0 +1,118 @@
+package com.blazify.video.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.blazify.video.core.browse.Topic
+import com.blazify.video.core.home.HomeShelf
+import com.blazify.video.core.look.CardLayout
+import com.blazify.video.ui.blocks.Chip
+import com.blazify.video.ui.blocks.ContinueRail
+import com.blazify.video.ui.blocks.FeedSkeleton
+import com.blazify.video.ui.blocks.IconButton
+import com.blazify.video.ui.blocks.Load
+import com.blazify.video.ui.blocks.ProblemState
+import com.blazify.video.ui.blocks.ShelfHeader
+import com.blazify.video.ui.blocks.Wordmark
+import com.blazify.video.ui.blocks.feed
+import com.blazify.video.ui.blocks.rememberLoad
+import com.blazify.video.ui.blocks.riseIn
+import com.blazify.video.ui.blocks.shelfPreviewSize
+import com.blazify.video.ui.frame.Navigator
+import com.blazify.video.ui.frame.Screen
+import com.blazify.video.ui.frame.Tab
+import com.blazify.video.ui.frame.rememberKept
+import com.blazify.video.ui.frame.rememberLibrary
+import com.blazify.video.ui.frame.services
+import com.blazify.video.ui.icons.BlazixIcons
+import com.blazify.video.ui.theme.Blazix
+
+/**
+ * Home: what to pick up again, then shelves made from what the person watched
+ * and follows, and today's topic pages. The chips switch to one topic.
+ */
+@Composable
+fun HomeScreen(navigator: Navigator) {
+    val services = services
+    val library = rememberLibrary()
+    var topic by rememberKept("topic") { mutableStateOf<Topic?>(null) }
+    // Built once from the library as it was when Home opened, so liking a video doesn't reshuffle the page.
+    val snapshot = rememberKept("library") { services.library.current }
+    val shelves = rememberLoad("shelves", topic) {
+        val chosen = topic
+        if (chosen == null) {
+            services.engine.home.build(snapshot).takeIf { it.isNotEmpty() }
+        } else {
+            services.engine.topics.get(chosen)?.map { HomeShelf(chosen.title, it.title, it.items) }
+        }
+    }
+    val layout = Blazix.appearance.cards
+    val list = rememberKept("list", topic) { LazyListState() }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        state = list,
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        item("header") {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp).riseIn(0), verticalAlignment = Alignment.CenterVertically) {
+                Wordmark()
+                Spacer(Modifier.weight(1f))
+                IconButton(BlazixIcons.Search, "Search", { navigator.select(Tab.Explore) })
+            }
+        }
+        item("chips") {
+            LazyRow(Modifier.riseIn(1), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { Chip("All", topic == null, { if (topic == null) shelves.retry() else topic = null }) }
+                items(Topic.entries) { each -> Chip(each.title, topic == each, { topic = each }) }
+            }
+        }
+        if (topic == null && library.unfinished.isNotEmpty()) {
+            item("continue") {
+                ContinueRail(library.unfinished.take(12), { saved -> saved.toItem()?.let(navigator::open) }, Modifier.riseIn(2))
+            }
+        }
+        when (val state = shelves.state) {
+            Load.Loading -> item("loading") { FeedSkeleton() }
+            Load.Failed -> item("failed") { ProblemState(onRetry = shelves::retry) }
+            is Load.Ready -> shelves(state.value, layout, navigator)
+        }
+    }
+}
+
+/** Shelves on a feed: each one's header with "See all" when there is more, and its first items in the chosen layout. */
+fun LazyListScope.shelves(list: List<HomeShelf>, layout: CardLayout, navigator: Navigator) {
+    val shown = shelfPreviewSize(layout)
+    list.forEachIndexed { index, shelf ->
+        item("shelf$index") {
+            ShelfHeader(
+                shelf.reason,
+                shelf.title,
+                Modifier.padding(top = 8.dp),
+                onSeeAll = if (shelf.items.size > shown) {
+                    { navigator.open(Screen.Shelf(shelf.reason, shelf.title, shelf.items)) }
+                } else {
+                    null
+                },
+            )
+        }
+        feed(shelf.items.take(shown), layout, navigator::open, keyPrefix = "shelf$index:")
+    }
+}
