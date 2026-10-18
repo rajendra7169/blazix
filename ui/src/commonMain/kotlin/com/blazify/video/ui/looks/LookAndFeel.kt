@@ -42,7 +42,8 @@ import com.blazify.video.core.look.CardLayout
 import com.blazify.video.core.look.ColorSource
 import com.blazify.video.core.look.MotionLevel
 import com.blazify.video.core.look.ThemeMode
-import com.blazify.video.ui.blocks.ChoiceCard
+import com.blazify.video.ui.blocks.Choice
+import com.blazify.video.ui.blocks.ChoiceCards
 import com.blazify.video.ui.blocks.SAMPLE_VIDEOS
 import com.blazify.video.ui.blocks.Segments
 import com.blazify.video.ui.blocks.Swatch
@@ -111,13 +112,11 @@ private fun ThemeChoices(store: AppearanceStore, wallpaperAvailable: Boolean) {
 
         Heading("Colour comes from")
         val sources = buildList {
-            add(Triple(ColorSource.Artwork, "What's playing", "Each video tints the app with its own colour"))
-            if (wallpaperAvailable) add(Triple(ColorSource.Wallpaper, "Your wallpaper", "The colours your phone already uses"))
-            add(Triple(ColorSource.Accent, "One accent", "Always the colour you pick below"))
+            add(Choice(ColorSource.Artwork, "What's playing", "Each video tints the app with its own colour"))
+            if (wallpaperAvailable) add(Choice(ColorSource.Wallpaper, "Your wallpaper", "The colours your phone already uses"))
+            add(Choice(ColorSource.Accent, "One accent", "Always the colour you pick below"))
         }
-        sources.forEach { (source, title, help) ->
-            ChoiceCard(title, help, appearance.colorSource == source, { store.update { it.copy(colorSource = source) } }, Modifier.fillMaxWidth())
-        }
+        ChoiceCards(sources, appearance.colorSource, { source -> store.update { it.copy(colorSource = source) } })
 
         Heading("Accent")
         if (appearance.colorSource != ColorSource.Accent) {
@@ -135,15 +134,13 @@ private fun ThemeChoices(store: AppearanceStore, wallpaperAvailable: Boolean) {
 private fun LayoutChoices(store: AppearanceStore) {
     val appearance by store.appearance.collectAsState()
     val options = listOf(
-        Triple(CardLayout.Large, "Large cards", "One video across the width, picture first"),
-        Triple(CardLayout.List, "List", "Picture on the left, more videos on screen"),
-        Triple(CardLayout.Grid, "Grid", "Two columns, for browsing quickly"),
+        Choice(CardLayout.Large, "Large cards", "One video across the width, picture first"),
+        Choice(CardLayout.List, "List", "Picture on the left, more videos on screen"),
+        Choice(CardLayout.Grid, "Grid", "Two columns, for browsing quickly"),
     )
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Heading("Lists of videos")
-        options.forEach { (layout, title, help) ->
-            ChoiceCard(title, help, appearance.cards == layout, { store.update { it.copy(cards = layout) } }, Modifier.fillMaxWidth())
-        }
+        ChoiceCards(options, appearance.cards, { layout -> store.update { it.copy(cards = layout) } })
     }
 }
 
@@ -151,15 +148,13 @@ private fun LayoutChoices(store: AppearanceStore) {
 private fun MotionChoices(store: AppearanceStore) {
     val appearance by store.appearance.collectAsState()
     val options = listOf(
-        Triple(MotionLevel.Full, "Full", "Everything glides, rises and responds to touch"),
-        Triple(MotionLevel.Reduced, "Reduced", "Soft fades only, nothing slides or grows"),
-        Triple(MotionLevel.Off, "Off", "Changes happen at once"),
+        Choice(MotionLevel.Full, "Full", "Everything glides, rises and responds to touch"),
+        Choice(MotionLevel.Reduced, "Reduced", "Soft fades only, nothing slides or grows"),
+        Choice(MotionLevel.Off, "Off", "Changes happen at once"),
     )
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Heading("Movement")
-        options.forEach { (level, title, help) ->
-            ChoiceCard(title, help, appearance.motion == level, { store.update { it.copy(motion = level) } }, Modifier.fillMaxWidth())
-        }
+        ChoiceCards(options, appearance.motion, { level -> store.update { it.copy(motion = level) } })
     }
 }
 

@@ -17,7 +17,7 @@ struct Chip: View {
                 .frame(height: 40)
                 .background(selected ? colors.text : colors.surface, in: Capsule())
                 .overlay(Capsule().stroke(selected ? colors.text : colors.line, lineWidth: 1))
-                .animation(.easeOut(duration: 0.32), value: selected)
+                .animates(Motion.change, value: selected)
         }
         .buttonStyle(PressStyle())
         .accessibilityAddTraits(selected ? [.isSelected] : [])
@@ -26,20 +26,28 @@ struct Chip: View {
 
 /// The main action on a screen: an accent pill.
 struct PrimaryButton: View {
-    @Environment(\.colors) private var colors
     let label: String
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Text(label)
-                .font(TextStyle.label)
-                .foregroundStyle(colors.onAccent)
-                .padding(.horizontal, 18)
-                .frame(height: 44)
-                .background(colors.accent, in: Capsule())
-        }
-        .buttonStyle(PressStyle())
+        Button(action: action) { PillLabel(label) }
+            .buttonStyle(PressStyle())
+    }
+}
+
+/// What a primary button looks like, for links that lead somewhere too.
+struct PillLabel: View {
+    @Environment(\.colors) private var colors
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(TextStyle.label)
+            .foregroundStyle(colors.onAccent)
+            .padding(.horizontal, 18)
+            .frame(height: 44)
+            .background(colors.accent, in: Capsule())
     }
 }
 
@@ -58,7 +66,7 @@ private struct EmberToggle: View {
 
     var body: some View {
         Button {
-            withAnimation(appearance.motion == MotionLevel.off ? nil : .timingCurve(0.2, 0.7, 0.2, 1, duration: 0.25)) {
+            withAnimation(appearance.moving(.timingCurve(0.2, 0.7, 0.2, 1, duration: 0.25))) {
                 configuration.isOn.toggle()
             }
         } label: {
@@ -116,6 +124,99 @@ struct SectionHeader: View {
             Spacer()
             if let action {
                 Button(action: onAction) { Text(action).font(TextStyle.caption).foregroundStyle(colors.muted) }
+            }
+        }
+    }
+}
+
+/// A round colour to pick, ringed and ticked when chosen.
+struct Swatch: View {
+    @Environment(\.colors) private var colors
+    let color: Color
+    let selected: Bool
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Circle()
+                .fill(color)
+                .padding(selected ? 5 : 2)
+                .overlay(Circle().strokeBorder(colors.text, lineWidth: selected ? 3 : 0))
+                .frame(width: 48, height: 48)
+                .animates(Motion.change, value: selected)
+        }
+        .buttonStyle(PressStyle(pressed: 0.9))
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+}
+
+/// One option among several, with a line saying what it does. The chosen one
+/// gets an accent edge; the whole card is the target.
+struct ChoiceCard: View {
+    @Environment(\.colors) private var colors
+    let title: String
+    let help: String?
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Corners.card, style: .continuous)
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text)
+                if let help { Text(help).font(TextStyle.caption).foregroundStyle(colors.muted) }
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(colors.surface, in: shape)
+            .overlay(shape.strokeBorder(selected ? colors.accent : colors.line, lineWidth: selected ? 2 : 1))
+            .contentShape(shape)
+            .animates(Motion.change, value: selected)
+        }
+        .buttonStyle(PressStyle(pressed: 0.98))
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+}
+
+/// One option for a stack of choice cards.
+struct Choice<Value: Hashable>: Identifiable {
+    let value: Value
+    let title: String
+    let help: String?
+    var id: Value { value }
+}
+
+/// Choice cards stacked, where exactly one is chosen.
+struct ChoiceCards<Value: Hashable>: View {
+    let options: [Choice<Value>]
+    let selected: Value
+    let onSelect: (Value) -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ForEach(options) { option in
+                ChoiceCard(title: option.title, help: option.help, selected: option.value == selected) {
+                    onSelect(option.value)
+                }
+            }
+        }
+    }
+}
+
+/// A row of chips where exactly one is chosen, such as System, Light and Dark.
+struct Segments<Option: Hashable>: View {
+    let options: [Option]
+    let selected: Option
+    let label: (Option) -> String
+    let onSelect: (Option) -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(options, id: \.self) { option in
+                Chip(label: label(option), selected: option == selected) { onSelect(option) }
             }
         }
     }

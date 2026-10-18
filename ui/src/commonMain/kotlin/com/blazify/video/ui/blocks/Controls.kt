@@ -164,6 +164,19 @@ fun ChoiceCard(title: String, help: String?, selected: Boolean, onClick: () -> U
     }
 }
 
+/** One option for a stack of choice cards. */
+data class Choice<T>(val value: T, val title: String, val help: String?)
+
+/** Choice cards stacked, where exactly one is chosen. */
+@Composable
+fun <T> ChoiceCards(options: List<Choice<T>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        options.forEach { option ->
+            ChoiceCard(option.title, option.help, option.value == selected, { onSelect(option.value) }, Modifier.fillMaxWidth())
+        }
+    }
+}
+
 /** A row of chips where exactly one is chosen, such as System, Light and Dark. */
 @Composable
 fun <T> Segments(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
