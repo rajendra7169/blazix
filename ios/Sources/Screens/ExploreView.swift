@@ -179,25 +179,47 @@ private struct BrowseView: View {
     }
 }
 
-/// A topic as a soft coloured tile. Each topic keeps its colour on every platform.
+/// A topic as a card: its colour, its name, and three of today's videos fanned
+/// out at the top, from small pictures.
 private struct TopicTile: View {
     let topic: Topic
     let action: () -> Void
+    @State private var pictures: [URL] = []
 
     var body: some View {
         let tone = nameColor(topic.title)
         Button(action: action) {
-            Text(topic.title)
-                .font(TextStyle.title)
-                // The tiles are pale in light and dark mode alike, so their words are dark ink.
-                .foregroundStyle(Color(hex: 0x1A1A1C))
-                .padding(14)
-                .frame(maxWidth: .infinity, minHeight: 88, alignment: .bottomLeading)
-                .background(
-                    LinearGradient(colors: [tone, tone.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous)
-                )
+            ZStack(alignment: .bottomLeading) {
+                LinearGradient(colors: [tone, tone.opacity(0.5)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                ZStack {
+                    ForEach(Array(pictures.prefix(3).enumerated()), id: \.offset) { index, url in
+                        let fan: [(CGFloat, Double)] = [(-16, -9), (16, 9), (0, 0)]
+                        AsyncImage(url: url) { image in image.resizable().scaledToFill() } placeholder: { Color.clear }
+                            .frame(width: 80, height: 45)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .rotationEffect(.degrees(fan[index].1))
+                            .offset(x: fan[index].0)
+                    }
+                }
+                .frame(width: 112, height: 64)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .padding(.top, 16)
+                .padding(.trailing, 14)
+                Text(topic.title)
+                    .font(TextStyle.title)
+                    // The tiles are pale in light and dark mode alike, so their words are dark ink.
+                    .foregroundStyle(Color(hex: 0x1A1A1C))
+                    .padding(14)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 132)
+            .clipShape(RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
         }
         .buttonStyle(PressStyle())
+        .task {
+            guard pictures.isEmpty, let shelves = (try? await Services.engine.topics.get(topic: topic)) ?? nil else { return }
+            pictures = shelves.flatMap { $0.items }.compactMap { $0 as? ItemVideo }.filter { !$0.isShort }.prefix(3)
+                .compactMap { URL(string: "https://i.ytimg.com/vi/\($0.id)/mqdefault.jpg") }
+        }
     }
 }

@@ -55,6 +55,7 @@ final class ShortsQueue: ObservableObject {
 /// Short videos, one screen each, swiped upwards. The one showing plays and
 /// loops; the ones beside it wait as pictures. Black in every theme.
 struct ShortsView: View {
+    @EnvironmentObject private var sheet: PlayerSheetModel
     @EnvironmentObject private var playback: PlaybackModel
     @EnvironmentObject private var library: LibraryModel
     @Environment(\.tabShowing) private var showing
@@ -134,7 +135,15 @@ struct ShortsView: View {
 
     private func play() {
         guard showing, let current else { return }
+        // Short videos take the one player, so the video in the mini player gives way.
+        if sheet.video != nil { sheet.close() }
         playback.load(current, start: 0, loop: true)
+        playback.setMuted(false)
+        playback.setSpeed(1)
+        // The next ones are found while this one plays, so a swipe starts at once.
+        if let index = queue.ids.firstIndex(of: current) {
+            queue.ids.dropFirst(index + 1).prefix(2).forEach { playback.prefetch($0) }
+        }
     }
 
     private func pauseMine() {
@@ -144,6 +153,8 @@ struct ShortsView: View {
 
 /// One short video filling the screen, with its words and actions over it.
 struct ShortPage: View {
+    @EnvironmentObject private var downloads: DownloadsModel
+    @EnvironmentObject private var prefs: PreferencesModel
     @EnvironmentObject private var playback: PlaybackModel
     @EnvironmentObject private var library: LibraryModel
     @Environment(\.colors) private var colors
@@ -194,6 +205,13 @@ struct ShortPage: View {
                         sideButton(liked ? "heart.fill" : "heart", liked ? "Liked" : "Like") { library.store.toggleLike(video: saved) }
                         let later = library.state.isInWatchLater(id: id)
                         sideButton(later ? "checkmark" : "clock", "Watch later") { library.store.toggleWatchLater(video: saved) }
+                        let download = downloads.label(id)
+                        sideButton(download.1 ? "checkmark.circle" : "arrow.down.to.line", download.0) {
+                            if !download.1 {
+                                let best = prefs.current.downloadQuality.maxHeight?.int32Value ?? 0
+                                downloads.downloads.add(id: id, title: playback.title ?? "", channelName: playback.channelName, picture: picture?.absoluteString, lengthSeconds: Int64(playback.duration), isShort: true, maxHeight: best, audioOnly: false)
+                            }
+                        }
                     }
                 }
                 .padding(EdgeInsets(top: 48, leading: 16, bottom: 20, trailing: 12))

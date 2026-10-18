@@ -9,13 +9,15 @@ struct AccountView: View {
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
     @State private var leaving = false
+    @State private var syncing = "Your subscriptions, liked videos, Watch later, history and playlists from YouTube join the ones on this phone. It happens each time the app opens."
+    @State private var busy = false
 
     var body: some View {
         let state = library.state
         ScrollView {
             VStack(spacing: 18) {
-                VStack(spacing: 8) {
-                    Avatar(account: account.account, size: 88)
+                banner
+                VStack(spacing: 4) {
                     Text(account.account.map { $0.name ?? "Signed in" } ?? "You").font(TextStyle.heading).foregroundStyle(colors.text)
                     Text(account.account.map { $0.handle ?? "Your YouTube account" } ?? "Not signed in").font(TextStyle.caption).foregroundStyle(colors.muted)
                 }
@@ -26,6 +28,7 @@ struct AccountView: View {
                     stat(state.subscriptions.count, "following")
                     stat(state.myPlaylists.count, "playlists")
                 }
+                .padding(.horizontal, 20)
                 .riseIn(1)
                 if account.account == nil {
                     note("Everything works without an account", "Your history, likes, playlists and the channels you follow stay on this phone. Nothing is sent anywhere.")
@@ -35,14 +38,28 @@ struct AccountView: View {
                         "Sign in with your Google account to bring your YouTube recommendations and subscriptions to Home. You type your password on Google's own page; Blazix never sees it. Videos still play without your account."
                     )
                     .riseIn(3)
-                    PrimaryButton(label: "Sign in with Google") { open(.signIn) }.riseIn(4)
+                    PrimaryButton(label: "Sign in with Google") { open(.signIn) }.padding(.horizontal, 20).riseIn(4)
                 } else {
                     note("Home shows your YouTube", "Your recommendations and the latest from your subscriptions come first on Home. The sign-in stays on this phone, and videos still play without it.")
                         .riseIn(2)
-                    PrimaryButton(label: "Sign out") { leaving = true }.riseIn(3)
+                    note("Your library comes along", syncing).riseIn(3)
+                    HStack(spacing: 10) {
+                        PrimaryButton(label: busy ? "Bringing it over…" : "Sync now") {
+                            guard !busy else { return }
+                            busy = true
+                            syncing = "Bringing your YouTube library over…"
+                            Task {
+                                let done = (try? await Services.engine.syncAccount(library: library.store))?.boolValue ?? false
+                                syncing = done ? "Done. Your YouTube library is on this phone too." : "YouTube didn't answer. Try again in a moment."
+                                busy = false
+                            }
+                        }
+                        PrimaryButton(label: "Sign out") { leaving = true }
+                    }
+                    .padding(.horizontal, 20)
+                    .riseIn(4)
                 }
             }
-            .padding(.horizontal, 20)
             .padding(.bottom, 32)
         }
         .background(colors.ground)
@@ -58,6 +75,22 @@ struct AccountView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Home goes back to what this phone knows. Your history, likes and playlists stay.")
+        }
+    }
+
+    /// A banner in a gradient made from the accent, with soft shapes over it,
+    /// and the person's picture overlapping its lower edge.
+    private var banner: some View {
+        ZStack(alignment: .bottom) {
+            LinearGradient(colors: [colors.accent, Color(hex: 0x6B4BFF).opacity(0.85)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                .overlay(alignment: .topTrailing) { Circle().fill(.white.opacity(0.12)).frame(width: 170, height: 170).offset(x: 40, y: -60) }
+                .overlay(alignment: .bottomLeading) { Circle().fill(.white.opacity(0.08)).frame(width: 120, height: 120).offset(x: -30, y: 50) }
+                .frame(height: 150)
+                .clipped()
+                .padding(.bottom, 48)
+            Avatar(account: account.account, size: 96)
+                .padding(4)
+                .background(colors.ground, in: Circle())
         }
     }
 
@@ -79,12 +112,14 @@ struct AccountView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(colors.surface, in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
+        .padding(.horizontal, 20)
     }
 }
 
 /// Google's own sign-in page, full screen. Once the person is in, it returns to Account.
 struct SignInView: View {
     @EnvironmentObject private var account: AccountModel
+    @EnvironmentObject private var library: LibraryModel
     @Environment(\.colors) private var colors
     @Environment(\.dismiss) private var dismiss
     @State private var failed = false
@@ -100,7 +135,10 @@ struct SignInView: View {
             } else {
                 SignInPage { cookies in
                     if account.store.signIn(cookies: cookies) {
-                        Task { _ = try? await Services.engine.describeAccount() }
+                        Task {
+                            _ = try? await Services.engine.describeAccount()
+                            _ = try? await Services.engine.syncAccount(library: library.store)
+                        }
                         dismiss()
                     } else {
                         failed = true
