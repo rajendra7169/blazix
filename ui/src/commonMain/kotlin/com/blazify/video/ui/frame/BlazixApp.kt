@@ -27,7 +27,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.blazify.video.core.browse.Item
 import com.blazify.video.ui.blocks.BuildingBlocks
+import com.blazify.video.ui.blocks.ItemMenu
+import com.blazify.video.ui.blocks.LocalItemMenu
+import com.blazify.video.ui.blocks.hiddenChannels
+import com.blazify.video.ui.blocks.hiddenVideos
 import com.blazify.video.ui.looks.LookAndFeel
 import com.blazify.video.ui.play.MiniRoom
 import com.blazify.video.ui.play.PlayerOverlay
@@ -65,10 +70,18 @@ fun BlazixApp(
 ) {
     CompositionLocalProvider(LocalServices provides services) {
         NoteProgress(services, navigator)
+        // Feeds leave out what the person hid; the lists follow the library.
+        val library = rememberLibrary()
+        LaunchedEffect(library.hiddenVideos, library.hiddenChannels) {
+            hiddenVideos.value = library.hiddenVideos.toSet()
+            hiddenChannels.value = library.hiddenChannels.toSet()
+        }
+        var menu by remember { mutableStateOf<Item.Video?>(null) }
         // Signed in, the account's library joins the device's once each time the app opens.
         LaunchedEffect(services) { if (services.engine.signedIn) services.engine.syncAccount(services.library) }
         val density = LocalDensity.current
         var barHeight by remember { mutableStateOf(0.dp) }
+        CompositionLocalProvider(LocalItemMenu provides { menu = it }) {
         Box(Modifier.fillMaxSize().background(Blazix.colors.ground)) {
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).windowInsetsPadding(WindowInsets.statusBars)) {
@@ -95,6 +108,8 @@ fun BlazixApp(
                 )
             }
             PlayerOverlay(navigator, barHeight)
+        }
+        menu?.let { video -> ItemMenu(video, navigator, onClose = { menu = null }) }
         }
     }
 }

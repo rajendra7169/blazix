@@ -2,6 +2,7 @@ package com.blazify.video.ui.blocks
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,7 +42,7 @@ fun VideoCard(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
         modifier
             .fillMaxWidth()
             .pressScale(press, 0.98f)
-            .clickable(interactionSource = press, indication = null, onClick = onClick),
+            .combinedClickable(interactionSource = press, indication = null, onClick = onClick, onLongClick = LocalItemMenu.current?.let { menu -> { menu(video) } }),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         val previewing = LocalPreview.current == video.id.value
@@ -81,7 +82,7 @@ fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifi
         modifier
             .fillMaxWidth()
             .pressScale(press, 0.98f)
-            .clickable(interactionSource = press, indication = null, onClick = onClick),
+            .combinedClickable(interactionSource = press, indication = null, onClick = onClick, onLongClick = LocalItemMenu.current?.let { menu -> { menu(video) } }),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Thumbnail(
@@ -179,7 +180,7 @@ fun VideoTile(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
     Column(
         modifier
             .pressScale(press, 0.97f)
-            .clickable(interactionSource = press, indication = null, onClick = onClick),
+            .combinedClickable(interactionSource = press, indication = null, onClick = onClick, onLongClick = LocalItemMenu.current?.let { menu -> { menu(video) } }),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Thumbnail(video.picture, Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = BlazixShapes.small, corner = video.cornerLabel())

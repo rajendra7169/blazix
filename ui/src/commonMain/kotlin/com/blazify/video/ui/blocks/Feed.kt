@@ -125,7 +125,8 @@ fun FeedRowView(row: FeedRow, onOpen: (Item) -> Unit, modifier: Modifier = Modif
  * leaves short videos out, for people who keep them in the Shorts tab only.
  */
 fun LazyListScope.feed(items: List<Item>, layout: CardLayout, onOpen: (Item) -> Unit, keyPrefix: String = "", withShorts: Boolean = true) {
-    val shown = if (withShorts) items else items.withoutShorts()
+    // Reading the hidden lists here makes the feed redraw when something is hidden.
+    val shown = (if (withShorts) items else items.withoutShorts()).filterNot(::isHidden)
     itemsIndexed(feedRows(shown, layout), key = { _, row -> keyPrefix + row.key }) { index, row ->
         FeedRowView(row, onOpen, if (index < RISING_ROWS) Modifier.riseIn(index) else Modifier)
     }

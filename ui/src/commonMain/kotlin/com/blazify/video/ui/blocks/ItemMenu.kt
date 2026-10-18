@@ -1,0 +1,95 @@
+package com.blazify.video.ui.blocks
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.blazify.video.core.browse.Item
+import com.blazify.video.core.library.SavedVideo
+import com.blazify.video.ui.frame.Navigator
+import com.blazify.video.ui.frame.services
+import com.blazify.video.ui.icons.BlazixIcons
+import com.blazify.video.ui.theme.Blazix
+
+/** Opens the menu for a video, from a long press on it anywhere in the app. */
+val LocalItemMenu = compositionLocalOf<((Item.Video) -> Unit)?> { null }
+
+/** Videos and channels the person hid, for feeds to leave out. Kept in step with the library by the app frame. */
+internal val hiddenVideos = mutableStateOf(emptySet<String>())
+internal val hiddenChannels = mutableStateOf(emptySet<String>())
+
+/** Whether a feed should leave [item] out. */
+internal fun isHidden(item: Item): Boolean =
+    item is Item.Video && (item.id.value in hiddenVideos.value || item.channelId?.let { it in hiddenChannels.value } == true)
+
+/**
+ * What can be done with a video without opening it: play it next, save it,
+ * download it, share it, or say it isn't wanted, which leaves it, or its whole
+ * channel, out of feeds on this device.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ItemMenu(video: Item.Video, navigator: Navigator, onClose: () -> Unit) {
+    val services = services
+    var saving by remember { mutableStateOf(false) }
+    var downloading by remember { mutableStateOf(false) }
+    if (saving) return SaveSheet(SavedVideo.from(video), onDismiss = onClose)
+    if (downloading) return DownloadSheet(video, onClose = onClose)
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
+            Text(video.title, style = Blazix.type.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+            MenuRow(BlazixIcons.Next, if (navigator.player.video != null) "Play next" else "Play") {
+                navigator.player.playNext(video)
+                onClose()
+            }
+            MenuRow(BlazixIcons.Save, "Save") { saving = true }
+            if (services.downloads != null) MenuRow(BlazixIcons.Offline, "Download") { downloading = true }
+            MenuRow(BlazixIcons.Share, "Share") {
+                services.share("https://youtu.be/${video.id.value}")
+                onClose()
+            }
+            MenuRow(BlazixIcons.Close, "Not interested") {
+                services.library.notInterested(video.id.value)
+                onClose()
+            }
+            video.channelId?.let { channel ->
+                MenuRow(BlazixIcons.Close, "Don't recommend ${video.channelName ?: "this channel"}") {
+                    services.library.dontRecommend(channel)
+                    onClose()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuRow(icon: ImageVector, title: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(icon, null, tint = Blazix.colors.text, modifier = Modifier.size(20.dp))
+        Text(title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}

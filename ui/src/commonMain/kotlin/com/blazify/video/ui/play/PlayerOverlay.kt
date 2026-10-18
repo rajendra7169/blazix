@@ -107,7 +107,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         if (sheet.sleep.atEnd) {
             sheet.slept()
         } else if (prefs.autoplay) {
-            sheet.upNext.firstOrNull()?.let { next -> sheet.open(next).also { if (!sheet.expanded) sheet.minimize() } }
+            sheet.advance()
         }
     }
     LaunchedEffect(sheet.sleepStarts) {
@@ -146,7 +146,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         onMinimize = { sheet.minimize() },
         onFullscreen = { sheet.fullscreen = !sheet.fullscreen },
         onSettings = { settings = true },
-        onNext = sheet.upNext.firstOrNull()?.let { next -> { sheet.open(next) } },
+        onNext = sheet.next?.let { { sheet.advance() } },
         onCaptions = { sheet.captions = !sheet.captions },
         captionsOn = sheet.captions,
     )

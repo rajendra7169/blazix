@@ -39,6 +39,27 @@ class PlayerSheet {
     /** The videos to play next, best first, for autoplay. Filled in by the video's page. */
     var upNext: List<Item.Video> by mutableStateOf(emptyList())
 
+    /** Videos the person asked to play next, before anything from [upNext]. */
+    var queue: List<Item.Video> by mutableStateOf(emptyList())
+        private set
+
+    /** What plays when this one ends or Next is pressed. */
+    val next: Item.Video? get() = queue.firstOrNull() ?: upNext.firstOrNull()
+
+    /** Plays [video] after the one playing, or now when nothing is. */
+    fun playNext(video: Item.Video) {
+        if (this.video == null) open(video) else queue = listOf(video) + queue.filter { it.id != video.id }
+    }
+
+    /** Moves on to what plays next, keeping the player open or minimised as it is. */
+    fun advance() {
+        val coming = next ?: return
+        queue = queue.filter { it.id != coming.id }
+        val wasOpen = expanded
+        open(coming)
+        if (!wasOpen) expanded = false
+    }
+
     /** The open video's chapters, filled in by its page. */
     var chapters: List<Chapter> by mutableStateOf(emptyList())
 
