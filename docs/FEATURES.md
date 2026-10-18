@@ -187,7 +187,17 @@ files are saved to the gallery or to shared storage.
 | Data-saver mode with no images | Base |
 | Per-app language | Base |
 
-## 13. Accessibility
+## 13. Short videos
+
+| Feature | Tier |
+|---|---|
+| Full-screen vertical feed with swipe to the next video | Base |
+| Like, comments, save offline and share beside the video | Base |
+| "Full video" link when a short comes from a longer one | Base |
+| Today's watch time and the daily limit shown on the feed itself | New |
+| Hide short videos everywhere with one switch | Better |
+
+## 14. Accessibility
 
 | Feature | Tier |
 |---|---|
@@ -196,7 +206,7 @@ files are saved to the gallery or to shared storage.
 | Large touch targets; respects the system text size | Base |
 | Reduce-motion option | Base |
 
-## 14. Desktop extras
+## 15. Desktop extras
 
 | Feature | Tier |
 |---|---|
@@ -226,7 +236,8 @@ ourselves":
 3. **Signing in with a service account.** It gives history and recommendations
    from the account, but it carries account risk. It could be optional and off
    by default.
-4. **A full-screen short-video feed.** Some users want it and many want it gone.
-   It could be built, with "hide completely" as the default.
+4. ~~**A full-screen short-video feed.**~~ Decided 2026-10-18: **yes**. It gets
+   its own tab, with a daily time limit shown on screen, and it can still be
+   hidden completely in settings.
 5. **Other video sites.** Supporting more services multiplies the work. For now:
    one service, done well.

@@ -50,3 +50,12 @@ Settled choices, newest last. Change one only on purpose, and note why here.
   exception is a credit that a licence requires.
 - **Small steps.** Each task is short, ends in its own commit, and is pushed.
   Nothing runs for long unattended.
+
+## 2026-10-18: design direction
+
+- **Short videos are in**, with their own tab. The daily limit shows on the
+  feed, and one switch hides them everywhere.
+- **First design direction:** a near-black background, one ember accent, large
+  rounded cards, small smooth animations that switch off when the phone asks
+  for reduced motion, and five tabs: Home, Shorts, Explore, Offline, Library.
+  Settings are grouped, searchable, and each row shows its current value.
