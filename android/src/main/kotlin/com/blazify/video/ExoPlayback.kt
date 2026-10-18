@@ -1,24 +1,42 @@
 package com.blazify.video
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.compose.ContentFrame
 import com.blazify.video.core.Engine
 import com.blazify.video.core.service.Resolution
+import com.blazify.video.core.settings.PreferencesStore
+import com.blazify.video.core.video.FormatChoice
 import com.blazify.video.core.video.PlaybackWish
+import com.blazify.video.core.video.Stream
+import com.blazify.video.core.video.StreamLink
+import com.blazify.video.core.video.chooseFormats
+import com.blazify.video.core.video.qualitiesFor
 import com.blazify.video.ui.play.Playback
 import com.blazify.video.ui.play.PlayerState
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,21 +48,40 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The Android player behind the shared screens: the engine finds the streams,
- * ExoPlayer plays them, and the state is read out a few times a second for the
- * screens' own controls. One player for the whole app.
+ * The Android player behind the shared screens, for the whole app: the engine
+ * finds the streams, ExoPlayer plays them, and the state is read out a few
+ * times a second for the screens' own controls. It lives as long as the app,
+ * so playing carries on in the background, in the popup player and on the
+ * lock screen.
+ *
+ * Starting fast: what was found for a video is kept a while and can be found
+ * ahead of time ([prefetch]), the player starts after a second of buffer, and
+ * the quality follows the settings for Wi-Fi and mobile data.
  */
 @OptIn(UnstableApi::class)
-class ExoPlayback(context: Context, private val engine: Engine) : Playback {
+class ExoPlayback(private val context: Context, private val engine: Engine, private val preferences: PreferencesStore) : Playback {
 
-    private val player = ExoPlayer.Builder(context).build()
+    val player: ExoPlayer = ExoPlayer.Builder(context)
+        .setLoadControl(
+            DefaultLoadControl.Builder()
+                .setBufferDurationsMs(MIN_BUFFER_MS, MAX_BUFFER_MS, START_BUFFER_MS, RESTART_BUFFER_MS)
+                .build(),
+        )
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+        .setHandleAudioBecomingNoisy(true)
+        .build()
+
     private val scope = MainScope()
-    private val wish by lazy { PlaybackWish(videoCodecs = deviceVideoCodecs(), decodeLimits = deviceDecodeLimits()) }
+    private val baseWish by lazy { PlaybackWish(videoCodecs = deviceVideoCodecs(), decodeLimits = deviceDecodeLimits()) }
     private val current = MutableStateFlow(PlayerState())
-    private var finding: Job? = null
+    private var loading: Job? = null
     private var asked: Ask? = null
+    private var playing: Resolution.Playable? = null
+    private val found = LinkedHashMap<String, Found>()
+    private val finding = mutableMapOf<String, Deferred<Resolution?>>()
 
     private data class Ask(val id: String, val startSeconds: Long, val loop: Boolean)
+    private data class Found(val resolution: Resolution.Playable, val atMs: Long)
 
     override val state: StateFlow<PlayerState> = current.asStateFlow()
 
@@ -52,6 +89,7 @@ class ExoPlayback(context: Context, private val engine: Engine) : Playback {
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 current.update { it.copy(problem = "This video stopped playing.", playing = false, loading = false) }
+                asked?.let { found.remove(it.id) }
             }
         })
         scope.launch {
@@ -67,11 +105,44 @@ class ExoPlayback(context: Context, private val engine: Engine) : Playback {
         if (now.id == null || now.problem != null) return
         current.value = now.copy(
             playing = player.isPlaying,
-            loading = finding?.isActive == true || player.playbackState == Player.STATE_BUFFERING,
+            loading = loading?.isActive == true || player.playbackState == Player.STATE_BUFFERING,
             positionMs = player.currentPosition.coerceAtLeast(0),
             durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: now.durationMs,
             bufferedMs = player.bufferedPosition.coerceAtLeast(0),
+            ended = player.playbackState == Player.STATE_ENDED,
+            speed = player.playbackParameters.speed,
+            muted = player.volume == 0f,
         )
+    }
+
+    /** The quality the settings ask for on the network in use now. */
+    private fun wishNow(): PlaybackWish {
+        val prefs = preferences.current
+        val metered = (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
+        return baseWish.copy(maxHeight = (if (metered) prefs.qualityOnMobile else prefs.qualityOnWifi).maxHeight)
+    }
+
+    /** Finds the streams for [id] once, sharing a search already under way and keeping the answer a while. */
+    private fun find(id: String): Deferred<Resolution?> {
+        val now = System.currentTimeMillis()
+        found[id]?.takeIf { now - it.atMs < KEEP_FOUND_MS }?.let { return scope.async { it.resolution } }
+        finding[id]?.let { return it }
+        val search = scope.async {
+            // Finding the streams can mean solving the service's challenge, which is real work: off the main thread.
+            val resolution = withContext(Dispatchers.Default) { engine.resolve(id, wishNow()) }
+            finding.remove(id)
+            if (resolution is Resolution.Playable) {
+                found[id] = Found(resolution, System.currentTimeMillis())
+                while (found.size > KEEP_FOUND) found.remove(found.keys.first())
+            }
+            resolution
+        }
+        finding[id] = search
+        return search
+    }
+
+    override fun prefetch(id: String) {
+        if (current.value.id != id) find(id)
     }
 
     override fun load(id: String, startSeconds: Long, loop: Boolean) {
@@ -82,24 +153,67 @@ class ExoPlayback(context: Context, private val engine: Engine) : Playback {
             return
         }
         asked = Ask(id, startSeconds, loop)
-        finding?.cancel()
+        loading?.cancel()
         player.stop()
         player.clearMediaItems()
-        current.value = PlayerState(id = id, loading = true)
-        finding = scope.launch {
-            // Finding the streams can mean solving the service's challenge, which is real work: off the main thread.
-            when (val resolution = withContext(Dispatchers.Default) { engine.resolve(id, wish) }) {
+        playing = null
+        current.value = PlayerState(id = id, loading = true, speed = now.speed, muted = now.muted)
+        loading = scope.launch {
+            when (val resolution = find(id).await()) {
                 is Resolution.Playable -> {
+                    playing = resolution
+                    val choice = resolution.choice
+                    start(resolution, choice, startSeconds * 1000)
                     current.update {
-                        it.copy(title = resolution.info.title, channelName = resolution.info.channelName, durationMs = resolution.info.lengthSeconds * 1000)
+                        it.copy(
+                            title = resolution.info.title,
+                            channelName = resolution.info.channelName,
+                            durationMs = resolution.info.lengthSeconds * 1000,
+                            qualities = qualitiesFor(resolution.info.streams, baseWish),
+                            quality = choice.height(),
+                            qualityPicked = false,
+                        )
                     }
-                    player.play(resolution)
-                    if (startSeconds > 0) player.seekTo(startSeconds * 1000)
                 }
                 is Resolution.Refused -> current.update { it.copy(problem = resolution.reason, loading = false) }
                 else -> current.update { it.copy(problem = "This video can't be played right now.", loading = false) }
             }
         }
+    }
+
+    private fun start(resolution: Resolution.Playable, choice: FormatChoice, positionMs: Long) {
+        val http = DefaultHttpDataSource.Factory().setUserAgent(resolution.userAgent).setAllowCrossProtocolRedirects(true)
+        val progressive = ProgressiveMediaSource.Factory(ChunkedDataSource.Factory(http))
+        val info = resolution.info
+        val about = MediaMetadata.Builder()
+            .setTitle(info.title)
+            .setArtist(info.channelName)
+            .setArtworkUri(info.thumbnails.firstOrNull()?.url?.let(Uri::parse))
+            .build()
+
+        fun source(stream: Stream): MediaSource = progressive.createMediaSource(
+            MediaItem.Builder().setUri((stream.link as StreamLink.Plain).url).setMediaId(info.id.value).setMediaMetadata(about).build(),
+        )
+
+        val source = when (choice) {
+            is FormatChoice.Separate -> MergingMediaSource(source(choice.video), source(choice.audio))
+            is FormatChoice.Combined -> source(choice.stream)
+            is FormatChoice.AudioOnly -> source(choice.audio)
+        }
+        player.setMediaSource(source, positionMs)
+        player.prepare()
+        player.playWhenReady = true
+    }
+
+    override fun setQuality(height: Int?) {
+        val resolution = playing ?: return
+        val wish = if (height != null) baseWish.copy(maxHeight = height) else wishNow()
+        val choice = chooseFormats(resolution.info.streams, wish) ?: return
+        val position = player.currentPosition
+        val wasPlaying = player.playWhenReady
+        start(resolution, choice, position)
+        player.playWhenReady = wasPlaying
+        current.update { it.copy(quality = choice.height(), qualityPicked = height != null) }
     }
 
     override fun toggle() {
@@ -114,6 +228,11 @@ class ExoPlayback(context: Context, private val engine: Engine) : Playback {
         readPlayer()
     }
 
+    override fun play() {
+        player.play()
+        readPlayer()
+    }
+
     override fun pause() {
         player.pause()
         readPlayer()
@@ -124,10 +243,34 @@ class ExoPlayback(context: Context, private val engine: Engine) : Playback {
         readPlayer()
     }
 
+    override fun setSpeed(speed: Float) {
+        player.setPlaybackSpeed(speed)
+        readPlayer()
+    }
+
+    override fun setMuted(muted: Boolean) {
+        player.volume = if (muted) 0f else 1f
+        readPlayer()
+    }
+
+    override fun setLooping(loop: Boolean) {
+        player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+    }
+
     override fun retry() {
         val again = asked ?: return
+        found.remove(again.id)
         current.value = PlayerState()
         load(again.id, again.startSeconds, again.loop)
+    }
+
+    override fun stop() {
+        loading?.cancel()
+        player.stop()
+        player.clearMediaItems()
+        playing = null
+        asked = null
+        current.value = PlayerState()
     }
 
     @Composable
@@ -142,5 +285,21 @@ class ExoPlayback(context: Context, private val engine: Engine) : Playback {
 
     private companion object {
         const val TICK_MS = 250L
+
+        // Playback starts after one second of buffer instead of the default two and a half.
+        const val MIN_BUFFER_MS = 20_000
+        const val MAX_BUFFER_MS = 50_000
+        const val START_BUFFER_MS = 1_000
+        const val RESTART_BUFFER_MS = 2_000
+
+        /** Stream links stay valid for hours; half an hour is well inside that. */
+        const val KEEP_FOUND_MS = 30 * 60 * 1000L
+        const val KEEP_FOUND = 40
     }
+}
+
+private fun FormatChoice.height(): Int? = when (this) {
+    is FormatChoice.Separate -> video.height
+    is FormatChoice.Combined -> stream.height
+    is FormatChoice.AudioOnly -> null
 }
