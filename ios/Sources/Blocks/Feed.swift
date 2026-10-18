@@ -424,6 +424,12 @@ struct ItemMenuSheet: View {
                     sheet.playNext(video)
                     dismiss()
                 }
+                if sheet.video != nil {
+                    row(.queue, "Add to queue") {
+                        sheet.addToQueue(video)
+                        dismiss()
+                    }
+                }
                 if video.item != nil {
                     row(.save, "Save") { step = .save }
                     row(.offline, "Download") { step = .download }

@@ -14,6 +14,7 @@ struct WatchPage: View {
     @EnvironmentObject private var downloads: DownloadsModel
     @EnvironmentObject private var sheet: PlayerSheetModel
     @Environment(\.colors) private var colors
+    @Environment(\.appearance) private var appearance
     @Environment(\.open) private var open
     let video: VideoData
 
@@ -43,11 +44,28 @@ struct WatchPage: View {
                 }
                 if let comments { CommentsTeaser(list: comments) { showComments = true } }
                 if !sheet.queue.isEmpty {
-                    Text("Playing next").font(TextStyle.heading).foregroundStyle(colors.text)
-                    ForEach(sheet.queue) { queued in
-                        VideoRow(video: queued) {
-                            sheet.playNext(queued)
-                            sheet.advance()
+                    HStack(spacing: 0) {
+                        Text("Your queue").font(TextStyle.heading).foregroundStyle(colors.text)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text("\(sheet.queue.count)").font(TextStyle.label).foregroundStyle(colors.muted)
+                    }
+                    // Each one plays now on a tap, moves earlier or later, or is taken out.
+                    ForEach(Array(sheet.queue.enumerated()), id: \.element.id) { index, queued in
+                        HStack(spacing: 0) {
+                            VideoRow(video: queued) { sheet.playFromQueue(queued.id) }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            VStack(spacing: 0) {
+                                if index > 0 {
+                                    IconButton(.down, label: "Earlier", tint: colors.muted) { moveInQueue(index, up: true) }
+                                        .rotationEffect(.degrees(180))
+                                }
+                                if index < sheet.queue.count - 1 {
+                                    IconButton(.down, label: "Later", tint: colors.muted) { moveInQueue(index, up: false) }
+                                }
+                            }
+                            IconButton(.close, label: "Take out of the queue", tint: colors.muted) {
+                                withAnimation(appearance.moving(Motion.change)) { sheet.removeFromQueue(queued.id) }
+                            }
                         }
                     }
                 }
@@ -193,6 +211,10 @@ struct WatchPage: View {
                 ActionPill(glyph: kept ? .saveFilled : .save, label: kept ? "Saved" : "Save", on: kept) { saving = true }
             }
         }
+    }
+
+    private func moveInQueue(_ index: Int, up: Bool) {
+        withAnimation(appearance.moving(Motion.change)) { sheet.moveInQueue(from: index, up: up) }
     }
 
     /// Partway in, the person can share the moment they are at, as the link's start.
@@ -351,6 +373,8 @@ struct PlayerBox: View {
     var bare = false
     /// Crop the picture to fill the frame, as the small mini player does.
     var fill = false
+    /// The video's small pictures, shown over the seek bar while it is dragged.
+    var storyboard: Storyboard?
     @State private var controls = true
     @State private var width: CGFloat = 1
     @State private var height: CGFloat = 1
@@ -361,13 +385,17 @@ struct PlayerBox: View {
     @State private var jump: (seconds: Int, count: Int) = (0, 0)
     /// While a finger holds the picture it plays at twice the speed; this is the speed to go back to.
     @State private var hurried: Float?
+    /// In full screen, two fingers spread fill the screen with the picture, cropping its edges; pinched, it fits again.
+    @State private var zoomed = false
+    /// True while two fingers pinch the picture, so the pinch isn't also taken for a swipe or a hold.
+    @GestureState private var pinching = false
 
     var body: some View {
         let mine = playback.id == id
         ZStack {
             Color.black
             // Always the same picture, so it never goes black as the player changes form.
-            VideoSurface(player: playback.player, fill: fill, main: true)
+            VideoSurface(player: playback.player, fill: fill || (fullscreen && zoomed), main: true)
             if bare {
                 if !mine || playback.loading { ProgressView().tint(colors.accent) }
             } else {
@@ -429,6 +457,7 @@ struct PlayerBox: View {
                     chapters: chapters,
                     replays: replays,
                     mostReplayed: mostReplayed,
+                    storyboard: storyboard,
                     onToggle: { playback.toggle() },
                     onSeek: { playback.seek(to: $0) }
                 )
@@ -459,13 +488,14 @@ struct PlayerBox: View {
                     height = now.height
                 }
         })
+        .simultaneousGesture(fullscreen && !bare ? pinch : nil)
         .simultaneousGesture(fullscreen && !bare ? adjusting : nil)
         // Holding the picture plays at twice the speed until it is let go.
         .simultaneousGesture(
             LongPressGesture(minimumDuration: 0.45)
                 .sequenced(before: DragGesture(minimumDistance: 0))
                 .onChanged { value in
-                    guard case .second(true, _) = value, hurried == nil, mine, !playback.live else { return }
+                    guard case .second(true, _) = value, hurried == nil, mine, !playback.live, !pinching else { return }
                     hurried = playback.speed
                     playback.setSpeed(prefs.current.holdSpeed)
                     withAnimation(.easeOut(duration: 0.2)) { controls = false }
@@ -495,11 +525,25 @@ struct PlayerBox: View {
         }
     }
 
+    /// In full screen: two fingers spread fill the screen with the picture, and pinched fit it again.
+    private var pinch: some Gesture {
+        MagnifyGesture()
+            .updating($pinching) { _, now, _ in now = true }
+            .onChanged { value in
+                // A pinch is not a swipe: whatever a finger started to change stops.
+                swipe = nil
+                level = nil
+                if value.magnification > pinchToFill { zoomed = true }
+                if value.magnification < 1 / pinchToFill { zoomed = false }
+            }
+    }
+
     /// In full screen: the left half sets the brightness and the right half the
     /// volume; a swipe down from the top leaves full screen.
     private var adjusting: some Gesture {
         DragGesture(minimumDistance: 12)
             .onChanged { drag in
+                guard !pinching else { return }
                 if swipe == nil {
                     let kind = drag.startLocation.y < height * 0.25 ? "leave" : (drag.startLocation.x < width / 2 ? "Brightness" : "Volume")
                     swipe = (kind, kind == "Brightness" ? Double(UIScreen.main.brightness) : SystemVolume.shared.level)
@@ -526,6 +570,9 @@ struct PlayerBox: View {
         withAnimation(.easeOut(duration: 0.15)) { jump = (seconds, jump.count + 1) }
     }
 }
+
+/// How far two fingers must spread, or close, to fill the screen or fit the picture again.
+private let pinchToFill: CGFloat = 1.15
 
 /// The system's own AirPlay picker, for sending the video to a TV or speaker.
 struct AirPlayButton: UIViewRepresentable {
@@ -560,6 +607,8 @@ struct PlayerControls: View {
     /// The layout and bar to draw, when not the ones the look and feel chose.
     var style: PlayerStyle?
     var seekStyle: SeekBarStyle?
+    /// The video's small pictures, shown over the seek bar while it is dragged.
+    var storyboard: Storyboard? = nil
     let onToggle: () -> Void
     let onSeek: (Double) -> Void
 
@@ -567,6 +616,16 @@ struct PlayerControls: View {
         let layout = style ?? appearance.player
         ZStack {
             Color.black.opacity(layout == PlayerStyle.minimal ? 0.26 : 0.38)
+            // The big buttons in the middle come first, so the picture over a dragged seek bar shows above them, as on Android.
+            if layout == PlayerStyle.classic {
+                HStack(spacing: 28) {
+                    if let previous = actions.onPrevious { RoundButton(.previous, label: "Previous", action: previous) }
+                    if !loading { RoundButton(playing ? .pause : .play, label: playing ? "Pause" : "Play", size: 64, action: onToggle) }
+                    if let next = actions.onNext { RoundButton(.next, label: "Next video", action: next) }
+                }
+            } else if layout == PlayerStyle.minimal, !loading {
+                RoundButton(playing ? .pause : .play, label: playing ? "Pause" : "Play", size: 56, action: onToggle)
+            }
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
                     if let minimize = actions.onMinimize { glyph(.down, "Minimise", minimize) }
@@ -614,15 +673,6 @@ struct PlayerControls: View {
                 }
             }
             .padding(.top, 4)
-            if layout == PlayerStyle.classic {
-                HStack(spacing: 28) {
-                    if let previous = actions.onPrevious { RoundButton(.previous, label: "Previous", action: previous) }
-                    if !loading { RoundButton(playing ? .pause : .play, label: playing ? "Pause" : "Play", size: 64, action: onToggle) }
-                    if let next = actions.onNext { RoundButton(.next, label: "Next video", action: next) }
-                }
-            } else if layout == PlayerStyle.minimal, !loading {
-                RoundButton(playing ? .pause : .play, label: playing ? "Pause" : "Play", size: 56, action: onToggle)
-            }
         }
     }
 
@@ -630,7 +680,7 @@ struct PlayerControls: View {
         if live {
             Spacer().frame(height: 12)
         } else {
-            SeekBar(position: position, duration: duration, segments: segments, chapters: chapters, replays: replays, playing: playing, style: seekStyle, onSeek: onSeek)
+            SeekBar(position: position, duration: duration, segments: segments, chapters: chapters, replays: replays, playing: playing, style: seekStyle, storyboard: storyboard, onSeek: onSeek)
         }
     }
 
@@ -705,6 +755,8 @@ struct SeekBar: View {
     /// On a page, such as the music player's, rather than over a picture: the track takes
     /// the text colour in place of white, and the bar runs to the page's margins.
     var onPage = false
+    /// The video's small pictures: while the bar is dragged, the one where the finger is rides above it.
+    var storyboard: Storyboard? = nil
     let onSeek: (Double) -> Void
     @State private var dragging: Double?
 
@@ -716,6 +768,7 @@ struct SeekBar: View {
         let dot: CGFloat = dragging == nil ? look.dotRest : look.dotHeld
         let waving = chosen == SeekBarStyle.wave && playing && dragging == nil
         let ink = onPage ? colors.text : Color.white
+        let inset: CGFloat = onPage ? 0 : 14
         GeometryReader { geometry in
             let width = geometry.size.width
             ZStack(alignment: .leading) {
@@ -767,10 +820,59 @@ struct SeekBar: View {
                         dragging = nil
                     }
             )
+            // While dragging, the picture of where the finger is rides above it, with its time: standing
+            // on the bar's foot, lifted clear of the finger, and kept inside the bar's ends.
+            .overlay(alignment: .bottomLeading) {
+                if let held = dragging, let storyboard, duration > 0 {
+                    let atMs = Int64(held * duration * 1000)
+                    let left = min(max(inset + width * held - previewWidth / 2, 0), max(width + inset * 2 - previewWidth, 0))
+                    StoryboardPreview(frame: storyboard.frameAt(positionMs: atMs, durationMs: Int64(duration * 1000)), time: durationText(atMs / 1000))
+                        .offset(x: left - inset, y: -previewLift)
+                }
+            }
         }
         .frame(height: 28)
-        .padding(.horizontal, onPage ? 0 : 14)
+        .padding(.horizontal, inset)
         .animation(.easeOut(duration: 0.15), value: dragging == nil)
+    }
+}
+
+/// The size of a seek-bar picture, and how far above the bar's foot it stands.
+private let previewWidth: CGFloat = 160
+private let previewHeight: CGFloat = 90
+private let previewLift: CGFloat = 30
+
+/// One picture of the video's storyboard, cut from its sheet, with the time it shows.
+private struct StoryboardPreview: View {
+    let frame: StoryboardFrame
+    let time: String
+
+    var body: some View {
+        let scale = previewWidth / CGFloat(max(frame.width, 1))
+        let sheetWidth = CGFloat(frame.sheetWidth) * scale
+        let sheetHeight = CGFloat(frame.sheetHeight) * scale
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        VStack(spacing: 4) {
+            ZStack(alignment: .topLeading) {
+                Color.black
+                // The whole sheet, moved so this picture sits in the window.
+                RemotePicture(url: URL(string: frame.url), points: max(sheetWidth, sheetHeight), placeholder: .black)
+                    .frame(width: sheetWidth, height: sheetHeight)
+                    .offset(x: -CGFloat(frame.x) * scale, y: -CGFloat(frame.y) * scale)
+            }
+            .frame(width: previewWidth, height: previewHeight, alignment: .topLeading)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Color.white, lineWidth: 2))
+            Text(time)
+                .font(TextStyle.label)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2)
+                .background(Color.black.opacity(0.6), in: Capsule())
+        }
+        .frame(width: previewWidth)
+        .fixedSize()
+        .allowsHitTesting(false)
     }
 }
 

@@ -32,6 +32,8 @@ final class PlayerSheetModel: ObservableObject {
     @Published var replays: [Float] = []
     @Published var mostReplayed: [Double] = []
     @Published var captions = false
+    /// The language captions are shown in, chosen in the player; nil takes the setting, else the phone's own.
+    @Published var captionLanguage: String?
     @Published var looping = false
     @Published private(set) var sleep = SleepTimer.off
     @Published private(set) var sleepStarts = 0
@@ -100,6 +102,32 @@ final class PlayerSheetModel: ObservableObject {
         if self.video == nil { open(video) } else { queue = [video] + queue.filter { $0.id != video.id } }
     }
 
+    /// Puts `video` at the end of the queue, or plays it now when nothing is playing.
+    func addToQueue(_ video: VideoData) {
+        if self.video == nil { open(video) } else { queue = queue.filter { $0.id != video.id } + [video] }
+    }
+
+    /// Takes `id` out of the queue.
+    func removeFromQueue(_ id: String) {
+        queue = queue.filter { $0.id != id }
+    }
+
+    /// Moves the queued video at `from` one place up, or down when `up` is false.
+    func moveInQueue(from: Int, up: Bool) {
+        let to = up ? from - 1 : from + 1
+        guard queue.indices.contains(from), queue.indices.contains(to) else { return }
+        var moved = queue
+        moved.insert(moved.remove(at: from), at: to)
+        queue = moved
+    }
+
+    /// Plays the queued video `id` now, the rest of the queue after it.
+    func playFromQueue(_ id: String) {
+        guard let chosen = queue.first(where: { $0.id == id }) else { return }
+        queue = queue.filter { $0.id != id }
+        open(chosen)
+    }
+
     /// Plays `videos` in order from the first, as a playlist's Play does.
     func playAll(_ videos: [VideoData]) {
         guard let first = videos.first else { return }
@@ -160,4 +188,12 @@ final class PlayerSheetModel: ObservableObject {
     }
 
     func slept() { sleep = .off }
+
+    /// The language to show captions in: the one picked in the player, else the setting's, else the phone's own.
+    func captionsLanguage(_ prefs: Preferences) -> String {
+        captionLanguage ?? prefs.captionLanguage ?? phoneLanguage
+    }
 }
+
+/// The phone's own language as a code such as "en", for captions when none was picked.
+let phoneLanguage = Locale.current.language.languageCode?.identifier ?? "en"

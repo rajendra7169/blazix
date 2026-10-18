@@ -24,6 +24,8 @@ struct PlayerOverlay: View {
     @State private var segments: [Segment] = []
     @State private var skipped: Set<Int64> = []
     @State private var lines: [CaptionLine] = []
+    /// The small pictures for the seek bar, found once per video.
+    @State private var storyboard: Storyboard?
     @State private var noted: (id: String, seconds: Int64) = ("", -1)
     @State private var dragStart: CGFloat?
     @State private var pulled: CGFloat = 0
@@ -39,6 +41,16 @@ struct PlayerOverlay: View {
             content(video)
                 .task(id: video.id) { await open(video) }
                 .task(id: video.id) { await fillRadio(after: video) }
+                // The song coming next is fetched ahead, whatever form the player is in, so songs follow without a gap.
+                .task(id: sheet.next?.id) {
+                    guard video.isSong, let coming = sheet.next?.id else { return }
+                    playback.preload(coming)
+                }
+                .task(id: video.id) {
+                    storyboard = nil
+                    let found = (try? await Services.engine.captions.storyboard(id: video.id)) ?? nil
+                    if !Task.isCancelled { storyboard = found }
+                }
                 .onChange(of: sheet.expanded) { _, now in
                     withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { sheet.collapse = now ? 0 : 1 }
                 }
@@ -52,8 +64,13 @@ struct PlayerOverlay: View {
                         sheet.slept()
                     }
                 }
-                .task(id: "\(video.id)|\(sheet.captions)") {
-                    lines = sheet.captions ? (((try? await Services.engine.captions.linesFor(id: video.id, language: "en")) ?? nil) ?? []) : []
+                // Captions, read once per video while they are on, in the language picked, set or the phone's.
+                .task(id: "\(video.id)|\(sheet.captions)|\(sheet.captionsLanguage(prefs.current))") {
+                    lines = []
+                    guard sheet.captions else { return }
+                    let language = sheet.captionsLanguage(prefs.current)
+                    let found = ((try? await Services.engine.captions.linesFor(id: video.id, language: language)) ?? nil) ?? []
+                    if !Task.isCancelled { lines = found }
                 }
                 .sheet(isPresented: $settings) { PlayerSettingsSheet() }
         }
@@ -136,7 +153,7 @@ struct PlayerOverlay: View {
             PlayerBox(
                 id: video.id, actions: actions, fullscreen: whole, segments: segments, seekSeconds: Int(prefs.current.seekSeconds),
                 caption: caption, chapters: sheet.chapters, replays: sheet.replays, mostReplayed: sheet.mostReplayed,
-                bare: small, fill: small
+                bare: small, fill: small, storyboard: storyboard
             )
             .overlay { if !small { upNextCard(compact: !whole) } }
             .overlay { if moving { floatControls } }
@@ -344,7 +361,9 @@ struct PlayerOverlay: View {
         if let part = segments.first(where: { !skipped.contains($0.startMs) && now >= $0.startMs && now < $0.endMs - 500 }) {
             skipped.insert(part.startMs)
             playback.seek(to: Double(part.endMs) / 1000)
-            withAnimation { toast = part.category == "sponsor" ? "Skipped a sponsor" : "Skipped \(part.category.replacingOccurrences(of: "_", with: " "))" }
+            // The note says what was skipped, as the engine names each kind of marked part.
+            let what = SkipKind.Companion.shared.of(key: part.category)?.skipped ?? part.category.replacingOccurrences(of: "_", with: " ")
+            withAnimation { toast = "Skipped \(what)" }
             Task {
                 try? await Task.sleep(for: .seconds(2.5))
                 withAnimation { toast = nil }
