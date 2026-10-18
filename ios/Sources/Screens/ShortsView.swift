@@ -161,6 +161,8 @@ struct ShortPage: View {
     let id: String
     let active: Bool
     @State private var noted = false
+    @State private var comments: CommentListModel?
+    @State private var showComments = false
 
     var body: some View {
         let mine = active && playback.id == id
@@ -203,6 +205,7 @@ struct ShortPage: View {
                     VStack(spacing: 16) {
                         let liked = library.state.isLiked(id: id)
                         sideButton(liked ? "heart.fill" : "heart", liked ? "Liked" : "Like") { library.store.toggleLike(video: saved) }
+                        sideButton("bubble.left", "Comments") { Task { await openComments() } }
                         let later = library.state.isInWatchLater(id: id)
                         sideButton(later ? "checkmark" : "clock", "Watch later") { library.store.toggleWatchLater(video: saved) }
                         let download = downloads.label(id)
@@ -229,6 +232,7 @@ struct ShortPage: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { if mine { playback.toggle() } }
+        .sheet(isPresented: $showComments) { if let comments { CommentsSheet(list: comments) } }
         .onChange(of: playback.title) { _, title in
             guard mine, let title, !noted else { return }
             noted = true
@@ -237,6 +241,14 @@ struct ShortPage: View {
     }
 
     private var picture: URL? { URL(string: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg") }
+
+    /// The comments come from the short's own page, read the first time they are opened.
+    private func openComments() async {
+        if comments == nil, let key = ((try? await Services.engine.videoPage(id: id)) ?? nil)?.commentsKey {
+            comments = CommentListModel(first: key)
+        }
+        showComments = comments != nil
+    }
 
     private var saved: SavedVideo {
         SavedVideo(id: id, title: playback.id == id ? playback.title ?? "" : "", channelName: playback.id == id ? playback.channelName : nil, channelId: nil, lengthSeconds: nil, picture: picture?.absoluteString, isShort: true, positionSeconds: 0, at: 0)

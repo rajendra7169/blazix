@@ -38,6 +38,15 @@ struct WatchPage: View {
                     ChaptersRow(chapters: chapters)
                 }
                 if let comments { CommentsTeaser(list: comments) { showComments = true } }
+                if !sheet.queue.isEmpty {
+                    Text("Playing next").font(TextStyle.heading).foregroundStyle(colors.text)
+                    ForEach(sheet.queue) { queued in
+                        VideoRow(video: queued) {
+                            sheet.playNext(queued)
+                            sheet.advance()
+                        }
+                    }
+                }
                 HStack {
                     Text("Up next").font(TextStyle.heading).foregroundStyle(colors.text)
                     Spacer()
