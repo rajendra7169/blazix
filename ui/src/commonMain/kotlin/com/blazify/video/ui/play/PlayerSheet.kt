@@ -51,6 +51,13 @@ class PlayerSheet {
         if (this.video == null) open(video) else queue = listOf(video) + queue.filter { it.id != video.id }
     }
 
+    /** Plays [videos] in order from the first, as a playlist's Play does. */
+    fun playAll(videos: List<Item.Video>) {
+        val first = videos.firstOrNull() ?: return
+        open(first)
+        queue = videos.drop(1)
+    }
+
     /** Moves on to what plays next, keeping the player open or minimised as it is. */
     fun advance() {
         val coming = next ?: return

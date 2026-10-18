@@ -169,8 +169,8 @@ fun PlaylistScreen(id: String, title: String?, navigator: Navigator) {
                     }
                     item("actions") {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            (videos.items.firstOrNull() as? Item.Video)?.let { first ->
-                                ActionPill(BlazixIcons.Play, "Play", { navigator.open(first) })
+                            if (videos.items.any { it is Item.Video }) {
+                                ActionPill(BlazixIcons.Play, "Play all", { navigator.player.playAll(videos.items.filterIsInstance<Item.Video>()) })
                             }
                             val saved = library.isSaved(playlist.id)
                             ActionPill(

@@ -392,7 +392,9 @@ fun MyPlaylistScreen(id: String, navigator: Navigator) {
             item("name") { Text(playlist.name, style = Blazix.type.heading) }
             item("actions") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    playlist.videos.firstOrNull()?.toItem()?.let { first -> ActionPill(BlazixIcons.Play, "Play", { navigator.open(first) }) }
+                    if (playlist.videos.isNotEmpty()) {
+                        ActionPill(BlazixIcons.Play, "Play all", { navigator.player.playAll(playlist.videos.mapNotNull { it.toItem() }) })
+                    }
                     ActionPill(BlazixIcons.Palette, "Rename", { renaming = true })
                     ActionPill(BlazixIcons.Close, "Delete", { deleting = true })
                 }
