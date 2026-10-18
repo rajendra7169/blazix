@@ -67,7 +67,7 @@ class PlayerServiceTest {
 
     @Test
     fun leavesOutWhatTheDoorDoesNotHave() = test {
-        service(json()).fetch(id, ClientProfiles.tv)
+        service(json()).fetch(id, ClientProfiles.web)
 
         val body = sentBody()
         val client = body["context"]!!.jsonObject["client"]!!.jsonObject

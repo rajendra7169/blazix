@@ -84,13 +84,18 @@ object ClientProfiles {
         deviceModel = "iPhone16,2",
     )
 
+    /** A smart TV. Without its full device details the service answers "the page needs to be reloaded". */
     val tv = ClientProfile(
         key = "tv",
         clientName = "TVHTML5",
-        clientVersion = "7.20260213.00.00",
+        clientVersion = "5.20260707",
         clientNameId = 7,
-        userAgent = "Mozilla/5.0(SMART-TV; Linux; Tizen 4.0.0.2) AppleWebkit/605.1.15 " +
-            "(KHTML, like Gecko) SamsungBrowser/9.2 TV Safari/605.1.15",
+        userAgent = "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 " +
+            "(KHTML, like Gecko) Version/2.4.0 TV Safari/538.1",
+        osName = "Tizen",
+        osVersion = "2.4.0",
+        deviceMake = "Samsung",
+        deviceModel = "UKS9800",
         needsPlayerScript = true,
     )
 
@@ -122,7 +127,7 @@ object ClientProfiles {
      * no token (checked 2026-10-18).
      */
     val defaults = ClientProfileTable(
-        version = 2,
+        version = 3,
         profiles = listOf(vision, phone, vr, tv, web, android),
     )
 

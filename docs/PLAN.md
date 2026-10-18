@@ -52,7 +52,9 @@ two tracks, one step of each in turn.
 **Backup doors**, for when `vision` can't play a video (videos made for
 children are one known case):
 
-- [ ] **TV door**: send the full device details it now asks for.
+- [x] **TV door**: send the full device details it now asks for. It now
+  answers with 42 links up to 2160p, which are refused until the throttling
+  challenge is solved.
 - [ ] **Signature challenge**: our own solver, run through the script runner.
 - [ ] **Throttling challenge**: the same for the `n` parameter.
 - [ ] **Proof-of-origin token**: made in each platform's web engine.

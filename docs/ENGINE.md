@@ -47,3 +47,10 @@ Without a visitor id, `vision` is told to prove it isn't a bot, so the visitor
 id is what opens it. `vision` is now the first door. The token and the adaptive
 protocol are still needed for the videos `vision` can't play (videos made for
 children are one known case), so they stay in the plan as the next doors.
+
+### 2026-10-18, later: the TV door's device details
+
+The TV door is now sent as a Samsung Tizen TV (version 5.x, with make, model
+and OS). It answers OK with 42 plain links up to 2160p, but every link is
+refused at once (403). The links carry the `n` throttling parameter, which has
+to be transformed by the player script first.
