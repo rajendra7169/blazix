@@ -4,7 +4,12 @@ import com.blazify.video.core.browse.CaptionService
 import com.blazify.video.core.browse.Channels
 import com.blazify.video.core.browse.Playlists
 import com.blazify.video.core.browse.Search
+import com.blazify.video.core.browse.ShortsFeed
+import com.blazify.video.core.browse.Suggestions
+import com.blazify.video.core.browse.Topics
+import com.blazify.video.core.browse.VideoPage
 import com.blazify.video.core.browse.VideoPages
+import com.blazify.video.core.home.HomeFeed
 import com.blazify.video.core.net.Http
 import com.blazify.video.core.script.Challenges
 import com.blazify.video.core.script.ScriptRunner
@@ -37,6 +42,13 @@ class Engine internal constructor(private val http: Http) {
     val channels = Channels(web)
     val playlists = Playlists(web)
     val captions = CaptionService(http, players, scripts, visitor)
+    val topics = Topics(web)
+    val shorts = ShortsFeed(web, search)
+    val suggestions = Suggestions(http)
+    val home = HomeFeed(videos, playlists, topics)
+
+    /** The page under the player for the video [id], for apps that hold ids as text. */
+    suspend fun videoPage(id: String): VideoPage? = VideoId.of(id)?.let { videos.get(it) }
 
     /** What to play for a pasted [link] or id, or null when it isn't a video. */
     suspend fun resolve(link: String, wish: PlaybackWish, audioOnly: Boolean = false): Resolution? =
