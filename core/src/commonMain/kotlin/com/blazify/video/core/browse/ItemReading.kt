@@ -171,9 +171,7 @@ internal fun collectItems(node: JsonElement?): Page {
                     items += readItems(element)
                     return
                 }
-                if (next == null) {
-                    next = element.str("continuationItemRenderer", "continuationEndpoint", "continuationCommand", "token")
-                }
+                if (next == null) next = readNextKey(element)
                 element.values.forEach(::walk)
             }
             is JsonArray -> element.forEach(::walk)
@@ -184,6 +182,14 @@ internal fun collectItems(node: JsonElement?): Page {
     walk(node)
     return Page(items.distinctBy(::itemKey), next)
 }
+
+/**
+ * The next-page key in [entry], in either of the shapes the service uses: the
+ * older `continuationItemRenderer` and the newer `continuationItemViewModel`.
+ */
+internal fun readNextKey(entry: JsonElement?): String? =
+    entry.str("continuationItemRenderer", "continuationEndpoint", "continuationCommand", "token")
+        ?: entry.str("continuationItemViewModel", "continuationCommand", "innertubeCommand", "continuationCommand", "token")
 
 internal fun itemKey(item: Item) = when (item) {
     is Item.Video -> "v:${item.id.value}"

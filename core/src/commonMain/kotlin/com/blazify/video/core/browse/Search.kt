@@ -32,8 +32,6 @@ internal fun readSearchPage(answer: JsonElement): Page {
     val items = sections.flatMap { section ->
         section.arr("itemSectionRenderer", "contents").orEmpty().flatMap(::readItems)
     }
-    val next = sections.firstNotNullOfOrNull {
-        it.str("continuationItemRenderer", "continuationEndpoint", "continuationCommand", "token")
-    }
+    val next = sections.firstNotNullOfOrNull(::readNextKey)
     return Page(items.distinctBy(::itemKey), next)
 }
