@@ -2,6 +2,7 @@ package com.blazify.video.core.settings
 
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /** What happens to a playing video when the person leaves the app. */
@@ -21,7 +22,9 @@ enum class LeaveAction {
 
 /** The highest quality to play or download. Auto is the best this device plays smoothly. */
 enum class Quality(val maxHeight: Int?) {
-    Auto(null),
+    // Kept as "Auto" in saved settings; named in full because "auto" is a reserved word for the iPhone app's side.
+    @SerialName("Auto")
+    Automatic(null),
     P2160(2160),
     P1440(1440),
     P1080(1080),
@@ -38,7 +41,7 @@ enum class Quality(val maxHeight: Int?) {
 data class Preferences(
     // Playing
     val autoplay: Boolean = true,
-    val qualityOnWifi: Quality = Quality.Auto,
+    val qualityOnWifi: Quality = Quality.Automatic,
     val qualityOnMobile: Quality = Quality.P720,
     val speed: Float = 1f,
     val captions: Boolean = false,
@@ -54,7 +57,7 @@ data class Preferences(
     val sponsorCategories: List<String> = listOf("sponsor", "selfpromo", "interaction"),
     val dislikes: Boolean = true,
     // Downloads
-    val downloadQuality: Quality = Quality.Auto,
+    val downloadQuality: Quality = Quality.Automatic,
     val downloadOnMobile: Boolean = false,
     // Privacy
     val pauseHistory: Boolean = false,

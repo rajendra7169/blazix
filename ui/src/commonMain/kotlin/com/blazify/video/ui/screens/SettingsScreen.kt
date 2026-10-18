@@ -108,8 +108,8 @@ fun SettingsScreen(navigator: Navigator) {
             item("downloads") { SectionHeader("Downloads", Modifier.padding(top = 8.dp)) }
             item("downloads-rows") {
                 Card {
-                    ValueRow("Download quality", if (prefs.downloadQuality == Quality.Auto) "Best available" else prefs.downloadQuality.label) {
-                        picker = Picker("Download quality", QUALITIES.map { if (it.value == Quality.Auto) Choice(Quality.Auto, "Best available", "The highest quality this device plays") else it }, prefs.downloadQuality) { q ->
+                    ValueRow("Download quality", if (prefs.downloadQuality == Quality.Automatic) "Best available" else prefs.downloadQuality.label) {
+                        picker = Picker("Download quality", QUALITIES.map { if (it.value == Quality.Automatic) Choice(Quality.Automatic, "Best available", "The highest quality this device plays") else it }, prefs.downloadQuality) { q ->
                             update { it.copy(downloadQuality = q) }
                         }
                     }
@@ -184,7 +184,7 @@ private fun ValueRow(title: String, value: String?, onClick: () -> Unit) {
 }
 
 private val QUALITIES = listOf(
-    Choice(Quality.Auto, "Auto", "The best this device plays smoothly"),
+    Choice(Quality.Automatic, "Auto", "The best this device plays smoothly"),
     Choice(Quality.P2160, "2160p", "4K"),
     Choice(Quality.P1440, "1440p", null),
     Choice(Quality.P1080, "1080p", "Full HD"),
