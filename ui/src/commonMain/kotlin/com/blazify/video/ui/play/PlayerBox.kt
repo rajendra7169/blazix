@@ -13,12 +13,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -40,6 +42,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.blazify.video.core.browse.Segment
 import com.blazify.video.ui.blocks.PrimaryButton
 import com.blazify.video.ui.blocks.durationText
 import com.blazify.video.ui.icons.BlazixIcons
@@ -47,14 +50,34 @@ import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixMotion
 import kotlinx.coroutines.delay
 
+/** What the controls can do, beyond playing and seeking. Each is left out when null. */
+class PlayerActions(
+    val onMinimize: (() -> Unit)? = null,
+    val onFullscreen: (() -> Unit)? = null,
+    val onSettings: (() -> Unit)? = null,
+    val onNext: (() -> Unit)? = null,
+    val onCaptions: (() -> Unit)? = null,
+    val captionsOn: Boolean = false,
+)
+
 /**
- * The player on a video's page: the picture, and controls that appear on a
- * tap and fade away again while it plays. A double tap on the right half jumps
- * ten seconds on, on the left half ten seconds back. Shown on black in every
+ * The picture with its controls, which appear on a tap and fade away again
+ * while it plays: minimise, captions and settings along the top, play and next
+ * in the middle, and the time, full screen and seek bar along the bottom. A
+ * double tap on the right half jumps on, on the left half back. Black in every
  * theme, as films are.
  */
 @Composable
-fun PlayerBox(state: PlayerState, playback: Playback, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
+fun PlayerBox(
+    state: PlayerState,
+    playback: Playback,
+    modifier: Modifier = Modifier,
+    actions: PlayerActions = PlayerActions(),
+    fullscreen: Boolean = false,
+    segments: List<Segment> = emptyList(),
+    seekSeconds: Int = 10,
+    caption: String? = null,
+) {
     var controls by remember { mutableStateOf(true) }
     // The last jump, and a count that changes on every one so the marker shows again.
     var jump by remember { mutableStateOf(0L to 0) }
@@ -73,12 +96,12 @@ fun PlayerBox(state: PlayerState, playback: Playback, modifier: Modifier = Modif
     Box(
         modifier
             .background(Color.Black)
-            .pointerInput(state.durationMs) {
+            .pointerInput(state.durationMs, seekSeconds) {
                 detectTapGestures(
                     onTap = { controls = !controls },
                     onDoubleTap = { at ->
                         if (state.durationMs > 0) {
-                            val seconds = if (at.x < size.width / 2) -JUMP_SECONDS else JUMP_SECONDS
+                            val seconds = if (at.x < size.width / 2) -seekSeconds.toLong() else seekSeconds.toLong()
                             playback.seekTo((playback.state.value.positionMs + seconds * 1000).coerceIn(0, state.durationMs))
                             jump = seconds to jump.second + 1
                         }
@@ -87,6 +110,18 @@ fun PlayerBox(state: PlayerState, playback: Playback, modifier: Modifier = Modif
             },
     ) {
         playback.Picture(Modifier.fillMaxSize(), fill = false)
+        caption?.let {
+            Text(
+                it,
+                style = (if (fullscreen) Blazix.type.title else Blazix.type.label).copy(color = WHITE),
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = if (controls) 56.dp else 16.dp, start = 24.dp, end = 24.dp)
+                    .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+        }
         if (state.problem != null) {
             Problem(state.problem, playback::retry)
         } else if (state.loading) {
@@ -111,16 +146,37 @@ fun PlayerBox(state: PlayerState, playback: Playback, modifier: Modifier = Modif
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.38f))) {
-                onBack?.let { RoundButton(BlazixIcons.Back, "Back", Modifier.align(Alignment.TopStart).padding(8.dp), 40, it) }
-                if (!state.loading) {
-                    RoundButton(
-                        if (state.playing) BlazixIcons.Pause else BlazixIcons.Play,
-                        if (state.playing) "Pause" else "Play",
-                        Modifier.align(Alignment.Center),
-                        64,
-                    ) { playback.toggle() }
+                Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    actions.onMinimize?.let { Glyph(BlazixIcons.Down, "Minimise", it) }
+                    Spacer(Modifier.weight(1f))
+                    actions.onCaptions?.let { Glyph(BlazixIcons.Captions, if (actions.captionsOn) "Captions off" else "Captions on", it, on = actions.captionsOn) }
+                    actions.onSettings?.let { Glyph(BlazixIcons.Settings, "Settings", it) }
                 }
-                SeekBar(state, playback::seekTo, Modifier.align(Alignment.BottomCenter))
+                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!state.loading) {
+                        RoundButton(
+                            if (state.playing) BlazixIcons.Pause else BlazixIcons.Play,
+                            if (state.playing) "Pause" else "Play",
+                            Modifier,
+                            64,
+                        ) { playback.toggle() }
+                    }
+                    actions.onNext?.let { RoundButton(BlazixIcons.Next, "Next video", Modifier, 44, it) }
+                }
+                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val now = durationText(state.positionMs / 1000)
+                        Text(
+                            if (state.durationMs > 0) "$now / ${durationText(state.durationMs / 1000)}" else now,
+                            style = Blazix.type.label.copy(color = WHITE),
+                            modifier = Modifier.weight(1f),
+                        )
+                        actions.onFullscreen?.let {
+                            Glyph(if (fullscreen) BlazixIcons.ExitFullscreen else BlazixIcons.Fullscreen, if (fullscreen) "Leave full screen" else "Full screen", it)
+                        }
+                    }
+                    SeekBar(state, playback::seekTo, segments = segments)
+                }
             }
         }
     }
@@ -128,51 +184,51 @@ fun PlayerBox(state: PlayerState, playback: Playback, modifier: Modifier = Modif
 
 /**
  * Where the video is: a slim bar that thickens under the finger, with how much
- * has loaded behind it. Tap anywhere on it to jump there, or drag the dot.
+ * has loaded behind it and the parts viewers marked to skip. Tap anywhere on
+ * it to jump there, or drag the dot.
  */
 @Composable
-fun SeekBar(state: PlayerState, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
+fun SeekBar(state: PlayerState, onSeek: (Long) -> Unit, modifier: Modifier = Modifier, segments: List<Segment> = emptyList()) {
     var dragging by remember { mutableStateOf<Float?>(null) }
     val duration = state.durationMs.coerceAtLeast(1)
     val shown = (dragging ?: (state.positionMs.toFloat() / duration)).coerceIn(0f, 1f)
     val loaded = (state.bufferedMs.toFloat() / duration).coerceIn(0f, 1f)
     val accent = Blazix.colors.accent
     val active = dragging != null
-    Column(modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
-        val now = durationText((shown * duration / 1000).toLong())
-        Text(
-            if (state.durationMs > 0) "$now / ${durationText(state.durationMs / 1000)}" else now,
-            style = Blazix.type.label.copy(color = WHITE),
-        )
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(28.dp)
-                .pointerInput(duration) {
-                    detectTapGestures { at -> onSeek((at.x / size.width * duration).toLong().coerceIn(0, duration)) }
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .padding(horizontal = 14.dp)
+            .pointerInput(duration) {
+                detectTapGestures { at -> onSeek((at.x / size.width * duration).toLong().coerceIn(0, duration)) }
+            }
+            .pointerInput(duration) {
+                detectHorizontalDragGestures(
+                    onDragStart = { at -> dragging = (at.x / size.width).coerceIn(0f, 1f) },
+                    onHorizontalDrag = { change, _ -> dragging = (change.position.x / size.width).coerceIn(0f, 1f) },
+                    onDragEnd = {
+                        dragging?.let { onSeek((it * duration).toLong()) }
+                        dragging = null
+                    },
+                    onDragCancel = { dragging = null },
+                )
+            }
+            .drawBehind {
+                val thickness = (if (active) 6.dp else 4.dp).toPx()
+                val top = (size.height - thickness) / 2
+                val corner = CornerRadius(thickness / 2)
+                drawRoundRect(WHITE.copy(alpha = 0.25f), Offset(0f, top), Size(size.width, thickness), corner)
+                drawRoundRect(WHITE.copy(alpha = 0.45f), Offset(0f, top), Size(size.width * loaded, thickness), corner)
+                segments.forEach { part ->
+                    val start = size.width * (part.startMs.toFloat() / duration).coerceIn(0f, 1f)
+                    val end = size.width * (part.endMs.toFloat() / duration).coerceIn(0f, 1f)
+                    drawRect(SEGMENT, Offset(start, top), Size((end - start).coerceAtLeast(2f), thickness))
                 }
-                .pointerInput(duration) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { at -> dragging = (at.x / size.width).coerceIn(0f, 1f) },
-                        onHorizontalDrag = { change, _ -> dragging = (change.position.x / size.width).coerceIn(0f, 1f) },
-                        onDragEnd = {
-                            dragging?.let { onSeek((it * duration).toLong()) }
-                            dragging = null
-                        },
-                        onDragCancel = { dragging = null },
-                    )
-                }
-                .drawBehind {
-                    val thickness = (if (active) 6.dp else 4.dp).toPx()
-                    val top = (size.height - thickness) / 2
-                    val corner = CornerRadius(thickness / 2)
-                    drawRoundRect(WHITE.copy(alpha = 0.25f), Offset(0f, top), Size(size.width, thickness), corner)
-                    drawRoundRect(WHITE.copy(alpha = 0.45f), Offset(0f, top), Size(size.width * loaded, thickness), corner)
-                    drawRoundRect(accent, Offset(0f, top), Size(size.width * shown, thickness), corner)
-                    drawCircle(accent, (if (active) 9.dp else 6.dp).toPx(), Offset(size.width * shown, size.height / 2))
-                },
-        )
-    }
+                drawRoundRect(accent, Offset(0f, top), Size(size.width * shown, thickness), corner)
+                drawCircle(accent, (if (active) 9.dp else 6.dp).toPx(), Offset(size.width * shown, size.height / 2))
+            },
+    )
 }
 
 /** A round control on the picture. */
@@ -190,6 +246,14 @@ fun RoundButton(icon: ImageVector, label: String, modifier: Modifier, size: Int,
     }
 }
 
+/** A small bare icon on the picture, for the controls along the edges. */
+@Composable
+private fun Glyph(icon: ImageVector, label: String, onClick: () -> Unit, on: Boolean = false) {
+    Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, label, tint = if (on) Blazix.colors.accent else WHITE, modifier = Modifier.size(22.dp))
+    }
+}
+
 @Composable
 private fun BoxScope.Problem(message: String, onRetry: () -> Unit) {
     Column(
@@ -203,6 +267,8 @@ private fun BoxScope.Problem(message: String, onRetry: () -> Unit) {
 }
 
 private val WHITE = Color(0xFFF7F4EF)
-private const val JUMP_SECONDS = 10L
+
+/** The parts viewers marked to skip, in a calm yellow that reads on any picture. */
+private val SEGMENT = Color(0xFFE8C547)
 private const val JUMP_SHOWN_MS = 650L
 private const val CONTROLS_SHOWN_MS = 3000L
