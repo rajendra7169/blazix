@@ -108,4 +108,19 @@ class VideoPagesTest {
         assertEquals(7, firstNumber("7 likes"))
         assertNull(firstNumber("no numbers"))
     }
+
+    @Test
+    fun readsChaptersInOrder() {
+        val answer = """
+        {"playerOverlays":{"playerOverlayRenderer":{"decoratedPlayerBarRenderer":{"decoratedPlayerBarRenderer":{"playerBar":{
+          "multiMarkersPlayerBarRenderer":{"markersMap":[{"key":"DESCRIPTION_CHAPTERS","value":{"chapters":[
+            {"chapterRenderer":{"title":{"simpleText":"Second part"},"timeRangeStartMillis":95000,
+              "thumbnail":{"thumbnails":[{"url":"https://img.example/c2","width":168,"height":94}]}}},
+            {"chapterRenderer":{"title":{"simpleText":"Opening"},"timeRangeStartMillis":0}}
+          ]}}]}}}}}}}
+        """
+        val chapters = readChapters(Json.parseToJsonElement(answer))
+        assertEquals(listOf(Chapter("Opening", 0, null), Chapter("Second part", 95_000, "https://img.example/c2")), chapters)
+        assertEquals(emptyList(), readChapters(Json.parseToJsonElement("{}")))
+    }
 }
