@@ -37,6 +37,8 @@ import com.blazify.video.ui.blocks.ProblemState
 import com.blazify.video.ui.blocks.ShelfHeader
 import com.blazify.video.ui.blocks.Wordmark
 import com.blazify.video.ui.blocks.feed
+import com.blazify.video.ui.blocks.pagedFeed
+import com.blazify.video.ui.blocks.rememberPaged
 import com.blazify.video.ui.blocks.rememberLoad
 import com.blazify.video.ui.blocks.riseIn
 import com.blazify.video.ui.blocks.shelfPreviewSize
@@ -67,7 +69,17 @@ fun HomeScreen(navigator: Navigator) {
     // Built once from the library as it was when Home opened, so liking a video doesn't reshuffle the page.
     var snapshot by rememberKept("library") { mutableStateOf(services.library.current) }
     var refreshing by remember { mutableStateOf(false) }
+    var subscriptions by rememberKept("subscriptions") { mutableStateOf(false) }
+    var round by rememberKept("round") { mutableStateOf(0) }
     val signedIn = rememberAccount() != null
+    // Signed in, Home is the person's own endless feed, as in the service's app, or their subscriptions.
+    val own = signedIn && topic == null
+    val feed = rememberPaged(
+        "feed",
+        "$subscriptions|$round|$own",
+        first = { if (!own) null else if (subscriptions) services.engine.home.subscriptions() else services.engine.home.recommended() },
+        more = { services.engine.home.more(it) },
+    )
     val shelves = rememberLoad("shelves", "$topic|$signedIn") {
         val chosen = topic
         if (chosen == null) {
@@ -79,15 +91,15 @@ fun HomeScreen(navigator: Navigator) {
     val layout = Blazix.appearance.cards
     val prefs = rememberPreferences()
     // The first videos are looked up ahead, so tapping one starts at once.
-    LaunchedEffect(shelves.state) {
-        val ready = shelves.state as? Load.Ready ?: return@LaunchedEffect
-        ready.value.flatMap { it.items }.filterIsInstance<Item.Video>().filter { !it.isShort }.take(PREFETCH)
+    LaunchedEffect(shelves.state, feed.items.size > 0) {
+        val ready = (shelves.state as? Load.Ready)?.value?.flatMap { it.items }.orEmpty()
+        (if (own) feed.items else ready).filterIsInstance<Item.Video>().filter { !it.isShort }.take(PREFETCH)
             .forEach { services.playback.prefetch(it.id.value) }
     }
     val list = rememberKept("list", topic) { LazyListState() }
 
     val preview = rememberPreview(list, navigator)
-    LaunchedEffect(shelves.state) { if (shelves.state !is Load.Loading) refreshing = false }
+    LaunchedEffect(shelves.state, feed.loading) { if (shelves.state !is Load.Loading && !feed.loading) refreshing = false }
     CompositionLocalProvider(LocalPreview provides preview) {
     // Pulling Home down builds it again, from what the person did since.
     PullToRefreshBox(
@@ -95,7 +107,7 @@ fun HomeScreen(navigator: Navigator) {
         onRefresh = {
             refreshing = true
             snapshot = services.library.current
-            shelves.retry()
+            if (own) round++ else shelves.retry()
         },
         modifier = Modifier.fillMaxSize(),
     ) {
@@ -115,19 +127,37 @@ fun HomeScreen(navigator: Navigator) {
         }
         item("chips") {
             LazyRow(Modifier.riseIn(1), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { Chip("All", topic == null, { if (topic == null) shelves.retry() else topic = null }) }
-                items(Topic.entries) { each -> Chip(each.title, topic == each, { topic = each }) }
+                item {
+                    Chip("All", topic == null && !subscriptions, {
+                        if (topic == null && !subscriptions) {
+                            if (own) round++ else shelves.retry()
+                        }
+                        topic = null
+                        subscriptions = false
+                    })
+                }
+                if (signedIn) {
+                    item { Chip("Subscriptions", subscriptions && topic == null, { topic = null; subscriptions = true }) }
+                }
+                items(Topic.entries) { each -> Chip(each.title, topic == each, { topic = each; subscriptions = false }) }
             }
         }
-        if (topic == null && library.unfinished.isNotEmpty()) {
+        if (topic == null && !subscriptions && library.unfinished.isNotEmpty()) {
             item("continue") {
                 ContinueRail(library.unfinished.take(12), { saved -> saved.toItem()?.let(navigator::open) }, Modifier.riseIn(2))
             }
         }
-        when (val state = shelves.state) {
-            Load.Loading -> item("loading") { FeedSkeleton() }
-            Load.Failed -> item("failed") { ProblemState(onRetry = shelves::retry) }
-            is Load.Ready -> shelves(state.value, layout, navigator, prefs.shortsInFeeds)
+        if (own) {
+            item("feed-title") {
+                ShelfHeader(if (subscriptions) "Your subscriptions" else "Your YouTube", if (subscriptions) "Latest uploads" else "Recommended for you", Modifier.padding(top = 4.dp))
+            }
+            pagedFeed(feed, layout, navigator::open, keyPrefix = "feed:", withShorts = prefs.shortsInFeeds)
+        } else {
+            when (val state = shelves.state) {
+                Load.Loading -> item("loading") { FeedSkeleton() }
+                Load.Failed -> item("failed") { ProblemState(onRetry = shelves::retry) }
+                is Load.Ready -> shelves(state.value, layout, navigator, prefs.shortsInFeeds)
+            }
         }
     }
     }
