@@ -6,6 +6,14 @@ import com.blazify.video.core.video.Image
 /** One thing in a list the app shows: a search result, a channel's upload, a related video. */
 sealed interface Item {
 
+    /** Tells items apart: the same video on two pages has the same key. */
+    val key: String
+        get() = when (this) {
+            is Video -> "v:${id.value}"
+            is Channel -> "c:$id"
+            is Playlist -> "p:$id"
+        }
+
     data class Video(
         val id: VideoId,
         val title: String,

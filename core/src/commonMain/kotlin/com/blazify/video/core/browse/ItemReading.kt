@@ -191,11 +191,7 @@ internal fun readNextKey(entry: JsonElement?): String? =
     entry.str("continuationItemRenderer", "continuationEndpoint", "continuationCommand", "token")
         ?: entry.str("continuationItemViewModel", "continuationCommand", "innertubeCommand", "continuationCommand", "token")
 
-internal fun itemKey(item: Item) = when (item) {
-    is Item.Video -> "v:${item.id.value}"
-    is Item.Channel -> "c:${item.id}"
-    is Item.Playlist -> "p:${item.id}"
-}
+internal fun itemKey(item: Item) = item.key
 
 internal fun readImages(list: List<JsonElement>?): List<Image> = list.orEmpty()
     .mapNotNull { node ->
