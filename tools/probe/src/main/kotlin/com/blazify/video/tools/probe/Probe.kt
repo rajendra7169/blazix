@@ -72,6 +72,7 @@ fun main(args: Array<String>) = runBlocking {
     if (args.firstOrNull() == "subs") return@runBlocking subs(args.drop(1))
     if (args.firstOrNull() == "storyboard") return@runBlocking storyboard(args.getOrNull(1).orEmpty())
     if (args.firstOrNull() == "through") return@runBlocking through(args.getOrNull(1).orEmpty(), args.getOrNull(2).orEmpty())
+    if (args.firstOrNull() == "hls") return@runBlocking hls(args.getOrNull(1).orEmpty())
     val id = args.firstOrNull()?.let(VideoId::fromLink) ?: run {
         System.err.println("Give a video link or id.")
         exitProcess(2)
@@ -107,6 +108,8 @@ fun main(args: Array<String>) = runBlocking {
                         (if (info.hlsManifestUrl != null) ", HLS" else "") +
                         (if (info.adaptiveProtocolUrl != null) ", adaptive protocol" else ""),
                 )
+                val tracks = streams.mapNotNull { it.audioTrack }.distinctBy { it.id }
+                if (tracks.isNotEmpty()) println("             audio tracks ${tracks.size}: ${tracks.joinToString { it.name ?: it.id.orEmpty() }.take(160)}")
                 for (kind in listOf(StreamKind.VIDEO, StreamKind.AUDIO)) {
                     val best = streams
                         .filter { it.kind == kind && it.link is StreamLink.Plain }
@@ -194,10 +197,32 @@ private suspend fun through(doorKey: String, link: String) {
         when (val result = resolver.resolve(id, PlaybackWish())) {
             is Resolution.Playable -> {
                 println("playable through ${result.door.key} in ${System.currentTimeMillis() - started} ms, whole file: ${result.wholeFile}")
-                result.choice.streams().forEach { println("  itag ${it.itag} ${it.height?.let { h -> "${h}p " }.orEmpty()}${it.codecs.joinToString()}") }
+                val check = StreamCheck(http)
+                result.choice.streams().forEach { stream ->
+                    println("  itag ${stream.itag} ${stream.height?.let { h -> "${h}p " }.orEmpty()}${stream.codecs.joinToString()}, ${stream.sizeBytes ?: "-"} bytes")
+                    // How far into the file its link still answers.
+                    val url = (stream.link as? StreamLink.Plain)?.url ?: return@forEach
+                    val size = stream.sizeBytes ?: return@forEach
+                    for (part in listOf(0.0, 0.05, 0.1, 0.2, 0.3, 0.5, 0.9)) {
+                        println("    from ${(part * 100).toInt()}%: ${check.check(url, result.userAgent, fromByte = (size * part).toLong())}")
+                    }
+                }
             }
             else -> println(result)
         }
+    }
+    http.close()
+}
+
+/** Prints the live-style manifest address each door gives for a video, with the door's user agent. */
+private suspend fun hls(link: String) {
+    val id = VideoId.fromLink(link) ?: return println("Give a video link or id.")
+    val http = Http()
+    val service = PlayerService(http)
+    val visitor = Visitor(http).id()
+    for (door in ClientProfiles.defaults.profiles) {
+        val info = (service.fetch(id, door, visitorData = visitor) as? PlayerResult.Answered)?.info ?: continue
+        info.hlsManifestUrl?.let { println("${door.key}\t${door.userAgent}\t$it") }
     }
     http.close()
 }
