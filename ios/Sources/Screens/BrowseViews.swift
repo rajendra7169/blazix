@@ -3,97 +3,6 @@ import SwiftUI
 
 // The pages opened from a feed: a channel, a playlist, a topic, and all of one shelf.
 
-/// Tabs that hold something other than a list of videos, channels or playlists.
-private let unlistedTabs: Set<String> = ["Home", "Posts", "Community", "Search", "Store", "Membership"]
-
-struct ChannelView: View {
-    @EnvironmentObject private var library: LibraryModel
-    @Environment(\.colors) private var colors
-    let id: String
-    let name: String?
-    @State private var page: Loadable<ChannelPage> = .loading
-    @State private var tab: ChannelTab?
-
-    var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
-                switch page {
-                case .loading: FeedSkeleton()
-                case .failed: ProblemView { Task { await load() } }
-                case .ready(let channel): content(channel)
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 32)
-        }
-        .background(colors.ground)
-        .navigationTitle(page.value?.name ?? name ?? "")
-        .navigationBarTitleDisplayMode(.inline)
-        .task { if page.value == nil { await load() } }
-    }
-
-    @ViewBuilder private func content(_ channel: ChannelPage) -> some View {
-        if let banner = channel.banner.first, let url = URL(string: banner.url) {
-            Thumbnail(url: url, radius: Corners.small).aspectRatio(6.2, contentMode: .fit)
-        }
-        HStack(spacing: 14) {
-            ZStack {
-                Initial(name: channel.name)
-                RemotePicture(url: channel.avatar.first.flatMap { URL(string: $0.url) }, points: 72)
-                    .clipShape(Circle())
-            }
-            .frame(width: 72, height: 72)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(channel.name).font(TextStyle.heading).foregroundStyle(colors.text).lineLimit(2)
-                Text([channel.handle, channel.subscribersText, channel.videosText].compactMap { $0 }.joined(separator: " · "))
-                    .font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(2)
-            }
-        }
-        let followed = library.state.isSubscribed(channelId: channel.id)
-        ActionPill(symbol: followed ? "checkmark" : "heart", label: followed ? "Following" : "Follow", on: followed) {
-            library.store.toggleSubscription(channel: SavedChannel(id: channel.id, name: channel.name, picture: channel.avatar.first?.url, at: 0))
-        }
-        if let about = channel.description_, !about.isEmpty {
-            Text(about).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(3)
-        }
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                Chip(label: "Home", selected: tab == nil) { tab = nil }
-                ForEach(channel.tabs.filter { !unlistedTabs.contains($0.title) }, id: \.title) { each in
-                    Chip(label: each.title, selected: tab == each) { tab = each }
-                }
-            }
-        }
-        ChannelTabFeed(channel: channel, tab: tab).id(tab?.title ?? "Home")
-    }
-
-    private func load() async {
-        page = .loading
-        page = ((try? await Services.engine.channels.get(id: id)) ?? nil).map { .ready($0) } ?? .failed
-    }
-}
-
-/// The items on one of a channel's tabs, page after page.
-private struct ChannelTabFeed: View {
-    @StateObject private var model: PagedModel
-
-    init(channel: ChannelPage, tab: ChannelTab?) {
-        let id = channel.id
-        let opening = channel.opening
-        _model = StateObject(wrappedValue: PagedModel(
-            first: {
-                guard let tab else { return opening }
-                return (try? await Services.engine.channels.tab(id: id, tab: tab)) ?? nil
-            },
-            more: { next in (try? await Services.engine.channels.more(next: next)) ?? nil }
-        ))
-    }
-
-    var body: some View {
-        PagedFeed(model: model)
-    }
-}
-
 struct PlaylistView: View {
     @EnvironmentObject private var sheet: PlayerSheetModel
     @EnvironmentObject private var library: LibraryModel
@@ -108,20 +17,21 @@ struct PlaylistView: View {
     )
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
-                switch page {
-                case .loading: FeedSkeleton()
-                case .failed: ProblemView { Task { await load() } }
-                case .ready(let playlist): content(playlist)
+        VStack(spacing: 0) {
+            ScreenHeader(page.value?.title ?? title ?? "")
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 16) {
+                    switch page {
+                    case .loading: FeedSkeleton()
+                    case .failed: ProblemView { Task { await load() } }
+                    case .ready(let playlist): content(playlist)
+                    }
                 }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 32)
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 32)
         }
         .background(colors.ground)
-        .navigationTitle(page.value?.title ?? title ?? "")
-        .navigationBarTitleDisplayMode(.inline)
         .task { if page.value == nil { await load() } }
     }
 
@@ -164,20 +74,21 @@ struct TopicView: View {
     @State private var shelves: Loadable<[HomeShelf]> = .loading
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 18) {
-                switch shelves {
-                case .loading: FeedSkeleton()
-                case .failed: ProblemView { Task { await load() } }
-                case .ready(let list): ShelvesView(shelves: list)
+        VStack(spacing: 0) {
+            ScreenHeader(topic.title)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 18) {
+                    switch shelves {
+                    case .loading: FeedSkeleton()
+                    case .failed: ProblemView { Task { await load() } }
+                    case .ready(let list): ShelvesView(shelves: list)
+                    }
                 }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 32)
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 32)
         }
         .background(colors.ground)
-        .navigationTitle(topic.title)
-        .navigationBarTitleDisplayMode(.inline)
         .task { if shelves.value == nil { await load() } }
     }
 
@@ -198,18 +109,19 @@ struct ShelfView: View {
     let shelf: ShelfData
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if let reason = shelf.reason {
-                    Text(reason).font(TextStyle.caption).foregroundStyle(colors.muted)
+        VStack(spacing: 0) {
+            ScreenHeader(shelf.title)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if let reason = shelf.reason {
+                        Text(reason).font(TextStyle.caption).foregroundStyle(colors.muted)
+                    }
+                    FeedView(items: shelf.items)
                 }
-                FeedView(items: shelf.items)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 32)
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 32)
         }
         .background(colors.ground)
-        .navigationTitle(shelf.title)
-        .navigationBarTitleDisplayMode(.inline)
     }
 }

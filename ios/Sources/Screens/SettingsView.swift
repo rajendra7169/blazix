@@ -26,6 +26,8 @@ struct SettingsView: View {
 
     var body: some View {
         let current = prefs.current
+        VStack(spacing: 0) {
+        ScreenHeader("Settings")
         List {
             Section("Playing") {
                 toggle("Autoplay", "Play the next video when one ends", current.autoplay) { on in prefs.update { $0.with(autoplay: on) } }
@@ -79,17 +81,18 @@ struct SettingsView: View {
             }
         }
         .scrollContentBackground(.hidden)
+        }
         .background(colors.ground)
         .tint(colors.accent)
-        .navigationTitle("Settings")
-        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $blocking) { BlockedWordsSheet() }
-        .alert(clearing == "history" ? "Clear history?" : "Clear searches?", isPresented: Binding(get: { clearing != nil }, set: { if !$0 { clearing = nil } })) {
-            Button("Clear", role: .destructive) {
-                if clearing == "history" { library.store.clearHistory() } else { library.store.clearSearches() }
-                clearing = nil
-            }
-            Button("Cancel", role: .cancel) { clearing = nil }
+        .confirmDialog(
+            clearing == "history" ? "Clear history?" : "Clear searches?",
+            isPresented: Binding(get: { clearing != nil }, set: { if !$0 { clearing = nil } }),
+            message: clearing == "history" ? "Everything you watched goes, along with where you stopped." : "Your recent searches go.",
+            confirm: "Clear"
+        ) {
+            if clearing == "history" { library.store.clearHistory() } else { library.store.clearSearches() }
+            clearing = nil
         }
     }
 
@@ -119,7 +122,8 @@ private struct BlockedWordsSheet: View {
 
     var body: some View {
         let words = prefs.current.blockedWords
-        NavigationStack {
+        VStack(spacing: 0) {
+            SheetHeader("Blocked words")
             List {
                 Section {
                     HStack {
@@ -141,11 +145,9 @@ private struct BlockedWordsSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(colors.ground)
-            .tint(colors.accent)
-            .navigationTitle("Blocked words")
-            .navigationBarTitleDisplayMode(.inline)
         }
+        .background(colors.ground)
+        .tint(colors.accent)
         .presentationDetents([.medium, .large])
     }
 

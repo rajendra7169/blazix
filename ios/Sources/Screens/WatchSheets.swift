@@ -325,8 +325,8 @@ struct DownloadSheet: View {
     }
 }
 
-/// The player's own settings for what is playing now: quality, speed,
-/// captions, repeat, the sleep timer and autoplay.
+/// The player's own settings for what is playing now: quality, speed, captions, repeat, the sleep
+/// timer and autoplay, laid out as on Android: rows that open their choices in place, with a way back.
 struct PlayerSettingsSheet: View {
     @EnvironmentObject private var playback: PlaybackModel
     @EnvironmentObject private var sheet: PlayerSheetModel
@@ -334,83 +334,115 @@ struct PlayerSettingsSheet: View {
     @Environment(\.colors) private var colors
     @Environment(\.dismiss) private var dismiss
 
+    private enum Page { case main, quality, speed, sleep }
+    @State private var page: Page = .main
+
     private let speeds: [Float] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
     private let timers: [SleepTimer] = [.off, SleepTimer(minutes: 15), SleepTimer(minutes: 30), SleepTimer(minutes: 45), SleepTimer(minutes: 60), SleepTimer(minutes: nil, atEnd: true)]
 
     var body: some View {
-        NavigationStack {
-            List {
-                NavigationLink {
-                    choices("Quality") {
-                        pick("Auto", chosen: !playback.qualityPicked) { playback.setQuality(nil) }
-                        ForEach(playback.qualities, id: \.self) { height in
-                            pick("\(height)p", chosen: playback.qualityPicked && playback.quality == height) { playback.setQuality(height) }
-                        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                switch page {
+                case .main:
+                    choiceRow("Quality", playback.quality.map { playback.qualityPicked ? "\($0)p" : "Auto · \($0)p" } ?? "Auto") { page = .quality }
+                    choiceRow("Speed", speedText(playback.speed)) { page = .speed }
+                    ToggleRow(title: "Captions", help: nil, isOn: $sheet.captions)
+                    ToggleRow(title: "Repeat", help: "Play this video again when it ends", isOn: Binding(get: { sheet.looping }, set: { on in
+                        sheet.looping = on
+                        playback.setLooping(on)
+                    }))
+                    choiceRow("Sleep timer", sheet.sleep.label) { page = .sleep }
+                    ToggleRow(title: "Autoplay", help: "Play the next video when this one ends", isOn: Binding(get: { prefs.current.autoplay }, set: { on in
+                        prefs.update { $0.with(autoplay: on) }
+                    }))
+                case .quality:
+                    header("Quality")
+                    pick("Auto", help: "Follows your settings for Wi-Fi and mobile data", chosen: !playback.qualityPicked) { playback.setQuality(nil) }
+                    ForEach(playback.qualities, id: \.self) { height in
+                        pick("\(height)p", help: qualityName(height), chosen: playback.qualityPicked && playback.quality == height) { playback.setQuality(height) }
                     }
-                } label: {
-                    row("Quality", playback.quality.map { playback.qualityPicked ? "\($0)p" : "Auto · \($0)p" } ?? "Auto")
-                }
-                NavigationLink {
-                    choices("Speed") {
-                        ForEach(speeds, id: \.self) { speed in
-                            pick(speedText(speed), chosen: playback.speed == speed) { playback.setSpeed(speed) }
-                        }
+                case .speed:
+                    header("Speed")
+                    ForEach(speeds, id: \.self) { speed in
+                        pick(speedText(speed), help: nil, chosen: playback.speed == speed) { playback.setSpeed(speed) }
                     }
-                } label: {
-                    row("Speed", speedText(playback.speed))
-                }
-                Toggle("Captions", isOn: $sheet.captions).tint(colors.accent)
-                Toggle("Repeat", isOn: Binding(get: { sheet.looping }, set: { on in
-                    sheet.looping = on
-                    playback.setLooping(on)
-                }))
-                .tint(colors.accent)
-                NavigationLink {
-                    choices("Sleep timer") {
-                        ForEach(Array(timers.enumerated()), id: \.offset) { _, timer in
-                            pick(timer.label, chosen: sheet.sleep == timer) { sheet.startSleep(timer) }
-                        }
+                case .sleep:
+                    header("Sleep timer")
+                    ForEach(Array(timers.enumerated()), id: \.offset) { _, timer in
+                        pick(timer.label, help: nil, chosen: sheet.sleep == timer) { sheet.startSleep(timer) }
                     }
-                } label: {
-                    row("Sleep timer", sheet.sleep.label)
                 }
-                Toggle("Autoplay", isOn: Binding(get: { prefs.current.autoplay }, set: { on in prefs.update { $0.with(autoplay: on) } }))
-                    .tint(colors.accent)
             }
-            .scrollContentBackground(.hidden)
-            .background(colors.surface)
-            .navigationTitle("Player")
-            .navigationBarTitleDisplayMode(.inline)
+            .padding(.vertical, 12)
         }
+        .background(colors.surface)
         .presentationDetents([.medium, .large])
         .presentationBackground(colors.surface)
+        .presentationDragIndicator(.visible)
     }
 
-    private func row(_ title: String, _ value: String) -> some View {
-        HStack {
-            Text(title)
-            Spacer()
-            Text(value).foregroundStyle(colors.accent)
+    /// A setting with its current choice, which opens the choices.
+    private func choiceRow(_ title: String, _ value: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Text(title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text)
+                Spacer(minLength: 0)
+                Text(value).font(TextStyle.label).foregroundStyle(colors.accent)
+                LineIcon(.forward, size: 16).foregroundStyle(colors.faint)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 15)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
     }
 
-    private func choices<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        List { content() }
-            .scrollContentBackground(.hidden)
-            .background(colors.surface)
-            .navigationTitle(title)
+    /// The way back from a list of choices, with its title.
+    private func header(_ title: String) -> some View {
+        Button { page = .main } label: {
+            HStack(spacing: 12) {
+                LineIcon(.back, size: 20).foregroundStyle(colors.text)
+                Text(title).font(TextStyle.heading).foregroundStyle(colors.text)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Back")
     }
 
-    private func pick(_ title: String, chosen: Bool, action: @escaping () -> Void) -> some View {
+    /// One choice, ticked when it is the one in use; picking it closes the sheet.
+    private func pick(_ title: String, help: String?, chosen: Bool, action: @escaping () -> Void) -> some View {
         Button {
             action()
             dismiss()
         } label: {
-            HStack {
-                Text(title).foregroundStyle(chosen ? colors.accent : colors.text)
-                Spacer()
-                if chosen { SwiftUI.Image(systemName: "checkmark").foregroundStyle(colors.accent) }
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(Typeface.sans(14, weight: 600)).foregroundStyle(chosen ? colors.accent : colors.text)
+                    if let help { Text(help).font(TextStyle.caption).foregroundStyle(colors.muted) }
+                }
+                Spacer(minLength: 0)
+                if chosen { LineIcon(.check, size: 20).foregroundStyle(colors.accent) }
             }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 13)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// What a height is called, as on Android.
+    private func qualityName(_ height: Int) -> String? {
+        switch height {
+        case 2160...: return "4K"
+        case 1440...: return "2K"
+        case 1080...: return "Full HD"
+        case 720...: return "HD"
+        default: return nil
         }
     }
 }

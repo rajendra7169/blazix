@@ -8,6 +8,7 @@ struct AccountView: View {
     @EnvironmentObject private var library: LibraryModel
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
+    @Environment(\.dismiss) private var dismiss
     @State private var leaving = false
     @State private var syncing = "Your subscriptions, liked videos, Watch later, history and playlists from YouTube join the ones on this phone. It happens each time the app opens."
     @State private var busy = false
@@ -63,18 +64,13 @@ struct AccountView: View {
             .padding(.bottom, 32)
         }
         .background(colors.ground)
-        .navigationTitle("Account")
-        .navigationBarTitleDisplayMode(.inline)
         .task(id: account.account?.cookies) {
             if let signedIn = account.account, signedIn.name == nil {
                 _ = try? await Services.engine.describeAccount()
             }
         }
-        .alert("Sign out?", isPresented: $leaving) {
-            Button("Sign out", role: .destructive) { account.signOut() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Home goes back to what this phone knows. Your history, likes and playlists stay.")
+        .confirmDialog("Sign out?", isPresented: $leaving, message: "Home goes back to what this phone knows. Your history, likes and playlists stay.", confirm: "Sign out") {
+            account.signOut()
         }
     }
 
@@ -91,6 +87,10 @@ struct AccountView: View {
             Avatar(account: account.account, size: 96)
                 .padding(4)
                 .background(colors.ground, in: Circle())
+        }
+        // The way back sits on the banner, white, as on Android.
+        .overlay(alignment: .topLeading) {
+            IconButton(.back, label: "Back", tint: .white) { dismiss() }.padding(8)
         }
     }
 
@@ -146,8 +146,9 @@ struct SignInView: View {
                 }
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            ScreenHeader("Sign in").background(colors.ground)
+        }
         .background(colors.ground)
-        .navigationTitle("Sign in")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }

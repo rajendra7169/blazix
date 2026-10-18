@@ -87,10 +87,8 @@ struct LibraryView: View {
             .padding(.bottom, 32)
         }
         .background(colors.ground)
-        .alert("New playlist", isPresented: $naming) {
-            TextField("Name", text: $newName)
-            Button("Create") { open(.myPlaylist(library.store.createPlaylist(name: newName, first: nil))) }
-            Button("Cancel", role: .cancel) {}
+        .nameDialog("New playlist", isPresented: $naming, initial: "", confirm: "Create") { name in
+            open(.myPlaylist(library.store.createPlaylist(name: name, first: nil)))
         }
     }
 }
@@ -136,25 +134,25 @@ struct SavedListView: View {
 
     var body: some View {
         let list = savedItems(library.state, kind)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if list.isEmpty {
-                    EmptyStateView(symbol: savedSymbol(kind), title: emptyTitle, help: emptyHelp)
-                } else {
-                    FeedView(items: list)
+        VStack(spacing: 0) {
+            ScreenHeader(kind.rawValue) {
+                if kind == .history && !list.isEmpty {
+                    HeaderTextButton("Clear") { library.store.clearHistory() }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 32)
-        }
-        .background(colors.ground)
-        .navigationTitle(kind.rawValue)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if kind == .history && !list.isEmpty {
-                Button("Clear") { library.store.clearHistory() }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if list.isEmpty {
+                        EmptyStateView(symbol: savedSymbol(kind), title: emptyTitle, help: emptyHelp)
+                    } else {
+                        FeedView(items: list)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 32)
             }
         }
+        .background(colors.ground)
     }
 
     private var emptyTitle: String {
@@ -240,14 +238,14 @@ struct OfflineView: View {
             .padding(.bottom, 32)
         }
         .background(colors.ground)
-        .alert("Remove this download?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
-            Button("Remove", role: .destructive) {
-                if let item = removing { downloads.downloads.remove(id: item.id) }
-                removing = nil
-            }
-            Button("Cancel", role: .cancel) { removing = nil }
-        } message: {
-            Text("It goes from this phone. You can download it again any time.")
+        .confirmDialog(
+            "Remove this download?",
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            message: removing.map { "\"\($0.title)\" goes from this phone. You can download it again any time." } ?? "",
+            confirm: "Remove"
+        ) {
+            if let item = removing { downloads.downloads.remove(id: item.id) }
+            removing = nil
         }
     }
 
@@ -305,6 +303,12 @@ struct MyPlaylistView: View {
 
     var body: some View {
         let playlist = library.state.myPlaylist(id: id)
+        VStack(spacing: 0) {
+        ScreenHeader(playlist?.name ?? "Playlist") {
+            if let playlist, !playlist.videos.isEmpty {
+                HeaderTextButton(editing ? "Done" : "Edit") { editing.toggle() }
+            }
+        }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 if let playlist {
@@ -327,10 +331,9 @@ struct MyPlaylistView: View {
                         ForEach(playlist.videos, id: \.id) { saved in
                             HStack {
                                 if let item = saved.toItem() { VideoRow(video: VideoData(item)) }
-                                Button { library.store.removeFromPlaylist(id: id, videoId: saved.id) } label: {
-                                    SwiftUI.Image(systemName: "xmark").foregroundStyle(colors.muted).frame(width: 44, height: 44)
+                                IconButton(.close, label: "Take out of this playlist", tint: colors.muted) {
+                                    library.store.removeFromPlaylist(id: id, videoId: saved.id)
                                 }
-                                .accessibilityLabel("Take out of this playlist")
                             }
                         }
                     } else {
@@ -343,27 +346,14 @@ struct MyPlaylistView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
         }
+        }
         .background(colors.ground)
-        .navigationTitle(playlist?.name ?? "Playlist")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if let playlist, !playlist.videos.isEmpty {
-                Button(editing ? "Done" : "Edit") { editing.toggle() }
-            }
+        .nameDialog("Rename playlist", isPresented: $renaming, initial: newName, confirm: "Save") { name in
+            library.store.renamePlaylist(id: id, name: name)
         }
-        .alert("Rename playlist", isPresented: $renaming) {
-            TextField("Name", text: $newName)
-            Button("Save") { library.store.renamePlaylist(id: id, name: newName) }
-            Button("Cancel", role: .cancel) {}
-        }
-        .alert("Delete this playlist?", isPresented: $deleting) {
-            Button("Delete", role: .destructive) {
-                library.store.deletePlaylist(id: id)
-                dismiss()
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("The videos stay on the service; only this list goes.")
+        .confirmDialog("Delete this playlist?", isPresented: $deleting, message: "The videos stay on the service; only this list goes.", confirm: "Delete") {
+            library.store.deletePlaylist(id: id)
+            dismiss()
         }
     }
 }

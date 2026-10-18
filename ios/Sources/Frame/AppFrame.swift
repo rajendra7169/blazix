@@ -15,14 +15,14 @@ enum AppTab: CaseIterable, Hashable {
         }
     }
 
-    /// Apple's own symbols, which iPhone users already know.
-    var symbol: String {
+    /// The same line icons as on Android.
+    var glyph: Glyph {
         switch self {
-        case .home: "house"
-        case .shorts: "play.square.stack"
-        case .explore: "safari"
-        case .offline: "arrow.down.to.line"
-        case .library: "books.vertical"
+        case .home: .home
+        case .shorts: .shorts
+        case .explore: .explore
+        case .offline: .offline
+        case .library: .library
         }
     }
 }
@@ -51,7 +51,8 @@ struct AppFrame: View {
                         NavigationStack(path: path(each)) {
                             TabRoot(tab: each) { tab = $0 }
                                 .toolbar(.hidden, for: .navigationBar)
-                                .navigationDestination(for: Route.self) { RouteView(route: $0) }
+                                // Every screen opened on top draws its own header, as on Android, in place of the system's bar.
+                                .navigationDestination(for: Route.self) { RouteView(route: $0).toolbar(.hidden, for: .navigationBar) }
                         }
                         .environment(\.open, OpenAction { route in open(route, in: each) })
                         .environment(\.tabShowing, showing)
@@ -81,11 +82,13 @@ struct AppFrame: View {
             if Services.engine.signedIn { _ = try? await Services.engine.syncAccount(library: library.store) }
         }
         .task { await countWatchTime() }
-        .alert("Time for a break?", isPresented: $breakDue) {
-            Button("Keep watching") { playback.play() }
-            Button("Not now", role: .cancel) {}
-        } message: {
-            Text("You've been watching for \(prefs.current.breakMinutes) minutes. The video is paused for now.")
+        .confirmDialog(
+            "Time for a break?",
+            isPresented: $breakDue,
+            message: "You've been watching for \(prefs.current.breakMinutes) minutes. The video is paused for now.",
+            confirm: "Keep watching"
+        ) {
+            playback.play()
         }
     }
 
@@ -189,8 +192,7 @@ struct BottomBar: View {
                                         .frame(width: 56, height: 30)
                                         .matchedGeometryEffect(id: "pill", in: pill)
                                 }
-                                SwiftUI.Image(systemName: tab.symbol)
-                                    .font(.system(size: 19, weight: .medium))
+                                LineIcon(tab.glyph, size: 22)
                             }
                             .frame(height: 30)
                             Text(tab.title).font(Typeface.sans(11, weight: chosen ? 600 : 400))

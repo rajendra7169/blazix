@@ -45,10 +45,8 @@ struct SaveSheet: View {
         .background(colors.surface)
         .presentationDetents([.medium, .large])
         .presentationBackground(colors.surface)
-        .alert("New playlist", isPresented: $naming) {
-            TextField("Name", text: $name)
-            Button("Create") { _ = library.store.createPlaylist(name: name, first: video) }
-            Button("Cancel", role: .cancel) {}
+        .nameDialog("New playlist", isPresented: $naming, initial: "", confirm: "Create") { name in
+            _ = library.store.createPlaylist(name: name, first: video)
         }
     }
 

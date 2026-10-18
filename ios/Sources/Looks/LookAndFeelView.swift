@@ -37,6 +37,8 @@ struct LookAndFeelView: View {
             }
             .padding(20)
         }
+        // The way back, as on every screen opened from another; the title is the big one below.
+        .safeAreaInset(edge: .top, spacing: 0) { ScreenHeader("").background(colors.ground) }
         .background(colors.ground)
     }
 }
