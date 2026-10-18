@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -25,6 +26,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -34,10 +41,11 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.blazify.video.core.account.Account
 import com.blazify.video.ui.blocks.ConfirmDialog
-import com.blazify.video.ui.blocks.pressScale
-import com.blazify.video.ui.blocks.rememberPress
+import com.blazify.video.ui.blocks.IconButton
 import com.blazify.video.ui.blocks.PrimaryButton
 import com.blazify.video.ui.blocks.ScreenHeader
+import com.blazify.video.ui.blocks.pressScale
+import com.blazify.video.ui.blocks.rememberPress
 import com.blazify.video.ui.blocks.riseIn
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Screen
@@ -66,20 +74,12 @@ fun AccountScreen(navigator: Navigator) {
         if (account != null && account.name == null) services.engine.describeAccount()
     }
 
-    Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Account", { navigator.back() })
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        ProfileHeader(account, onBack = { navigator.back() })
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 32.dp),
+            Modifier.padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            Column(Modifier.fillMaxWidth().riseIn(0), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Avatar(account, 88)
-                Text(account?.name ?: if (account != null) "Signed in" else "You", style = Blazix.type.heading)
-                Text(
-                    account?.handle ?: if (account != null) "Your YouTube account" else "Not signed in",
-                    style = Blazix.type.caption,
-                )
-            }
             Row(Modifier.fillMaxWidth().riseIn(1), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Stat("${library.history.size}", "watched", Modifier.weight(1f))
                 Stat("${library.liked.size}", "liked", Modifier.weight(1f))
@@ -149,6 +149,59 @@ private fun syncText(state: Sync) = when (state) {
     Sync.Done -> "Done. Your YouTube library is on this device too."
     Sync.Failed -> "YouTube didn't answer. Try again in a moment."
 }
+
+/**
+ * The top of the profile: a banner in a gradient made from the accent, soft
+ * shapes over it, and the person's picture overlapping its lower edge, with
+ * their name and handle under it.
+ */
+@Composable
+private fun ProfileHeader(account: Account?, onBack: () -> Unit) {
+    val colors = Blazix.colors
+    val second = lerp(colors.accent, BANNER_SHIFT, 0.5f)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().height(BANNER + AVATAR / 2)) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(BANNER)
+                    .clipToBounds()
+                    .background(Brush.linearGradient(listOf(colors.accent, second)))
+                    .drawBehind {
+                        drawCircle(Color.White.copy(alpha = 0.12f), size.minDimension * 0.55f, Offset(size.width * 0.9f, size.height * 0.1f))
+                        drawCircle(Color.White.copy(alpha = 0.08f), size.minDimension * 0.4f, Offset(size.width * 0.12f, size.height * 0.95f))
+                    },
+            )
+            // A soft fade from the banner into the page.
+            Box(Modifier.fillMaxWidth().height(BANNER).background(Brush.verticalGradient(listOf(Color.Transparent, colors.ground.copy(alpha = 0.35f)))))
+            Box(Modifier.padding(8.dp)) {
+                IconButton(BlazixIcons.Back, "Back", onBack, tint = Color.White)
+            }
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .size(AVATAR + 8.dp)
+                    .clip(CircleShape)
+                    .background(colors.ground),
+                contentAlignment = Alignment.Center,
+            ) {
+                Avatar(account, AVATAR.value.toInt())
+            }
+        }
+        Text(account?.name ?: if (account != null) "Signed in" else "You", style = Blazix.type.heading, modifier = Modifier.padding(top = 10.dp).riseIn(0))
+        Text(
+            account?.handle ?: if (account != null) "Your YouTube account" else "Not signed in",
+            style = Blazix.type.caption,
+            modifier = Modifier.riseIn(0),
+        )
+    }
+}
+
+private val BANNER = 150.dp
+private val AVATAR = 96.dp
+
+/** The second colour of the banner's gradient, mixed with the accent. */
+private val BANNER_SHIFT = Color(0xFF6B4BFF)
 
 /** The service's own sign-in page, full screen. Once the person is in, it returns to Account. */
 @Composable
