@@ -74,6 +74,9 @@ interface Playback {
     /** Silences it, as previews in feeds are. */
     fun setMuted(muted: Boolean)
 
+    /** Plays the sound at [level] of its usual loudness, 1 for all of it: the sleep timer fades out with it. */
+    fun setFade(level: Float) {}
+
     /** Plays at [height] from now on, keeping its place; null goes back to what the settings say. */
     fun setQuality(height: Int?)
 

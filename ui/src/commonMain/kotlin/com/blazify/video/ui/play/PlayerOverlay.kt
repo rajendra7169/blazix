@@ -180,9 +180,19 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
     val upNext = coming?.let { UpNextCard(it, left, onPlay = { sheet.advance() }, onCancel = { dismissed = true }) }
     LaunchedEffect(sheet.sleepStarts) {
         val minutes = sheet.sleep.minutes ?: return@LaunchedEffect
-        delay(minutes * 60_000L)
-        playback.pause()
-        sheet.slept()
+        delay((minutes * 60_000L - SLEEP_FADE_MS).coerceAtLeast(0))
+        // The sound fades out over the last half minute instead of stopping all at once, and comes
+        // back at full loudness for the next play, or when the timer is changed or turned off.
+        try {
+            for (step in 1..SLEEP_FADE_STEPS) {
+                playback.setFade(1f - step.toFloat() / (SLEEP_FADE_STEPS + 1))
+                delay(SLEEP_FADE_MS / SLEEP_FADE_STEPS)
+            }
+            playback.pause()
+            sheet.slept()
+        } finally {
+            playback.setFade(1f)
+        }
     }
 
     // The parts viewers marked as sponsors, skipped once each as they come up.
@@ -547,3 +557,7 @@ private fun resumeAt(saved: SavedVideo): Long {
 
 private const val HOUR_MS = 3_600_000L
 private const val DAY_MS = 24 * HOUR_MS
+
+/** How long the sleep timer takes to fade the sound out at its end, and in how many steps. */
+private const val SLEEP_FADE_MS = 30_000L
+private const val SLEEP_FADE_STEPS = 30
