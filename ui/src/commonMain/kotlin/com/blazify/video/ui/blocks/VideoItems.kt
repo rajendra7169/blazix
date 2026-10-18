@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -57,7 +58,7 @@ fun VideoCard(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
         }
         Row(Modifier.padding(horizontal = if (edgeToEdge) Gutter else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             // A channel's own page lists its videos without saying whose they are, so no picture for them.
-            if (video.channelName != null) Initial(video.channelName, Modifier.size(36.dp))
+            if (video.channelName != null) Initial(video.channelName, Modifier.size(36.dp), picture = video.channelPicture)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(video.title, style = Blazix.type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(video.metaLine(), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -153,7 +154,7 @@ fun PlaylistRow(playlist: Item.Playlist, onClick: () -> Unit, modifier: Modifier
 
 /** A circle with the first letter of a name, standing in until a picture arrives. */
 @Composable
-fun Initial(name: String?, modifier: Modifier = Modifier) {
+fun Initial(name: String?, modifier: Modifier = Modifier, picture: String? = null) {
     Box(modifier.clip(CircleShape).background(nameColor(name)), contentAlignment = Alignment.Center) {
         Text(
             name?.trim()?.firstOrNull()?.uppercase() ?: "",
@@ -161,6 +162,8 @@ fun Initial(name: String?, modifier: Modifier = Modifier) {
             // letter is always dark ink.
             style = Blazix.type.heading.copy(color = INITIAL_INK, fontSize = Blazix.type.title.fontSize),
         )
+        // The channel's own picture covers the letter once it has loaded.
+        picture?.let { AsyncImage(it, null, Modifier.matchParentSize().clip(CircleShape), contentScale = ContentScale.Crop) }
     }
 }
 

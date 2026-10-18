@@ -87,7 +87,9 @@ struct VideoCard: View {
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .padding(.horizontal, edgeToEdge ? -Gutter : 0)
                 HStack(alignment: .top, spacing: 12) {
-                    if video.channel != nil { Initial(name: video.channel).frame(width: 36, height: 36) }
+                    if video.channel != nil {
+                        Initial(name: video.channel, picture: video.item?.channelPicture.flatMap { URL(string: $0) }).frame(width: 36, height: 36)
+                    }
                     VStack(alignment: .leading, spacing: 4) {
                         Text(video.title).font(TextStyle.title).foregroundStyle(colors.text).lineLimit(2)
                         Text([video.channel, video.meta].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
@@ -253,6 +255,8 @@ struct PlaylistRow: View {
 /// A circle with the first letter of a name, standing in until a picture arrives.
 struct Initial: View {
     let name: String?
+    /// The channel's own picture, which covers the letter once it has loaded.
+    var picture: URL?
 
     var body: some View {
         Circle()
@@ -261,6 +265,9 @@ struct Initial: View {
                 Text(name.flatMap { $0.trimmingCharacters(in: .whitespaces).first.map { String($0).uppercased() } } ?? "")
                     .font(Typeface.display(15))
                     .foregroundStyle(Color(hex: 0x1A1A1C))
+            }
+            .overlay {
+                if let picture { RemotePicture(url: picture, points: 48).clipShape(Circle()) }
             }
     }
 }

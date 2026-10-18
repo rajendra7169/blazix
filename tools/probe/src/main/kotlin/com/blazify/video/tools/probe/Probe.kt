@@ -135,7 +135,8 @@ private suspend fun search(query: String, flags: List<String> = emptyList()) {
             println(
                 "  " + when (item) {
                     is Item.Video -> "video    ${item.id} ${if (item.isShort) "short " else ""}${if (item.isLive) "live " else ""}" +
-                        "${item.lengthSeconds ?: "-"}s  ${item.title.take(50)}  · ${item.channelName.orEmpty()}"
+                        "${item.lengthSeconds ?: "-"}s  ${item.title.take(50)}  · ${item.channelName.orEmpty()}" +
+                        "  · picture ${item.channelPicture?.take(60) ?: "none"}"
                     is Item.Channel -> "channel  ${item.id} ${item.name} ${item.handle.orEmpty()} ${item.subscribersText.orEmpty()}"
                     is Item.Playlist -> "playlist ${item.id} ${item.title.take(50)} (${item.sizeText.orEmpty()})"
                 },

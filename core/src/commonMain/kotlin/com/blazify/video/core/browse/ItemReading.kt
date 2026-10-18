@@ -55,8 +55,22 @@ private fun readVideo(node: JsonObject): Item.Video? {
         isLive = "LIVE" in overlayStyles || badges.any { it.equals("LIVE", ignoreCase = true) },
         isShort = "SHORTS" in overlayStyles,
         badges = badges,
+        channelPicture = smallest(
+            node.arr("channelThumbnailSupportedRenderers", "channelThumbnailWithLinkRenderer", "thumbnail", "thumbnails")
+                ?: node.arr("channelThumbnail", "thumbnails")
+                ?: node.obj("avatar", "decoratedAvatarViewModel", "avatar", "avatarViewModel").arr("image", "sources"),
+        ),
     )
 }
+
+/** The smallest picture of a list that is at least big enough for a small round avatar, made absolute. */
+internal fun smallest(images: JsonArray?): String? {
+    val all = readImages(images)
+    val chosen = all.filter { (it.width ?: 0) >= AVATAR_MIN }.minByOrNull { it.width ?: 0 } ?: all.firstOrNull()
+    return chosen?.url?.let(::absolute)
+}
+
+private const val AVATAR_MIN = 68
 
 private fun readChannel(node: JsonObject): Item.Channel? {
     val id = node.str("channelId") ?: return null
@@ -123,6 +137,7 @@ private fun readVideoLockup(node: JsonObject): Item.Video? {
         isLive = live,
         isShort = false,
         badges = emptyList(),
+        channelPicture = smallest(metadata.obj("image", "decoratedAvatarViewModel", "avatar", "avatarViewModel").arr("image", "sources")),
     )
 }
 

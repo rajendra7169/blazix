@@ -29,6 +29,8 @@ sealed interface Item {
         val isShort: Boolean,
         /** Labels the service puts on it, such as "4K" or "CC". */
         val badges: List<String>,
+        /** The channel's own small round picture, where the result shows it. */
+        val channelPicture: String? = null,
     ) : Item
 
     data class Channel(
