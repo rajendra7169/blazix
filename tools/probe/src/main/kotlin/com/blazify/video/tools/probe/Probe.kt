@@ -44,6 +44,8 @@ import kotlin.system.exitProcess
  * the shelves on every topic page, with `shorts <words>` a Shorts feed started
  * from a search, with `suggest <words>` what people search for, and with
  * `home [video id] [channel id]` Home as someone who watched and follows those.
+ * With `comments <id>` it shows the first comments, a reply page, the dislike
+ * count and the marked sponsor parts.
  */
 fun main(args: Array<String>) = runBlocking {
     if (args.firstOrNull() == "search") return@runBlocking search(args.drop(1).joinToString(" "))
@@ -52,6 +54,7 @@ fun main(args: Array<String>) = runBlocking {
     if (args.firstOrNull() == "playlist") return@runBlocking playlist(args.getOrNull(1).orEmpty())
     if (args.firstOrNull() == "channel") return@runBlocking channel(args.getOrNull(1).orEmpty())
     if (args.firstOrNull() == "captions") return@runBlocking captions(args.getOrNull(1).orEmpty(), args.getOrNull(2))
+    if (args.firstOrNull() == "comments") return@runBlocking comments(args.getOrNull(1).orEmpty())
     if (args.firstOrNull() == "topics") return@runBlocking topics()
     if (args.firstOrNull() == "shorts") return@runBlocking shorts(args.drop(1).joinToString(" "))
     if (args.firstOrNull() == "suggest") return@runBlocking suggest(args.drop(1).joinToString(" "))
@@ -264,5 +267,22 @@ private suspend fun home(videoId: String?, channelId: String?) {
     val shelves = engine.home.build(library)
     println("${shelves.size} shelves in ${System.currentTimeMillis() - started} ms")
     shelves.forEach { println("  ${it.reason} · ${it.title.take(40)} · ${it.items.size} items") }
+    engine.close()
+}
+
+private suspend fun comments(id: String) {
+    val engine = Engine()
+    val page = engine.videoPage(id) ?: return println("No page.")
+    println("comments key: ${page.commentsKey != null}, like status: ${page.likeStatus}, subscribed: ${page.subscribed}")
+    val first = page.commentsKey?.let { engine.comments.page(it) } ?: return println("No comments.")
+    println("${first.countText} · orders ${first.orders.map { it.title }} · ${first.comments.size} on the first page · more: ${first.next != null}")
+    first.comments.take(3).forEach { println("  ${it.author}: ${it.text.take(50)} · ${it.likes} likes · ${it.replies} replies") }
+    first.comments.firstOrNull { it.repliesKey != null }?.let { thread ->
+        val replies = engine.comments.page(thread.repliesKey!!)
+        println("replies to ${thread.author}: ${replies?.comments?.size}")
+    }
+    first.next?.let { println("next page: ${engine.comments.page(it)?.comments?.size}") }
+    println("votes: ${engine.community.votes(id)}")
+    println("sponsor parts: ${engine.community.segments(id, listOf("sponsor", "selfpromo", "intro", "outro"))}")
     engine.close()
 }
