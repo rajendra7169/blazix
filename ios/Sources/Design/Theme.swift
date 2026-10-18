@@ -1,27 +1,70 @@
+import BlazixCore
 import CoreText
 import SwiftUI
 import UIKit
 
-/// Blazix's colours. The same values live in the shared Kotlin theme
-/// (ui/src/commonMain/kotlin/com/blazify/video/ui/theme/Theme.kt), so every
-/// platform looks the same; change them together.
-enum Palette {
-    /// The screen behind everything.
-    static let ground = Color(hex: 0x0A0A0B)
-    /// Cards and fields.
-    static let surface = Color(hex: 0x161618)
-    /// Things that sit on a card: chips, the mini player.
-    static let raised = Color(hex: 0x1E1E21)
-    static let line = Color(hex: 0x2A2A2E)
-    static let text = Color(hex: 0xF3EFE8)
-    /// Secondary text. Still 7:1 against the ground.
-    static let muted = Color(hex: 0xA39E96)
-    static let faint = Color(hex: 0x7C7770)
-    /// The one accent: ember.
-    static let accent = Color(hex: 0xFF8A3D)
-    /// Text and icons placed on the accent.
-    static let onAccent = Color(hex: 0x1A0E05)
-    static let good = Color(hex: 0x4CC38A)
+/// The colours to draw with. They come from the shared engine's palette
+/// builder (core/.../look/Palette.kt), the same code the Android and desktop
+/// apps use, so every platform shows exactly the same colours for the same
+/// choices. Views read them with `@Environment(\.colors)`.
+struct ThemeColors: Equatable {
+    var ground: Color
+    var surface: Color
+    var raised: Color
+    var line: Color
+    var bar: Color
+    var text: Color
+    var muted: Color
+    var faint: Color
+    var accent: Color
+    var onAccent: Color
+    var good: Color
+    /// Behind labels on pictures; dark in both modes.
+    var scrim: Color
+    var isDark: Bool
+
+    /// Text on a scrim, which is always light because the scrim is always dark.
+    var onScrim: Color { Color(hex: 0xF3EFE8) }
+
+    init(_ palette: Palette) {
+        ground = Color(argb: palette.ground)
+        surface = Color(argb: palette.surface)
+        raised = Color(argb: palette.raised)
+        line = Color(argb: palette.line)
+        bar = Color(argb: palette.bar)
+        text = Color(argb: palette.text)
+        muted = Color(argb: palette.muted)
+        faint = Color(argb: palette.faint)
+        accent = Color(argb: palette.accent)
+        onAccent = Color(argb: palette.onAccent)
+        good = Color(argb: palette.good)
+        scrim = Color(argb: palette.scrim)
+        isDark = palette.isDark
+    }
+
+    /// Before the saved choices are read: dark, with the ember accent.
+    static let fallback = ThemeColors(Palettes.shared.build(seed: Accent.ember.argb, dark: true, pureBlack: false))
+}
+
+private struct ColorsKey: EnvironmentKey {
+    static let defaultValue = ThemeColors.fallback
+}
+
+private struct AppearanceKey: EnvironmentKey {
+    static let defaultValue = Appearance()
+}
+
+extension EnvironmentValues {
+    var colors: ThemeColors {
+        get { self[ColorsKey.self] }
+        set { self[ColorsKey.self] = newValue }
+    }
+
+    /// Every look-and-feel choice, for components with more than one style.
+    var appearance: Appearance {
+        get { self[AppearanceKey.self] }
+        set { self[AppearanceKey.self] = newValue }
+    }
 }
 
 extension Color {
@@ -30,6 +73,18 @@ extension Color {
             red: Double((hex >> 16) & 0xFF) / 255,
             green: Double((hex >> 8) & 0xFF) / 255,
             blue: Double(hex & 0xFF) / 255
+        )
+    }
+
+    /// A colour from the engine, which hands colours over as ARGB.
+    init(argb: Int32) {
+        let value = UInt32(bitPattern: argb)
+        self.init(
+            .sRGB,
+            red: Double((value >> 16) & 0xFF) / 255,
+            green: Double((value >> 8) & 0xFF) / 255,
+            blue: Double(value & 0xFF) / 255,
+            opacity: Double((value >> 24) & 0xFF) / 255
         )
     }
 }
@@ -84,4 +139,6 @@ enum Motion {
     static let quick = Animation.easeOut(duration: 0.16)
     /// Each item in a list starts this much after the one before it.
     static let stagger: Double = 0.05
+    /// How long colours take to glide to a new theme.
+    static let recolor = Animation.timingCurve(0.2, 0.7, 0.2, 1, duration: 0.6)
 }
