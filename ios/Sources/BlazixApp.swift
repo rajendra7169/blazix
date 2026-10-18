@@ -4,10 +4,15 @@ import SwiftUI
 @main
 struct BlazixApp: App {
     @StateObject private var theme = ThemeModel()
+    @StateObject private var library = LibraryModel()
+    @StateObject private var playback = PlaybackModel(engine: Services.engine)
 
     var body: some Scene {
         WindowGroup {
-            ThemedRoot().environmentObject(theme)
+            ThemedRoot()
+                .environmentObject(theme)
+                .environmentObject(library)
+                .environmentObject(playback)
         }
     }
 }

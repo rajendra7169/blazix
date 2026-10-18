@@ -33,52 +33,72 @@ struct AppFrame: View {
     @Environment(\.colors) private var colors
     @Environment(\.appearance) private var appearance
     @State private var tab: AppTab = .home
+    @State private var stacks: [AppTab: [Route]] = [:]
 
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
                 ForEach(AppTab.allCases, id: \.self) { each in
                     let showing = each == tab
-                    NavigationStack { TabRoot(tab: each) }
-                        .opacity(showing ? 1 : 0)
-                        .offset(y: showing || appearance.motion != MotionLevel.full ? 0 : 12)
-                        .allowsHitTesting(showing)
-                        .accessibilityHidden(!showing)
+                    NavigationStack(path: path(each)) {
+                        TabRoot(tab: each) { tab = $0 }
+                            .toolbar(.hidden, for: .navigationBar)
+                            .navigationDestination(for: Route.self) { RouteView(route: $0) }
+                    }
+                    .environment(\.open, OpenAction { route in stacks[each, default: []].append(route) })
+                    .environment(\.tabShowing, showing)
+                    .opacity(showing ? 1 : 0)
+                    .offset(y: showing || appearance.motion != MotionLevel.full ? 0 : 12)
+                    .allowsHitTesting(showing)
+                    .accessibilityHidden(!showing)
                 }
             }
             .animates(Motion.enter, value: tab)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            BottomBar(selected: $tab)
+            BottomBar(selected: $tab) { stacks[$0] = [] }
         }
         .background(colors.ground)
     }
+
+    private func path(_ tab: AppTab) -> Binding<[Route]> {
+        Binding(get: { stacks[tab] ?? [] }, set: { stacks[tab] = $0 })
+    }
 }
 
-/// Each tab's first screen. They fill in step by step as the screens are built.
+/// Each tab's first screen.
 private struct TabRoot: View {
-    @Environment(\.colors) private var colors
     let tab: AppTab
+    let select: (AppTab) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(tab.title).font(TextStyle.display).foregroundStyle(colors.text)
-            Text("This screen is built in a later step.").font(TextStyle.caption).foregroundStyle(colors.muted)
-            if tab == .library {
-                NavigationLink { LookAndFeelView() } label: { PillLabel("Look & feel") }
-                    .buttonStyle(PressStyle())
-                    .padding(.top, 8)
-                NavigationLink { BuildingBlocksView() } label: { PillLabel("See the building blocks") }
-                    .buttonStyle(PressStyle())
-                NavigationLink { TestScreen() } label: { PillLabel("Open the engine test screen") }
-                    .buttonStyle(PressStyle())
-            }
-            Spacer()
+        switch tab {
+        case .home: HomeView { select(.explore) }
+        case .shorts: ShortsView(startId: nil)
+        case .explore: ExploreView()
+        case .offline: OfflineView()
+        case .library: LibraryView()
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(colors.ground)
-        .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
+/// The screen for a route opened on top of a tab.
+private struct RouteView: View {
+    let route: Route
+
+    var body: some View {
+        switch route {
+        case .watch(let video): WatchView(video: video)
+        case .shorts(let id): ShortsView(startId: id)
+        case .channel(let id, let name): ChannelView(id: id, name: name)
+        case .playlist(let id, let title): PlaylistView(id: id, title: title)
+        case .topic(let topic): TopicView(topic: topic)
+        case .shelf(let shelf): ShelfView(shelf: shelf)
+        case .saved(let kind): SavedListView(kind: kind)
+        case .lookAndFeel: LookAndFeelView()
+        case .buildingBlocks: BuildingBlocksView()
+        case .engineTest: TestScreen()
+        }
     }
 }
 
@@ -87,6 +107,8 @@ struct BottomBar: View {
     @Environment(\.colors) private var colors
     @Environment(\.appearance) private var appearance
     @Binding var selected: AppTab
+    /// Tapping the tab already showing, which takes it back to its first screen.
+    var onReselect: (AppTab) -> Void = { _ in }
     @Namespace private var pill
 
     var body: some View {
@@ -96,6 +118,7 @@ struct BottomBar: View {
                 ForEach(AppTab.allCases, id: \.self) { tab in
                     let chosen = tab == selected
                     Button {
+                        if chosen { onReselect(tab) }
                         withAnimation(appearance.moving(Motion.enter)) { selected = tab }
                     } label: {
                         VStack(spacing: 4) {
@@ -106,7 +129,7 @@ struct BottomBar: View {
                                         .frame(width: 56, height: 30)
                                         .matchedGeometryEffect(id: "pill", in: pill)
                                 }
-                                Image(systemName: tab.symbol)
+                                SwiftUI.Image(systemName: tab.symbol)
                                     .font(.system(size: 19, weight: .medium))
                             }
                             .frame(height: 30)
