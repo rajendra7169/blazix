@@ -68,6 +68,7 @@ fun main(args: Array<String>) = runBlocking {
     if (args.firstOrNull() == "suggest") return@runBlocking suggest(args.drop(1).joinToString(" "))
     if (args.firstOrNull() == "home") return@runBlocking home(args.getOrNull(1), args.getOrNull(2))
     if (args.firstOrNull() == "picks") return@runBlocking picks(args.getOrNull(1))
+    if (args.firstOrNull() == "music") return@runBlocking music(args.drop(1).joinToString(" "))
     if (args.firstOrNull() == "through") return@runBlocking through(args.getOrNull(1).orEmpty(), args.getOrNull(2).orEmpty())
     val id = args.firstOrNull()?.let(VideoId::fromLink) ?: run {
         System.err.println("Give a video link or id.")
@@ -363,4 +364,37 @@ private suspend fun time(ids: List<String>) {
         println("$id: ${System.currentTimeMillis() - began} ms, ${(result as? Resolution.Playable)?.door?.key ?: result}")
     }
     engine.close()
+}
+
+
+/** The music side: home and its next page, moods, charts, a search, an album, an artist, radio and lyrics. */
+private suspend fun music(query: String) {
+    val music = Engine().music
+    val home = music.home()
+    println("home: " + home?.shelves?.joinToString { "${it.title} (${it.songs.size} songs, ${it.cards.size} cards)" })
+    val more = home?.next?.let { music.more(it) }
+    println("home, next page: " + more?.shelves?.joinToString { "${it.title} (${it.songs.size}/${it.cards.size})" })
+    home?.shelves?.flatMap { it.songs }?.take(2)?.forEach { println("  song ${it.id} ${it.title} · ${it.artistNames} · ${it.album?.title} · ${it.lengthSeconds}s · ${it.plays} · ${it.picture?.take(50)}") }
+    val moods = music.moods()
+    println("moods: ${moods?.moods?.size} moods (${moods?.moods?.take(4)?.joinToString { it.title }}), ${moods?.genres?.size} genres")
+    moods?.moods?.firstOrNull()?.let { mood -> println("  ${mood.title}: " + music.mood(mood)?.shelves?.joinToString { "${it.title} (${it.cards.size})" }) }
+    println("charts: " + music.charts()?.shelves?.joinToString { "${it.title} (${it.songs.size}/${it.cards.size})" })
+    val found = music.search(query.ifBlank { "lofi" }, com.blazify.video.core.music.MusicFilter.Songs)
+    val first = found?.shelves?.firstOrNull()?.songs?.firstOrNull()
+    println("search songs: ${found?.shelves?.sumOf { it.songs.size }}; first ${first?.title} · ${first?.artistNames} · ${first?.lengthSeconds}s")
+    val all = music.search(query.ifBlank { "lofi" })
+    println("search all: " + all?.shelves?.joinToString { "${it.title} (${it.songs.size}/${it.cards.size})" })
+    val albumId = home?.shelves?.flatMap { it.cards }?.firstOrNull { it.kind == com.blazify.video.core.music.MusicKind.Album }?.id
+    albumId?.let { id -> music.album(id)?.let { println("album: ${it.title} · ${it.subtitle} · ${it.artists.joinToString { a -> a.name }} · ${it.songs.size} songs · playlist ${it.playlistId}") } }
+    val artistId = (home?.shelves?.flatMap { it.songs }?.firstNotNullOfOrNull { s -> s.artists.firstNotNullOfOrNull { it.id } })
+    artistId?.let { id -> music.artist(id)?.let { println("artist: ${it.name} · ${it.subscribers} · ${it.songs.size} top songs · shelves ${it.shelves.joinToString { s -> s.title }}") } }
+    first?.let { song ->
+        val radio = music.radio(song.id.value)
+        println("radio: ${radio?.songs?.size} songs, lyrics ${radio?.lyricsId}, related ${radio?.relatedId}, more ${radio?.next != null}")
+    }
+    val lyricSong = home?.shelves?.flatMap { it.songs }?.firstOrNull()
+    lyricSong?.let { song ->
+        val words = music.lyrics(song.id.value, song.title, song.artistNames, song.album?.title, song.lengthSeconds)
+        println("lyrics for ${song.title}: synced ${words?.synced}, ${words?.lines?.size} lines, text ${words?.text?.take(60)?.replace("\n", " / ")}, from ${words?.source}")
+    }
 }

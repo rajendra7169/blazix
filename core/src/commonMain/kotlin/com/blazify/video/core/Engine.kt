@@ -18,6 +18,8 @@ import com.blazify.video.core.browse.VideoPage
 import com.blazify.video.core.browse.VideoPages
 import com.blazify.video.core.home.HomeFeed
 import com.blazify.video.core.library.LibraryStore
+import com.blazify.video.core.music.Music
+import com.blazify.video.core.music.MusicApi
 import com.blazify.video.core.net.Http
 import com.blazify.video.core.script.Challenges
 import com.blazify.video.core.script.ScriptRunner
@@ -64,6 +66,9 @@ class Engine internal constructor(private val http: Http, private val account: A
     val accounts = Accounts(web)
     val comments = Comments(web)
     val community = Community(http)
+
+    /** The music side: home shelves, charts, moods, albums, artists, music search, radio and lyrics. */
+    val music = Music(MusicApi(http, visitor, cookies = { account?.current?.cookies }), http)
 
     /** The signed-in person's actions, sent to their account. Use only while someone is signed in. */
     val actions = AccountActions(web, playlists)
