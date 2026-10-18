@@ -24,6 +24,16 @@ data class PlayerState(
     val bufferedMs: Long = 0,
     /** Why it can't play, in words for the person, or null. */
     val problem: String? = null,
+    /** True once it has played to the end (and isn't looping). */
+    val ended: Boolean = false,
+    val speed: Float = 1f,
+    val muted: Boolean = false,
+    /** The heights this video can play at here, best first, for the quality menu. */
+    val qualities: List<Int> = emptyList(),
+    /** The height playing now. */
+    val quality: Int? = null,
+    /** True when the person picked the quality rather than leaving it to the settings. */
+    val qualityPicked: Boolean = false,
 )
 
 /**
@@ -40,12 +50,31 @@ interface Playback {
 
     fun toggle()
 
+    fun play()
+
     fun pause()
 
     fun seekTo(positionMs: Long)
 
     /** Tries the video that failed again. */
     fun retry()
+
+    fun setSpeed(speed: Float)
+
+    /** Silences it, as previews in feeds are. */
+    fun setMuted(muted: Boolean)
+
+    /** Plays at [height] from now on, keeping its place; null goes back to what the settings say. */
+    fun setQuality(height: Int?)
+
+    /** Repeats the video when it ends. */
+    fun setLooping(loop: Boolean)
+
+    /** Stops and lets go of the video, as when the player is closed. */
+    fun stop()
+
+    /** Finds [id]'s streams ahead of time, so it starts at once when it is played, as the next short video does. */
+    fun prefetch(id: String) {}
 
     /** The moving picture of what is loaded. [fill] crops it to fill the space, for short videos. */
     @Composable
@@ -62,7 +91,13 @@ object NoPlayback : Playback {
     }
 
     override fun toggle() = Unit
+    override fun play() = Unit
     override fun pause() = Unit
+    override fun setSpeed(speed: Float) = Unit
+    override fun setMuted(muted: Boolean) = Unit
+    override fun setQuality(height: Int?) = Unit
+    override fun setLooping(loop: Boolean) = Unit
+    override fun stop() = Unit
     override fun seekTo(positionMs: Long) = Unit
     override fun retry() = Unit
 
