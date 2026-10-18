@@ -5,6 +5,7 @@ import SwiftUI
 struct BlazixApp: App {
     @StateObject private var theme = ThemeModel()
     @StateObject private var library = LibraryModel()
+    @StateObject private var account = AccountModel()
     @StateObject private var playback = PlaybackModel(engine: Services.engine)
 
     var body: some Scene {
@@ -12,6 +13,7 @@ struct BlazixApp: App {
             ThemedRoot()
                 .environmentObject(theme)
                 .environmentObject(library)
+                .environmentObject(account)
                 .environmentObject(playback)
         }
     }

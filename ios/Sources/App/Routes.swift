@@ -13,6 +13,8 @@ enum Route: Hashable {
     case saved(SavedKind)
     /// A playlist the person made.
     case myPlaylist(String)
+    case account
+    case signIn
     case lookAndFeel
     case buildingBlocks
     case engineTest

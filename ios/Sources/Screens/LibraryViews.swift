@@ -5,6 +5,7 @@ import SwiftUI
 /// the channels they follow, their lists, and the ways to make the app theirs.
 struct LibraryView: View {
     @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var account: AccountModel
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
     @State private var naming = false
@@ -67,6 +68,7 @@ struct LibraryView: View {
                 }
                 SectionHeader(title: "Make it yours").padding(.top, 4)
                 CardGroup {
+                    PlaceRow(symbol: "person.crop.circle", title: "Account", detail: account.account.map { $0.name ?? "Signed in" } ?? "Not signed in") { open(.account) }
                     PlaceRow(symbol: "paintpalette", title: "Look & feel", detail: "Theme, colours, layout and motion") { open(.lookAndFeel) }
                 }
                 SectionHeader(title: "While Blazix is being built").padding(.top, 4)

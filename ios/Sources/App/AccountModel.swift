@@ -1,0 +1,91 @@
+import BlazixCore
+import SwiftUI
+import WebKit
+
+/// The person's account from the shared store, when they choose to sign in.
+/// Views redraw when it changes.
+@MainActor
+final class AccountModel: ObservableObject {
+    let store = Services.accountStore
+    private var watching: KotlinAutoCloseable?
+
+    @Published private(set) var account: Account?
+
+    init() {
+        account = store.current
+        watching = store.watch { [weak self] next in
+            Task { @MainActor in self?.account = next }
+        }
+    }
+
+    deinit { watching?.close() }
+
+    func signOut() {
+        store.signOut()
+        // Forgets the sign-in page's cookies too, so the next sign-in starts fresh.
+        WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {}
+    }
+}
+
+/// Google's own sign-in page for YouTube. The person types their password into
+/// Google's page; once it sends them on to YouTube signed in, the cookies it
+/// left are handed back. Blazix never sees the password.
+struct SignInPage: UIViewRepresentable {
+    let onSignedIn: (String) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onSignedIn: onSignedIn) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let view = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        view.navigationDelegate = context.coordinator
+        if let url = URL(string: Self.signIn) { view.load(URLRequest(url: url)) }
+        return view
+    }
+
+    func updateUIView(_ view: WKWebView, context: Context) {}
+
+    @MainActor
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        let onSignedIn: (String) -> Void
+        private var handedBack = false
+
+        init(onSignedIn: @escaping (String) -> Void) {
+            self.onSignedIn = onSignedIn
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            guard !handedBack, let host = webView.url?.host, host.hasSuffix("youtube.com") else { return }
+            let store = webView.configuration.websiteDataStore.httpCookieStore
+            Task { @MainActor in
+                let cookies = await store.allCookies().filter { $0.domain.hasSuffix("youtube.com") }
+                let header = cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+                guard !handedBack, header.contains("SAPISID=") else { return }
+                handedBack = true
+                onSignedIn(header)
+            }
+        }
+    }
+
+    /// Google's sign-in, continuing to YouTube once done.
+    private static let signIn = "https://accounts.google.com/ServiceLogin?service=youtube&passive=true&hl=en"
+        + "&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26hl%3Den%26next%3Dhttps%253A%252F%252Fwww.youtube.com%252F"
+}
+
+/// The account's picture, or a person in a circle.
+struct Avatar: View {
+    @Environment(\.colors) private var colors
+    let account: Account?
+    let size: CGFloat
+
+    var body: some View {
+        ZStack {
+            Circle().fill(colors.raised)
+            SwiftUI.Image(systemName: "person.fill").font(.system(size: size * 0.45)).foregroundStyle(colors.muted)
+            if let picture = account?.picture, let url = URL(string: picture) {
+                AsyncImage(url: url) { image in image.resizable().scaledToFill() } placeholder: { Color.clear }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+    }
+}

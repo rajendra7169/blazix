@@ -125,6 +125,8 @@ private struct RouteView: View {
         case .shelf(let shelf): ShelfView(shelf: shelf)
         case .saved(let kind): SavedListView(kind: kind)
         case .myPlaylist(let id): MyPlaylistView(id: id)
+        case .account: AccountView()
+        case .signIn: SignInView()
         case .lookAndFeel: LookAndFeelView()
         case .buildingBlocks: BuildingBlocksView()
         case .engineTest: TestScreen()

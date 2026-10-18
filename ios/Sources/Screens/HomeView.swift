@@ -1,9 +1,10 @@
 import BlazixCore
 import SwiftUI
 
-/// The engine, set up once for the whole app.
+/// The engine and the account, set up once for the whole app.
 enum Services {
-    static let engine = Engine()
+    static let accountStore = AccountStore()
+    static let engine = Engine(account: accountStore)
 }
 
 /// The topic pages, in the order the chips and tiles show them.
@@ -13,7 +14,9 @@ let allTopics: [Topic] = [Topic.music, Topic.news, Topic.sports, Topic.live, Top
 /// and follows, and today's topic pages. The chips switch to one topic.
 struct HomeView: View {
     @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var account: AccountModel
     @Environment(\.colors) private var colors
+    @Environment(\.open) private var open
     let onSearch: () -> Void
 
     @State private var topic: Topic?
@@ -21,7 +24,7 @@ struct HomeView: View {
     @State private var attempt = 0
     @State private var loadedKey: String?
 
-    private var key: String { "\(topic?.title ?? "all")|\(attempt)" }
+    private var key: String { "\(topic?.title ?? "all")|\(attempt)|\(account.account != nil)" }
 
     var body: some View {
         ScrollView {
@@ -36,6 +39,8 @@ struct HomeView: View {
                             .frame(width: 44, height: 44)
                     }
                     .accessibilityLabel("Search")
+                    Button { open(.account) } label: { Avatar(account: account.account, size: 32).frame(width: 44, height: 44) }
+                        .accessibilityLabel("Account")
                 }
                 .padding(.top, 12)
                 .riseIn(0)
