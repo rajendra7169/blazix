@@ -19,7 +19,11 @@ data class LibraryState(
     val playlists: List<SavedPlaylist> = emptyList(),
     /** What the person searched for, newest first. */
     val searches: List<String> = emptyList(),
+    /** The playlists the person made, newest first. */
+    val myPlaylists: List<MyPlaylist> = emptyList(),
 ) {
+    fun myPlaylist(id: String): MyPlaylist? = myPlaylists.firstOrNull { it.id == id }
+
     fun isLiked(id: String): Boolean = liked.any { it.id == id }
 
     fun isInWatchLater(id: String): Boolean = watchLater.any { it.id == id }
@@ -83,6 +87,34 @@ class LibraryStore(private val settings: Settings, private val now: () -> Long) 
     }
 
     fun forgetSearch(query: String) = change { it.copy(searches = it.searches.filter { saved -> saved != query }) }
+
+    /** Makes a playlist called [name], with [first] in it when given, and gives back its id. */
+    fun createPlaylist(name: String, first: SavedVideo?): String {
+        val id = "my-${now()}-${state.value.myPlaylists.size}"
+        val playlist = MyPlaylist(id, name.trim().ifEmpty { "My playlist" }, listOfNotNull(first), now())
+        change { it.copy(myPlaylists = listOf(playlist) + it.myPlaylists) }
+        return id
+    }
+
+    fun renamePlaylist(id: String, name: String) = editPlaylist(id) { it.copy(name = name.trim().ifEmpty { it.name }) }
+
+    fun deletePlaylist(id: String) = change { it.copy(myPlaylists = it.myPlaylists.filter { playlist -> playlist.id != id }) }
+
+    /** Adds [video] to the end of the playlist [id], or takes it out if it is already there. */
+    fun toggleInPlaylist(id: String, video: SavedVideo) = editPlaylist(id) { playlist ->
+        if (playlist.has(video.id)) {
+            playlist.copy(videos = playlist.videos.filter { it.id != video.id })
+        } else {
+            playlist.copy(videos = playlist.videos + video.copy(positionSeconds = 0, at = now()))
+        }
+    }
+
+    fun removeFromPlaylist(id: String, videoId: String) =
+        editPlaylist(id) { playlist -> playlist.copy(videos = playlist.videos.filter { it.id != videoId }) }
+
+    private fun editPlaylist(id: String, edit: (MyPlaylist) -> MyPlaylist) = change { library ->
+        library.copy(myPlaylists = library.myPlaylists.map { if (it.id == id) edit(it) else it })
+    }
 
     fun removeFromHistory(id: String) = change { it.copy(history = it.history.filter { video -> video.id != id }) }
 

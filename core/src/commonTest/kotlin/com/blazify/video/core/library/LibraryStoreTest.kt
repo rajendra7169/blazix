@@ -80,6 +80,24 @@ class LibraryStoreTest {
     }
 
     @Test
+    fun playlistsThePersonMakes() {
+        val store = store()
+        val id = store.createPlaylist("  Weekend  ", first)
+        val empty = store.createPlaylist(" ", null)
+        assertEquals(listOf("My playlist", "Weekend"), store.current.myPlaylists.map { it.name }, "newest first, a blank name gets one")
+
+        store.toggleInPlaylist(id, second)
+        assertEquals(listOf(first.id, second.id), store.current.myPlaylist(id)!!.videos.map { it.id }, "added at the end")
+        store.toggleInPlaylist(id, first)
+        assertFalse(store.current.myPlaylist(id)!!.has(first.id))
+
+        store.renamePlaylist(id, "Sunday")
+        assertEquals("Sunday", store.current.myPlaylist(id)!!.name)
+        store.deletePlaylist(empty)
+        assertEquals(listOf(id), store.current.myPlaylists.map { it.id })
+    }
+
+    @Test
     fun anUnreadableValueStartsEmpty() {
         val settings = MapSettings("library" to "not json")
         assertEquals(LibraryState(), store(settings).current)

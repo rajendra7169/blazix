@@ -69,6 +69,20 @@ data class SavedChannel(
     }
 }
 
+/** A playlist the person made, kept on the device. Videos stay in the order they were added. */
+@Serializable
+data class MyPlaylist(
+    val id: String,
+    val name: String,
+    val videos: List<SavedVideo> = emptyList(),
+    val at: Long = 0,
+) {
+    /** The first video's picture, as the playlist's cover. */
+    val picture: String? get() = videos.firstOrNull()?.picture
+
+    fun has(videoId: String): Boolean = videos.any { it.id == videoId }
+}
+
 @Serializable
 data class SavedPlaylist(
     val id: String,
