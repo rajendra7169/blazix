@@ -61,7 +61,9 @@ children are one known case):
 - [x] **Throttling challenge**: the same for the `n` parameter. With both
   solved, the TV door plays whole 4K files on its own.
 - [ ] **Proof-of-origin token**: made in each platform's web engine. Also
-  needed for translated captions.
+  needed for translated captions. A first prototype mints tokens, but
+  YouTube rejects them from this machine (see ENGINE.md). The next test is
+  in a real Android WebView on a phone.
 - [ ] **Adaptive protocol**: the service's own streaming protocol, for the
   doors that use nothing else.
 

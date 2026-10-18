@@ -78,3 +78,37 @@ challenges) and `tv` (challenges solved).
 - A track downloads in the JSON timed-text form with no token.
 - Asking for an automatic translation (`tlang`) gets a 429 "Sorry…" page. That
   request wants a proof-of-origin token.
+
+### 2026-10-18, later: proof-of-origin token, first attempt
+
+A throwaway prototype (headless Chromium driven over its debugging protocol)
+ran the whole token flow:
+
+1. Load the YouTube home page and read the BotGuard challenge from its inline
+   `window.ytAtN({'R': ...})` call: `bgChallenge.interpreterUrl`, `program` and
+   `globalName`. Reading it from the page keeps the challenge matched to that
+   page's `EVENT_ID` and visitor id.
+2. Load the interpreter script, start the VM with
+   `vm.a(program, setup, true, undefined, telemetry, [[], []], undefined, false, loggers)`,
+   then take an async snapshot, passing an empty `webPoSignalOutput` array.
+3. POST `[requestKey, snapshot]` to `/api/jnn/v1/GenerateIT`. The answer is
+   `[integrityToken, ttlSeconds, refreshThreshold, fallback]`; TTL was 43200 s.
+4. `webPoSignalOutput[0](integrityTokenBytes)` gives a minter. Calling the
+   minter with a binding (video id or visitor id) gives a 127-byte token.
+
+**Result: every step succeeds, but the tokens are rejected.**
+
+- On the `mweb` door, links with `pot=` still stop after 1–2 MB, whether the
+  token is bound to the video or the visitor. `n` is solved: the start answers.
+- Caption translation still answers 429.
+- The same happens in old and new headless modes, with the full VM argument
+  list, and on one address with no IPv6.
+
+**Not yet known why.** Possible causes:
+
+- BotGuard flags an automated browser; a phone's WebView may pass.
+- This address is distrusted; it also gets the bot check on several doors.
+- `mweb` now wants the adaptive protocol whatever the token.
+
+**Next test:** the same flow in a real Android WebView, on a phone, on mobile
+data. Until then, playback relies on `vision` and `tv`, which need no token.
