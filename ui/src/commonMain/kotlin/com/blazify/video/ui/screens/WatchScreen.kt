@@ -53,6 +53,7 @@ import com.blazify.video.ui.blocks.SaveSheet
 import com.blazify.video.ui.blocks.Shimmer
 import com.blazify.video.ui.blocks.Thumbnail
 import com.blazify.video.ui.blocks.Toggle
+import com.blazify.video.ui.blocks.VideoRow
 import com.blazify.video.ui.blocks.downloadLabel
 import com.blazify.video.ui.blocks.durationText
 import com.blazify.video.ui.blocks.metaLine
@@ -221,6 +222,12 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
         if (comments != null) {
             item("comments") {
                 CommentsTeaser(comments) { showComments = true }
+            }
+        }
+        if (sheet.queue.isNotEmpty()) {
+            item("queue-title") { Text("Playing next", style = Blazix.type.heading) }
+            sheet.queue.forEach { queued ->
+                item("queue:" + queued.id.value) { VideoRow(queued, { sheet.playNext(queued); sheet.advance() }) }
             }
         }
         item("next") {
