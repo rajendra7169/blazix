@@ -13,6 +13,7 @@ import com.blazify.video.core.library.LibraryState
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlin.random.Random
 
 /** One shelf on Home. [reason] is the small line over the title saying why it is there. */
 data class HomeShelf(val reason: String, val title: String, val items: List<Item>)
@@ -30,6 +31,7 @@ class HomeFeed internal constructor(
     private val topics: Topics,
     private val api: WebApi,
     private val signedIn: () -> Boolean,
+    private val random: Random = Random.Default,
 ) {
 
     /**
@@ -46,7 +48,8 @@ class HomeFeed internal constructor(
         } else {
             emptyList()
         }
-        val recent = library.history.filter { !it.isShort }.distinctBy { it.channelId ?: it.id }.take(2)
+        // Two of the last dozen videos, not always the last two, so Home is different each time.
+        val recent = library.history.filter { !it.isShort }.distinctBy { it.channelId ?: it.id }.take(RECENT_POOL).shuffled(random).take(2)
         val because = recent.map { watched ->
             async {
                 val related = VideoId.of(watched.id)?.let { videos.get(it) }?.related?.items.orEmpty()
@@ -56,11 +59,14 @@ class HomeFeed internal constructor(
                 related.takeIf { it.isNotEmpty() }?.let { HomeShelf("Because you watched", watched.title, it) }
             }
         }
-        val uploads = library.subscriptions.take(FOLLOWED_CHANNELS).map { channel ->
+        val uploads = library.subscriptions.shuffled(random).take(FOLLOWED_CHANNELS).map { channel ->
             async { uploadsPlaylist(channel.id)?.let { playlists.get(it) }?.items?.items.orEmpty().filterIsInstance<Item.Video>().take(3) }
         }
-        val topical = HOME_TOPICS.map { topic ->
-            async { topics.get(topic)?.firstOrNull()?.let { HomeShelf(topic.title, it.title, it.items.take(SHELF_SIZE)) } }
+        // Each topic gives one of its first shelves, a different one from visit to visit, in a shuffled order.
+        val topical = HOME_TOPICS.shuffled(random).map { topic ->
+            async {
+                topics.get(topic)?.take(TOPIC_POOL)?.randomOrNull(random)?.let { HomeShelf(topic.title, it.title, it.items.shuffled(random).take(SHELF_SIZE)) }
+            }
         }
 
         val followed = roundRobin(uploads.awaitAll()).filter { !it.isShort }.take(SHELF_SIZE)
@@ -79,6 +85,8 @@ class HomeFeed internal constructor(
 
     private companion object {
         const val SHELF_SIZE = 8
+        const val RECENT_POOL = 12
+        const val TOPIC_POOL = 3
         const val FOLLOWED_CHANNELS = 8
         val HOME_TOPICS = listOf(Topic.Music, Topic.News, Topic.Learning, Topic.Sports, Topic.Live)
     }

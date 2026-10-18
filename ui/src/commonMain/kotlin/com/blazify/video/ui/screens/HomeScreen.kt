@@ -12,11 +12,14 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,13 +58,15 @@ import com.blazify.video.ui.theme.Blazix
  * Home: what to pick up again, then shelves made from what the person watched
  * and follows, and today's topic pages. The chips switch to one topic.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(navigator: Navigator) {
     val services = services
     val library = rememberLibrary()
     var topic by rememberKept("topic") { mutableStateOf<Topic?>(null) }
     // Built once from the library as it was when Home opened, so liking a video doesn't reshuffle the page.
-    val snapshot = rememberKept("library") { services.library.current }
+    var snapshot by rememberKept("library") { mutableStateOf(services.library.current) }
+    var refreshing by remember { mutableStateOf(false) }
     val signedIn = rememberAccount() != null
     val shelves = rememberLoad("shelves", "$topic|$signedIn") {
         val chosen = topic
@@ -82,7 +87,18 @@ fun HomeScreen(navigator: Navigator) {
     val list = rememberKept("list", topic) { LazyListState() }
 
     val preview = rememberPreview(list, navigator)
+    LaunchedEffect(shelves.state) { if (shelves.state !is Load.Loading) refreshing = false }
     CompositionLocalProvider(LocalPreview provides preview) {
+    // Pulling Home down builds it again, from what the person did since.
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = {
+            refreshing = true
+            snapshot = services.library.current
+            shelves.retry()
+        },
+        modifier = Modifier.fillMaxSize(),
+    ) {
     LazyColumn(
         Modifier.fillMaxSize(),
         state = list,
@@ -113,6 +129,7 @@ fun HomeScreen(navigator: Navigator) {
             Load.Failed -> item("failed") { ProblemState(onRetry = shelves::retry) }
             is Load.Ready -> shelves(state.value, layout, navigator, prefs.shortsInFeeds)
         }
+    }
     }
     }
 }

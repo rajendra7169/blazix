@@ -56,7 +56,7 @@ class Engine internal constructor(private val http: Http, private val account: A
     val topics = Topics(web)
     val shorts = ShortsFeed(web, search)
     val suggestions = Suggestions(http)
-    val home = HomeFeed(videos, playlists, topics, web) { account?.current != null }
+    val home = HomeFeed(videos, playlists, topics, web, signedIn = { account?.current != null })
     val accounts = Accounts(web)
     val comments = Comments(web)
     val community = Community(http)
