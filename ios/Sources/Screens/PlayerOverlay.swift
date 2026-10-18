@@ -66,7 +66,7 @@ struct PlayerOverlay: View {
         if sheet.fullscreen {
             ZStack {
                 Color.black.ignoresSafeArea()
-                PlayerBox(id: video.id, actions: actions, fullscreen: true, segments: segments, seekSeconds: Int(prefs.current.seekSeconds), caption: caption)
+                PlayerBox(id: video.id, actions: actions, fullscreen: true, segments: segments, seekSeconds: Int(prefs.current.seekSeconds), caption: caption, chapters: sheet.chapters)
                     .aspectRatio(16 / 9, contentMode: .fit)
             }
             .gesture(DragGesture(minimumDistance: 30).onEnded { drag in if drag.translation.height > 64 { sheet.fullscreen = false } })
@@ -107,7 +107,7 @@ struct PlayerOverlay: View {
                 ZStack(alignment: .topLeading) {
                     Group {
                         if p < 0.5 {
-                            PlayerBox(id: video.id, actions: actions, segments: segments, seekSeconds: Int(prefs.current.seekSeconds), caption: caption)
+                            PlayerBox(id: video.id, actions: actions, segments: segments, seekSeconds: Int(prefs.current.seekSeconds), caption: caption, chapters: sheet.chapters)
                         } else {
                             VideoSurface(player: playback.player, fill: true)
                         }

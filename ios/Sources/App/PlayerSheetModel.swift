@@ -26,6 +26,8 @@ final class PlayerSheetModel: ObservableObject {
     /// How far it is pulled down: 0 is the full page, 1 is the mini player.
     @Published var collapse: CGFloat = 1
     @Published var upNext: [VideoData] = []
+    /// The open video's chapters, filled in by its page.
+    @Published var chapters: [Chapter] = []
     @Published var captions = false
     @Published var looping = false
     @Published private(set) var sleep = SleepTimer.off
@@ -35,6 +37,7 @@ final class PlayerSheetModel: ObservableObject {
         if video.id != self.video?.id {
             self.video = video
             upNext = []
+            chapters = []
             looping = false
         }
         expanded = true

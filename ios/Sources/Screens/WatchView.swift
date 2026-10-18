@@ -34,6 +34,9 @@ struct WatchPage: View {
                 details
                 channel
                 actions
+                if let chapters = page.value?.chapters, !chapters.isEmpty {
+                    ChaptersRow(chapters: chapters)
+                }
                 if let comments { CommentsTeaser(list: comments) { showComments = true } }
                 HStack {
                     Text("Up next").font(TextStyle.heading).foregroundStyle(colors.text)
@@ -207,6 +210,7 @@ struct WatchPage: View {
         }
         related.seed(found.related)
         page = .ready(found)
+        sheet.chapters = found.chapters
         disliked = found.likeStatus == "DISLIKE"
         if let key = found.commentsKey {
             let list = CommentListModel(first: key)
@@ -291,6 +295,7 @@ struct PlayerBox: View {
     var segments: [Segment] = []
     var seekSeconds = 10
     var caption: String?
+    var chapters: [Chapter] = []
     @State private var controls = true
     @State private var width: CGFloat = 1
     /// The last jump in seconds, and a count that changes on every one so the marker shows again.
@@ -376,16 +381,18 @@ struct PlayerBox: View {
                 Spacer()
                 HStack(spacing: 4) {
                     let now = durationText(Int64(mine ? playback.position : 0))
-                    Text(mine && playback.duration > 0 ? "\(now) / \(durationText(Int64(playback.duration)))" : now)
+                    let chapter = chapters.last { Double($0.startMs) / 1000 <= playback.position }?.title
+                    Text((mine && playback.duration > 0 ? "\(now) / \(durationText(Int64(playback.duration)))" : now) + (chapter.map { "  ·  \($0)" } ?? ""))
                         .font(TextStyle.label)
                         .foregroundStyle(.white)
+                        .lineLimit(1)
                     Spacer()
                     if let full = actions.onFullscreen {
                         glyph(fullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", fullscreen ? "Leave full screen" : "Full screen", full)
                     }
                 }
                 .padding(.leading, 14)
-                SeekBar(position: mine ? playback.position : 0, duration: mine ? playback.duration : 0, segments: segments) { playback.seek(to: $0) }
+                SeekBar(position: mine ? playback.position : 0, duration: mine ? playback.duration : 0, segments: segments, chapters: chapters) { playback.seek(to: $0) }
             }
             .padding(.top, 4)
             HStack(spacing: 28) {
@@ -449,6 +456,7 @@ struct SeekBar: View {
     let position: Double
     let duration: Double
     var segments: [Segment] = []
+    var chapters: [Chapter] = []
     let onSeek: (Double) -> Void
     @State private var dragging: Double?
 
@@ -469,6 +477,11 @@ struct SeekBar: View {
                         .offset(x: width * start)
                 }
                 Capsule().fill(colors.accent).frame(width: width * shown, height: thick)
+                // A small gap where one chapter ends and the next begins.
+                ForEach(Array(chapters.dropFirst().enumerated()), id: \.offset) { _, chapter in
+                    Rectangle().fill(Color.black).frame(width: 2, height: thick)
+                        .offset(x: width * (duration > 0 ? Double(chapter.startMs) / 1000 / duration : 0) - 1)
+                }
                 Circle().fill(colors.accent).frame(width: dot, height: dot).offset(x: width * shown - dot / 2)
             }
             .frame(maxHeight: .infinity)
@@ -485,5 +498,39 @@ struct SeekBar: View {
         .frame(height: 28)
         .padding(.horizontal, 14)
         .animation(.easeOut(duration: 0.15), value: dragging == nil)
+    }
+}
+
+/// The video's chapters, sideways, each with its picture, name and start; a tap jumps there.
+struct ChaptersRow: View {
+    @EnvironmentObject private var playback: PlaybackModel
+    @Environment(\.colors) private var colors
+    let chapters: [Chapter]
+
+    var body: some View {
+        let current = chapters.last { Double($0.startMs) / 1000 <= playback.position }
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Chapters").font(TextStyle.title).foregroundStyle(colors.text)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(Array(chapters.enumerated()), id: \.offset) { _, chapter in
+                        let now = chapter == current
+                        Button { playback.seek(to: Double(chapter.startMs) / 1000) } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Thumbnail(url: chapter.picture.flatMap { URL(string: $0) }, corner: durationText(chapter.startMs / 1000), radius: Corners.small)
+                                    .frame(width: 150, height: 150 * 9 / 16)
+                                Text(chapter.title).font(TextStyle.label).foregroundStyle(now ? colors.accent : colors.text).lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                                    .padding(.horizontal, 8)
+                            }
+                            .frame(width: 150, alignment: .leading)
+                            .padding(.bottom, 8)
+                            .background(now ? colors.accent.opacity(0.16) : colors.surface, in: RoundedRectangle(cornerRadius: Corners.small, style: .continuous))
+                        }
+                        .buttonStyle(PressStyle())
+                    }
+                }
+            }
+        }
     }
 }
