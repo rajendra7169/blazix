@@ -163,6 +163,12 @@ class Downloads internal constructor(
     /** Calls [onChange] now and after every change, until the returned handle is closed. For the iPhone app. */
     fun watch(onChange: (List<DownloadItem>) -> Unit): AutoCloseable = kept.watch(onChange)
 
+    /** Calls [onChange] with the bytes so far whenever a download moves, until the returned handle is closed. For the iPhone app. */
+    fun watchProgress(onChange: (Map<String, Long>) -> Unit): AutoCloseable {
+        val job = scope.launch { live.collect { onChange(it) } }
+        return AutoCloseable { job.cancel() }
+    }
+
     private suspend fun work() {
         while (true) {
             val next = current.lastOrNull { it.state == DownloadState.Queued }

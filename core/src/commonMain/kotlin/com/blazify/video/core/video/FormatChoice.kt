@@ -132,3 +132,6 @@ fun qualitiesFor(streams: List<Stream>, wish: PlaybackWish): List<Int> =
             else -> false
         }
     }
+
+/** This wish no taller than [height]; 0 leaves it as it is. For apps that can't pass a missing number. */
+fun PlaybackWish.capped(height: Int): PlaybackWish = if (height > 0) copy(maxHeight = height) else this
