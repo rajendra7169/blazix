@@ -121,6 +121,20 @@ class LibraryStoreTest {
     }
 
     @Test
+    fun hiddenVideosAndChannelsStayOutOfFeeds() {
+        val store = store()
+        store.notInterested(first.id)
+        store.dontRecommend("UC_test_channel")
+        store.notInterested(first.id)
+        assertEquals(listOf(first.id), store.current.hiddenVideos, "once each")
+        assertTrue(store.current.isHidden(first.id, null))
+        assertTrue(store.current.isHidden(second.id, "UC_test_channel"))
+        assertFalse(store.current.isHidden(second.id, "UC_other"))
+        store.unhideAll()
+        assertFalse(store.current.isHidden(first.id, null))
+    }
+
+    @Test
     fun anUnreadableValueStartsEmpty() {
         val settings = MapSettings("library" to "not json")
         assertEquals(LibraryState(), store(settings).current)
