@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The flame and play on black. The phone's own launcher cuts the shape; themed
+<!-- The flame and play on white, as Blazify has. The phone's own launcher cuts the shape; themed
      icons take the one-colour version, with the play triangle cut out. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background" />
