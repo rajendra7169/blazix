@@ -9,6 +9,9 @@ import com.blazify.video.core.video.Stream
 import com.blazify.video.core.video.StreamLink
 import com.blazify.video.core.video.VideoInfo
 import com.blazify.video.core.video.chooseFormats
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 
 /** Why one door didn't give a playable stream, kept so failures can be explained. */
 data class DoorAttempt(val door: String, val outcome: String)
@@ -127,15 +130,22 @@ class StreamResolver(
                 picked
             }
 
+            // Every link is checked at its start and halfway through, all at once,
+            // so checking costs one round trip instead of one for each.
             val links = choice.streams()
-            val startsOk = links.all { check.check(it.plainUrl(), door.userAgent) == StreamCheck.Outcome.Works }
+            val (startsOk, wholeOk) = coroutineScope {
+                val starts = links.map { stream -> async { check.check(stream.plainUrl(), door.userAgent) == StreamCheck.Outcome.Works } }
+                val halves = links.map { stream ->
+                    async {
+                        val half = (stream.sizeBytes ?: 0) / 2
+                        half == 0L || check.check(stream.plainUrl(), door.userAgent, fromByte = half) == StreamCheck.Outcome.Works
+                    }
+                }
+                starts.awaitAll().all { it } to halves.awaitAll().all { it }
+            }
             if (!startsOk) {
                 attempts += DoorAttempt(door.key, "links refused at the start")
                 continue
-            }
-            val wholeOk = links.all { stream ->
-                val half = (stream.sizeBytes ?: 0) / 2
-                half == 0L || check.check(stream.plainUrl(), door.userAgent, fromByte = half) == StreamCheck.Outcome.Works
             }
             val playable = Resolution.Playable(info, choice, door, door.userAgent, wholeOk, attempts.toList())
             if (wholeOk) return playable
