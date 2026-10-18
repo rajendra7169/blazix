@@ -4,6 +4,7 @@ import com.blazify.video.core.VideoId
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.net.Http
 import com.blazify.video.core.service.Resolution
+import com.blazify.video.core.service.streams
 import com.blazify.video.core.settings.Kept
 import com.blazify.video.core.video.FormatChoice
 import com.blazify.video.core.video.Image
@@ -11,6 +12,8 @@ import com.blazify.video.core.video.PlaybackWish
 import com.blazify.video.core.video.Stream
 import com.blazify.video.core.video.StreamKind
 import com.blazify.video.core.video.StreamLink
+import com.blazify.video.core.video.chooseFormats
+import com.blazify.video.core.video.qualitiesFor
 import com.blazify.video.core.video.quality
 import com.russhwolf.settings.Settings
 import io.ktor.client.request.get
@@ -85,6 +88,9 @@ data class LocalMedia(val videoFile: String?, val audioFile: String)
  * file comes in bounded pieces, so a download picks up where it stopped after
  * a pause, a lost connection or a restart. Links that expired are found again.
  */
+/** One way a video can be downloaded: a picture [height], or the sound alone, and how big it is. */
+data class DownloadChoice(val height: Int, val audioOnly: Boolean, val bytes: Long?)
+
 class Downloads internal constructor(
     settings: Settings,
     private val folder: String,
@@ -228,6 +234,23 @@ class Downloads internal constructor(
         } catch (e: Exception) {
             fail(item.id, "The download stopped. Try again.")
         }
+    }
+
+    /**
+     * What [id] can be downloaded as on this device: each picture height it really comes in,
+     * tallest first, then the sound alone, with each one's size when the service says it.
+     * Null when the video can't be found right now.
+     */
+    suspend fun choices(id: String): List<DownloadChoice>? {
+        val base = wish()
+        val playable = resolve(id, base, false) as? Resolution.Playable ?: return null
+        val streams = playable.info.streams
+        fun sizeOf(choice: FormatChoice): Long? = choice.streams().sumOf { it.sizeBytes ?: 0 }.takeIf { it > 0 }
+        val pictures = qualitiesFor(streams, base).mapNotNull { height ->
+            chooseFormats(streams, base.copy(maxHeight = height))?.let { DownloadChoice(height, false, sizeOf(it)) }
+        }
+        val sound = chooseFormats(streams, base, audioOnly = true)?.let { DownloadChoice(0, true, sizeOf(it)) }
+        return pictures + listOfNotNull(sound)
     }
 
     private suspend fun find(item: DownloadItem): Resolution.Playable? {

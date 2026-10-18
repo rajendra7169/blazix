@@ -194,7 +194,8 @@ private fun qualityText(state: PlayerState): String {
     return if (state.qualityPicked) now else "Auto · $now"
 }
 
-private fun qualityName(height: Int): String? = when {
+/** What a picture height is called, such as "Full HD" for 1080; null below HD. */
+internal fun qualityName(height: Int): String? = when {
     height >= 2160 -> "4K"
     height >= 1440 -> "2K"
     height >= 1080 -> "Full HD"

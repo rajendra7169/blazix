@@ -16,15 +16,19 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.blazify.video.core.browse.Item
+import com.blazify.video.core.download.DownloadChoice
 import com.blazify.video.core.download.DownloadState
 import com.blazify.video.ui.frame.rememberDownloads
 import com.blazify.video.ui.frame.rememberPreferences
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
+import com.blazify.video.ui.play.qualityName
+import com.blazify.video.ui.screens.sizeText
 import com.blazify.video.ui.theme.Blazix
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -44,18 +48,38 @@ fun DownloadSheet(video: Item.Video, onClose: () -> Unit) {
     val prefs = rememberPreferences()
     val existing = rememberDownloads().firstOrNull { it.id == video.id.value }
     val best = prefs.downloadQuality.maxHeight
-    val kinds = listOf(
-        DownloadKind(if (best == null) "Best available" else "${best}p", if (best == null) "The highest quality this device plays" else "From your download settings", best ?: 0),
-        DownloadKind("1080p", "Full HD", 1080),
-        DownloadKind("720p", "HD, smaller", 720),
-        DownloadKind("480p", "Smaller still", 480),
-        DownloadKind("360p", "The smallest picture", 360),
-        DownloadKind("Sound only", "For listening, the smallest of all", 0, audioOnly = true),
-    ).distinctBy { it.title }
+    // The heights this video really comes in, with their sizes, looked up as the sheet opens;
+    // null while looking, empty when it couldn't be found, when the usual list stands in.
+    val choices by produceState<List<DownloadChoice>?>(null, video.id) {
+        value = if (existing == null) offScreen { downloads.choices(video.id.value) }.orEmpty() else emptyList()
+    }
+    val kinds = when {
+        choices.isNullOrEmpty() -> listOf(
+            DownloadKind(if (best == null) "Best available" else "${best}p", if (best == null) "The highest quality this device plays" else "From your download settings", best ?: 0),
+            DownloadKind("1080p", "Full HD", 1080),
+            DownloadKind("720p", "HD, smaller", 720),
+            DownloadKind("480p", "Smaller still", 480),
+            DownloadKind("360p", "The smallest picture", 360),
+            DownloadKind("Sound only", "For listening, the smallest of all", 0, audioOnly = true),
+        ).distinctBy { it.title }
+        else -> choices.orEmpty().map { choice ->
+            val size = choice.bytes?.let(::sizeText)
+            if (choice.audioOnly) {
+                DownloadKind("Sound only", listOfNotNull("For listening", size).joinToString(" · "), 0, audioOnly = true)
+            } else {
+                val yours = "Your download setting".takeIf { choice.height == best }
+                DownloadKind("${choice.height}p", listOfNotNull(qualityName(choice.height), size, yours).joinToString(" · ").ifEmpty { null }, choice.height)
+            }
+        }
+    }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
             Text("Download", style = Blazix.type.heading, modifier = Modifier.padding(horizontal = 20.dp))
-            Text("Kept inside Blazix, to watch with no connection.", style = Blazix.type.caption, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            Text(
+                if (existing == null && choices == null) "Looking up the sizes this video comes in…" else "Kept inside Blazix, to watch with no connection.",
+                style = Blazix.type.caption,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            )
             if (existing != null) {
                 val what = when (existing.state) {
                     DownloadState.Done -> "Downloaded"
