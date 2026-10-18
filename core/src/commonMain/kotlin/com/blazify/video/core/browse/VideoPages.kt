@@ -29,6 +29,12 @@ data class VideoPage(
     val description: String,
     val channel: ChannelSummary?,
     val related: Page,
+    /** The key to the first page of comments, or null when they are off. */
+    val commentsKey: String? = null,
+    /** For someone signed in: LIKE, DISLIKE or INDIFFERENT. */
+    val likeStatus: String? = null,
+    /** For someone signed in: whether they subscribe to the channel. */
+    val subscribed: Boolean = false,
 )
 
 data class ChannelSummary(
@@ -79,6 +85,10 @@ internal fun readVideoPage(id: VideoId, answer: JsonElement): VideoPage? {
             )
         },
         related = readRelated(watch.arr("secondaryResults", "secondaryResults", "results").orEmpty()),
+        commentsKey = blocks.firstOrNull { it.str("itemSectionRenderer", "sectionIdentifier") == "comment-item-section" }
+            ?.arr("itemSectionRenderer", "contents")?.firstNotNullOfOrNull(::readNextKey),
+        likeStatus = (like.find("likeStatus") as? JsonPrimitive)?.content,
+        subscribed = (secondary.find("subscribeButtonRenderer").find("subscribed") as? JsonPrimitive)?.content == "true",
     )
 }
 
