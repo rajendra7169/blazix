@@ -133,6 +133,18 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
     /** Lets everything hidden back into feeds. */
     fun unhideAll() = change { it.copy(hiddenVideos = emptyList(), hiddenChannels = emptyList()) }
 
+    /** Lets the video [id], marked not interesting, show in feeds again. */
+    fun unhideVideo(id: String) = change { it.copy(hiddenVideos = it.hiddenVideos - id) }
+
+    /** Lets the channel [channelId], asked not to be recommended, show in feeds again. */
+    fun unhideChannel(channelId: String) = change { it.copy(hiddenChannels = it.hiddenChannels - channelId) }
+
+    /** Takes [id] out of the liked videos. */
+    fun removeLike(id: String) = change { it.copy(liked = it.liked.filter { video -> video.id != id }) }
+
+    /** Takes [id] out of Watch later. */
+    fun removeFromWatchLater(id: String) = change { it.copy(watchLater = it.watchLater.filter { video -> video.id != id }) }
+
     fun forgetSearch(query: String) = change { it.copy(searches = it.searches.filter { saved -> saved != query }) }
 
     /** Makes a playlist called [name], with [first] in it when given, and gives back its id. */

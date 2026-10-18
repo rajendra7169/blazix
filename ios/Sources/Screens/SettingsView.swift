@@ -42,6 +42,7 @@ struct SettingsView: View {
     @State private var importing: DataImport?
     @State private var pasting = false
     @State private var skipping = false
+    @State private var unhiding = false
 
     var body: some View {
         let current = prefs.current
@@ -88,6 +89,10 @@ struct SettingsView: View {
                         toggle(.lock, "Hide members-only videos", "Leave out videos only a channel's paying members can watch", current.hideMembersOnly) { on in prefs.update { $0.with(hideMembersOnly: on) } }
                         toggle(.check, "Hide watched videos", "Leave out videos you have already watched to the end", current.hideWatched) { on in prefs.update { $0.with(hideWatched: on) } }
                         toggle(.shorts, "Short videos move on", "When a short video ends, the next one plays, instead of the same one again", current.shortsAutoAdvance) { on in prefs.update { $0.with(shortsAutoAdvance: on) } }
+                        let hidden = library.state.hiddenVideos.count + library.state.hiddenChannels.count
+                        if hidden > 0 {
+                            ValueRow(glyph: .eye, title: "Hidden from feeds", value: "\(hidden)", help: "Videos marked not interesting, channels not to recommend") { unhiding = true }
+                        }
                         ValueRow(glyph: .block, title: "Blocked words", value: current.blockedWords.isEmpty ? "None" : current.blockedWords.joined(separator: ", ")) { blocking = true }
                     }
                     SectionHeader(title: "Help from the community").padding(.top, 8)
@@ -175,6 +180,7 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $blocking) { BlockedWordsSheet() }
         .sheet(isPresented: $skipping) { SkipSheet() }
+        .sheet(isPresented: $unhiding) { HiddenSheet() }
         .confirmDialog(
             clearing == "history" ? "Clear history?" : "Clear searches?",
             isPresented: Binding(get: { clearing != nil }, set: { if !$0 { clearing = nil } }),
@@ -411,5 +417,57 @@ private struct SkipSheet: View {
         .presentationDetents([.medium, .large])
         .presentationBackground(colors.surface)
         .presentationDragIndicator(.visible)
+    }
+}
+
+/// What feeds leave out at the person's word, each with a way to show it again.
+private struct HiddenSheet: View {
+    @EnvironmentObject private var library: LibraryModel
+    @Environment(\.colors) private var colors
+    @Environment(\.dismiss) private var dismiss
+    @State private var names: [String: String] = [:]
+
+    var body: some View {
+        let channels = library.state.hiddenChannels
+        let videos = library.state.hiddenVideos
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Hidden from feeds").font(TextStyle.heading).foregroundStyle(colors.text)
+                    Spacer()
+                    HeaderTextButton("Show all") {
+                        library.store.unhideAll()
+                        dismiss()
+                    }
+                }
+                if !channels.isEmpty { Text("Channels").font(TextStyle.title).foregroundStyle(colors.text) }
+                ForEach(channels, id: \.self) { id in
+                    row(picture: nil, name: names[id] ?? id) { library.store.unhideChannel(channelId: id) }
+                }
+                if !videos.isEmpty { Text("Videos").font(TextStyle.title).foregroundStyle(colors.text).padding(.top, 6) }
+                ForEach(videos, id: \.self) { id in
+                    row(picture: URL(string: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg"), name: nil) { library.store.unhideVideo(id: id) }
+                }
+            }
+            .padding(EdgeInsets(top: 28, leading: 20, bottom: 16, trailing: 20))
+        }
+        .background(colors.surface)
+        .presentationDetents([.medium, .large])
+        .presentationBackground(colors.surface)
+        .presentationDragIndicator(.visible)
+        .task {
+            for id in library.state.hiddenChannels.prefix(30) {
+                if let page = try? await Services.engine.channels.get(id: id) { names[id] = page.name }
+            }
+        }
+    }
+
+    private func row(picture: URL?, name: String?, show: @escaping () -> Void) -> some View {
+        HStack(spacing: 12) {
+            if let picture { Thumbnail(url: picture, radius: Corners.small).frame(width: 112, height: 63) }
+            Text(name ?? "").font(TextStyle.label).foregroundStyle(colors.text).lineLimit(1)
+            Spacer(minLength: 0)
+            HeaderTextButton("Show again", action: show)
+        }
     }
 }

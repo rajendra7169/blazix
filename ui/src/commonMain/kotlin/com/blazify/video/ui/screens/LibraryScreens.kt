@@ -1,6 +1,9 @@
 package com.blazify.video.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -211,13 +214,64 @@ fun SavedScreen(list: SavedList, navigator: Navigator) {
                 )
             }
         }
+        // A long list can be searched, by title or channel.
+        var typed by rememberKept("typed") { mutableStateOf("") }
+        val videos = list == SavedList.History || list == SavedList.Liked || list == SavedList.WatchLater
+        val shown = if (typed.isBlank()) items else items.filter { item -> words(item).any { it.contains(typed.trim(), ignoreCase = true) } }
         LazyColumn(Modifier.weight(1f), state = state, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (items.size > SEARCHABLE) {
+                item("search") { ListSearch(typed, { typed = it }) }
+            }
             if (items.isEmpty()) {
                 item("empty") { EmptyState(icon(list), emptyTitle(list), emptyHelp(list)) }
+            } else if (shown.isEmpty()) {
+                item("none") { EmptyState(BlazixIcons.Search, "Nothing here matches", "Try other words.") }
+            } else if (videos) {
+                // Each video can be taken out of the list on its own.
+                items(shown.filterIsInstance<Item.Video>(), key = { it.id.value }) { video ->
+                    Row(Modifier.animateItem(), verticalAlignment = Alignment.CenterVertically) {
+                        VideoRow(video, { navigator.open(video) }, Modifier.weight(1f))
+                        IconButton(BlazixIcons.Close, "Take out of ${list.title}", {
+                            when (list) {
+                                SavedList.History -> services.library.removeFromHistory(video.id.value)
+                                SavedList.Liked -> services.library.removeLike(video.id.value)
+                                else -> services.library.removeFromWatchLater(video.id.value)
+                            }
+                        }, tint = Blazix.colors.muted)
+                    }
+                }
             } else {
-                feed(items, layout, navigator::open)
+                feed(shown, layout, navigator::open)
             }
         }
+    }
+}
+
+/** A list longer than this gets a search field. */
+private const val SEARCHABLE = 8
+
+/** The words a saved item can be found by. */
+private fun words(item: Item): List<String> = when (item) {
+    is Item.Video -> listOfNotNull(item.title, item.channelName)
+    is Item.Channel -> listOf(item.name)
+    is Item.Playlist -> listOfNotNull(item.title, item.channelName)
+}
+
+/** A search field over a list. */
+@Composable
+private fun ListSearch(text: String, onChange: (String) -> Unit) {
+    val colors = Blazix.colors
+    Row(
+        Modifier.fillMaxWidth().height(48.dp).clip(BlazixShapes.pill).background(colors.surface).padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(BlazixIcons.Search, null, tint = colors.muted, modifier = Modifier.size(18.dp))
+        Box(Modifier.weight(1f)) {
+            if (text.isEmpty()) Text("Search this list", style = Blazix.type.body.copy(color = colors.faint))
+            BasicTextField(text, onChange, singleLine = true, textStyle = Blazix.type.body, cursorBrush = SolidColor(colors.accent), modifier = Modifier.fillMaxWidth())
+        }
+        if (text.isNotEmpty()) IconButton(BlazixIcons.Close, "Clear", { onChange("") }, tint = colors.muted)
     }
 }
 

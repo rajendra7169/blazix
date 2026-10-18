@@ -130,10 +130,16 @@ private func countText(_ state: LibraryState, _ kind: SavedKind) -> String {
 struct SavedListView: View {
     @EnvironmentObject private var library: LibraryModel
     @Environment(\.colors) private var colors
+    @Environment(\.open) private var open
     let kind: SavedKind
+    /// A long list can be searched, by title or channel.
+    @State private var typed = ""
 
     var body: some View {
         let list = savedItems(library.state, kind)
+        let words = typed.trimmingCharacters(in: .whitespaces)
+        let shown = words.isEmpty ? list : list.filter { item in searchWords(item).contains { $0.localizedCaseInsensitiveContains(words) } }
+        let videos = kind == .history || kind == .liked || kind == .watchLater
         VStack(spacing: 0) {
             ScreenHeader(kind.rawValue) {
                 if kind == .history && !list.isEmpty {
@@ -141,18 +147,58 @@ struct SavedListView: View {
                 }
             }
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                LazyVStack(alignment: .leading, spacing: 16) {
+                    if list.count > 8 {
+                        HStack(spacing: 10) {
+                            LineIcon(.search, size: 18).foregroundStyle(colors.muted)
+                            TextField("", text: $typed, prompt: Text("Search this list").foregroundStyle(colors.faint))
+                                .font(TextStyle.body)
+                                .foregroundStyle(colors.text)
+                                .textInputAutocapitalization(.never)
+                            if !typed.isEmpty { IconButton(.close, label: "Clear", tint: colors.muted) { typed = "" } }
+                        }
+                        .padding(.leading, 16)
+                        .padding(.trailing, 4)
+                        .frame(height: 48)
+                        .background(colors.surface, in: Capsule())
+                    }
                     if list.isEmpty {
                         EmptyStateView(glyph: savedGlyph(kind), title: emptyTitle, help: emptyHelp)
+                    } else if shown.isEmpty {
+                        EmptyStateView(glyph: .search, title: "Nothing here matches", help: "Try other words.")
+                    } else if videos {
+                        // Each video can be taken out of the list on its own.
+                        ForEach(shown.compactMap { ($0 as? ItemVideo).map(VideoData.init) }) { data in
+                            HStack(alignment: .center, spacing: 4) {
+                                VideoRow(video: data) { open(.watch(data)) }
+                                IconButton(.close, label: "Take out of \(kind.rawValue)", tint: colors.muted) { remove(data.id) }
+                            }
+                        }
                     } else {
-                        FeedView(items: list)
+                        FeedView(items: shown)
                     }
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 32)
             }
+            .scrollDismissesKeyboard(.immediately)
         }
         .background(colors.ground)
+    }
+
+    private func remove(_ id: String) {
+        switch kind {
+        case .history: library.store.removeFromHistory(id: id)
+        case .liked: library.store.removeLike(id: id)
+        default: library.store.removeFromWatchLater(id: id)
+        }
+    }
+
+    private func searchWords(_ item: any Item) -> [String] {
+        if let video = item as? ItemVideo { return [video.title, video.channelName].compactMap { $0 } }
+        if let channel = item as? ItemChannel { return [channel.name] }
+        if let playlist = item as? ItemPlaylist { return [playlist.title, playlist.channelName].compactMap { $0 } }
+        return []
     }
 
     private var emptyTitle: String {

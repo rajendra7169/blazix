@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -45,6 +46,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import com.blazify.video.core.browse.SkipKind
 import androidx.compose.foundation.lazy.items
+import com.blazify.video.ui.frame.rememberLibrary
+import androidx.compose.runtime.produceState
+import coil3.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.PaddingValues
 import com.blazify.video.core.settings.LeaveAction
 import com.blazify.video.core.settings.MiniPlayer
 import com.blazify.video.core.settings.Preferences
@@ -86,6 +93,7 @@ fun SettingsScreen(navigator: Navigator) {
     var note by remember { mutableStateOf<String?>(null) }
     var pasting by remember { mutableStateOf(false) }
     var skipping by remember { mutableStateOf(false) }
+    var unhiding by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     fun update(change: (Preferences) -> Preferences) = services.preferences.update(change)
 
@@ -138,6 +146,11 @@ fun SettingsScreen(navigator: Navigator) {
                     ToggleRow("Hide members-only videos", "Leave out videos only a channel's paying members can watch", prefs.hideMembersOnly, { on -> update { it.copy(hideMembersOnly = on) } }, icon = BlazixIcons.Lock)
                     ToggleRow("Hide watched videos", "Leave out videos you have already watched to the end", prefs.hideWatched, { on -> update { it.copy(hideWatched = on) } }, icon = BlazixIcons.Check)
                     ToggleRow("Short videos move on", "When a short video ends, the next one plays, instead of the same one again", prefs.shortsAutoAdvance, { on -> update { it.copy(shortsAutoAdvance = on) } }, icon = BlazixIcons.Shorts)
+                    val library = rememberLibrary()
+                    val hidden = library.hiddenVideos.size + library.hiddenChannels.size
+                    if (hidden > 0) {
+                        ValueRow(BlazixIcons.Eye, "Hidden from feeds", "$hidden", help = "Videos marked not interesting, channels not to recommend") { unhiding = true }
+                    }
                     ValueRow(BlazixIcons.Block, "Blocked words", if (prefs.blockedWords.isEmpty()) "None" else prefs.blockedWords.joinToString()) { blocking = true }
                 }
             }
@@ -221,6 +234,7 @@ fun SettingsScreen(navigator: Navigator) {
     }
 
     picker?.let { open -> PickerSheet(open) { picker = null } }
+    if (unhiding) HiddenSheet(onClose = { unhiding = false })
     if (skipping) SkipSheet(prefs.sponsorCategories, { kinds -> update { it.copy(sponsorCategories = kinds) } }, onClose = { skipping = false })
     if (pasting) {
         NameDialog("Follow channels", "", "Follow", onDone = { text ->
@@ -394,5 +408,48 @@ private fun SkipSheet(chosen: List<String>, onChange: (List<String>) -> Unit, on
                 }
             }
         }
+    }
+}
+
+/** What feeds leave out at the person's word, each with a way to show it again. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HiddenSheet(onClose: () -> Unit) {
+    val services = services
+    val library = rememberLibrary()
+    val names by produceState(emptyMap<String, String>(), library.hiddenChannels) {
+        value = library.hiddenChannels.take(30).associateWith { id -> offScreen { services.engine.channels.get(id)?.name } ?: id }
+    }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
+        LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item("title") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Hidden from feeds", style = Blazix.type.heading, modifier = Modifier.weight(1f))
+                    Text("Show all", style = Blazix.type.label.copy(color = Blazix.colors.accent), modifier = Modifier.clip(BlazixShapes.pill).clickable {
+                        services.library.unhideAll()
+                        onClose()
+                    }.padding(10.dp, 6.dp))
+                }
+            }
+            if (library.hiddenChannels.isNotEmpty()) item("channels") { Text("Channels", style = Blazix.type.title) }
+            items(library.hiddenChannels, key = { "c:$it" }) { id ->
+                HiddenRow(null, names[id] ?: id) { services.library.unhideChannel(id) }
+            }
+            if (library.hiddenVideos.isNotEmpty()) item("videos") { Text("Videos", style = Blazix.type.title, modifier = Modifier.padding(top = 6.dp)) }
+            items(library.hiddenVideos, key = { "v:$it" }) { id ->
+                HiddenRow("https://i.ytimg.com/vi/$id/mqdefault.jpg", null) { services.library.unhideVideo(id) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HiddenRow(picture: String?, name: String?, onShow: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (picture != null) {
+            AsyncImage(picture, null, contentScale = ContentScale.Crop, modifier = Modifier.width(112.dp).aspectRatio(16f / 9f).clip(BlazixShapes.small).background(Blazix.colors.raised))
+        }
+        Text(name.orEmpty(), style = Blazix.type.label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("Show again", style = Blazix.type.label.copy(color = Blazix.colors.accent), modifier = Modifier.clip(BlazixShapes.pill).clickable(onClick = onShow).padding(10.dp, 6.dp))
     }
 }
