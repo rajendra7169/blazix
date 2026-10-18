@@ -7,6 +7,7 @@ import com.blazify.video.core.service.PlayerResult
 import com.blazify.video.core.service.PlayerScripts
 import com.blazify.video.core.service.PlayerService
 import com.blazify.video.core.service.StreamCheck
+import com.blazify.video.core.service.Visitor
 import com.blazify.video.core.video.Playability
 import com.blazify.video.core.video.StreamKind
 import com.blazify.video.core.video.StreamLink
@@ -18,7 +19,7 @@ import kotlin.system.exitProcess
  * network: whether it plays, which formats, what kind of links, and whether the
  * best plain video and audio links really answer, at the start and halfway in.
  *
- *     ./gradlew :tools:probe:run --args="<video link or id>"
+ *     ./gradlew :tools:probe:run --args="<video link or id> [--no-visitor]"
  */
 fun main(args: Array<String>) = runBlocking {
     val id = args.firstOrNull()?.let(VideoId::fromLink) ?: run {
@@ -30,11 +31,13 @@ fun main(args: Array<String>) = runBlocking {
     val check = StreamCheck(http)
     val script = PlayerScripts(http).current()
     println("player script ${script?.id ?: "not found"}, signature timestamp ${script?.signatureTimestamp ?: "-"}")
+    val visitor = if ("--no-visitor" in args) null else Visitor(http).id()
+    println("visitor id ${if (visitor != null) "sent" else "not sent"}")
 
     for (door in ClientProfiles.defaults.profiles) {
         print("%-12s ".format(door.key))
         val timestamp = script?.signatureTimestamp.takeIf { door.needsPlayerScript }
-        when (val result = service.fetch(id, door, signatureTimestamp = timestamp)) {
+        when (val result = service.fetch(id, door, signatureTimestamp = timestamp, visitorData = visitor)) {
             is PlayerResult.Failed -> println("FAILED  ${result.problem}")
             is PlayerResult.Answered -> {
                 val info = result.info

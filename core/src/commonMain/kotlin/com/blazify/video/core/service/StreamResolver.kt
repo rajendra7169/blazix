@@ -37,7 +37,8 @@ sealed interface Resolution {
 
 /**
  * Turns a video id into something playable by trying each door in order until
- * one gives links that really answer, at the start and halfway through.
+ * one gives links that really answer, at the start and halfway through. Every
+ * door is asked as the same visitor.
  *
  * A door whose links only answer at the start is remembered and used when no
  * door does better, so the person gets the first part rather than nothing.
@@ -46,6 +47,7 @@ class StreamResolver(
     private val players: PlayerService,
     private val scripts: PlayerScripts,
     private val check: StreamCheck,
+    private val visitor: Visitor,
     private val doors: () -> List<ClientProfile> = { ClientProfiles.defaults.profiles },
 ) {
 
@@ -55,6 +57,7 @@ class StreamResolver(
         var answered = 0
         var partial: Resolution.Playable? = null
         var script: PlayerScript? = null
+        val visitorId = visitor.id()
 
         for (door in doors()) {
             if (door.needsPoToken) {
@@ -71,7 +74,7 @@ class StreamResolver(
                 null
             }
 
-            val info = when (val result = players.fetch(id, door, signatureTimestamp = timestamp)) {
+            val info = when (val result = players.fetch(id, door, signatureTimestamp = timestamp, visitorData = visitorId)) {
                 is PlayerResult.Failed -> {
                     attempts += DoorAttempt(door.key, result.problem)
                     continue

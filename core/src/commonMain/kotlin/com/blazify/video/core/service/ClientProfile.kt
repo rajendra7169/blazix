@@ -116,10 +116,14 @@ object ClientProfiles {
         needsPoToken = true,
     )
 
-    /** The order doors are tried in when nothing better is known. */
+    /**
+     * The order doors are tried in when nothing better is known. `vision` comes
+     * first: asked with a visitor id it gives whole files with no scrambling and
+     * no token (checked 2026-10-18).
+     */
     val defaults = ClientProfileTable(
-        version = 1,
-        profiles = listOf(vr, vision, phone, tv, web, android),
+        version = 2,
+        profiles = listOf(vision, phone, vr, tv, web, android),
     )
 
     /**

@@ -48,11 +48,13 @@ class StreamResolverTest {
     /** Which answer each door gets, by client name, and whether media links answer past the start. */
     private class Service(val answers: Map<String, String>, val wholeFiles: Boolean = true) {
         val timestampsSent = mutableMapOf<String, Boolean>()
+        val visitorsSent = mutableMapOf<String, String?>()
+        var visitorFetches = 0
     }
 
     private fun resolver(service: Service, doors: List<ClientProfile>): StreamResolver {
         val http = Http(MockEngine { request -> respondTo(service, request) })
-        return StreamResolver(PlayerService(http), PlayerScripts(http), StreamCheck(http)) { doors }
+        return StreamResolver(PlayerService(http), PlayerScripts(http), StreamCheck(http), Visitor(http)) { doors }
     }
 
     private fun MockRequestHandleScope.respondTo(service: Service, request: HttpRequestData): HttpResponseData {
@@ -62,8 +64,13 @@ class StreamResolverTest {
                 val body = (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
                 val client = Regex("\"clientName\":\"([A-Z-]+)\"").find(body)!!.groupValues[1]
                 service.timestampsSent[client] = "signatureTimestamp" in body
+                service.visitorsSent[client] = request.headers["X-Goog-Visitor-Id"]
                 val answer = service.answers[client] ?: return respondError(HttpStatusCode.InternalServerError)
                 respond(answer, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+            path == "/youtubei/v1/visitor_id" -> {
+                service.visitorFetches++
+                respond("""{"responseContext":{"visitorData":"visitor-1"}}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
             }
             path == "/iframe_api" -> respond("""'https:\/\/www.youtube.com\/s\/player\/1a2b3c4d\/x'""")
             path.endsWith("/base.js") -> respond("""var p={signatureTimestamp:20727};""")
@@ -123,6 +130,14 @@ class StreamResolverTest {
         )
         assertTrue(result.attempts.single().outcome.startsWith("skipped"))
         assertTrue(service.timestampsSent.isEmpty(), "nothing was asked")
+    }
+
+    @Test
+    fun everyDoorIsAskedAsTheSameVisitor() = test {
+        val service = Service(mapOf("FIRST" to refused("no"), "SECOND" to refused("no")))
+        resolver(service, listOf(door("first"), door("second"))).resolve(id, PlaybackWish())
+        assertEquals(mapOf<String, String?>("FIRST" to "visitor-1", "SECOND" to "visitor-1"), service.visitorsSent)
+        assertEquals(1, service.visitorFetches)
     }
 
     @Test

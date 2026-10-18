@@ -29,3 +29,21 @@ Full playback needs one of:
 - a door that still serves whole files without either.
 
 The token is the next piece of work.
+
+### 2026-10-18, later: the visitor id
+
+The doors were asked again, this time carrying a visitor id from
+`/youtubei/v1/visitor_id`:
+
+| Door | Answer |
+|---|---|
+| `vision` | **Plays whole files.** 24 plain links up to 2160p (VP9 4K60), plus HLS. Video and audio both answer at the start and halfway through. No scrambling, no token. |
+| `phone` | Unchanged: plain links that stop after 1–2 MB. |
+| `vr` | Still "confirm you're not a bot". |
+| `tv` | Now "The page needs to be reloaded", which means the request lacks the device details a TV sends. |
+| `web`, `android` | Unchanged: the adaptive protocol only. |
+
+Without a visitor id, `vision` is told to prove it isn't a bot, so the visitor
+id is what opens it. `vision` is now the first door. The token and the adaptive
+protocol are still needed for the videos `vision` can't play (videos made for
+children are one known case), so they stay in the plan as the next doors.

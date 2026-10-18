@@ -6,6 +6,7 @@ import com.blazify.video.core.service.PlayerService
 import com.blazify.video.core.service.Resolution
 import com.blazify.video.core.service.StreamCheck
 import com.blazify.video.core.service.StreamResolver
+import com.blazify.video.core.service.Visitor
 import com.blazify.video.core.video.PlaybackWish
 
 /**
@@ -16,7 +17,7 @@ class Engine internal constructor(private val http: Http) {
 
     constructor() : this(Http())
 
-    private val resolver = StreamResolver(PlayerService(http), PlayerScripts(http), StreamCheck(http))
+    private val resolver = StreamResolver(PlayerService(http), PlayerScripts(http), StreamCheck(http), Visitor(http))
 
     /** What to play for a pasted [link] or id, or null when it isn't a video. */
     suspend fun resolve(link: String, wish: PlaybackWish, audioOnly: Boolean = false): Resolution? =
