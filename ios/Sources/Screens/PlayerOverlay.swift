@@ -345,7 +345,7 @@ struct PlayerOverlay: View {
         // A link that names a moment starts there; otherwise where the person stopped, if they want that.
         let asked = sheet.startAt
         sheet.startAt = nil
-        let start = asked ?? (prefs.resume ? (before.map { $0.isUnfinished ? Double($0.positionSeconds) : 0 } ?? 0) : 0)
+        let start = asked ?? (prefs.resume ? (before.map { $0.isUnfinished ? Double(Self.resumeAt($0)) : 0 } ?? 0) : 0)
         playback.load(video.id, start: start)
         playback.setMuted(false)
         playback.setSpeed(prefs.speed)
@@ -408,6 +408,15 @@ struct PlayerOverlay: View {
         counting?.cancel()
         counting = nil
         countdown = nil
+    }
+
+    /// Coming back to a video after a while starts it a few seconds before where it was left, more
+    /// the longer it has been away, so the thread isn't lost: 5 seconds after an hour, 10 after a day, 15 after a week.
+    private static func resumeAt(_ saved: SavedVideo) -> Int64 {
+        let away = Int64(Date().timeIntervalSince1970 * 1000) - saved.at
+        let hour: Int64 = 3_600_000
+        let back: Int64 = away > 7 * 24 * hour ? 15 : away > 24 * hour ? 10 : away > hour ? 5 : 0
+        return max(saved.positionSeconds - back, 0)
     }
 
     /// Partway in, Previous starts the video again; at its start it goes back to the one before,

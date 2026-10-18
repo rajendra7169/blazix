@@ -262,6 +262,81 @@ struct DescriptionSheet: View {
     }
 }
 
+/// Everything said in the video, line by line with its time, in the captions' language: searchable,
+/// and a tap on a line plays from there.
+struct TranscriptSheet: View {
+    @EnvironmentObject private var prefs: PreferencesModel
+    @Environment(\.colors) private var colors
+    let id: String
+    let onTime: (Int64) -> Void
+    /// Nil while they are read; empty when the video has none.
+    @State private var lines: [CaptionLine]?
+    @State private var typed = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Transcript").font(TextStyle.heading).foregroundStyle(colors.text)
+            HStack(spacing: 10) {
+                LineIcon(.search, size: 18).foregroundStyle(colors.muted)
+                TextField("", text: $typed, prompt: Text("Find words in the video").foregroundStyle(colors.faint))
+                    .font(TextStyle.body)
+                    .foregroundStyle(colors.text)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .background(colors.raised, in: Capsule())
+            if let all = lines {
+                if all.isEmpty {
+                    EmptyStateView(glyph: .lyrics, title: "No transcript", help: "This video has no captions to read from.")
+                } else {
+                    let words = typed.trimmingCharacters(in: .whitespaces)
+                    let shown = words.isEmpty ? all : all.filter { $0.text.localizedCaseInsensitiveContains(words) }
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 4) {
+                            ForEach(Array(shown.enumerated()), id: \.offset) { _, line in
+                                Button { onTime(line.startMs) } label: {
+                                    HStack(alignment: .top, spacing: 12) {
+                                        Text(durationText(line.startMs / 1000))
+                                            .font(TextStyle.label)
+                                            .foregroundStyle(colors.accent)
+                                            .frame(width: 56, alignment: .leading)
+                                        Text(line.text)
+                                            .font(TextStyle.body)
+                                            .foregroundStyle(colors.text)
+                                            .multilineTextAlignment(.leading)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                    }
+                                    .padding(.vertical, 6)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.bottom, 24)
+                    }
+                    .scrollDismissesKeyboard(.immediately)
+                }
+            } else {
+                RowsSkeleton(rows: 6)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(colors.surface)
+        .presentationDetents([.large])
+        .presentationBackground(colors.surface)
+        .presentationDragIndicator(.visible)
+        .task(id: id) {
+            let language = prefs.current.captionLanguage ?? phoneLanguage
+            let found = ((try? await Services.engine.captions.linesFor(id: id, language: language)) ?? nil) ?? []
+            if !Task.isCancelled { lines = found }
+        }
+    }
+}
+
 /// How to download a video: the best it comes in, a smaller size, or the
 /// sound alone. It stays inside the app and plays from Offline with no connection.
 struct DownloadSheet: View {

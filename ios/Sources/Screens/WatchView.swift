@@ -27,6 +27,7 @@ struct WatchPage: View {
     @State private var sharingFrom: Int?
     @State private var shareLink: String?
     @State private var showComments = false
+    @State private var reading = false
     @State private var comments: CommentListModel?
     @StateObject private var related = PagedModel(
         first: { nil },
@@ -126,6 +127,12 @@ struct WatchPage: View {
                     .followsLinks(playback: playback, open: open, sheet: sheet) { describing = false }
             }
         }
+        .sheet(isPresented: $reading) {
+            TranscriptSheet(id: video.id) { ms in
+                reading = false
+                playback.seek(to: Double(ms) / 1000)
+            }
+        }
     }
 
     private var details: some View {
@@ -209,6 +216,9 @@ struct WatchPage: View {
                 }
                 let kept = library.state.isInWatchLater(id: video.id) || library.state.myPlaylists.contains { $0.has(videoId: video.id) }
                 ActionPill(glyph: kept ? .saveFilled : .save, label: kept ? "Saved" : "Save", on: kept) { saving = true }
+                if video.item?.isLive != true && !(playback.id == video.id && playback.live) {
+                    ActionPill(glyph: .lyrics, label: "Transcript") { reading = true }
+                }
             }
         }
     }
