@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -91,6 +92,7 @@ fun BlazixApp(
         var barHeight by remember { mutableStateOf(0.dp) }
         CompositionLocalProvider(LocalItemMenu provides { menu = it }) {
         Box(Modifier.fillMaxSize().background(Blazix.colors.ground)) {
+            HiddenWhile(pictureInPicture) {
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).windowInsetsPadding(WindowInsets.statusBars)) {
                     AnimatedContent(
@@ -115,9 +117,27 @@ fun BlazixApp(
                     modifier = Modifier.onSizeChanged { barHeight = with(density) { it.height.toDp() } },
                 )
             }
+            }
             PlayerOverlay(navigator, barHeight, pictureInPicture = pictureInPicture)
         }
         menu?.let { video -> ItemMenu(video, navigator, onClose = { menu = null }) }
+        }
+    }
+}
+
+/**
+ * [content], kept with everything it remembers but neither laid out nor drawn while [hidden]: the
+ * screens under the picture-in-picture window, which would otherwise all be laid out again at the
+ * window's small size before it could show the video.
+ */
+@Composable
+private fun HiddenWhile(hidden: Boolean, content: @Composable () -> Unit) {
+    Layout(content, Modifier.fillMaxSize()) { measurables, constraints ->
+        if (hidden) {
+            layout(constraints.maxWidth, constraints.maxHeight) {}
+        } else {
+            val shown = measurables.map { it.measure(constraints) }
+            layout(constraints.maxWidth, constraints.maxHeight) { shown.forEach { it.place(0, 0) } }
         }
     }
 }

@@ -47,12 +47,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -275,6 +274,18 @@ private fun Stage(
         )
         val dockSpot = Spot(8.dp, height - bottomInset - MiniHeight - 6.dp, MiniHeight * 16f / 9f, MiniHeight)
         val spot = if (whole) Spot(0.dp, 0.dp, width, height) else open.towards(if (floating) floatSpot else dockSpot, p)
+        // Where the video rests in its present form, for a picture-in-picture window to grow out of: told
+        // when the form changes, never a frame partway between two, which the window would grow out of wrong.
+        val rest = when {
+            whole -> Spot(0.dp, 0.dp, width, height)
+            sheet.expanded -> open
+            floating -> floatSpot
+            else -> dockSpot
+        }
+        services.pictureMoved?.let { told ->
+            val bounds = with(density) { Rect(rest.x.toPx(), rest.y.toPx(), (rest.x + rest.width).toPx(), (rest.y + rest.height).toPx()) }
+            LaunchedEffect(bounds) { told(bounds) }
+        }
         val range = with(density) { (height * 0.6f).toPx() }
 
         val drag = rememberDraggableState { delta ->
@@ -379,7 +390,6 @@ private fun Stage(
                     IntOffset((spot.x.toPx() + shift.x).roundToInt(), (spot.y.toPx() + shift.y).roundToInt())
                 }
                 .size(spot.width, spot.height)
-                .onGloballyPositioned { box -> services.pictureMoved?.invoke(box.boundsInWindow()) }
                 .then(if (floating && !whole && p > 0.5f) Modifier.shadow(10.dp, shape) else Modifier)
                 .clip(shape)
                 .then(

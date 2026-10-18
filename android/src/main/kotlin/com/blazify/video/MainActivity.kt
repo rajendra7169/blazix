@@ -81,7 +81,6 @@ import com.blazify.video.ui.theme.BlazixTheme
 import com.google.common.util.concurrent.ListenableFuture
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -103,7 +102,7 @@ class MainActivity : ComponentActivity() {
         val app = app
         lifecycleScope.launch(Dispatchers.Default) { app.engine.warmUp() }
         // Whether leaving opens the picture-in-picture window depends on something playing.
-        lifecycleScope.launch { playback.state.map { it.playing }.distinctUntilChanged().collect { refreshPictureInPicture(now = true) } }
+        lifecycleScope.launch { playback.state.map { it.playing }.distinctUntilChanged().collect { refreshPictureInPicture() } }
         setContent {
             val wallpaper = remember { wallpaperSeed(this) }
             val look by app.appearance.appearance.collectAsState()
@@ -164,8 +163,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Back in the app, all of it shows again, should a window it asked for never have opened.
+        if (!isInPictureInPictureMode) inPictureInPicture = false
         // The popup permission or the setting may have changed while away.
-        refreshPictureInPicture(now = true)
+        refreshPictureInPicture()
         if (turning.canDetectOrientation()) turning.enable()
     }
 
@@ -237,23 +238,54 @@ class MainActivity : ComponentActivity() {
 
     private fun enterPictureInPicture() {
         // From Android 12 the system starts the window itself as the app is left, growing it out of the
-        // video, when it was told to in time; otherwise the app asks for it here.
+        // video, when it was told to in time; otherwise, and always from the mini player, the app asks here.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && autoEntering) return
-        runCatching { enterPictureInPictureMode(pictureInPictureParams()) }
+        // Only the video from here on, before the window is made small: the system can size the app to the
+        // window before saying it is one, and the app would draw its first frame there as the full app.
+        inPictureInPicture = true
+        val entered = runCatching { enterPictureInPictureMode(pictureInPictureParams()) }.getOrDefault(false)
+        if (!entered) inPictureInPicture = false
     }
 
     /** Whether the system was last told to open picture in picture by itself when the app is left. */
     private var autoEntering = false
 
-    /** Where the video is in the window, kept for the next picture-in-picture window to grow out of. */
+    /** Where the video rests in the window, kept for the next picture-in-picture window to grow out of. */
     private var pictureRect: Rect? = null
-    private var pictureUpdate: Job? = null
 
     private fun pictureMoved(bounds: androidx.compose.ui.geometry.Rect) {
         val rect = Rect(bounds.left.roundToInt(), bounds.top.roundToInt(), bounds.right.roundToInt(), bounds.bottom.roundToInt())
         if (rect == pictureRect) return
         pictureRect = rect
         refreshPictureInPicture()
+    }
+
+    /** The video is put away as the mini player, rather than open on its page or full screen. */
+    private val tucked: Boolean get() = !navigator.player.expanded && !navigator.player.fullscreen
+
+    /**
+     * Where the window grows out of: the video, at its own shape, where it rests. The system only grows the
+     * window out of a part of the screen bigger than the window, and the mini player is smaller, so from
+     * there the window isn't grown as the app is left: that shows the app's icon on a blank window, or a
+     * slice of whatever is in the middle of the screen, until the video draws. The app goes away as it
+     * always does instead, and the window opens a moment later with the video already in it.
+     */
+    private fun pictureSource(): Rect? = pictureRect?.let(::videoIn)
+
+    /** The part of [area] the video covers when shown whole in it, at the video's own shape. */
+    private fun videoIn(area: Rect): Rect {
+        val size = playback.player.videoSize
+        if (size.width <= 0 || size.height <= 0 || area.isEmpty) return area
+        val ratio = size.width * size.pixelWidthHeightRatio / size.height
+        return if (ratio > area.width().toFloat() / area.height()) {
+            val height = (area.width() / ratio).roundToInt()
+            val top = area.top + (area.height() - height) / 2
+            Rect(area.left, top, area.right, top + height)
+        } else {
+            val width = (area.height() * ratio).roundToInt()
+            val left = area.left + (area.width() - width) / 2
+            Rect(left, area.top, left + width, area.bottom)
+        }
     }
 
     /** True when leaving the app should open the picture-in-picture window. */
@@ -269,32 +301,21 @@ class MainActivity : ComponentActivity() {
     /** The window's shape and where it starts from: the video's own place, so it opens without a jump. */
     private fun pictureInPictureParams(): PictureInPictureParams {
         val builder = PictureInPictureParams.Builder()
-        val rect = pictureRect?.takeIf { it.width() > 0 && it.height() > 0 }
+        val rect = pictureSource()?.takeIf { it.width() > 0 && it.height() > 0 }
         val ratio = rect?.let { it.width().toFloat() / it.height() }?.coerceIn(MIN_PIP_RATIO, MAX_PIP_RATIO) ?: (16f / 9f)
         builder.setAspectRatio(Rational((ratio * 1000).roundToInt(), 1000))
         rect?.let { builder.setSourceRectHint(it) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            autoEntering = wantsPictureInPicture()
+            autoEntering = wantsPictureInPicture() && !tucked
             builder.setAutoEnterEnabled(autoEntering)
             builder.setSeamlessResizeEnabled(false)
         }
         return builder.build()
     }
 
-    /**
-     * Hands the system the latest window settings: at once when playing starts or stops, as
-     * that decides whether leaving opens the window, and a moment after the video stops moving.
-     */
-    private fun refreshPictureInPicture(now: Boolean = false) {
-        pictureUpdate?.cancel()
-        if (now) {
-            runCatching { setPictureInPictureParams(pictureInPictureParams()) }
-            return
-        }
-        pictureUpdate = lifecycleScope.launch {
-            delay(PIP_SETTLE_MS)
-            runCatching { setPictureInPictureParams(pictureInPictureParams()) }
-        }
+    /** Hands the system the latest window settings: whenever playing starts or stops, or the video settles somewhere new. */
+    private fun refreshPictureInPicture() {
+        runCatching { setPictureInPictureParams(pictureInPictureParams()) }
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
@@ -387,9 +408,6 @@ private const val SWIPE_GAP_MS = 600L
 /** The system takes picture-in-picture windows between these shapes, width over height. */
 private const val MIN_PIP_RATIO = 0.42f
 private const val MAX_PIP_RATIO = 2.39f
-
-/** How long the video must stay put before the window settings are handed over again. */
-private const val PIP_SETTLE_MS = 250L
 
 /** The phase-1 test screen: paste a link, see which door answered, watch it play. */
 @Composable

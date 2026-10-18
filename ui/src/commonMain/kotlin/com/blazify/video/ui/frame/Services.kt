@@ -58,7 +58,7 @@ class Services(
     val volume: ((change: Float) -> Float)? = null,
     /** Takes the person to where the system lets links to the service open in this app, where it asks for that. */
     val linkSettings: (() -> Unit)? = null,
-    /** Told where the video is in the window whenever it moves, so a picture-in-picture window can grow out of it. */
+    /** Told where the video rests in the window whenever that changes, so a picture-in-picture window can grow out of it. */
     val pictureMoved: ((Rect) -> Unit)? = null,
 )
 
