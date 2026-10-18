@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +35,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.blazify.video.core.browse.Item
+import com.blazify.video.core.download.DownloadItem
+import com.blazify.video.core.download.DownloadState
 import com.blazify.video.core.library.LibraryState
 import com.blazify.video.core.library.MyPlaylist
 import com.blazify.video.ui.blocks.ActionPill
@@ -56,12 +61,14 @@ import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.SavedList
 import com.blazify.video.ui.frame.Screen
 import com.blazify.video.ui.frame.rememberAccount
+import com.blazify.video.ui.frame.rememberDownloads
 import com.blazify.video.ui.frame.rememberKept
 import com.blazify.video.ui.frame.rememberLibrary
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Library: everything the person keeps on this device. Where they left off,
@@ -226,8 +233,16 @@ private fun emptyHelp(list: SavedList) = when (list) {
  */
 @Composable
 fun OfflineScreen(navigator: Navigator) {
+    val services = services
+    val downloads = services.downloads
+    val items = rememberDownloads()
+    val live by (downloads?.progress ?: NO_PROGRESS).collectAsState()
     val list = rememberKept("list") { LazyListState() }
-    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    var removing by remember { mutableStateOf<DownloadItem?>(null) }
+    val ready = items.filter { it.isDone }
+    val waiting = items.filter { !it.isDone }
+
+    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item("title") { Text("Offline", style = Blazix.type.display, modifier = Modifier.padding(top = 12.dp).riseIn(0)) }
         item("storage") {
             Row(
@@ -237,24 +252,95 @@ fun OfflineScreen(navigator: Navigator) {
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("On this device", style = Blazix.type.title)
-                    Text("0 videos · 0 MB", style = Blazix.type.caption)
+                    Text("${videosText(ready.size)} · ${sizeText(items.sumOf { live[it.id] ?: it.bytesDone })}", style = Blazix.type.caption)
                 }
-                Text("Max quality", style = Blazix.type.label.copy(color = Blazix.colors.accent))
+                Text("Inside Blazix", style = Blazix.type.label.copy(color = Blazix.colors.accent))
             }
         }
-        item("downloading") { SectionHeader("Downloading") }
-        item("downloading-empty") { Text("Nothing downloading.", style = Blazix.type.caption) }
+        if (waiting.isNotEmpty()) {
+            item("downloading") { SectionHeader("Downloading") }
+            items(waiting, key = { "down:" + it.id }) { item ->
+                DownloadRow(item, live[item.id] ?: item.bytesDone, onPause = { downloads?.pause(item.id) }, onResume = { downloads?.resume(item.id) }, onRemove = { removing = item })
+            }
+        }
         item("ready") { SectionHeader("Ready to watch offline") }
-        item("empty") {
-            EmptyState(
-                BlazixIcons.Offline,
-                "Nothing saved for offline yet",
-                "Download any video from its page, up to the best quality it has. It plays here with no internet, and it stays inside Blazix.",
-                Modifier.riseIn(2),
-            )
+        if (ready.isEmpty()) {
+            item("empty") {
+                EmptyState(
+                    BlazixIcons.Offline,
+                    "Nothing saved for offline yet",
+                    "Tap Download under any video or short video. It plays here with no internet, and it stays inside Blazix.",
+                    Modifier.riseIn(2),
+                )
+            }
+        } else {
+            items(ready, key = { "ready:" + it.id }) { item ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    item.toItem()?.let { video ->
+                        VideoRow(video, { navigator.open(video) }, Modifier.weight(1f))
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(sizeText(item.bytesDone), style = Blazix.type.caption)
+                        item.height.takeIf { it > 0 && !item.audioOnly }?.let { Text("${it}p", style = Blazix.type.caption.copy(color = Blazix.colors.accent)) }
+                        if (item.audioOnly) Text("Sound", style = Blazix.type.caption.copy(color = Blazix.colors.accent))
+                        IconButton(BlazixIcons.Close, "Remove download", { removing = item }, tint = Blazix.colors.muted)
+                    }
+                }
+            }
         }
     }
+    removing?.let { item ->
+        ConfirmDialog(
+            "Remove this download?",
+            "\"${item.title}\" goes from this device. You can download it again any time.",
+            "Remove",
+            onConfirm = {
+                downloads?.remove(item.id)
+                removing = null
+            },
+            onDismiss = { removing = null },
+        )
+    }
 }
+
+/** A download under way: its picture, title, how far it is, and pause or carry on. */
+@Composable
+private fun DownloadRow(item: DownloadItem, done: Long, onPause: () -> Unit, onResume: () -> Unit, onRemove: () -> Unit) {
+    val fraction = if (item.bytesTotal > 0) (done.toFloat() / item.bytesTotal).coerceIn(0f, 1f) else 0f
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Thumbnail(item.picture ?: "https://i.ytimg.com/vi/${item.id}/hqdefault.jpg", Modifier.width(120.dp).aspectRatio(16f / 9f), shape = BlazixShapes.small)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(item.title, style = Blazix.type.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.fillMaxWidth().height(4.dp).clip(BlazixShapes.pill).background(Blazix.colors.line)) {
+                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(Blazix.colors.accent))
+            }
+            val state = when (item.state) {
+                DownloadState.Downloading -> "${(fraction * 100).toInt()}% · ${sizeText(done)} of ${sizeText(item.bytesTotal)}"
+                DownloadState.Queued -> "Waiting its turn"
+                DownloadState.Paused -> "Paused at ${(fraction * 100).toInt()}%"
+                DownloadState.Failed -> item.problem ?: "The download stopped"
+                DownloadState.Done -> "Downloaded"
+            }
+            Text(state, style = Blazix.type.caption)
+        }
+        if (item.state == DownloadState.Downloading || item.state == DownloadState.Queued) {
+            IconButton(BlazixIcons.Pause, "Pause", onPause)
+        } else {
+            IconButton(BlazixIcons.Play, "Carry on", onResume)
+        }
+        IconButton(BlazixIcons.Close, "Cancel", onRemove, tint = Blazix.colors.muted)
+    }
+}
+
+/** 1536 as "1.5 KB", 734003200 as "700 MB". */
+fun sizeText(bytes: Long): String = when {
+    bytes >= 1L shl 30 -> "${((bytes * 10) shr 30) / 10.0} GB"
+    bytes >= 1L shl 20 -> "${bytes shr 20} MB"
+    bytes >= 1L shl 10 -> "${bytes shr 10} KB"
+    else -> "$bytes B"
+}
+
+private val NO_PROGRESS = MutableStateFlow(emptyMap<String, Long>())
 
 /** One of the person's playlists in a list: its cover, name and size. */
 @Composable
