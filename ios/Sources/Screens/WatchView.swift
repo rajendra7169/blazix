@@ -147,13 +147,17 @@ struct WatchView: View {
 }
 
 /// The player on a video's page: the picture, and controls that appear on a
-/// tap and fade away again while it plays. Black in every theme, as films are.
+/// tap and fade away again while it plays. A double tap on the right half
+/// jumps ten seconds on, on the left half ten seconds back. Black in every
+/// theme, as films are.
 struct PlayerBox: View {
     @EnvironmentObject private var playback: PlaybackModel
     @Environment(\.colors) private var colors
-    @Environment(\.dismiss) private var dismiss
     let id: String
     @State private var controls = true
+    @State private var width: CGFloat = 1
+    /// The last jump in seconds, and a count that changes on every one so the marker shows again.
+    @State private var jump: (seconds: Int, count: Int) = (0, 0)
 
     var body: some View {
         let mine = playback.id == id
@@ -168,6 +172,17 @@ struct PlayerBox: View {
                 .padding(24)
             } else if !mine || playback.loading {
                 ProgressView().tint(colors.accent).scaleEffect(1.4)
+            }
+            if jump.seconds != 0 {
+                Text(jump.seconds < 0 ? "« \(-jump.seconds) s" : "\(jump.seconds) s »")
+                    .font(TextStyle.label)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(Color.black.opacity(0.55), in: Capsule())
+                    .frame(maxWidth: .infinity, alignment: jump.seconds < 0 ? .leading : .trailing)
+                    .padding(.horizontal, 32)
+                    .transition(.opacity)
             }
             if controls && !(mine && playback.problem != nil) {
                 ZStack {
@@ -191,12 +206,34 @@ struct PlayerBox: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { controls.toggle() } }
+        .background(GeometryReader { geometry in
+            Color.clear
+                .onAppear { width = geometry.size.width }
+                .onChange(of: geometry.size.width) { _, now in width = now }
+        })
+        .gesture(
+            SpatialTapGesture(count: 2)
+                .onEnded { tap in skip(tap.location.x < width / 2 ? -10 : 10) }
+                .exclusively(before: TapGesture().onEnded { withAnimation(.easeOut(duration: 0.2)) { controls.toggle() } })
+        )
+        .task(id: jump.count) {
+            guard jump.seconds != 0 else { return }
+            try? await Task.sleep(for: .milliseconds(650))
+            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.25)) { jump.seconds = 0 } }
+        }
         .task(id: "\(controls)|\(playback.playing)") {
             guard controls && playback.playing else { return }
             try? await Task.sleep(for: .seconds(3))
             if !Task.isCancelled { withAnimation(.easeOut(duration: 0.3)) { controls = false } }
         }
+    }
+}
+
+extension PlayerBox {
+    private func skip(_ seconds: Int) {
+        guard playback.id == id, playback.duration > 0 else { return }
+        playback.seek(to: min(max(playback.position + Double(seconds), 0), playback.duration))
+        withAnimation(.easeOut(duration: 0.15)) { jump = (seconds, jump.count + 1) }
     }
 }
 

@@ -8,7 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -50,12 +49,21 @@ import kotlinx.coroutines.delay
 
 /**
  * The player on a video's page: the picture, and controls that appear on a
- * tap and fade away again while it plays. Shown on black in every theme, as
- * films are.
+ * tap and fade away again while it plays. A double tap on the right half jumps
+ * ten seconds on, on the left half ten seconds back. Shown on black in every
+ * theme, as films are.
  */
 @Composable
 fun PlayerBox(state: PlayerState, playback: Playback, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
     var controls by remember { mutableStateOf(true) }
+    // The last jump, and a count that changes on every one so the marker shows again.
+    var jump by remember { mutableStateOf(0L to 0) }
+    LaunchedEffect(jump) {
+        if (jump.first != 0L) {
+            delay(JUMP_SHOWN_MS)
+            jump = 0L to jump.second
+        }
+    }
     LaunchedEffect(controls, state.playing) {
         if (controls && state.playing) {
             delay(CONTROLS_SHOWN_MS)
@@ -65,13 +73,36 @@ fun PlayerBox(state: PlayerState, playback: Playback, modifier: Modifier = Modif
     Box(
         modifier
             .background(Color.Black)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { controls = !controls },
+            .pointerInput(state.durationMs) {
+                detectTapGestures(
+                    onTap = { controls = !controls },
+                    onDoubleTap = { at ->
+                        if (state.durationMs > 0) {
+                            val seconds = if (at.x < size.width / 2) -JUMP_SECONDS else JUMP_SECONDS
+                            playback.seekTo((playback.state.value.positionMs + seconds * 1000).coerceIn(0, state.durationMs))
+                            jump = seconds to jump.second + 1
+                        }
+                    },
+                )
+            },
     ) {
         playback.Picture(Modifier.fillMaxSize(), fill = false)
         if (state.problem != null) {
             Problem(state.problem, playback::retry)
         } else if (state.loading) {
             CircularProgressIndicator(Modifier.align(Alignment.Center).size(40.dp), color = Blazix.colors.accent, strokeWidth = 3.dp)
+        }
+        AnimatedVisibility(
+            visible = jump.first != 0L,
+            enter = fadeIn(tween(BlazixMotion.QUICK_MS)),
+            exit = fadeOut(tween(BlazixMotion.ENTER_MS / 2)),
+            modifier = Modifier.align(if (jump.first < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 32.dp),
+        ) {
+            Text(
+                if (jump.first < 0) "« ${-jump.first} s" else "${jump.first} s »",
+                style = Blazix.type.label.copy(color = WHITE),
+                modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 16.dp, vertical = 10.dp),
+            )
         }
         AnimatedVisibility(
             visible = controls && state.problem == null,
@@ -172,4 +203,6 @@ private fun BoxScope.Problem(message: String, onRetry: () -> Unit) {
 }
 
 private val WHITE = Color(0xFFF7F4EF)
+private const val JUMP_SECONDS = 10L
+private const val JUMP_SHOWN_MS = 650L
 private const val CONTROLS_SHOWN_MS = 3000L
