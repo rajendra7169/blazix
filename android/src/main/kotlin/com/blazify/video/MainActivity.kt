@@ -2,6 +2,7 @@ package com.blazify.video
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.media3.ui.compose.PlayerSurface
 import com.blazify.video.core.Engine
+import com.blazify.video.ui.frame.BlazixApp
+import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixTheme
 import com.blazify.video.core.service.DoorAttempt
@@ -60,7 +63,18 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             BlazixTheme {
-                Surface(Modifier.fillMaxSize(), color = Blazix.colors.ground) { TestScreen(engine) }
+                val navigator = remember { Navigator() }
+                var testing by remember { mutableStateOf(false) }
+                BackHandler(enabled = testing || navigator.canGoBack) {
+                    if (testing) testing = false else navigator.back()
+                }
+                if (testing) {
+                    Surface(Modifier.fillMaxSize(), color = Blazix.colors.ground) { TestScreen(engine) }
+                } else {
+                    BlazixApp(navigator, devTools = {
+                        Button(onClick = { testing = true }) { Text("Open the engine test screen") }
+                    })
+                }
             }
         }
     }
