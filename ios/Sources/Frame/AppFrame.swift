@@ -29,6 +29,7 @@ enum AppTab: CaseIterable, Hashable {
 /// The whole app inside its frame: each tab keeps its own stack of screens,
 /// and switching tabs fades the old one out while the new one rises in.
 struct AppFrame: View {
+    @Environment(\.colors) private var colors
     @State private var tab: AppTab = .home
 
     var body: some View {
@@ -48,28 +49,29 @@ struct AppFrame: View {
 
             BottomBar(selected: $tab)
         }
-        .background(Palette.ground)
+        .background(colors.ground)
     }
 }
 
 /// Each tab's first screen. They fill in step by step as the screens are built.
 private struct TabRoot: View {
+    @Environment(\.colors) private var colors
     let tab: AppTab
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(tab.title).font(TextStyle.display).foregroundStyle(Palette.text)
-            Text("This screen is built in a later step.").font(TextStyle.caption).foregroundStyle(Palette.muted)
+            Text(tab.title).font(TextStyle.display).foregroundStyle(colors.text)
+            Text("This screen is built in a later step.").font(TextStyle.caption).foregroundStyle(colors.muted)
             if tab == .library {
                 NavigationLink {
                     BuildingBlocksView()
                 } label: {
                     Text("See the building blocks")
                         .font(TextStyle.label)
-                        .foregroundStyle(Palette.onAccent)
+                        .foregroundStyle(colors.onAccent)
                         .padding(.horizontal, 20)
                         .frame(height: 48)
-                        .background(Palette.accent, in: Capsule())
+                        .background(colors.accent, in: Capsule())
                 }
                 .padding(.top, 8)
                 NavigationLink {
@@ -77,10 +79,10 @@ private struct TabRoot: View {
                 } label: {
                     Text("Open the engine test screen")
                         .font(TextStyle.label)
-                        .foregroundStyle(Palette.onAccent)
+                        .foregroundStyle(colors.onAccent)
                         .padding(.horizontal, 20)
                         .frame(height: 48)
-                        .background(Palette.accent, in: Capsule())
+                        .background(colors.accent, in: Capsule())
                 }
                 .padding(.top, 8)
             }
@@ -88,19 +90,20 @@ private struct TabRoot: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.ground)
+        .background(colors.ground)
         .toolbar(.hidden, for: .navigationBar)
     }
 }
 
 /// The five tabs. A soft ember pill slides to the chosen one.
-private struct BottomBar: View {
+struct BottomBar: View {
+    @Environment(\.colors) private var colors
     @Binding var selected: AppTab
     @Namespace private var pill
 
     var body: some View {
         VStack(spacing: 0) {
-            Rectangle().fill(Palette.raised).frame(height: 1)
+            Rectangle().fill(colors.raised).frame(height: 1)
             HStack(spacing: 0) {
                 ForEach(AppTab.allCases, id: \.self) { tab in
                     let chosen = tab == selected
@@ -111,7 +114,7 @@ private struct BottomBar: View {
                             ZStack {
                                 if chosen {
                                     Capsule()
-                                        .fill(Palette.accent.opacity(0.14))
+                                        .fill(colors.accent.opacity(0.14))
                                         .frame(width: 56, height: 30)
                                         .matchedGeometryEffect(id: "pill", in: pill)
                                 }
@@ -121,7 +124,7 @@ private struct BottomBar: View {
                             .frame(height: 30)
                             Text(tab.title).font(Typeface.sans(11, weight: chosen ? 600 : 400))
                         }
-                        .foregroundStyle(chosen ? Palette.accent : Palette.muted)
+                        .foregroundStyle(chosen ? colors.accent : colors.muted)
                         .frame(maxWidth: .infinity, minHeight: 68)
                         .contentShape(Rectangle())
                     }
@@ -130,6 +133,6 @@ private struct BottomBar: View {
                 }
             }
         }
-        .background(Color(hex: 0x0F0F11).ignoresSafeArea(edges: .bottom))
+        .background(colors.bar.ignoresSafeArea(edges: .bottom))
     }
 }

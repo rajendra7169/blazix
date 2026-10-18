@@ -5,6 +5,7 @@ import SwiftUI
 /// being built. The pictures are from Creative Commons films by the Blender
 /// Foundation, the same as on Android.
 struct BuildingBlocksView: View {
+    @Environment(\.colors) private var colors
     @State private var chip = "All"
     @State private var smooth = true
     @State private var silence = false
@@ -14,7 +15,7 @@ struct BuildingBlocksView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text("Building blocks").font(TextStyle.display).foregroundStyle(Palette.text).riseIn(0)
+                Text("Building blocks").font(TextStyle.display).foregroundStyle(colors.text).riseIn(0)
                 SectionHeader(title: "Picked for you", action: "See all").riseIn(1)
                 VideoCard(video: Self.videos[0], why: "you finish most of their films").riseIn(2)
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -46,12 +47,12 @@ struct BuildingBlocksView: View {
                     ToggleRow(title: "Smooth first", help: "Only pick what this phone plays without stutter", isOn: $smooth)
                     ToggleRow(title: "Skip silence", help: "Jump over quiet gaps", isOn: $silence)
                 }
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
+                .background(colors.surface, in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
                 .riseIn(6)
             }
             .padding(20)
         }
-        .background(Palette.ground)
+        .background(colors.ground)
     }
 
     private static func picture(_ id: String) -> URL? { URL(string: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg") }

@@ -4,6 +4,7 @@ import SwiftUI
 
 /// The phase-1 test screen: paste a link, see which door answered, watch it play.
 struct TestScreen: View {
+    @Environment(\.colors) private var colors
     @State private var link = ""
     @State private var report = "Paste a video link or id."
     @State private var busy = false
@@ -27,10 +28,10 @@ struct TestScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .lastTextBaseline, spacing: 2) {
-                    Text("blazix").font(TextStyle.display).foregroundStyle(Palette.text)
-                    Circle().fill(Palette.accent).frame(width: 8, height: 8)
+                    Text("blazix").font(TextStyle.display).foregroundStyle(colors.text)
+                    Circle().fill(colors.accent).frame(width: 8, height: 8)
                 }
-                Text("Engine test screen").font(TextStyle.caption).foregroundStyle(Palette.muted)
+                Text("Engine test screen").font(TextStyle.caption).foregroundStyle(colors.muted)
                 VideoPlayer(player: testPlayer.player)
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .background(Color.black)
@@ -49,13 +50,13 @@ struct TestScreen: View {
 
                 Text(report)
                     .font(.system(.footnote, design: .monospaced))
-                    .foregroundStyle(Palette.text)
+                    .foregroundStyle(colors.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding()
         }
-        .background(Palette.ground)
-        .tint(Palette.accent)
+        .background(colors.ground)
+        .tint(colors.accent)
     }
 
     private func play() {

@@ -15,6 +15,7 @@ struct VideoData: Identifiable {
 /// A video's picture: a shimmer while it loads, a fade when it arrives, and its
 /// labels on top. `progress` (0 to 1) draws how much has been watched.
 struct Thumbnail: View {
+    @Environment(\.colors) private var colors
     let url: URL?
     var corner: String?
     var badge: String?
@@ -41,8 +42,8 @@ struct Thumbnail: View {
             if let progress {
                 GeometryReader { geometry in
                     ZStack(alignment: .leading) {
-                        Rectangle().fill(Color.black.opacity(0.55))
-                        Rectangle().fill(Palette.accent).frame(width: geometry.size.width * min(max(progress, 0), 1))
+                        Rectangle().fill(colors.scrim)
+                        Rectangle().fill(colors.accent).frame(width: geometry.size.width * min(max(progress, 0), 1))
                     }
                 }
                 .frame(height: 4)
@@ -54,21 +55,23 @@ struct Thumbnail: View {
 
 /// A small dark label over a picture, such as a duration or "4K".
 struct PictureLabel: View {
+    @Environment(\.colors) private var colors
     let text: String
     init(_ text: String) { self.text = text }
 
     var body: some View {
         Text(text)
             .font(Typeface.sans(12, weight: 600))
-            .foregroundStyle(Palette.text)
+            .foregroundStyle(colors.onScrim)
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
-            .background(Color(hex: 0x0A0A0B).opacity(0.85), in: RoundedRectangle(cornerRadius: 6))
+            .background(colors.scrim, in: RoundedRectangle(cornerRadius: 6))
     }
 }
 
 /// A video given the whole width: big picture, then its title and details.
 struct VideoCard: View {
+    @Environment(\.colors) private var colors
     let video: VideoData
     var why: String?
     var action: () -> Void = {}
@@ -81,15 +84,15 @@ struct VideoCard: View {
                 HStack(alignment: .top, spacing: 12) {
                     Initial(name: video.channel).frame(width: 36, height: 36)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(video.title).font(TextStyle.title).foregroundStyle(Palette.text).lineLimit(2)
-                        Text(video.meta).font(TextStyle.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                        Text(video.title).font(TextStyle.title).foregroundStyle(colors.text).lineLimit(2)
+                        Text(video.meta).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
                         if let why {
                             Text("Why this? \(why)")
                                 .font(TextStyle.caption)
-                                .foregroundStyle(Palette.text.opacity(0.85))
+                                .foregroundStyle(colors.text.opacity(0.85))
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 4)
-                                .background(Palette.raised, in: Capsule())
+                                .background(colors.raised, in: Capsule())
                                 .padding(.top, 4)
                         }
                     }
@@ -103,6 +106,7 @@ struct VideoCard: View {
 
 /// A video in a list: picture on the left, words on the right.
 struct VideoRow: View {
+    @Environment(\.colors) private var colors
     let video: VideoData
     var action: () -> Void = {}
 
@@ -112,11 +116,11 @@ struct VideoRow: View {
                 Thumbnail(url: video.picture, corner: video.corner, radius: Corners.small)
                     .frame(width: 160, height: 90)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(video.title).font(Typeface.sans(14, weight: 600)).foregroundStyle(Palette.text).lineLimit(2)
+                    Text(video.title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text).lineLimit(2)
                     if let channel = video.channel {
-                        Text(channel).font(TextStyle.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                        Text(channel).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
                     }
-                    Text(video.meta).font(TextStyle.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                    Text(video.meta).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
                 }
                 .padding(.top, 2)
                 Spacer(minLength: 0)
@@ -129,6 +133,7 @@ struct VideoRow: View {
 
 /// A channel in a list, with its picture, handle and size, and room for an action.
 struct ChannelRow<Action: View>: View {
+    @Environment(\.colors) private var colors
     let name: String
     let detail: String
     let picture: URL?
@@ -143,19 +148,20 @@ struct ChannelRow<Action: View>: View {
             }
             .frame(width: 56, height: 56)
             VStack(alignment: .leading, spacing: 3) {
-                Text(name).font(TextStyle.title).foregroundStyle(Palette.text).lineLimit(1)
-                Text(detail).font(TextStyle.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                Text(name).font(TextStyle.title).foregroundStyle(colors.text).lineLimit(1)
+                Text(detail).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
             }
             Spacer(minLength: 0)
             trailing()
         }
         .padding(14)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
+        .background(colors.surface, in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
     }
 }
 
 /// A playlist in a list: its picture with the number of videos on it.
 struct PlaylistRow: View {
+    @Environment(\.colors) private var colors
     let title: String
     let detail: String
     let picture: URL?
@@ -165,8 +171,8 @@ struct PlaylistRow: View {
         HStack(alignment: .top, spacing: 12) {
             Thumbnail(url: picture, corner: size, radius: Corners.small).frame(width: 160, height: 90)
             VStack(alignment: .leading, spacing: 5) {
-                Text(title).font(Typeface.sans(14, weight: 600)).foregroundStyle(Palette.text).lineLimit(2)
-                Text(detail).font(TextStyle.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                Text(title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text).lineLimit(2)
+                Text(detail).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
             }
             .padding(.top, 2)
             Spacer(minLength: 0)
@@ -184,7 +190,7 @@ struct Initial: View {
             .overlay {
                 Text(name.flatMap { $0.trimmingCharacters(in: .whitespaces).first.map { String($0).uppercased() } } ?? "")
                     .font(Typeface.display(15))
-                    .foregroundStyle(Palette.ground)
+                    .foregroundStyle(Color(hex: 0x1A1A1C))
             }
     }
 }
