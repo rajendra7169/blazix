@@ -7,6 +7,9 @@ struct BlazixApp: App {
     @StateObject private var library = LibraryModel()
     @StateObject private var account = AccountModel()
     @StateObject private var playback = PlaybackModel(engine: Services.engine)
+    @StateObject private var prefs = PreferencesModel()
+    @StateObject private var downloads = DownloadsModel()
+    @StateObject private var sheet = PlayerSheetModel()
 
     var body: some Scene {
         WindowGroup {
@@ -15,6 +18,15 @@ struct BlazixApp: App {
                 .environmentObject(library)
                 .environmentObject(account)
                 .environmentObject(playback)
+                .environmentObject(prefs)
+                .environmentObject(downloads)
+                .environmentObject(sheet)
+                .task {
+                    playback.downloads = downloads.downloads
+                    playback.preferences = prefs.store
+                    // The first video starts sooner when the one-time set-up is done already.
+                    _ = try? await Services.engine.warmUp()
+                }
         }
     }
 }

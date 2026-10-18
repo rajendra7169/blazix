@@ -32,61 +32,59 @@ enum AppTab: CaseIterable, Hashable {
 struct AppFrame: View {
     @EnvironmentObject private var playback: PlaybackModel
     @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var sheet: PlayerSheetModel
     @Environment(\.colors) private var colors
     @Environment(\.appearance) private var appearance
+    @Environment(\.scenePhase) private var phase
     @State private var tab: AppTab = .home
     @State private var stacks: [AppTab: [Route]] = [:]
-    @State private var noted: (id: String, seconds: Int64) = ("", -1)
+    @State private var barHeight: CGFloat = 68
 
     var body: some View {
-        VStack(spacing: 0) {
-            ZStack {
-                ForEach(AppTab.allCases, id: \.self) { each in
-                    let showing = each == tab
-                    NavigationStack(path: path(each)) {
-                        TabRoot(tab: each) { tab = $0 }
-                            .toolbar(.hidden, for: .navigationBar)
-                            .navigationDestination(for: Route.self) { RouteView(route: $0) }
+        ZStack {
+            VStack(spacing: 0) {
+                ZStack {
+                    ForEach(AppTab.allCases, id: \.self) { each in
+                        let showing = each == tab
+                        NavigationStack(path: path(each)) {
+                            TabRoot(tab: each) { tab = $0 }
+                                .toolbar(.hidden, for: .navigationBar)
+                                .navigationDestination(for: Route.self) { RouteView(route: $0) }
+                        }
+                        .environment(\.open, OpenAction { route in open(route, in: each) })
+                        .environment(\.tabShowing, showing)
+                        .opacity(showing ? 1 : 0)
+                        .offset(y: showing || appearance.motion != MotionLevel.full ? 0 : 12)
+                        .allowsHitTesting(showing)
+                        .accessibilityHidden(!showing)
                     }
-                    .environment(\.open, OpenAction { route in stacks[each, default: []].append(route) })
-                    .environment(\.tabShowing, showing)
-                    .opacity(showing ? 1 : 0)
-                    .offset(y: showing || appearance.motion != MotionLevel.full ? 0 : 12)
-                    .allowsHitTesting(showing)
-                    .accessibilityHidden(!showing)
                 }
+                .animates(Motion.enter, value: tab)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Room for the mini player, so it never covers the end of a list.
+                if sheet.video != nil { Color.clear.frame(height: miniRoom) }
+                BottomBar(selected: $tab) { stacks[$0] = [] }
+                    .background(GeometryReader { geometry in
+                        Color.clear.onAppear { barHeight = geometry.size.height }
+                    })
             }
-            .animates(Motion.enter, value: tab)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            if let video = playback.watching, miniShown {
-                MiniPlayer(video: video) {
-                    stacks[tab, default: []].append(.watch(video))
-                }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-            BottomBar(selected: $tab) { stacks[$0] = [] }
+            PlayerOverlay(bottomInset: barHeight)
+                .environment(\.open, OpenAction { route in open(route, in: tab) })
         }
-        .animates(Motion.enter, value: miniShown)
         .background(colors.ground)
-        .onChange(of: playback.position) { _, seconds in noteProgress(seconds) }
+        .onChange(of: phase) { _, now in playback.leftApp(now == .background) }
+        .task {
+            // Signed in, the account's library joins the phone's once each time the app opens.
+            if Services.engine.signedIn { _ = try? await Services.engine.syncAccount(library: library.store) }
+        }
     }
 
-    /// The mini player shows while the video opened last is still the one
-    /// playing and its page isn't showing. Short videos take the player over,
-    /// so it steps aside for them.
-    private var miniShown: Bool {
-        guard let video = playback.watching else { return false }
-        return playback.id == video.id && playback.problem == nil && playback.pageShowing != video.id
-    }
-
-    /// Notes where the person is in the video they opened, every few seconds, wherever they are in the app.
-    private func noteProgress(_ seconds: Double) {
-        guard let video = playback.watching, playback.id == video.id, playback.duration > 0 else { return }
-        let whole = Int64(seconds)
-        if noted.id != video.id || abs(whole - noted.seconds) >= 5 {
-            noted = (video.id, whole)
-            library.store.progress(id: video.id, positionSeconds: whole, lengthSeconds: Int64(playback.duration))
+    /// Videos open in the player over everything; everything else opens on top of the tab.
+    private func open(_ route: Route, in tab: AppTab) {
+        if case .watch(let video) = route {
+            sheet.open(video)
+        } else {
+            stacks[tab, default: []].append(route)
         }
     }
 
@@ -117,7 +115,7 @@ private struct RouteView: View {
 
     var body: some View {
         switch route {
-        case .watch(let video): WatchView(video: video)
+        case .watch(let video): WatchPage(video: video)
         case .shorts(let id): ShortsView(startId: id)
         case .channel(let id, let name): ChannelView(id: id, name: name)
         case .playlist(let id, let title): PlaylistView(id: id, title: title)
@@ -127,6 +125,7 @@ private struct RouteView: View {
         case .myPlaylist(let id): MyPlaylistView(id: id)
         case .account: AccountView()
         case .signIn: SignInView()
+        case .settings: SettingsView()
         case .lookAndFeel: LookAndFeelView()
         case .buildingBlocks: BuildingBlocksView()
         case .engineTest: TestScreen()
