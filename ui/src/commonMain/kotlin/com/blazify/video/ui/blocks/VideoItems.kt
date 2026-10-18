@@ -179,24 +179,14 @@ fun VideoTile(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
 }
 
 /**
- * Videos laid out the way the person chose in Look & Feel: large cards, a list
- * of rows, or a two-column grid. Every screen that lists videos uses this, so
- * one choice changes them all. [startIndex] carries the rise-in order on from
- * whatever sits above.
+ * Items laid out the way the person chose in Look & Feel, in a plain column
+ * for places that don't scroll by themselves, such as the Look & Feel preview.
+ * Scrolling screens use [feed], which cuts lists into the same rows.
  */
 @Composable
-fun VideoFeed(videos: List<Item.Video>, onOpen: (Item.Video) -> Unit, modifier: Modifier = Modifier, startIndex: Int = 0) {
+fun VideoFeed(items: List<Item>, onOpen: (Item) -> Unit, modifier: Modifier = Modifier, startIndex: Int = 0) {
     val layout = Blazix.appearance.cards
     Column(modifier, verticalArrangement = Arrangement.spacedBy(if (layout == CardLayout.Large) 22.dp else 14.dp)) {
-        when (layout) {
-            CardLayout.Large -> videos.forEachIndexed { i, v -> VideoCard(v, { onOpen(v) }, Modifier.riseIn(startIndex + i)) }
-            CardLayout.List -> videos.forEachIndexed { i, v -> VideoRow(v, { onOpen(v) }, Modifier.riseIn(startIndex + i)) }
-            CardLayout.Grid -> videos.chunked(2).forEachIndexed { i, pair ->
-                Row(Modifier.riseIn(startIndex + i), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    pair.forEach { v -> VideoTile(v, { onOpen(v) }, Modifier.weight(1f)) }
-                    if (pair.size == 1) Box(Modifier.weight(1f))
-                }
-            }
-        }
+        feedRows(items, layout).forEachIndexed { i, row -> FeedRowView(row, onOpen, Modifier.riseIn(startIndex + i)) }
     }
 }

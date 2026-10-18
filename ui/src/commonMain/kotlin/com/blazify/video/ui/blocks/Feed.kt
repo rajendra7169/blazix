@@ -1,0 +1,206 @@
+package com.blazify.video.ui.blocks
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.blazify.video.core.browse.Item
+import com.blazify.video.core.look.CardLayout
+import com.blazify.video.ui.icons.BlazixIcons
+import com.blazify.video.ui.theme.Blazix
+import com.blazify.video.ui.theme.BlazixShapes
+
+/**
+ * One row of a feed, grouped the way the chosen layout draws it: one item
+ * across the width, two videos side by side in the grid, or a strip of short
+ * videos. Every list of items in the app is cut into these rows, so a layout
+ * choice changes every list at once.
+ */
+sealed interface FeedRow {
+    val key: String
+
+    data class One(val item: Item) : FeedRow {
+        override val key get() = item.key
+    }
+
+    data class Two(val videos: List<Item.Video>) : FeedRow {
+        override val key get() = "two:" + videos.first().key
+    }
+
+    data class Shorts(val videos: List<Item.Video>) : FeedRow {
+        override val key get() = "shorts:" + videos.first().key
+    }
+}
+
+/** [items] as rows for [layout]. Short videos next to each other share one strip. */
+fun feedRows(items: List<Item>, layout: CardLayout): List<FeedRow> {
+    val rows = mutableListOf<FeedRow>()
+    val grid = mutableListOf<Item.Video>()
+    val shorts = mutableListOf<Item.Video>()
+
+    fun endGrid() {
+        grid.chunked(2).forEach { rows += FeedRow.Two(it) }
+        grid.clear()
+    }
+
+    fun endShorts() {
+        if (shorts.isNotEmpty()) rows += FeedRow.Shorts(shorts.toList())
+        shorts.clear()
+    }
+
+    items.forEach { item ->
+        when {
+            item is Item.Video && item.isShort -> {
+                endGrid()
+                shorts += item
+            }
+            item is Item.Video && layout == CardLayout.Grid -> {
+                endShorts()
+                grid += item
+            }
+            else -> {
+                endGrid()
+                endShorts()
+                rows += FeedRow.One(item)
+            }
+        }
+    }
+    endGrid()
+    endShorts()
+    return rows
+}
+
+/** One feed row, drawn for the chosen layout. */
+@Composable
+fun FeedRowView(row: FeedRow, onOpen: (Item) -> Unit, modifier: Modifier = Modifier) {
+    when (row) {
+        is FeedRow.One -> when (val item = row.item) {
+            is Item.Video ->
+                if (Blazix.appearance.cards == CardLayout.Large) {
+                    VideoCard(item, { onOpen(item) }, modifier)
+                } else {
+                    VideoRow(item, { onOpen(item) }, modifier)
+                }
+            is Item.Channel -> ChannelRow(item, { onOpen(item) }, modifier)
+            is Item.Playlist -> PlaylistRow(item, { onOpen(item) }, modifier)
+        }
+        is FeedRow.Two -> Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            row.videos.forEach { video -> VideoTile(video, { onOpen(video) }, Modifier.weight(1f)) }
+            if (row.videos.size == 1) Box(Modifier.weight(1f))
+        }
+        is FeedRow.Shorts -> ShortsStrip(row.videos, onOpen, modifier)
+    }
+}
+
+/**
+ * [items] as a lazy feed. [keyPrefix] keeps keys apart when one list shows the
+ * same video in two places, such as two shelves on Home. Only the first rows
+ * rise in, so scrolling back up doesn't replay the entrance.
+ */
+fun LazyListScope.feed(items: List<Item>, layout: CardLayout, onOpen: (Item) -> Unit, keyPrefix: String = "") {
+    itemsIndexed(feedRows(items, layout), key = { _, row -> keyPrefix + row.key }) { index, row ->
+        FeedRowView(row, onOpen, if (index < RISING_ROWS) Modifier.riseIn(index) else Modifier)
+    }
+}
+
+private const val RISING_ROWS = 6
+
+/** A sideways strip of short videos. */
+@Composable
+fun ShortsStrip(videos: List<Item.Video>, onOpen: (Item) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(BlazixIcons.Shorts, null, tint = Blazix.colors.accent, modifier = Modifier.size(20.dp))
+            Text("Shorts", style = Blazix.type.title)
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(end = 20.dp)) {
+            items(videos, key = { it.key }) { video -> ShortTile(video, { onOpen(video) }) }
+        }
+    }
+}
+
+/** A short video standing upright, its title over the bottom of the picture. */
+@Composable
+fun ShortTile(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val press = rememberPress()
+    Thumbnail(
+        video.picture,
+        modifier
+            .width(140.dp)
+            .aspectRatio(9f / 16f)
+            .pressScale(press, 0.96f)
+            .clickable(interactionSource = press, indication = null, onClick = onClick),
+        shape = BlazixShapes.small,
+    ) {
+        Box(
+            Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Blazix.colors.scrim)))
+                .padding(10.dp, 28.dp, 10.dp, 10.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    video.title,
+                    style = Blazix.type.label.copy(color = Blazix.colors.onScrim),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                video.viewsText?.let { Text(it, style = Blazix.type.caption.copy(color = Blazix.colors.onScrim.copy(alpha = 0.8f)), maxLines = 1) }
+            }
+        }
+    }
+}
+
+/** A shelf's title, the reason it is there above it, and "See all" when there is more. */
+@Composable
+fun ShelfHeader(reason: String?, title: String, modifier: Modifier = Modifier, onSeeAll: (() -> Unit)? = null) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            reason?.let { Text(it.uppercase(), style = Blazix.type.caption.copy(color = Blazix.colors.accent), maxLines = 1) }
+            Text(title, style = Blazix.type.heading, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        onSeeAll?.let {
+            Text("See all", style = Blazix.type.label.copy(color = Blazix.colors.muted), modifier = Modifier.clip(BlazixShapes.pill).clickable(onClick = it).padding(8.dp, 4.dp))
+        }
+    }
+}
+
+/** The name, with the accent dot that is the logo. */
+@Composable
+fun Wordmark(modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.Bottom) {
+        Text("blazix", style = Blazix.type.display)
+        Box(Modifier.padding(start = 2.dp, bottom = 9.dp).size(8.dp).clip(CircleShape).background(Blazix.colors.accent))
+    }
+}
+
+/** How many of a shelf's items to show on a feed before "See all", by layout. */
+fun shelfPreviewSize(layout: CardLayout): Int = when (layout) {
+    CardLayout.Large -> 2
+    CardLayout.List -> 4
+    CardLayout.Grid -> 4
+}

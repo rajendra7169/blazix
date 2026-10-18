@@ -49,6 +49,7 @@ import com.blazify.video.ui.blocks.Segments
 import com.blazify.video.ui.blocks.Swatch
 import com.blazify.video.ui.blocks.ToggleRow
 import com.blazify.video.ui.blocks.VideoFeed
+import com.blazify.video.ui.blocks.Wordmark
 import com.blazify.video.ui.blocks.riseIn
 import com.blazify.video.ui.frame.BottomBar
 import com.blazify.video.ui.frame.Tab
@@ -187,10 +188,7 @@ private fun LivePreview() {
                 }
                 .background(colors.ground),
         ) {
-            Row(Modifier.padding(20.dp, 20.dp, 20.dp, 12.dp), verticalAlignment = Alignment.Bottom) {
-                Text("blazix", style = Blazix.type.display)
-                Box(Modifier.padding(start = 2.dp, bottom = 9.dp).size(8.dp).clip(CircleShape).background(colors.accent))
-            }
+            Wordmark(Modifier.padding(20.dp, 20.dp, 20.dp, 12.dp))
             VideoFeed(SAMPLE_VIDEOS, onOpen = {}, modifier = Modifier.weight(1f).padding(horizontal = 20.dp))
             BottomBar(selected = Tab.Home, onSelect = {})
         }
