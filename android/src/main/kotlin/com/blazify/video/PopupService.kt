@@ -177,7 +177,7 @@ class PopupService : LifecycleService(), SavedStateRegistryOwner {
         val notification = Notification.Builder(this, CHANNEL)
             .setContentTitle("Popup player")
             .setContentText("Tap to go back to Blazix")
-            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(openApp)
             .build()
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0

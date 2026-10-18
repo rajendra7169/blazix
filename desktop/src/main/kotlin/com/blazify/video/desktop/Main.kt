@@ -4,6 +4,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -24,6 +27,7 @@ import com.blazify.video.ui.play.NoPlayback
 import com.blazify.video.ui.theme.BlazixTheme
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
+import org.jetbrains.skia.Image
 
 /**
  * Blazix for Windows and Linux: the same screens as the phones, on the same
@@ -53,6 +57,7 @@ fun main() = application {
             exitApplication()
         },
         title = "Blazix",
+        icon = remember { mark() },
         state = rememberWindowState(width = 480.dp, height = 900.dp),
         onKeyEvent = { event ->
             if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) navigator.back() else false
@@ -64,3 +69,8 @@ fun main() = application {
         }
     }
 }
+
+/** The flame and play, for the title bar, the task bar and the window switcher. */
+private fun mark(): Painter? =
+    Thread.currentThread().contextClassLoader?.getResourceAsStream("icons/blazix.png")
+        ?.use { BitmapPainter(Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap()) }

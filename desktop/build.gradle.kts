@@ -31,8 +31,12 @@ compose.desktop {
             linux {
                 packageName = "blazix"
                 menuGroup = "AudioVideo"
+                // The icon in the launcher and the dock.
+                iconFile.set(project.file("packaging/blazix.png"))
             }
             windows {
+                // One file with every size Windows picks from: taskbar, title bar, installer, folders.
+                iconFile.set(project.file("packaging/blazix.ico"))
                 menuGroup = "Blazix"
                 shortcut = true
                 dirChooser = true
