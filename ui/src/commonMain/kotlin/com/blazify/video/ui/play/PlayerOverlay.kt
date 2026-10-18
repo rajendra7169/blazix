@@ -1,6 +1,5 @@
 package com.blazify.video.ui.play
 
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -96,7 +95,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         playback.setSpeed(prefs.speed)
     }
     LaunchedEffect(sheet.expanded) {
-        sheet.collapse.animateTo(if (sheet.expanded) 0f else 1f, spring(dampingRatio = 0.86f, stiffness = 420f))
+        sheet.collapse.animateTo(if (sheet.expanded) 0f else 1f, SettleSpring)
     }
     LaunchedEffect(sheet.fullscreen) { services.fullscreen(sheet.fullscreen) }
     DisposableEffect(Unit) { onDispose { services.fullscreen(false) } }
@@ -190,7 +189,8 @@ private fun Sheet(navigator: Navigator, bottomInset: Dp, state: PlayerState, mod
         val fullWidth = maxWidth
         val miniTop = maxHeight - bottomInset - MiniHeight - 6.dp
         val range = with(density) { miniTop.toPx() }.coerceAtLeast(1f)
-        val p = sheet.collapse.value
+        // Every size below is drawn from this, so it never leaves 0 to 1, whatever set it.
+        val p = sheet.collapse.value.coerceIn(0f, 1f)
         var pulled by remember { mutableStateOf(0f) }
         val drag = rememberDraggableState { delta ->
             pulled += delta
@@ -209,7 +209,7 @@ private fun Sheet(navigator: Navigator, bottomInset: Dp, state: PlayerState, mod
                     else -> sheet.expand()
                 }
                 // The state may not have changed, so settle the card where it belongs either way.
-                sheet.collapse.animateTo(if (sheet.expanded) 0f else 1f, spring(dampingRatio = 0.86f, stiffness = 420f))
+                sheet.collapse.animateTo(if (sheet.expanded) 0f else 1f, SettleSpring)
             },
         )
 

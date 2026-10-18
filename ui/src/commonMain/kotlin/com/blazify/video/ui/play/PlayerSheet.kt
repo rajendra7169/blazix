@@ -1,6 +1,7 @@
 package com.blazify.video.ui.play
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +17,9 @@ import com.blazify.video.ui.frame.Screen
  * it shrinks into the mini player over the tabs; swiped up, it goes full
  * screen. One video at a time.
  */
+/** How the player settles into the full page or the mini player when let go. */
+internal val SettleSpring = spring<Float>(dampingRatio = 0.86f, stiffness = 420f)
+
 @Stable
 class PlayerSheet {
 
@@ -33,8 +37,12 @@ class PlayerSheet {
 
     var fullscreen by mutableStateOf(false)
 
-    /** How far it is pulled down: 0 is the full page, 1 is the mini player. Follows the finger while dragging. */
-    val collapse = Animatable(1f)
+    /**
+     * How far it is pulled down: 0 is the full page, 1 is the mini player. Follows the finger while dragging.
+     * Bounded, because the settling spring overshoots a little past either end, and a page pulled past
+     * 0 or 1 would ask for negative padding, which stops the app.
+     */
+    val collapse = Animatable(1f).apply { updateBounds(0f, 1f) }
 
     /** The videos to play next, best first, for autoplay. Filled in by the video's page. */
     var upNext: List<Item.Video> by mutableStateOf(emptyList())

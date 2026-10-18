@@ -36,6 +36,8 @@ import com.blazify.video.core.video.chooseFormats
 import com.blazify.video.core.video.qualitiesFor
 import com.blazify.video.ui.play.Playback
 import com.blazify.video.ui.play.PlayerState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -49,6 +51,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 
 /**
@@ -75,7 +78,11 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         .setHandleAudioBecomingNoisy(true)
         .build()
 
-    private val scope = MainScope()
+    // Something going wrong with one video must never stop the app: it is logged and shown on that video.
+    private val scope = MainScope() + CoroutineExceptionHandler { _, e ->
+        Log.e(LOG_TAG, "playback problem", e)
+        current.update { it.copy(problem = "This video can't be played right now.", playing = false, loading = false) }
+    }
     private val baseWish by lazy { PlaybackWish(videoCodecs = deviceVideoCodecs(), decodeLimits = deviceDecodeLimits()) }
     private val current = MutableStateFlow(PlayerState())
     private var loading: Job? = null
@@ -147,9 +154,19 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         val search = scope.async {
             // Finding the streams can mean solving the service's challenge, which is real work: off the main thread.
             val began = System.currentTimeMillis()
-            val resolution = withContext(Dispatchers.Default) { engine.resolve(id, wishNow()) }
+            // A search that fails answers "can't play" instead of failing whoever waits for it,
+            // and is never kept, so asking again searches again.
+            val resolution = try {
+                withContext(Dispatchers.Default) { engine.resolve(id, wishNow()) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(LOG_TAG, "finding $id failed", e)
+                null
+            } finally {
+                finding.remove(id)
+            }
             Log.i(LOG_TAG, "found $id in ${System.currentTimeMillis() - began} ms through ${(resolution as? Resolution.Playable)?.door?.key}")
-            finding.remove(id)
             if (resolution is Resolution.Playable) {
                 found[id] = Found(resolution, System.currentTimeMillis())
                 while (found.size > KEEP_FOUND) found.remove(found.keys.first())
