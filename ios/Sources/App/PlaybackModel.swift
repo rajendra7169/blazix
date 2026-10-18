@@ -1,22 +1,37 @@
 import AVFoundation
+import AVKit
 import BlazixCore
+import MediaPlayer
+import Network
 import SwiftUI
 import UIKit
 
 /// The one player for the whole app: the engine finds the streams, AVPlayer
 /// plays them, and the screens draw their own controls from what is published
 /// here. Opening a video anywhere stops the one before it.
+///
+/// It also keeps what it found for a while and can find the next video ahead
+/// of time, plays downloads from the phone, fills the lock screen's controls,
+/// and hands the picture to picture-in-picture when the app is left.
 @MainActor
-final class PlaybackModel: ObservableObject {
+final class PlaybackModel: NSObject, ObservableObject {
     let player = AVPlayer()
     private let engine: Engine
     private var finding: Task<Void, Never>?
     private var asked: (id: String, start: Double, loop: Bool)?
     private var loop = false
-    /// True from asking for a video until its picture is handed to the player.
     private var resolving = false
+    private var nowPlaying: ResolutionPlayable?
+    private var found: [String: (ResolutionPlayable, Date)] = [:]
+    private var searches: [String: Task<(any Resolution)?, Never>] = [:]
     private var timeWatcher: Any?
     private var endWatcher: NSObjectProtocol?
+    private let network = NWPathMonitor()
+    private var expensive = false
+    private var pip: AVPictureInPictureController?
+
+    var downloads: Downloads?
+    var preferences: PreferencesStore?
 
     @Published private(set) var id: String?
     @Published private(set) var title: String?
@@ -27,14 +42,19 @@ final class PlaybackModel: ObservableObject {
     @Published private(set) var position: Double = 0
     @Published private(set) var duration: Double = 0
     @Published private(set) var problem: String?
-    /// The video opened last, which keeps playing in the mini player after its page is left.
-    @Published var watching: VideoData?
-    /// The video whose page is showing right now, if any; the mini player steps aside for it.
-    @Published var pageShowing: String?
+    @Published private(set) var ended = false
+    @Published private(set) var speed: Float = 1
+    @Published private(set) var muted = false
+    /// The heights this video can play at here, best first.
+    @Published private(set) var qualities: [Int] = []
+    @Published private(set) var quality: Int?
+    @Published private(set) var qualityPicked = false
+    /// True while the app is in the background with the picture hidden, so only the sound plays.
+    @Published private(set) var backgrounded = false
 
     // AVPlayer decodes H.264 video and AAC audio everywhere; the other codecs
     // the service offers come as WebM, which it cannot open.
-    private let wish = PlaybackWish(
+    private let baseWish = PlaybackWish(
         maxHeight: nil,
         videoCodecs: [VideoCodec.h264],
         audioCodecs: [AudioCodec.aac],
@@ -46,6 +66,7 @@ final class PlaybackModel: ObservableObject {
 
     init(engine: Engine) {
         self.engine = engine
+        super.init()
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
         timeWatcher = player.addPeriodicTimeObserver(
@@ -59,8 +80,46 @@ final class PlaybackModel: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in self?.ended() }
+            Task { @MainActor in self?.reachedEnd() }
         }
+        network.pathUpdateHandler = { [weak self] path in
+            let costly = path.isExpensive
+            Task { @MainActor in self?.expensive = costly }
+        }
+        network.start(queue: DispatchQueue(label: "network"))
+        setUpRemoteControls()
+    }
+
+    /// True on a network that may cost money, such as mobile data.
+    var meteredNetwork: Bool { expensive }
+
+    /// The quality the settings ask for on the network in use now.
+    private func wishNow() -> PlaybackWish {
+        guard let prefs = preferences?.current else { return baseWish }
+        let cap = (expensive ? prefs.qualityOnMobile : prefs.qualityOnWifi).maxHeight?.int32Value ?? 0
+        return baseWish.capped(height: cap)
+    }
+
+    /// Finds the streams for `id` once, sharing a search already under way and keeping the answer half an hour.
+    private func find(_ id: String) -> Task<(any Resolution)?, Never> {
+        if let (playable, at) = found[id], Date().timeIntervalSince(at) < 1800 {
+            return Task { playable }
+        }
+        if let search = searches[id] { return search }
+        let wish = wishNow()
+        let search = Task { @MainActor [engine] () -> (any Resolution)? in
+            let resolution = try? await engine.resolve(link: id, wish: wish, audioOnly: false)
+            self.searches[id] = nil
+            if let playable = resolution as? ResolutionPlayable { self.found[id] = (playable, Date()) }
+            return resolution ?? nil
+        }
+        searches[id] = search
+        return search
+    }
+
+    /// Finds `id`'s streams ahead of time, so it starts at once when it is played.
+    func prefetch(_ id: String) {
+        if self.id != id { _ = find(id) }
     }
 
     /// Plays `id` from `start` seconds. Loading the video already loaded keeps it playing.
@@ -80,34 +139,80 @@ final class PlaybackModel: ObservableObject {
         loading = true
         resolving = true
         playing = false
+        ended = false
         position = 0
         duration = 0
+        qualities = []
+        quality = nil
+        qualityPicked = false
+        nowPlaying = nil
 
+        // Downloaded videos play from the phone, with no connection.
+        if let local = downloads?.local(id: id) {
+            playLocal(id, local, start: start)
+            return
+        }
+
+        let search = find(id)
         finding = Task { @MainActor in
-            do {
-                let resolution = try await engine.resolve(link: id, wish: wish, audioOnly: false)
-                guard !Task.isCancelled, self.id == id else { return }
-                if let playable = resolution as? ResolutionPlayable {
-                    title = playable.info.title
-                    channelName = playable.info.channelName
-                    duration = Double(playable.info.lengthSeconds)
-                    let item = try await Self.item(for: playable)
-                    guard !Task.isCancelled, self.id == id else { return }
-                    guard let item else { return fail("This video can't be played right now.") }
-                    resolving = false
-                    player.replaceCurrentItem(with: item)
-                    if start > 0 {
-                        _ = await player.seek(to: CMTime(seconds: start, preferredTimescale: 600))
-                    }
-                    player.play()
-                } else if let refused = resolution as? ResolutionRefused {
-                    fail(refused.reason)
-                } else {
-                    fail("This video can't be played right now.")
-                }
-            } catch {
-                if !Task.isCancelled { fail("This video can't be played right now.") }
+            let resolution = await search.value
+            guard !Task.isCancelled, self.id == id else { return }
+            if let playable = resolution as? ResolutionPlayable {
+                nowPlaying = playable
+                title = playable.info.title
+                channelName = playable.info.channelName
+                duration = Double(playable.info.lengthSeconds)
+                qualities = FormatChoiceKt.qualitiesFor(streams: playable.info.streams, wish: baseWish).map { $0.intValue }
+                quality = Self.height(of: playable.choice)
+                await start(playable, playable.choice, at: start)
+            } else if let refused = resolution as? ResolutionRefused {
+                fail(refused.reason)
+            } else {
+                fail("This video can't be played right now.")
             }
+        }
+    }
+
+    private func start(_ playable: ResolutionPlayable, _ choice: FormatChoice, at seconds: Double) async {
+        guard let item = try? await Self.item(for: choice, userAgent: playable.userAgent) else {
+            return fail("This video can't be played right now.")
+        }
+        guard "\(playable.info.id)" == id else { return }
+        resolving = false
+        player.replaceCurrentItem(with: item)
+        if seconds > 0 { _ = await player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600)) }
+        player.rate = speed
+        player.isMuted = muted
+        player.play()
+        updateNowPlaying()
+    }
+
+    private func playLocal(_ id: String, _ local: LocalMedia, start: Double) {
+        let item = downloads?.state(id: id)
+        title = item?.title
+        channelName = item?.channelName
+        duration = Double(item?.lengthSeconds ?? 0)
+        if let height = item?.height, height > 0 {
+            qualities = [Int(height)]
+            quality = Int(height)
+        }
+        qualityPicked = true
+        finding = Task { @MainActor in
+            let audio = AVURLAsset(url: URL(fileURLWithPath: local.audioFile))
+            let made: AVPlayerItem?
+            if let video = local.videoFile {
+                made = try? await Self.combine(video: AVURLAsset(url: URL(fileURLWithPath: video)), audio: audio)
+            } else {
+                made = AVPlayerItem(asset: audio)
+            }
+            guard let made, self.id == id else { return fail("This download can't be played.") }
+            resolving = false
+            player.replaceCurrentItem(with: made)
+            if start > 0 { _ = await player.seek(to: CMTime(seconds: start, preferredTimescale: 600)) }
+            player.rate = speed
+            player.isMuted = muted
+            player.play()
+            updateNowPlaying()
         }
     }
 
@@ -115,29 +220,111 @@ final class PlaybackModel: ObservableObject {
         if player.timeControlStatus == .playing {
             player.pause()
         } else {
-            if duration > 0 && position >= duration - 0.5 {
-                player.seek(to: .zero)
-            }
+            if ended || (duration > 0 && position >= duration - 0.5) { player.seek(to: .zero) }
+            ended = false
             player.play()
+            player.rate = speed
         }
+        readPlayer()
+        updateNowPlaying()
+    }
+
+    func play() {
+        player.play()
+        player.rate = speed
         readPlayer()
     }
 
     func pause() {
         player.pause()
         readPlayer()
+        updateNowPlaying()
     }
 
     func seek(to seconds: Double) {
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
         position = seconds
+        ended = false
+        updateNowPlaying()
+    }
+
+    func setSpeed(_ value: Float) {
+        speed = value
+        if player.timeControlStatus == .playing { player.rate = value }
+    }
+
+    func setMuted(_ value: Bool) {
+        muted = value
+        player.isMuted = value
+    }
+
+    func setLooping(_ value: Bool) { loop = value }
+
+    /// Plays at `height` from now on, keeping its place; nil goes back to what the settings say.
+    func setQuality(_ height: Int?) {
+        guard let playable = nowPlaying else { return }
+        let wish = height.map { baseWish.capped(height: Int32($0)) } ?? wishNow()
+        guard let choice = FormatChoiceKt.chooseFormats(streams: playable.info.streams, wish: wish, audioOnly: false) else { return }
+        let at = position
+        quality = Self.height(of: choice)
+        qualityPicked = height != nil
+        Task { @MainActor in await start(playable, choice, at: at) }
     }
 
     func retry() {
         guard let again = asked else { return }
+        found[again.id] = nil
         id = nil
         load(again.id, start: again.start, loop: again.loop)
     }
+
+    /// Stops and lets go of the video, as when the player is closed.
+    func stop() {
+        finding?.cancel()
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        id = nil
+        title = nil
+        nowPlaying = nil
+        asked = nil
+        playing = false
+        loading = false
+        problem = nil
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    }
+
+    // MARK: Leaving the app
+
+    /// The picture the system's floating window takes over when the app is left.
+    func attach(_ layer: AVPlayerLayer) {
+        guard AVPictureInPictureController.isPictureInPictureSupported() else { return }
+        if pip?.playerLayer !== layer {
+            pip = AVPictureInPictureController(playerLayer: layer)
+        }
+        let leave = preferences?.current.onLeave
+        pip?.canStartPictureInPictureAutomaticallyFromInline = leave == LeaveAction.pictureInPicture || leave == LeaveAction.popup
+    }
+
+    /// The app went to the background or came back: the sound carries on, or it pauses, as the settings say.
+    func leftApp(_ left: Bool) {
+        let leave = preferences?.current.onLeave
+        if left {
+            if leave == LeaveAction.pause {
+                pause()
+            } else if leave == LeaveAction.background, playing {
+                // The picture lets go of the player, which is what lets the sound go on in the background.
+                backgrounded = true
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(300))
+                    player.play()
+                }
+            }
+        } else {
+            backgrounded = false
+        }
+    }
+
+    // MARK: Reading the player
 
     private func fail(_ reason: String) {
         resolving = false
@@ -158,42 +345,89 @@ final class PlaybackModel: ObservableObject {
         }
     }
 
-    private func ended() {
+    private func reachedEnd() {
         if loop {
             player.seek(to: .zero)
             player.play()
         } else {
+            ended = true
             readPlayer()
         }
     }
 
+    // MARK: Lock screen
+
+    private func setUpRemoteControls() {
+        let center = MPRemoteCommandCenter.shared()
+        center.playCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.play() }
+            return .success
+        }
+        center.pauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.pause() }
+            return .success
+        }
+        center.togglePlayPauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.toggle() }
+            return .success
+        }
+        center.changePlaybackPositionCommand.addTarget { [weak self] event in
+            guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+            let seconds = event.positionTime
+            Task { @MainActor in self?.seek(to: seconds) }
+            return .success
+        }
+    }
+
+    private func updateNowPlaying() {
+        guard let title else { return }
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: title,
+            MPMediaItemPropertyPlaybackDuration: duration,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
+            MPNowPlayingInfoPropertyPlaybackRate: player.timeControlStatus == .playing ? Double(speed) : 0,
+        ]
+        if let channelName { info[MPMediaItemPropertyArtist] = channelName }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    // MARK: Making player items
+
+    private static func height(of choice: FormatChoice) -> Int? {
+        if let separate = choice as? FormatChoiceSeparate { return separate.video.height?.intValue }
+        if let combined = choice as? FormatChoiceCombined { return combined.stream.height?.intValue }
+        return nil
+    }
+
     /// The service sends video and audio as separate files, so they are laid
     /// side by side in one composition and played as one.
-    private static func item(for playable: ResolutionPlayable) async throws -> AVPlayerItem? {
-        let options: [String: Any] = [AVURLAssetHTTPUserAgentKey: playable.userAgent]
-        if let separate = playable.choice as? FormatChoiceSeparate,
+    private static func item(for choice: FormatChoice, userAgent: String) async throws -> AVPlayerItem? {
+        let options: [String: Any] = [AVURLAssetHTTPUserAgentKey: userAgent]
+        if let separate = choice as? FormatChoiceSeparate,
            let video = url(of: separate.video.link),
            let audio = url(of: separate.audio.link) {
-            let composition = AVMutableComposition()
-            let videoAsset = AVURLAsset(url: video, options: options)
-            let audioAsset = AVURLAsset(url: audio, options: options)
-            let length = try await audioAsset.load(.duration)
-            let range = CMTimeRange(start: .zero, duration: length)
-            for (asset, type) in [(videoAsset, AVMediaType.video), (audioAsset, AVMediaType.audio)] {
-                guard let source = try await asset.loadTracks(withMediaType: type).first,
-                      let target = composition.addMutableTrack(withMediaType: type, preferredTrackID: kCMPersistentTrackID_Invalid)
-                else { continue }
-                try target.insertTimeRange(range, of: source, at: .zero)
-            }
-            return AVPlayerItem(asset: composition)
+            return try await combine(video: AVURLAsset(url: video, options: options), audio: AVURLAsset(url: audio, options: options))
         }
-        if let combined = playable.choice as? FormatChoiceCombined, let link = url(of: combined.stream.link) {
+        if let combined = choice as? FormatChoiceCombined, let link = url(of: combined.stream.link) {
             return AVPlayerItem(asset: AVURLAsset(url: link, options: options))
         }
-        if let audioOnly = playable.choice as? FormatChoiceAudioOnly, let link = url(of: audioOnly.audio.link) {
+        if let audioOnly = choice as? FormatChoiceAudioOnly, let link = url(of: audioOnly.audio.link) {
             return AVPlayerItem(asset: AVURLAsset(url: link, options: options))
         }
         return nil
+    }
+
+    private static func combine(video: AVURLAsset, audio: AVURLAsset) async throws -> AVPlayerItem {
+        let composition = AVMutableComposition()
+        let length = try await audio.load(.duration)
+        let range = CMTimeRange(start: .zero, duration: length)
+        for (asset, type) in [(video, AVMediaType.video), (audio, AVMediaType.audio)] {
+            guard let source = try await asset.loadTracks(withMediaType: type).first,
+                  let target = composition.addMutableTrack(withMediaType: type, preferredTrackID: kCMPersistentTrackID_Invalid)
+            else { continue }
+            try target.insertTimeRange(range, of: source, at: .zero)
+        }
+        return AVPlayerItem(asset: composition)
     }
 
     private static func url(of link: StreamLink) -> URL? {
@@ -201,22 +435,28 @@ final class PlaybackModel: ObservableObject {
     }
 }
 
-/// The moving picture of what the player has loaded.
+/// The moving picture of what the player has loaded. The main one also hands
+/// its picture to picture-in-picture for when the app is left.
 struct VideoSurface: UIViewRepresentable {
+    @EnvironmentObject private var playback: PlaybackModel
     let player: AVPlayer
     var fill = false
+    var main = false
 
     func makeUIView(context: Context) -> PictureView {
         let view = PictureView()
         view.backgroundColor = .clear
-        view.picture.player = player
-        view.picture.videoGravity = fill ? .resizeAspectFill : .resizeAspect
+        update(view)
         return view
     }
 
-    func updateUIView(_ view: PictureView, context: Context) {
-        view.picture.player = player
+    func updateUIView(_ view: PictureView, context: Context) { update(view) }
+
+    private func update(_ view: PictureView) {
+        // In the background with the sound only, the picture lets go of the player.
+        view.picture.player = playback.backgrounded ? nil : player
         view.picture.videoGravity = fill ? .resizeAspectFill : .resizeAspect
+        if main { playback.attach(view.picture) }
     }
 
     final class PictureView: UIView {
