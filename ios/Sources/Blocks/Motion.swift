@@ -23,6 +23,28 @@ private struct RiseIn: ViewModifier {
 
 extension View {
     func riseIn(_ index: Int = 0) -> some View { modifier(RiseIn(index: index)) }
+
+    /// Animates changes to `value`, unless motion is off.
+    func animates<Value: Equatable>(_ animation: Animation, value: Value) -> some View {
+        modifier(Animates(animation: animation, value: value))
+    }
+}
+
+extension Appearance {
+    /// The animation to use, or none when motion is off.
+    func moving(_ animation: Animation) -> Animation? {
+        motion == MotionLevel.off ? nil : animation
+    }
+}
+
+private struct Animates<Value: Equatable>: ViewModifier {
+    @Environment(\.appearance) private var appearance
+    let animation: Animation
+    let value: Value
+
+    func body(content: Content) -> some View {
+        content.animation(appearance.moving(animation), value: value)
+    }
 }
 
 /// Buttons shrink a little while pressed, so every tap feels answered. Only

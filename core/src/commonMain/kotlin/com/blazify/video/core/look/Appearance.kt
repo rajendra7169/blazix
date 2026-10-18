@@ -62,6 +62,11 @@ data class Appearance(
     val motion: MotionLevel = MotionLevel.Full,
 ) {
 
+    companion object {
+        /** Every choice at its default, for platforms that cannot use Kotlin's default arguments. */
+        val standard = Appearance()
+    }
+
     fun isDark(systemIsDark: Boolean): Boolean = when (mode) {
         ThemeMode.System -> systemIsDark
         ThemeMode.Light -> false

@@ -51,7 +51,7 @@ private struct ColorsKey: EnvironmentKey {
 }
 
 private struct AppearanceKey: EnvironmentKey {
-    static let defaultValue = Appearance()
+    static let defaultValue = Appearance.Companion.shared.standard
 }
 
 extension EnvironmentValues {
@@ -137,6 +137,8 @@ enum Motion {
     /// Settles quickly without bouncing, for things arriving on screen.
     static let enter = Animation.timingCurve(0.2, 0.7, 0.2, 1, duration: 0.55)
     static let quick = Animation.easeOut(duration: 0.16)
+    /// A choice changing state, such as a chip filling in.
+    static let change = Animation.easeOut(duration: 0.32)
     /// Each item in a list starts this much after the one before it.
     static let stagger: Double = 0.05
     /// How long colours take to glide to a new theme.

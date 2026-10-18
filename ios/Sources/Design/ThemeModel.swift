@@ -14,14 +14,21 @@ final class ThemeModel: ObservableObject {
     init() {
         appearance = store.current
         watching = store.watch { [weak self] next in
-            DispatchQueue.main.async { self?.appearance = next }
+            DispatchQueue.main.async {
+                guard let self, self.appearance != next else { return }
+                self.appearance = next
+            }
         }
     }
 
     deinit { watching?.close() }
 
-    func update(_ change: @escaping (Appearance) -> Appearance) {
-        store.update(change: change)
+    /// Saves a change. The new choices apply at once, inside whatever animation
+    /// the caller is running, so a switch glides instead of jumping.
+    func update(_ change: (Appearance) -> Appearance) {
+        let next = change(appearance)
+        appearance = next
+        store.update { _ in next }
     }
 
     /// The colours for these choices, with the system's own light or dark when the mode follows it.

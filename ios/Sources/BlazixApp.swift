@@ -26,7 +26,7 @@ private struct ThemedRoot: View {
             .environment(\.appearance, theme.appearance)
             .preferredColorScheme(forcedScheme)
             .tint(colors.accent)
-            .animation(theme.appearance.motion == MotionLevel.off ? nil : Motion.recolor, value: colors)
+            .animation(theme.appearance.moving(Motion.recolor), value: colors)
     }
 
     /// Nil follows the system; light and dark override it.
