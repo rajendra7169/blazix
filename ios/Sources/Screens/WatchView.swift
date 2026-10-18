@@ -1,5 +1,6 @@
 import AVKit
 import BlazixCore
+import MediaPlayer
 import SwiftUI
 
 /// The page under the player, laid out where people expect it: the title, the
@@ -307,6 +308,10 @@ struct PlayerBox: View {
     var chapters: [Chapter] = []
     @State private var controls = true
     @State private var width: CGFloat = 1
+    @State private var height: CGFloat = 1
+    /// In full screen, what a vertical swipe is changing and its level now, for the marker.
+    @State private var level: (kind: String, value: Double)?
+    @State private var swipe: (kind: String, start: Double)?
     /// The last jump in seconds, and a count that changes on every one so the marker shows again.
     @State private var jump: (seconds: Int, count: Int) = (0, 0)
 
@@ -354,11 +359,29 @@ struct PlayerBox: View {
             }
         }
         .contentShape(Rectangle())
+        .overlay(alignment: .top) {
+            if let level {
+                Text("\(level.kind) \(Int(level.value * 100))%")
+                    .font(TextStyle.label)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(Color.black.opacity(0.6), in: Capsule())
+                    .padding(.top, 24)
+            }
+        }
         .background(GeometryReader { geometry in
             Color.clear
-                .onAppear { width = geometry.size.width }
-                .onChange(of: geometry.size.width) { _, now in width = now }
+                .onAppear {
+                    width = geometry.size.width
+                    height = geometry.size.height
+                }
+                .onChange(of: geometry.size) { _, now in
+                    width = now.width
+                    height = now.height
+                }
         })
+        .simultaneousGesture(fullscreen ? adjusting : nil)
         .gesture(
             SpatialTapGesture(count: 2)
                 .onEnded { tap in skip(tap.location.x < width / 2 ? -seekSeconds : seekSeconds) }
@@ -374,6 +397,31 @@ struct PlayerBox: View {
             try? await Task.sleep(for: .milliseconds(650))
             if !Task.isCancelled { withAnimation(.easeOut(duration: 0.25)) { jump.seconds = 0 } }
         }
+    }
+
+    /// In full screen: the left half sets the brightness and the right half the
+    /// volume; a swipe down from the top leaves full screen.
+    private var adjusting: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { drag in
+                if swipe == nil {
+                    let kind = drag.startLocation.y < height * 0.25 ? "leave" : (drag.startLocation.x < width / 2 ? "Brightness" : "Volume")
+                    swipe = (kind, kind == "Brightness" ? Double(UIScreen.main.brightness) : SystemVolume.shared.level)
+                }
+                guard let swipe, swipe.kind != "leave" else { return }
+                let value = min(max(swipe.start - drag.translation.height / max(height, 1), 0), 1)
+                if swipe.kind == "Brightness" {
+                    UIScreen.main.brightness = CGFloat(value)
+                } else {
+                    SystemVolume.shared.set(value)
+                }
+                level = (swipe.kind, value)
+            }
+            .onEnded { drag in
+                if swipe?.kind == "leave", drag.translation.height > 64 { actions.onFullscreen?() }
+                swipe = nil
+                level = nil
+            }
     }
 
     private func controlsLayer(_ mine: Bool) -> some View {
@@ -541,5 +589,24 @@ struct ChaptersRow: View {
                 }
             }
         }
+    }
+}
+
+/// The system volume, set through the system's own volume control, the only way an app may change it.
+@MainActor
+final class SystemVolume {
+    static let shared = SystemVolume()
+    private let control = MPVolumeView(frame: CGRect(x: -1000, y: -1000, width: 1, height: 1))
+
+    var level: Double { Double(AVAudioSession.sharedInstance().outputVolume) }
+
+    func set(_ value: Double) {
+        // The control works only while it is in a window, so it sits off screen in one.
+        if control.superview == nil,
+           let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first {
+            window.addSubview(control)
+        }
+        let slider = control.subviews.compactMap { $0 as? UISlider }.first
+        slider?.value = Float(value)
     }
 }

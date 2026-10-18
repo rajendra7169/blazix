@@ -12,6 +12,7 @@ struct ExploreView: View {
     @State private var filter = SearchFilter.all
     @State private var suggestions: [String] = []
     @FocusState private var typing: Bool
+    @StateObject private var voice = VoiceSearch()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -33,6 +34,15 @@ struct ExploreView: View {
                         SwiftUI.Image(systemName: "xmark").foregroundStyle(colors.muted).frame(width: 40, height: 40)
                     }
                     .accessibilityLabel("Clear")
+                } else {
+                    Button {
+                        if voice.listening { voice.stop() } else { voice.start { said in search(said) } }
+                    } label: {
+                        SwiftUI.Image(systemName: voice.listening ? "waveform" : "mic")
+                            .foregroundStyle(voice.listening ? colors.accent : colors.muted)
+                            .frame(width: 40, height: 40)
+                    }
+                    .accessibilityLabel(voice.listening ? "Stop listening" : "Search by voice")
                 }
             }
             .padding(.leading, 16)
@@ -41,7 +51,14 @@ struct ExploreView: View {
             .background(colors.surface, in: Capsule())
             .padding(EdgeInsets(top: 12, leading: 20, bottom: 8, trailing: 20))
 
-            if typing && text.trimmingCharacters(in: .whitespaces) != query {
+            if voice.listening {
+                VStack(spacing: 12) {
+                    SwiftUI.Image(systemName: "waveform").font(.system(size: 40)).foregroundStyle(colors.accent)
+                    Text(voice.heard.isEmpty ? "Listening…" : voice.heard).font(TextStyle.heading).foregroundStyle(colors.text).multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(32)
+            } else if typing && text.trimmingCharacters(in: .whitespaces) != query {
                 suggestionList
             } else if let query {
                 ResultsView(query: query, filter: $filter).id("\(query)|\(filter.name)")
