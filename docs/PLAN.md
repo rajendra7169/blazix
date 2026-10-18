@@ -1,0 +1,61 @@
+# Plan
+
+The order of work. Each step is small, ends in its own commit, and is ticked
+here when it is done.
+
+## Phase 1: the first video plays, on Android and iPhone
+
+The riskiest part is getting a playable stream from the service at all, so it
+comes first. The UI is designed in parallel and built in phase 2.
+
+### Engine (`core/`)
+
+- [x] **Link parsing**: any pasted link or bare id turns into a video id.
+- [ ] **Network layer**: one HTTP client for every platform, with JSON,
+  compression and timeouts.
+- [ ] **Client profiles**: the "doors" the service accepts (client name,
+  version, user agent, device details), in a fixed order. They live in a table
+  that can later be updated from our own server without an app update.
+- [ ] **Player request**: ask for one video through one door, and read the
+  answer into our own models: can it play and why not, the title, channel,
+  length and thumbnails, every format, and the manifest links.
+- [ ] **Door probe**: a developer tool that asks every door for a test video
+  and reports which ones return playable links from this network.
+- [ ] **Format choice**: pick the best video-only and audio-only streams for a
+  quality limit and the codecs the device can decode.
+- [ ] **Stream check**: confirm the chosen link really answers before playing.
+  If it doesn't, the next door is tried.
+- [ ] **Player script**: fetch the service's player script and read its
+  signature timestamp.
+- [ ] **Script runner**: one interface for running that script, backed on each
+  platform by its own engine.
+- [ ] **Signature and throttling challenges**: solved by running the player's
+  own functions through the script runner.
+- [ ] **Proof-of-origin token**: made in each platform's web engine, only for
+  doors that need it.
+
+### Apps
+
+- [ ] **Android test app**: paste a link, and it plays with video and audio
+  together.
+- [ ] **iPhone test app**: the same in SwiftUI, linked to the engine framework.
+  It is the first iPhone build.
+- [ ] **Tested on both phones**: plays, seeks, keeps playing in the background,
+  and no crashes in the logs.
+
+## Phase 2: the real apps
+
+The UI is designed first (mockups approved before code), then built screen by
+screen on Android and iPhone together: home, search, the player, the video
+page, channels, the library and settings. The features follow in the order set
+in [FEATURES.md](FEATURES.md).
+
+## Phase 3: offline, popup and the rest
+
+Downloads inside the app, the popup player and the queue, then everything else
+from [FEATURES.md](FEATURES.md).
+
+## Phase 4: desktop, then the first release
+
+The Windows and Linux app on the same engine, then a beta for all platforms.
+The repo goes public at that point.
