@@ -1,3 +1,4 @@
+import BlazixCore
 import SwiftUI
 
 /// What a video card or row shows, taken from the engine's items.
@@ -5,6 +6,7 @@ struct VideoData: Identifiable {
     let id: String
     let title: String
     let channel: String?
+    /// Views and age, without the channel.
     let meta: String
     let picture: URL?
     /// The duration, or LIVE, shown in the picture's corner.
@@ -85,7 +87,8 @@ struct VideoCard: View {
                     Initial(name: video.channel).frame(width: 36, height: 36)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(video.title).font(TextStyle.title).foregroundStyle(colors.text).lineLimit(2)
-                        Text(video.meta).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
+                        Text([video.channel, video.meta].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
                         if let why {
                             Text("Why this? \(why)")
                                 .font(TextStyle.caption)
@@ -128,6 +131,65 @@ struct VideoRow: View {
             .multilineTextAlignment(.leading)
         }
         .buttonStyle(PressStyle(pressed: 0.98))
+    }
+}
+
+/// A video in a grid: picture on top, two lines of title under it.
+struct VideoTile: View {
+    @Environment(\.colors) private var colors
+    let video: VideoData
+    var action: () -> Void = {}
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 6) {
+                Thumbnail(url: video.picture, corner: video.corner, radius: Corners.small)
+                    .aspectRatio(16 / 9, contentMode: .fit)
+                Text(video.title).font(Typeface.sans(13, weight: 600)).foregroundStyle(colors.text).lineLimit(2)
+                Text(video.meta).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(PressStyle(pressed: 0.97))
+    }
+}
+
+/// Videos laid out the way the person chose in Look & Feel: large cards, a list
+/// of rows, or a two-column grid. Every screen that lists videos uses this, so
+/// one choice changes them all. `startIndex` carries the rise-in order on from
+/// whatever sits above.
+struct VideoFeed: View {
+    @Environment(\.appearance) private var appearance
+    let videos: [VideoData]
+    var startIndex = 0
+    var onOpen: (VideoData) -> Void = { _ in }
+
+    var body: some View {
+        let layout = appearance.cards
+        VStack(alignment: .leading, spacing: layout == CardLayout.large ? 22 : 14) {
+            if layout == CardLayout.list {
+                ForEach(Array(videos.enumerated()), id: \.element.id) { index, video in
+                    VideoRow(video: video) { onOpen(video) }.riseIn(startIndex + index)
+                }
+            } else if layout == CardLayout.grid {
+                ForEach(Array(pairs.enumerated()), id: \.offset) { index, pair in
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(pair) { video in VideoTile(video: video) { onOpen(video) } }
+                        if pair.count == 1 { Color.clear.frame(maxWidth: .infinity) }
+                    }
+                    .riseIn(startIndex + index)
+                }
+            } else {
+                ForEach(Array(videos.enumerated()), id: \.element.id) { index, video in
+                    VideoCard(video: video) { onOpen(video) }.riseIn(startIndex + index)
+                }
+            }
+        }
+    }
+
+    private var pairs: [[VideoData]] {
+        stride(from: 0, to: videos.count, by: 2).map { Array(videos[$0 ..< min($0 + 2, videos.count)]) }
     }
 }
 
