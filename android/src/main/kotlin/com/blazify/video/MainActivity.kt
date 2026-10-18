@@ -47,6 +47,7 @@ import com.blazify.video.core.Engine
 import com.blazify.video.core.account.AccountStore
 import com.blazify.video.core.library.LibraryStore
 import com.blazify.video.core.look.AppearanceStore
+import com.blazify.video.core.settings.PreferencesStore
 import com.blazify.video.ui.frame.BlazixApp
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Services
@@ -65,6 +66,7 @@ class MainActivity : ComponentActivity() {
     private val engine by lazy { Engine(account) }
     private val appearance by lazy { AppearanceStore() }
     private val library by lazy { LibraryStore() }
+    private val preferences by lazy { PreferencesStore() }
     private val playback by lazy { ExoPlayback(this, engine) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -85,7 +87,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     val services = remember {
                         Services(
-                            engine, appearance, library, account, playback,
+                            engine, appearance, library, account, preferences, playback,
                             wallpaperAvailable = wallpaper != null,
                             signInPage = { onSignedIn, _ -> SignInPage(onSignedIn) },
                             forgetSignIn = ::forgetSignInPage,

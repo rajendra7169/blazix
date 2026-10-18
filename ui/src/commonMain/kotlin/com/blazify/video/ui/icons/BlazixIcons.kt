@@ -25,6 +25,7 @@ object BlazixIcons {
     val Pause = line("M7 5h3v14H7zM14 5h3v14h-3z", strokeless = true)
     val Play = line("M8 5l11 7-11 7z", strokeless = true)
     val Close = line("M6 6l12 12M18 6L6 18")
+    val Settings = line("M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 13.5l1.6 1.2-2 3.4-1.9-.8a7.5 7.5 0 0 1-1.7 1l-.3 2h-4l-.3-2a7.5 7.5 0 0 1-1.7-1l-1.9.8-2-3.4 1.6-1.2a7.6 7.6 0 0 1 0-3L3 9.3l2-3.4 1.9.8a7.5 7.5 0 0 1 1.7-1l.3-2h4l.3 2a7.5 7.5 0 0 1 1.7 1l1.9-.8 2 3.4-1.6 1.2a7.6 7.6 0 0 1 0 3z")
     val Person = line("M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0")
     val Heart = line("M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.3a4.2 4.2 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z")
     val HeartFilled = line("M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.3a4.2 4.2 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z", strokeless = true)

@@ -38,6 +38,9 @@ sealed interface Screen {
     /** One of the library's lists. */
     data class Saved(val list: SavedList) : Screen
 
+    /** Every setting. */
+    data object Settings : Screen
+
     /** The person's account, signed in or not. */
     data object Account : Screen
 

@@ -1,0 +1,199 @@
+package com.blazify.video.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.blazify.video.core.settings.LeaveAction
+import com.blazify.video.core.settings.Preferences
+import com.blazify.video.core.settings.Quality
+import com.blazify.video.ui.blocks.Choice
+import com.blazify.video.ui.blocks.ChoiceCards
+import com.blazify.video.ui.blocks.ConfirmDialog
+import com.blazify.video.ui.blocks.ScreenHeader
+import com.blazify.video.ui.blocks.SectionHeader
+import com.blazify.video.ui.blocks.ToggleRow
+import com.blazify.video.ui.frame.Navigator
+import com.blazify.video.ui.frame.Screen
+import com.blazify.video.ui.frame.rememberKept
+import com.blazify.video.ui.frame.rememberPreferences
+import com.blazify.video.ui.frame.services
+import com.blazify.video.ui.theme.Blazix
+import com.blazify.video.ui.theme.BlazixShapes
+
+/** A choice with several answers, picked in a sheet. */
+private class Picker<T>(val title: String, val options: List<Choice<T>>, val selected: T, val onPick: (T) -> Unit)
+
+/**
+ * Every setting, grouped by what it is about, each row saying what it does
+ * and showing its current value. Changes are kept at once.
+ */
+@Composable
+fun SettingsScreen(navigator: Navigator) {
+    val services = services
+    val prefs = rememberPreferences()
+    val list = rememberKept("list") { LazyListState() }
+    var picker by remember { mutableStateOf<Picker<*>?>(null) }
+    var clearing by remember { mutableStateOf<String?>(null) }
+    fun update(change: (Preferences) -> Preferences) = services.preferences.update(change)
+
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("Settings", { navigator.back() })
+        LazyColumn(Modifier.weight(1f), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item("playing") { SectionHeader("Playing") }
+            item("playing-rows") {
+                Card {
+                    ToggleRow("Autoplay", "Play the next video when one ends", prefs.autoplay, { on -> update { it.copy(autoplay = on) } })
+                    ValueRow("Quality on Wi-Fi", prefs.qualityOnWifi.label) {
+                        picker = Picker("Quality on Wi-Fi", QUALITIES, prefs.qualityOnWifi) { q -> update { it.copy(qualityOnWifi = q) } }
+                    }
+                    ValueRow("Quality on mobile data", prefs.qualityOnMobile.label) {
+                        picker = Picker("Quality on mobile data", QUALITIES, prefs.qualityOnMobile) { q -> update { it.copy(qualityOnMobile = q) } }
+                    }
+                    ValueRow("Speed", speedText(prefs.speed)) {
+                        picker = Picker("Speed", SPEEDS.map { Choice(it, speedText(it), null) }, prefs.speed) { s -> update { it.copy(speed = s) } }
+                    }
+                    ToggleRow("Captions", "Show captions when a video has them", prefs.captions, { on -> update { it.copy(captions = on) } })
+                    ToggleRow("Pick up where you left off", "Start videos you didn't finish from where you stopped", prefs.resume, { on -> update { it.copy(resume = on) } })
+                    ValueRow("Double tap jumps", "${prefs.seekSeconds} seconds") {
+                        picker = Picker("Double tap jumps", listOf(5, 10, 15, 30).map { Choice(it, "$it seconds", null) }, prefs.seekSeconds) { s -> update { it.copy(seekSeconds = s) } }
+                    }
+                    ValueRow("When you leave the app", LEAVE.first { it.value == prefs.onLeave }.title) {
+                        picker = Picker("When you leave the app", LEAVE, prefs.onLeave) { a -> update { it.copy(onLeave = a) } }
+                    }
+                }
+            }
+            item("feeds") { SectionHeader("Feeds", Modifier.padding(top = 8.dp)) }
+            item("feeds-rows") {
+                Card {
+                    ToggleRow("Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only", prefs.shortsInFeeds, { on -> update { it.copy(shortsInFeeds = on) } })
+                    ToggleRow("Previews", "Play a video silently in the feed when it stops scrolling", prefs.previews, { on -> update { it.copy(previews = on) } })
+                    ToggleRow("Previews on mobile data", "Off saves data", prefs.previewsOnMobile, { on -> update { it.copy(previewsOnMobile = on) } })
+                }
+            }
+            item("community") { SectionHeader("Help from the community", Modifier.padding(top = 8.dp)) }
+            item("community-rows") {
+                Card {
+                    ToggleRow("Skip sponsors", "Jump over sponsored parts that other viewers marked", prefs.skipSponsors, { on -> update { it.copy(skipSponsors = on) } })
+                    ToggleRow("Dislike counts", "Show how many disliked a video, as other viewers estimate it", prefs.dislikes, { on -> update { it.copy(dislikes = on) } })
+                }
+            }
+            item("downloads") { SectionHeader("Downloads", Modifier.padding(top = 8.dp)) }
+            item("downloads-rows") {
+                Card {
+                    ValueRow("Download quality", if (prefs.downloadQuality == Quality.Auto) "Best available" else prefs.downloadQuality.label) {
+                        picker = Picker("Download quality", QUALITIES.map { if (it.value == Quality.Auto) Choice(Quality.Auto, "Best available", "The highest quality this device plays") else it }, prefs.downloadQuality) { q ->
+                            update { it.copy(downloadQuality = q) }
+                        }
+                    }
+                    ToggleRow("Download on mobile data", "Off waits for Wi-Fi", prefs.downloadOnMobile, { on -> update { it.copy(downloadOnMobile = on) } })
+                }
+            }
+            item("privacy") { SectionHeader("Privacy", Modifier.padding(top = 8.dp)) }
+            item("privacy-rows") {
+                Card {
+                    ToggleRow("Pause history", "Don't keep what you watch while this is on", prefs.pauseHistory, { on -> update { it.copy(pauseHistory = on) } })
+                    ToggleRow("Keep searches", "Remember what you search for, to find it again", prefs.keepSearches, { on -> update { it.copy(keepSearches = on) } })
+                    ValueRow("Clear history", null) { clearing = "history" }
+                    ValueRow("Clear searches", null) { clearing = "searches" }
+                }
+            }
+            item("more") { SectionHeader("More", Modifier.padding(top = 8.dp)) }
+            item("more-rows") {
+                Card {
+                    ValueRow("Look & feel", "Theme, colours, layout and motion") { navigator.open(Screen.LookAndFeel) }
+                    ValueRow("Account", null) { navigator.open(Screen.Account) }
+                }
+            }
+        }
+    }
+
+    picker?.let { open -> PickerSheet(open) { picker = null } }
+    clearing?.let { what ->
+        ConfirmDialog(
+            if (what == "history") "Clear history?" else "Clear searches?",
+            if (what == "history") "Everything you watched goes, along with where you stopped." else "Your recent searches go.",
+            "Clear",
+            onConfirm = {
+                if (what == "history") services.library.clearHistory() else services.library.clearSearches()
+                clearing = null
+            },
+            onDismiss = { clearing = null },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun <T> PickerSheet(picker: Picker<T>, onClose: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(picker.title, style = Blazix.type.heading)
+            ChoiceCards(picker.options, picker.selected, { picked ->
+                picker.onPick(picked)
+                onClose()
+            })
+        }
+    }
+}
+
+/** A rounded card holding rows. */
+@Composable
+private fun Card(content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(BlazixShapes.card).background(Blazix.colors.surface)) { content() }
+}
+
+/** A setting that opens a choice: its name, and its current value on the right. */
+@Composable
+private fun ValueRow(title: String, value: String?, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), modifier = Modifier.weight(1f))
+        value?.let { Text(it, style = Blazix.type.label.copy(color = Blazix.colors.accent), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
+}
+
+private val QUALITIES = listOf(
+    Choice(Quality.Auto, "Auto", "The best this device plays smoothly"),
+    Choice(Quality.P2160, "2160p", "4K"),
+    Choice(Quality.P1440, "1440p", null),
+    Choice(Quality.P1080, "1080p", "Full HD"),
+    Choice(Quality.P720, "720p", "HD, a good balance for mobile data"),
+    Choice(Quality.P480, "480p", "Saves data"),
+    Choice(Quality.P360, "360p", "Saves the most data"),
+)
+
+private val SPEEDS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+
+fun speedText(speed: Float): String = if (speed == 1f) "Normal" else "${speed.toString().removeSuffix(".0")}×"
+
+private val LEAVE = listOf(
+    Choice(LeaveAction.Popup, "Popup player", "A small player over other apps, with controls, that you can drag anywhere"),
+    Choice(LeaveAction.PictureInPicture, "Picture in picture", "The system's floating video window"),
+    Choice(LeaveAction.Background, "Keep playing the sound", "With controls on the lock screen"),
+    Choice(LeaveAction.Pause, "Pause", "Stop when you leave"),
+)

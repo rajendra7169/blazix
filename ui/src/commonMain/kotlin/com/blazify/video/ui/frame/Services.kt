@@ -14,6 +14,8 @@ import com.blazify.video.core.account.AccountStore
 import com.blazify.video.core.library.LibraryState
 import com.blazify.video.core.library.LibraryStore
 import com.blazify.video.core.look.AppearanceStore
+import com.blazify.video.core.settings.Preferences
+import com.blazify.video.core.settings.PreferencesStore
 import com.blazify.video.ui.play.Playback
 
 /** What every screen needs from the platform: the engine, the stores and the player. */
@@ -23,6 +25,7 @@ class Services(
     val appearance: AppearanceStore,
     val library: LibraryStore,
     val account: AccountStore,
+    val preferences: PreferencesStore,
     val playback: Playback,
     /** True where the system offers wallpaper colours (Android 12 and later). */
     val wallpaperAvailable: Boolean = false,
@@ -55,4 +58,11 @@ fun rememberLibrary(): LibraryState {
 fun rememberAccount(): Account? {
     val account by services.account.account.collectAsState()
     return account
+}
+
+/** The settings, redrawing whatever reads them when they change. */
+@Composable
+fun rememberPreferences(): Preferences {
+    val preferences by services.preferences.preferences.collectAsState()
+    return preferences
 }

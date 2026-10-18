@@ -83,6 +83,8 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
         library.copy(searches = (listOf(trimmed) + library.searches.filter { !it.equals(trimmed, ignoreCase = true) }).take(SEARCHES_SIZE))
     }
 
+    fun clearSearches() = change { it.copy(searches = emptyList()) }
+
     fun forgetSearch(query: String) = change { it.copy(searches = it.searches.filter { saved -> saved != query }) }
 
     /** Makes a playlist called [name], with [first] in it when given, and gives back its id. */

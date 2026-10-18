@@ -36,6 +36,7 @@ import com.blazify.video.ui.screens.MyPlaylistScreen
 import com.blazify.video.ui.screens.OfflineScreen
 import com.blazify.video.ui.screens.PlaylistScreen
 import com.blazify.video.ui.screens.SavedScreen
+import com.blazify.video.ui.screens.SettingsScreen
 import com.blazify.video.ui.screens.ShelfScreen
 import com.blazify.video.ui.screens.ShortsScreen
 import com.blazify.video.ui.screens.SignInScreen
@@ -157,6 +158,7 @@ private fun Route(screen: Screen, navigator: Navigator, devTools: (@Composable (
         is Screen.Saved -> SavedScreen(screen.list, navigator)
         is Screen.MyPlaylist -> MyPlaylistScreen(screen.id, navigator)
         Screen.Account -> AccountScreen(navigator)
+        Screen.Settings -> SettingsScreen(navigator)
         Screen.SignIn -> SignInScreen(navigator)
         Screen.BuildingBlocks -> BuildingBlocks()
         Screen.LookAndFeel -> LookAndFeel(services.appearance, services.wallpaperAvailable)

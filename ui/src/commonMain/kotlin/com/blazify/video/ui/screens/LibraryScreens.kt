@@ -131,6 +131,7 @@ fun LibraryScreen(navigator: Navigator, devTools: (@Composable () -> Unit)?) {
             Group {
                 PlaceRow(BlazixIcons.Person, "Account", account?.name ?: if (account != null) "Signed in" else "Not signed in", { navigator.open(Screen.Account) })
                 PlaceRow(BlazixIcons.Palette, "Look & feel", "Theme, colours, layout and motion", { navigator.open(Screen.LookAndFeel) })
+                PlaceRow(BlazixIcons.Settings, "Settings", "Playing, feeds, downloads and privacy", { navigator.open(Screen.Settings) })
             }
         }
         item("developer-title") { SectionHeader("While Blazix is being built", Modifier.padding(top = 4.dp)) }
