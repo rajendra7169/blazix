@@ -84,9 +84,28 @@ interface Playback {
      */
     fun preload(id: String) = prefetch(id)
 
+    /**
+     * Gets [id] ready in a player of its own while another plays, its first picture drawn and its start
+     * fetched, so that playing it starts the moment it is asked for: the next short video. Null lets it
+     * go. Where a platform can't, it fetches the start ahead as [preload] does.
+     */
+    fun ready(id: String?) {
+        if (id != null) preload(id)
+    }
+
     /** The moving picture of what is loaded. [fill] crops it to fill the space, for short videos. */
     @Composable
     fun Picture(modifier: Modifier, fill: Boolean)
+
+    /**
+     * The moving picture of [id] wherever it is held: playing, or got [ready] with its first picture
+     * drawn. [cover] shows until there is a picture, and whenever no player holds [id]. One per short
+     * video, so the video got ready is already showing on its page when it is swiped to.
+     */
+    @Composable
+    fun PictureOf(id: String, modifier: Modifier, fill: Boolean, cover: @Composable () -> Unit) {
+        cover()
+    }
 }
 
 /** A player for platforms that can't play yet, such as the desktop app for now. */

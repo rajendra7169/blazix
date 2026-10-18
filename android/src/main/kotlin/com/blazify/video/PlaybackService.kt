@@ -7,6 +7,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Keeps the one player going when the app's screen is gone, with play, pause
@@ -17,6 +20,7 @@ import androidx.media3.session.MediaSessionService
 class PlaybackService : MediaSessionService() {
 
     private var session: MediaSession? = null
+    private val scope = MainScope()
 
     override fun onCreate() {
         super.onCreate()
@@ -27,6 +31,8 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         session = MediaSession.Builder(this, app.playback.player).setSessionActivity(openApp).build()
+        // When the short video got ready ahead is played, its player takes over: the controls follow it.
+        scope.launch { app.playback.players.collect { now -> session?.takeIf { it.player !== now }?.player = now } }
         // The app's own mark in the status bar, not the player library's music note.
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider.Builder(this).build().apply { setSmallIcon(R.drawable.ic_notification) },
@@ -42,6 +48,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        scope.cancel()
         session?.release()
         session = null
         super.onDestroy()

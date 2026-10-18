@@ -8,8 +8,11 @@ import android.util.Log
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.media3.common.AudioAttributes
@@ -19,6 +22,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSpec
@@ -30,10 +34,16 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.LoadControl
+import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.source.TrackGroupArray
+import androidx.media3.exoplayer.trackselection.ExoTrackSelection
+import androidx.media3.exoplayer.upstream.Allocator
 import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
@@ -89,15 +99,48 @@ import okhttp3.OkHttpClient
 @OptIn(UnstableApi::class)
 class ExoPlayback(private val context: Context, private val engine: Engine, private val preferences: PreferencesStore) : Playback {
 
-    val player: ExoPlayer = ExoPlayer.Builder(context)
-        .setLoadControl(
+    /** A short video got ready in the player standing by, with what was found for it. */
+    private class Standby(val id: String, val player: ExoPlayer, val resolution: Resolution.Playable)
+
+    /**
+     * Who holds what, changed all at once so a picture never sees half of a change: the player playing
+     * now and the video loaded in it, and the short video standing by ready in the other player.
+     */
+    private class Holders(val front: ExoPlayer, val frontId: String?, val standby: Standby?)
+
+    // Each player's own loading rules, so the one standing by can be held to a few seconds.
+    private val loadRules = mutableMapOf<ExoPlayer, StandbyLoading>()
+    private var holders by mutableStateOf(Holders(newPlayer(), null, null))
+    private val fronts = MutableStateFlow(holders.front)
+
+    /** The player playing now. A second one may stand by with the next short video ready, and the two change places when it is played. */
+    val player: ExoPlayer get() = holders.front
+
+    /** [player] each time it changes, for the media session to follow. */
+    val players: StateFlow<ExoPlayer> = fronts.asStateFlow()
+
+    // The second player, made when first needed, and the short video it was last asked to get ready.
+    private var spare: ExoPlayer? = null
+    private var wanted: String? = null
+    private var readying: Job? = null
+    private var swappedAt = 0L
+
+    private fun newPlayer(): ExoPlayer {
+        val rules = StandbyLoading(
             DefaultLoadControl.Builder()
                 .setBufferDurationsMs(MIN_BUFFER_MS, MAX_BUFFER_MS, START_BUFFER_MS, RESTART_BUFFER_MS)
                 .build(),
         )
-        .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
-        .setHandleAudioBecomingNoisy(true)
-        .build()
+        return ExoPlayer.Builder(context)
+            .setLoadControl(rules)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            .setHandleAudioBecomingNoisy(true)
+            .build()
+            .also { made ->
+                loadRules[made] = rules
+                listenTo(made)
+            }
+    }
 
     // Something going wrong with one video must never stop the app: it is logged and shown on that video.
     private val scope = MainScope() + CoroutineExceptionHandler { _, e ->
@@ -130,21 +173,39 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
 
     override val state: StateFlow<PlayerState> = current.asStateFlow()
 
-    init {
-        player.addListener(object : Player.Listener {
+    /** Hears from [made] while it is the one playing; while it stands by, only that what it holds can't be played. */
+    private fun listenTo(made: ExoPlayer) {
+        made.addListener(object : Player.Listener {
             // How long from asking to the first picture, for checking start-up speed on a device.
             override fun onRenderedFirstFrame() {
+                if (made !== player) return
                 val asked = askedAt
                 if (asked > 0) Log.i(LOG_TAG, "first frame of ${current.value.id} after ${System.currentTimeMillis() - asked} ms")
                 askedAt = 0
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
+                if (made !== player) return
                 val asked = askedAt
                 if (playbackState == Player.STATE_READY && asked > 0) Log.i(LOG_TAG, "ready after ${System.currentTimeMillis() - asked} ms")
             }
 
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (made !== player || !isPlaying || swappedAt == 0L) return
+                Log.i(LOG_TAG, "playing ${holders.frontId} after ${System.currentTimeMillis() - swappedAt} ms, got ready ahead")
+                swappedAt = 0
+            }
+
             override fun onPlayerError(error: PlaybackException) {
+                if (made !== player) {
+                    // What stood by can't be played: it is found again the usual way when its turn comes.
+                    holders.standby?.takeIf { it.player === made }?.let { gone ->
+                        Log.w(LOG_TAG, "getting ${gone.id} ready failed (${error.errorCodeName})")
+                        found.remove(gone.id)
+                        holders = Holders(holders.front, holders.frontId, null)
+                    }
+                    return
+                }
                 val ask = asked
                 ask?.let { found.remove(it.id) }
                 // A dropped connection or a link gone stale: the video is found again and carries on from
@@ -162,6 +223,9 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
                 current.update { it.copy(problem = "This video stopped playing.", playing = false, loading = false) }
             }
         })
+    }
+
+    init {
         scope.launch {
             while (isActive) {
                 readPlayer()
@@ -271,18 +335,29 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     }
 
     override fun load(id: String, startSeconds: Long, loop: Boolean) {
-        player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         val now = current.value
         if (now.id == id && now.problem == null) {
+            player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             player.play()
             return
         }
+        holders.standby?.takeIf { it.id == id && startSeconds == 0L }?.let { ready ->
+            swapIn(ready, loop)
+            return
+        }
+        // Played before it was ready: it is found and started here instead, the usual way.
+        if (wanted == id) {
+            readying?.cancel()
+            wanted = null
+        }
+        player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         asked = Ask(id, startSeconds, loop)
         askedAt = System.currentTimeMillis()
         loading?.cancel()
         player.stop()
         player.clearMediaItems()
         playing = null
+        holders = Holders(player, id, holders.standby)
         current.value = PlayerState(id = id, loading = true, speed = now.speed, muted = now.muted)
         // Downloaded videos play from the device, with no connection.
         context.app.downloads.local(id)?.let { local ->
@@ -317,6 +392,15 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     }
 
     private fun start(resolution: Resolution.Playable, choice: FormatChoice, positionMs: Long) {
+        level(resolution.info.loudnessDb)
+        player.setMediaSource(sourceFor(resolution, choice), positionMs)
+        player.prepare()
+        player.playWhenReady = true
+        if (askedAt > 0) Log.i(LOG_TAG, "streams set after ${System.currentTimeMillis() - askedAt} ms: ${choice.describe()}")
+    }
+
+    /** The streams [choice] picks from what was found, read through the cache. */
+    private fun sourceFor(resolution: Resolution.Playable, choice: FormatChoice): MediaSource {
         val progressive = ProgressiveMediaSource.Factory(cached(resolution.userAgent))
         val info = resolution.info
         val about = MediaMetadata.Builder()
@@ -329,16 +413,73 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
             MediaItem.Builder().setUri((stream.link as StreamLink.Plain).url).setMediaId(info.id.value).setMediaMetadata(about).build(),
         )
 
-        val source = when (choice) {
+        return when (choice) {
             is FormatChoice.Separate -> MergingMediaSource(source(choice.video), source(choice.audio))
             is FormatChoice.Combined -> source(choice.stream)
             is FormatChoice.AudioOnly -> source(choice.audio)
         }
-        level(info.loudnessDb)
-        player.setMediaSource(source, positionMs)
-        player.prepare()
-        player.playWhenReady = true
-        if (askedAt > 0) Log.i(LOG_TAG, "streams set after ${System.currentTimeMillis() - askedAt} ms: ${choice.describe()}")
+    }
+
+    override fun ready(id: String?) {
+        if (id == wanted) return
+        readying?.cancel()
+        wanted = id
+        holders.standby?.let { gone ->
+            gone.player.stop()
+            gone.player.clearMediaItems()
+            holders = Holders(holders.front, holders.frontId, null)
+        }
+        if (id == null || id == holders.frontId) return
+        readying = scope.launch {
+            val playable = find(id).await() as? Resolution.Playable ?: return@launch
+            val ready = spare ?: newPlayer().also { spare = it }
+            loadRules[ready]?.standingBy = true
+            ready.repeatMode = Player.REPEAT_MODE_ONE
+            ready.setMediaSource(sourceFor(playable, playable.choice))
+            // Paused, it still draws its first picture, and fetches its first seconds.
+            ready.playWhenReady = false
+            ready.prepare()
+            holders = Holders(holders.front, holders.frontId, Standby(id, ready, playable))
+            Log.i(LOG_TAG, "getting $id ready ahead")
+        }
+    }
+
+    /** Plays the short video standing by: the two players change places, the one that played left to stand by next. */
+    private fun swapIn(ready: Standby, loop: Boolean) {
+        val before = current.value
+        val gone = player
+        loading?.cancel()
+        readying?.cancel()
+        wanted = null
+        gone.stop()
+        gone.clearMediaItems()
+        loadRules[gone]?.standingBy = true
+        loadRules[ready.player]?.standingBy = false
+        spare = gone
+        holders = Holders(ready.player, ready.id, null)
+        fronts.value = ready.player
+        asked = Ask(ready.id, 0, loop)
+        askedAt = 0
+        swappedAt = System.currentTimeMillis()
+        playing = ready.resolution
+        val info = ready.resolution.info
+        val choice = ready.resolution.choice
+        ready.player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        ready.player.setPlaybackSpeed(before.speed)
+        gain = if (preferences.current.evenVolume) levelledVolume(info.loudnessDb) else 1f
+        ready.player.volume = if (before.muted) 0f else gain
+        current.value = PlayerState(
+            id = ready.id,
+            title = info.title,
+            channelName = info.channelName,
+            durationMs = info.lengthSeconds * 1000,
+            speed = before.speed,
+            muted = before.muted,
+            qualities = qualitiesFor(info.streams, baseWish),
+            quality = choice.quality,
+        )
+        ready.player.playWhenReady = true
+        readPlayer()
     }
 
     /** A broadcast that is live now, joined at its live edge; the player picks the quality as the network allows. */
@@ -465,6 +606,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         player.clearMediaItems()
         playing = null
         asked = null
+        holders = Holders(player, null, holders.standby)
         current.value = PlayerState()
     }
 
@@ -480,12 +622,32 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
             onDispose { pictures.remove(me) }
         }
         val showing = pictures.lastOrNull() === me
-        ContentFrame(player = if (showing) player else null, modifier = modifier, surfaceType = PICTURE_SURFACE, contentScale = if (fill) ContentScale.Crop else ContentScale.Fit)
+        ContentFrame(player = if (showing) holders.front else null, modifier = modifier, surfaceType = PICTURE_SURFACE, contentScale = if (fill) ContentScale.Crop else ContentScale.Fit)
+    }
+
+    // Each short video's own picture: the player standing by draws the next one's first picture on its page,
+    // and when it is swiped to, the same player plays on in the same picture, so nothing has to be drawn anew.
+    // A texture, unlike a surface, shows nothing until it has a picture, so the cover shows instead.
+    @Composable
+    override fun PictureOf(id: String, modifier: Modifier, fill: Boolean, cover: @Composable () -> Unit) {
+        val now = holders
+        val holder = when (id) {
+            now.frontId -> now.front
+            now.standby?.id -> now.standby?.player
+            else -> null
+        }
+        ContentFrame(
+            player = holder,
+            modifier = modifier,
+            surfaceType = SURFACE_TYPE_TEXTURE_VIEW,
+            contentScale = if (fill) ContentScale.Crop else ContentScale.Fit,
+            shutter = cover,
+        )
     }
 
     fun release() {
         scope.cancel()
-        player.release()
+        setOfNotNull(player, spare, holders.standby?.player).forEach(ExoPlayer::release)
     }
 
     private companion object {
@@ -503,6 +665,70 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         const val KEEP_FOUND = 40
     }
 }
+
+/**
+ * The player's own loading rules, except while it stands by with a short video ready: then only
+ * its first seconds are fetched, enough to start at once, so swiping past it costs little. Every
+ * call goes to the same call of the rules, written out, as Kotlin hands on none of a Java
+ * interface's default ones by itself.
+ */
+@OptIn(UnstableApi::class)
+@Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+private class StandbyLoading(private val rules: LoadControl) : LoadControl {
+    var standingBy = false
+
+    override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean =
+        rules.shouldContinueLoading(parameters) && (!standingBy || parameters.bufferedDurationUs < STANDBY_BUFFER_US)
+
+    override fun getAllocator(playerId: PlayerId): Allocator = rules.getAllocator(playerId)
+    override fun onPrepared(playerId: PlayerId) = rules.onPrepared(playerId)
+    override fun onPrepared() = rules.onPrepared()
+    override fun onTracksSelected(parameters: LoadControl.Parameters, trackGroups: TrackGroupArray, trackSelections: Array<out ExoTrackSelection>) =
+        rules.onTracksSelected(parameters, trackGroups, trackSelections)
+    override fun onTracksSelected(
+        playerId: PlayerId,
+        timeline: Timeline,
+        mediaPeriodId: MediaSource.MediaPeriodId,
+        renderers: Array<out Renderer>,
+        trackGroups: TrackGroupArray,
+        trackSelections: Array<out ExoTrackSelection>,
+    ) = rules.onTracksSelected(playerId, timeline, mediaPeriodId, renderers, trackGroups, trackSelections)
+    override fun onTracksSelected(
+        timeline: Timeline,
+        mediaPeriodId: MediaSource.MediaPeriodId,
+        renderers: Array<out Renderer>,
+        trackGroups: TrackGroupArray,
+        trackSelections: Array<out ExoTrackSelection>,
+    ) = rules.onTracksSelected(timeline, mediaPeriodId, renderers, trackGroups, trackSelections)
+    override fun onTracksSelected(renderers: Array<out Renderer>, trackGroups: TrackGroupArray, trackSelections: Array<out ExoTrackSelection>) =
+        rules.onTracksSelected(renderers, trackGroups, trackSelections)
+    override fun onStopped(playerId: PlayerId) = rules.onStopped(playerId)
+    override fun onStopped() = rules.onStopped()
+    override fun onReleased(playerId: PlayerId) = rules.onReleased(playerId)
+    override fun onReleased() = rules.onReleased()
+    override fun getBackBufferDurationUs(playerId: PlayerId): Long = rules.getBackBufferDurationUs(playerId)
+    override fun getBackBufferDurationUs(): Long = rules.getBackBufferDurationUs()
+    override fun retainBackBufferFromKeyframe(playerId: PlayerId): Boolean = rules.retainBackBufferFromKeyframe(playerId)
+    override fun retainBackBufferFromKeyframe(): Boolean = rules.retainBackBufferFromKeyframe()
+    override fun shouldContinueLoading(playbackPositionUs: Long, bufferedDurationUs: Long, playbackSpeed: Float): Boolean =
+        rules.shouldContinueLoading(playbackPositionUs, bufferedDurationUs, playbackSpeed)
+    override fun shouldContinuePreloading(playerId: PlayerId, timeline: Timeline, mediaPeriodId: MediaSource.MediaPeriodId, bufferedDurationUs: Long): Boolean =
+        rules.shouldContinuePreloading(playerId, timeline, mediaPeriodId, bufferedDurationUs)
+    override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean = rules.shouldStartPlayback(parameters)
+    override fun shouldStartPlayback(
+        timeline: Timeline,
+        mediaPeriodId: MediaSource.MediaPeriodId,
+        bufferedDurationUs: Long,
+        playbackSpeed: Float,
+        rebuffering: Boolean,
+        targetLiveOffsetUs: Long,
+    ): Boolean = rules.shouldStartPlayback(timeline, mediaPeriodId, bufferedDurationUs, playbackSpeed, rebuffering, targetLiveOffsetUs)
+    override fun shouldStartPlayback(bufferedDurationUs: Long, playbackSpeed: Float, rebuffering: Boolean, targetLiveOffsetUs: Long): Boolean =
+        rules.shouldStartPlayback(bufferedDurationUs, playbackSpeed, rebuffering, targetLiveOffsetUs)
+}
+
+/** How much of a short video standing by is fetched: a little more than playing starts with. */
+private const val STANDBY_BUFFER_US = 4_000_000L
 
 /** Which streams were chosen, for the log. */
 private fun FormatChoice.describe(): String = when (this) {

@@ -3,6 +3,7 @@ package com.blazify.video.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -136,7 +137,10 @@ fun ShortsScreen(startId: String?, navigator: Navigator) {
     val queue = rememberKept("queue", startId) { ShortsQueue(services.engine, startId, interests) }
     LaunchedEffect(queue) { queue.start() }
     val pager = rememberPagerState { queue.ids.size }
-    val active = queue.ids.getOrNull(pager.settledPage)
+    // The short video swiped to plays as the finger lifts, while it slides in, not once it has come to rest.
+    val dragged by pager.interactionSource.collectIsDraggedAsState()
+    val showing = if (dragged) pager.settledPage else pager.targetPage
+    val active = queue.ids.getOrNull(showing)
     val getReady = rememberLookAhead()
 
     LaunchedEffect(active) {
@@ -156,13 +160,16 @@ fun ShortsScreen(startId: String?, navigator: Navigator) {
         if (queue.ids.size - pager.settledPage <= LOAD_MORE_WITHIN) queue.more()
     }
     DisposableEffect(Unit) {
-        onDispose { if (playback.state.value.id in queue.ids) playback.pause() }
+        onDispose {
+            if (playback.state.value.id in queue.ids) playback.pause()
+            playback.ready(null)
+        }
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         when {
             queue.ids.isNotEmpty() -> VerticalPager(pager, Modifier.fillMaxSize(), key = { queue.ids[it] }, beyondViewportPageCount = 1) { index ->
-                ShortPage(queue.ids[index], index == pager.settledPage, playback, navigator)
+                ShortPage(queue.ids[index], index == showing, playback, navigator)
             }
             queue.failed -> Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("Couldn't find short videos right now.", style = Blazix.type.body.copy(color = WHITE))
@@ -201,9 +208,9 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
             .fillMaxSize()
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { if (active) playback.toggle() },
     ) {
-        // Its own upright picture until the video starts, so swiping never shows a black screen.
-        Poster(id, Modifier.fillMaxSize())
-        if (active && (mine.playing || mine.positionMs > 0)) playback.Picture(Modifier.fillMaxSize(), fill = true)
+        // The video, already showing its first picture when it was got ready ahead; its own upright
+        // picture until then, so swiping never shows a black screen.
+        playback.PictureOf(id, Modifier.fillMaxSize(), fill = true) { Poster(id, Modifier.fillMaxSize()) }
         if (active && mine.problem != null) {
             Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(mine.problem, style = Blazix.type.body.copy(color = WHITE))
@@ -346,8 +353,10 @@ private fun rememberLookAhead(): (List<String>, String) -> Unit {
     return remember(services) {
         { ids, id ->
             val after = ids.drop(ids.indexOf(id) + 1).take(PREFETCH)
+            // The very next one is got ready in a player of its own, its first picture already showing.
+            services.playback.ready(after.firstOrNull())
             val fetched = if (services.meteredNetwork()) 1 else PRELOAD
-            after.forEachIndexed { index, next -> if (index < fetched) services.playback.preload(next) else services.playback.prefetch(next) }
+            after.drop(1).forEachIndexed { index, next -> if (index + 1 < fetched) services.playback.preload(next) else services.playback.prefetch(next) }
         }
     }
 }
