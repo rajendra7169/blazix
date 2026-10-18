@@ -24,6 +24,17 @@ object BlazixIcons {
     val Back = line("M15 5l-7 7 7 7")
     val Pause = line("M7 5h3v14H7zM14 5h3v14h-3z", strokeless = true)
     val Play = line("M8 5l11 7-11 7z", strokeless = true)
+    val Close = line("M6 6l12 12M18 6L6 18")
+    val Heart = line("M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.3a4.2 4.2 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z")
+    val HeartFilled = line("M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.3a4.2 4.2 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z", strokeless = true)
+    val Later = line("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.5V12l3 2")
+    val Save = line("M6.5 4h11v16.5L12 16.8l-5.5 3.7z")
+    val SaveFilled = line("M6.5 4h11v16.5L12 16.8l-5.5 3.7z", strokeless = true)
+    val History = line("M3.5 12a8.5 8.5 0 1 0 2.5-6M3.5 4v4h4M12 8v4.2l2.8 1.8")
+    val Check = line("M5 12.5l4.5 4.5L19 7.5")
+    val Forward = line("M9 5l7 7-7 7")
+    val Palette = line("M12 3.5a8.5 8.5 0 0 0 0 17c1 0 1.6-.7 1.6-1.5 0-1.1-.9-1.5-.9-2.4 0-.9.8-1.6 1.7-1.6h2.1a4 4 0 0 0 4-4c0-4.3-3.8-7.5-8.5-7.5z", filled = "M7.6 11.2a1.2 1.2 0 1 0 0 .1zM10 7.6a1.2 1.2 0 1 0 0 .1zM14.4 7.6a1.2 1.2 0 1 0 0 .1z")
+    val Wrench = line("M14.5 6.5a4 4 0 0 0 5 5l-8 8a2.1 2.1 0 0 1-3-3l8-8a4 4 0 0 0-2-2z")
 
     private fun line(path: String, filled: String? = null, strokeless: Boolean = false): ImageVector =
         ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
