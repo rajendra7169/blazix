@@ -32,10 +32,32 @@ comes first. The UI is designed in parallel and built in phase 2.
   signature timestamp.
 - [x] **Script runner**: one interface for running that script, backed on each
   platform by its own engine.
-- [ ] **Signature and throttling challenges**: solved by running the player's
-  own functions through the script runner.
-- [ ] **Proof-of-origin token**: made in each platform's web engine, only for
-  doors that need it.
+
+### Engine, two tracks taken in turns (decided 2026-10-18)
+
+The `vision` door already plays whole files. From here the engine grows in
+two tracks, one step of each in turn.
+
+**Browse**, the data the real app shows:
+
+- [ ] **Search**: videos, channels, playlists and short videos, page by page.
+- [ ] **Video page**: likes, upload date, full description, the channel, and
+  related videos.
+- [ ] **Captions**: the list of tracks, and one track's lines with their times.
+- [ ] **Channel**: header, tabs, and uploads page by page.
+- [ ] **Playlist**: details and items page by page.
+- [ ] **Home and charts** without an account.
+- [ ] **Search suggestions** while typing.
+
+**Backup doors**, for when `vision` can't play a video (videos made for
+children are one known case):
+
+- [ ] **TV door**: send the full device details it now asks for.
+- [ ] **Signature challenge**: our own solver, run through the script runner.
+- [ ] **Throttling challenge**: the same for the `n` parameter.
+- [ ] **Proof-of-origin token**: made in each platform's web engine.
+- [ ] **Adaptive protocol**: the service's own streaming protocol, for the
+  doors that use nothing else.
 
 ### Apps
 
