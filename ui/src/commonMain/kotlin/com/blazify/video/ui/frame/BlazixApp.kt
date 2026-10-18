@@ -7,23 +7,29 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import com.blazify.video.core.look.AppearanceStore
 import com.blazify.video.ui.blocks.BuildingBlocks
-import com.blazify.video.ui.blocks.PrimaryButton
 import com.blazify.video.ui.looks.LookAndFeel
+import com.blazify.video.ui.screens.ChannelScreen
+import com.blazify.video.ui.screens.ExploreScreen
+import com.blazify.video.ui.screens.HomeScreen
+import com.blazify.video.ui.screens.LibraryScreen
+import com.blazify.video.ui.screens.OfflineScreen
+import com.blazify.video.ui.screens.PlaylistScreen
+import com.blazify.video.ui.screens.SavedScreen
+import com.blazify.video.ui.screens.ShelfScreen
+import com.blazify.video.ui.screens.ShortsScreen
+import com.blazify.video.ui.screens.TopicScreen
+import com.blazify.video.ui.screens.WatchScreen
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixMotion
 
@@ -37,43 +43,50 @@ import com.blazify.video.ui.theme.BlazixMotion
  */
 @Composable
 fun BlazixApp(
-    store: AppearanceStore,
+    services: Services,
     navigator: Navigator = remember { Navigator() },
-    wallpaperAvailable: Boolean = false,
     devTools: (@Composable () -> Unit)? = null,
 ) {
-    Column(Modifier.fillMaxSize().background(Blazix.colors.ground)) {
-        Box(Modifier.weight(1f).windowInsetsPadding(WindowInsets.statusBars)) {
-            AnimatedContent(
-                targetState = navigator.current,
-                transitionSpec = {
-                    (fadeIn(tween(BlazixMotion.ENTER_MS / 2)) +
-                        slideInVertically(tween(BlazixMotion.ENTER_MS, easing = BlazixMotion.easeOut)) { it / 40 })
-                        .togetherWith(fadeOut(tween(BlazixMotion.QUICK_MS)))
-                },
-                label = "screen",
-            ) { screen ->
-                when (screen) {
-                    is Screen.Root -> TabRoot(screen.tab, navigator, devTools)
-                    Screen.BuildingBlocks -> BuildingBlocks()
-                    Screen.LookAndFeel -> LookAndFeel(store, wallpaperAvailable)
+    CompositionLocalProvider(LocalServices provides services) {
+        Column(Modifier.fillMaxSize().background(Blazix.colors.ground)) {
+            Box(Modifier.weight(1f).windowInsetsPadding(WindowInsets.statusBars)) {
+                AnimatedContent(
+                    targetState = navigator.current,
+                    transitionSpec = {
+                        (fadeIn(tween(BlazixMotion.ENTER_MS / 2)) +
+                            slideInVertically(tween(BlazixMotion.ENTER_MS, easing = BlazixMotion.easeOut)) { it / 40 })
+                            .togetherWith(fadeOut(tween(BlazixMotion.QUICK_MS)))
+                    },
+                    label = "screen",
+                ) { entry ->
+                    CompositionLocalProvider(LocalEntry provides entry) {
+                        Route(entry.screen, navigator, devTools)
+                    }
                 }
             }
+            BottomBar(selected = navigator.tab, onSelect = navigator::select)
         }
-        BottomBar(selected = navigator.tab, onSelect = navigator::select)
     }
 }
 
-/** Each tab's first screen. They fill in step by step as the screens are built. */
 @Composable
-private fun TabRoot(tab: Tab, navigator: Navigator, devTools: (@Composable () -> Unit)?) {
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(tab.name, style = Blazix.type.display)
-        Text("This screen is built in a later step.", style = Blazix.type.caption)
-        if (tab == Tab.Library) {
-            PrimaryButton("Look & feel", onClick = { navigator.open(Screen.LookAndFeel) })
-            PrimaryButton("See the building blocks", onClick = { navigator.open(Screen.BuildingBlocks) })
-            devTools?.invoke()
+private fun Route(screen: Screen, navigator: Navigator, devTools: (@Composable () -> Unit)?) {
+    when (screen) {
+        is Screen.Root -> when (screen.tab) {
+            Tab.Home -> HomeScreen(navigator)
+            Tab.Shorts -> ShortsScreen(startId = null, navigator)
+            Tab.Explore -> ExploreScreen(navigator)
+            Tab.Offline -> OfflineScreen(navigator)
+            Tab.Library -> LibraryScreen(navigator, devTools)
         }
+        is Screen.Watch -> WatchScreen(screen.video, navigator)
+        is Screen.Shorts -> ShortsScreen(screen.startId, navigator)
+        is Screen.Channel -> ChannelScreen(screen.id, screen.name, navigator)
+        is Screen.Playlist -> PlaylistScreen(screen.id, screen.title, navigator)
+        is Screen.TopicPage -> TopicScreen(screen.topic, navigator)
+        is Screen.Shelf -> ShelfScreen(screen.reason, screen.title, screen.items, navigator)
+        is Screen.Saved -> SavedScreen(screen.list, navigator)
+        Screen.BuildingBlocks -> BuildingBlocks()
+        Screen.LookAndFeel -> LookAndFeel(services.appearance, services.wallpaperAvailable)
     }
 }
