@@ -21,8 +21,8 @@ Settled choices, newest last. Change one only on purpose, and note why here.
   - Windows and Linux: one Kotlin + Compose Desktop app.
   - `core/` holds the shared Kotlin video service client used by Android and
     desktop. iOS has its own Swift version.
-- **Order:** Android first, then desktop, then iPhone. Features reach the
-  other apps in batches.
+- **Order:** every feature is built for Android and iPhone in the same step,
+  never one platform first. Desktop follows as closely as it can.
 - **Repository:** this one repo for every platform, private on GitHub while
   being built, made public at the first beta.
 - **No CI workflows.**
@@ -33,6 +33,17 @@ Settled choices, newest last. Change one only on purpose, and note why here.
 - **Keeping clear of takedowns:**
   - No copyrighted songs, artists or videos in tests, screenshots or docs.
   - No video service logos or colours.
-  - The stream-reading library is a normal dependency, never a copy kept in
-    this repo.
+  - The code that talks to the video service is written here, by us. No other
+    client's library, extractor or server is used.
 - **Commits:** authored as Rajendra Pandey and SSH-signed.
+
+## 2026-10-18: how we work
+
+- **We build it ourselves.** If Blazix needs something, we write it, rather
+  than borrowing another app's code. Only the platforms' own toolkits are used
+  as tools: Android Jetpack, Media3, Apple's frameworks and the Kotlin
+  libraries.
+- **No other app's name** appears in the code, the UI or the docs. The only
+  exception is a credit that a licence requires.
+- **Small steps.** Each task is short, ends in its own commit, and is pushed.
+  Nothing runs for long unattended.
