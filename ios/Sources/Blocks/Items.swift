@@ -78,6 +78,7 @@ struct PictureLabel: View {
 /// feeds; the words keep the page's margin.
 struct VideoCard: View {
     @Environment(\.colors) private var colors
+    @Environment(\.preview) private var preview
     let video: VideoData
     var why: String?
     var edgeToEdge = false
@@ -86,7 +87,8 @@ struct VideoCard: View {
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 10) {
-                Thumbnail(url: video.picture, corner: video.corner, badge: video.badge, radius: edgeToEdge ? 0 : Corners.card)
+                Thumbnail(url: video.picture, corner: preview == video.id ? nil : video.corner, badge: video.badge, radius: edgeToEdge ? 0 : Corners.card)
+                    .overlay { if preview == video.id { PreviewLayer(id: video.id) } }
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .padding(.horizontal, edgeToEdge ? -Gutter : 0)
                 HStack(alignment: .top, spacing: 12) {

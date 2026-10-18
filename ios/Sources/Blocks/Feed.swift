@@ -207,16 +207,18 @@ struct ShelvesView: View {
 
     var body: some View {
         let shown = appearance.cards == CardLayout.large ? 2 : 4
-        ForEach(Array(shelves.enumerated()), id: \.offset) { _, shelf in
-            VStack(alignment: .leading, spacing: 14) {
-                ShelfHeader(
-                    reason: shelf.reason,
-                    title: shelf.title,
-                    onSeeAll: shelf.items.count > shown ? { open(.shelf(ShelfData(reason: shelf.reason, title: shelf.title, items: shelf.items))) } : nil
-                )
-                FeedView(items: Array(shelf.items.prefix(shown)))
-            }
+        // The rows go straight into the feed, each with an id, so the feed knows which one is in the middle.
+        ForEach(Array(shelves.enumerated()), id: \.offset) { index, shelf in
+            ShelfHeader(
+                reason: shelf.reason,
+                title: shelf.title,
+                onSeeAll: shelf.items.count > shown ? { open(.shelf(ShelfData(reason: shelf.reason, title: shelf.title, items: shelf.items))) } : nil
+            )
             .padding(.top, 8)
+            .id("h:\(index)")
+            ForEach(feedRows(Array(shelf.items.prefix(shown)), layout: appearance.cards)) { row in
+                FeedRowView(row: row).id(index == 0 || !row.id.hasPrefix("v:") ? row.id : "\(row.id)#\(index)")
+            }
         }
     }
 }
@@ -335,5 +337,41 @@ struct CardGroup<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) { content() }
             .background(colors.surface, in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
+    }
+}
+
+/// The preview playing over a card's picture: the video, a sound button and how far along it is.
+struct PreviewLayer: View {
+    @EnvironmentObject private var playback: PlaybackModel
+    @Environment(\.colors) private var colors
+    let id: String
+
+    var body: some View {
+        if playback.id == id && (playback.playing || playback.position > 0) {
+            ZStack(alignment: .topTrailing) {
+                VideoSurface(player: playback.player, fill: true)
+                Button { playback.setMuted(!playback.muted) } label: {
+                    Text(playback.muted ? "Sound off" : "Sound on")
+                        .font(TextStyle.label)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color.black.opacity(0.55), in: Capsule())
+                }
+                .padding(10)
+                if playback.duration > 0 {
+                    VStack {
+                        Spacer()
+                        GeometryReader { bar in
+                            ZStack(alignment: .leading) {
+                                Rectangle().fill(Color.white.opacity(0.25))
+                                Rectangle().fill(colors.accent).frame(width: bar.size.width * min(max(playback.position / playback.duration, 0), 1))
+                            }
+                        }
+                        .frame(height: 3)
+                    }
+                }
+            }
+        }
     }
 }
