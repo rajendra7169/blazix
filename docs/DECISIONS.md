@@ -87,3 +87,24 @@ Settled choices, newest last. Change one only on purpose, and note why here.
   risk.
 - **To do:** move the kept sign-in from the settings storage into the
   platform's secure storage (Keystore on Android, Keychain on iPhone).
+
+## 2026-10-18: how it plays and ships
+
+- **One player over the whole app**, as in the service's own app, instead of
+  a page in a stack: the person can browse with the video in the mini player,
+  and opening a video never loses their place.
+- **Leaving the app follows a setting.** On Android the popup player is the
+  default and picture in picture the other choice; the iPhone has only the
+  system's picture in picture, so the popup choice means that there.
+- **Community help is optional.** Dislike counts come from the open Return
+  YouTube Dislike project and sponsor skipping from the open SponsorBlock
+  project; both can be turned off.
+- **Downloads stay inside the app.** Video and sound are kept as the service
+  sends them, in the app's private folder, and played from there; nothing is
+  exported as a file.
+- **Release builds** are shrunk with R8 and, until a release key exists, signed
+  with the local debug key for sideloading. Measured on a Redmi Note 8: about
+  1% janky frames scrolling Home.
+- **Not yet:** casting to Chromecast on Android (it needs Google's closed Cast
+  library, to be weighed against keeping the app free of it), playing on the
+  desktop, and voice search on iPhone. AirPlay works on iPhone.

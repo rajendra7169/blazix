@@ -114,10 +114,23 @@ Android and iPhone together, and on desktop as soon as it has a window.
 - [x] **Shorts**: an endless swipe-up feed, started from what the person watches.
 - [x] **Library**: continue watching, history, likes, watch later, follows and
   saved playlists, all on the device with no account.
-- [ ] **Offline**: the screen is in; downloading inside the app is next.
-- [ ] **Settings**.
-- [ ] **Popup player** and background play.
-- [ ] **Desktop window** on the same screens.
+- [x] **Offline**: downloads inside the app at a chosen quality or sound
+  only, for videos and short videos, picking up where they stopped, playing
+  with no connection.
+- [x] **Settings**: playing, feeds, community help, downloads and privacy.
+- [x] **Player over the whole app**: drag between the full page and the mini
+  player, swipe up for full screen; quality, speed, captions, repeat, sleep
+  timer, autoplay, chapters, double tap to jump, brightness and volume swipes
+  in full screen, sponsor skipping and dislike counts from open community
+  projects, comments with replies, a play-next queue.
+- [x] **Popup player** over other apps (Android), picture in picture, background
+  play with lock-screen controls, as chosen in Settings.
+- [x] **Account**: optional sign-in on Google's own page; the account's home,
+  subscriptions and library come to the device, and likes, dislikes,
+  subscriptions and Watch later go back.
+- [x] **Feed previews**, a long-press menu (play next, save, download, share,
+  not interested, don't recommend), Shorts comments, voice search (Android).
+- [x] **Desktop window** on the same screens. Playing on the desktop is next.
 
 ## Phase 3: offline, popup and the rest
 
