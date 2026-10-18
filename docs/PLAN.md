@@ -86,10 +86,25 @@ children are one known case):
 
 ## Phase 2: the real apps
 
-The UI is designed first (mockups approved before code), then built screen by
-screen on Android and iPhone together: home, search, the player, the video
-page, channels, the library and settings. The features follow in the order set
-in [FEATURES.md](FEATURES.md).
+The design was approved on 2026-10-18. Android and desktop share one Compose UI
+module (`ui/`); the iPhone has the same screens in SwiftUI. Every step lands on
+Android and iPhone together, and on desktop as soon as it has a window.
+
+- [x] **Look**: colours, both fonts, shapes and motion, the same on every
+  platform.
+- [ ] **App frame**: the five tabs (Home, Shorts, Explore, Offline, Library),
+  the mini player above them, and moving between screens.
+- [ ] **Building blocks**: thumbnails with images, video cards and rows, chips,
+  switches and section headings, with their animations.
+- [ ] **Explore and search** on real results.
+- [ ] **Watch**: the player, its controls with chapters, and the video page.
+- [ ] **Channel** and **playlist**.
+- [ ] **Home** on real feeds.
+- [ ] **Shorts**.
+- [ ] **Offline**: downloads inside the app.
+- [ ] **Settings**.
+- [ ] **Popup player** and background play.
+- [ ] **Desktop window** on the same screens.
 
 ## Phase 3: offline, popup and the rest
 
