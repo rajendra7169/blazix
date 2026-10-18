@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.blazify.video.ui.blocks.ActionPill
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -193,7 +194,7 @@ fun ChannelScreen(id: String, name: String?, navigator: Navigator) {
                 is Load.Ready -> {
                     val channel = state.value
                     if (words == null) {
-                        channelHead(channel, onAbout = { about = true })
+                        channelHead(channel, navigator, onAbout = { about = true })
                         stickyHeader("tabs") {
                             ChannelTabs(channel.tabs.filter { it.kind in SHOWN_TABS }, tab, onPick = { tab = it })
                         }
@@ -231,7 +232,7 @@ private fun channelAddress(channel: ChannelPage?, id: String): String =
     channel?.handle?.let { "https://www.youtube.com/$it" } ?: "https://www.youtube.com/channel/$id"
 
 /** The banner, the picture and name, the description and links, and Subscribe. */
-private fun LazyListScope.channelHead(channel: ChannelPage, onAbout: () -> Unit) {
+private fun LazyListScope.channelHead(channel: ChannelPage, navigator: Navigator, onAbout: () -> Unit) {
     channel.banner.firstOrNull()?.let { banner ->
         item("banner") { Thumbnail(banner.url, Modifier.fillMaxWidth().aspectRatio(6.2f), shape = BlazixShapes.card) }
     }
@@ -278,6 +279,28 @@ private fun LazyListScope.channelHead(channel: ChannelPage, onAbout: () -> Unit)
         }
     }
     item("subscribe") { SubscribeButton(channel) }
+    item("play") { PlayUploads(channel.id, navigator) }
+}
+
+/** Play the channel's videos from the newest, or all of them in a mixed order. */
+@Composable
+private fun PlayUploads(id: String, navigator: Navigator) {
+    val services = services
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    fun play(shuffle: Boolean) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val videos = offScreen { services.engine.uploads(id) }
+            busy = false
+            if (videos.isNotEmpty()) navigator.player.playAll(if (shuffle) videos.shuffled() else videos)
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ActionPill(BlazixIcons.Play, "Play all", { play(shuffle = false) }, enabled = !busy)
+        ActionPill(BlazixIcons.Shuffle, "Shuffle", { play(shuffle = true) }, enabled = !busy)
+    }
 }
 
 /** The tick by a confirmed channel's name. */

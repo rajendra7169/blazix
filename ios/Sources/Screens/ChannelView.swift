@@ -168,6 +168,31 @@ private struct ChannelHead: View {
             .background(following ? colors.surface : colors.text, in: Capsule())
         }
         .buttonStyle(PressStyle(pressed: 0.98))
+        PlayUploads(id: channel.id)
+    }
+}
+
+/// Play the channel's videos from the newest, or all of them in a mixed order.
+private struct PlayUploads: View {
+    @EnvironmentObject private var sheet: PlayerSheetModel
+    let id: String
+    @State private var busy = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ActionPill(glyph: .play, label: "Play all", enabled: !busy) { play(shuffle: false) }
+            ActionPill(glyph: .shuffle, label: "Shuffle", enabled: !busy) { play(shuffle: true) }
+        }
+    }
+
+    private func play(shuffle: Bool) {
+        guard !busy else { return }
+        busy = true
+        Task {
+            let videos = ((try? await Services.engine.uploads(channelId: id)) ?? []).map(VideoData.init)
+            busy = false
+            if !videos.isEmpty { sheet.playAll(shuffle ? videos.shuffled() : videos) }
+        }
     }
 }
 

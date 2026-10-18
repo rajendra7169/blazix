@@ -52,6 +52,7 @@ import coil3.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.PaddingValues
+import com.blazify.video.core.net.Trouble
 import com.blazify.video.core.settings.LeaveAction
 import com.blazify.video.core.settings.MiniPlayer
 import com.blazify.video.core.settings.Preferences
@@ -228,6 +229,9 @@ fun SettingsScreen(navigator: Navigator) {
                     ValueRow(BlazixIcons.Palette, "Look & feel", null, help = "Theme, colours, player, seek bar, layout and text") { navigator.open(Screen.LookAndFeel) }
                     services.linkSettings?.let { open -> ValueRow(BlazixIcons.Link, "Open video links here", null, help = "Let links from other apps play in Blazix", onClick = open) }
                     ValueRow(BlazixIcons.Person, "Account", null) { navigator.open(Screen.Account) }
+                    ValueRow(BlazixIcons.Info, "Report a problem", null, help = "Share what went wrong lately; nothing is ever sent by itself") {
+                        services.share(problemReport())
+                    }
                 }
             }
         }
@@ -452,4 +456,14 @@ private fun HiddenRow(picture: String?, name: String?, onShow: () -> Unit) {
         Text(name.orEmpty(), style = Blazix.type.label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text("Show again", style = Blazix.type.label.copy(color = Blazix.colors.accent), modifier = Modifier.clip(BlazixShapes.pill).clickable(onClick = onShow).padding(10.dp, 6.dp))
     }
+}
+
+/** What went wrong lately, as words to share with whoever can help. */
+internal fun problemReport(): String = buildString {
+    appendLine("Blazix: a problem report")
+    appendLine()
+    val notes = Trouble.recent
+    if (notes.isEmpty()) appendLine("Nothing has gone wrong since the app opened.") else notes.forEach { appendLine("• $it") }
+    appendLine()
+    appendLine("What happened, in your words:")
 }

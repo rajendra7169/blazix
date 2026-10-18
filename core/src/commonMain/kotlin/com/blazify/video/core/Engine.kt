@@ -113,6 +113,13 @@ class Engine internal constructor(private val http: Http, private val account: A
         return info
     }
 
+    /** The channel [channelId]'s videos, newest first, without short ones: for Play all and Shuffle on its page. */
+    suspend fun uploads(channelId: String): List<com.blazify.video.core.browse.Item.Video> {
+        val id = channels.idOf(channelId) ?: return emptyList()
+        val list = com.blazify.video.core.home.uploadsPlaylist(id)?.replaceFirst("UU", "UULF") ?: return emptyList()
+        return playlists.get(list)?.items?.items.orEmpty().filterIsInstance<com.blazify.video.core.browse.Item.Video>()
+    }
+
     /** The page under the player for the video [id], for apps that hold ids as text. */
     suspend fun videoPage(id: String): VideoPage? = VideoId.of(id)?.let { videos.get(it) }
 

@@ -142,6 +142,9 @@ struct SettingsView: View {
                     CardGroup {
                         ValueRow(glyph: .palette, title: "Look & feel", value: nil, help: "Theme, colours, player, seek bar, layout and text") { open(.lookAndFeel) }
                         ValueRow(glyph: .person, title: "Account", value: nil) { open(.account) }
+                        ValueRow(glyph: .info, title: "Report a problem", value: nil, help: "Share what went wrong lately; nothing is ever sent by itself") {
+                            openShareSheet(text: problemReport())
+                        }
                     }
                 }
                 .padding(.horizontal, 20)
@@ -470,4 +473,13 @@ private struct HiddenSheet: View {
             HeaderTextButton("Show again", action: show)
         }
     }
+}
+
+/// What went wrong lately, as words to share with whoever can help.
+func problemReport() -> String {
+    let notes = Trouble.shared.recent
+    var report = "Blazix: a problem report\n\n"
+    report += notes.isEmpty ? "Nothing has gone wrong since the app opened.\n" : notes.map { "• \($0)\n" }.joined()
+    report += "\nWhat happened, in your words:\n"
+    return report
 }

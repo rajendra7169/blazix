@@ -26,6 +26,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import com.blazify.video.core.video.StoryboardFrame
 import com.blazify.video.core.video.Storyboard
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -128,6 +131,8 @@ fun PlayerBox(
     storyboard: Storyboard? = null,
 ) {
     var controls by remember { mutableStateOf(true) }
+    // In full screen, two fingers spread fill the screen with the picture, cropping its edges; pinched, it fits again.
+    var zoomed by remember { mutableStateOf(false) }
     // In full screen, what a vertical swipe is changing and its level now, for the marker.
     var level by remember { mutableStateOf<Pair<String, Float>?>(null) }
     val services = services
@@ -179,6 +184,20 @@ fun PlayerBox(
             .then(
                 if (fullscreen && !bare) {
                     Modifier.pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            var spread = 1f
+                            do {
+                                val event = awaitPointerEvent()
+                                if (event.changes.count { it.pressed } >= 2) {
+                                    spread *= event.calculateZoom()
+                                    if (spread > PINCH_TO_FILL) zoomed = true
+                                    if (spread < 1f / PINCH_TO_FILL) zoomed = false
+                                    event.changes.forEach { it.consume() }
+                                }
+                            } while (event.changes.any { it.pressed })
+                        }
+                    }.pointerInput(Unit) {
                         // Left half brightness, right half volume; a swipe down from the top leaves full screen.
                         var kind: String? = null
                         var pulled = 0f
@@ -218,7 +237,7 @@ fun PlayerBox(
     ) {
         // Always the first thing here, whatever else shows, so the picture is never made again
         // when the player changes between the page, full screen and the mini player.
-        playback.Picture(Modifier.fillMaxSize(), fill = fill)
+        playback.Picture(Modifier.fillMaxSize(), fill = fill || (fullscreen && zoomed))
         if (bare) {
             if (state.loading && state.problem == null) {
                 CircularProgressIndicator(Modifier.align(Alignment.Center).size(24.dp), color = Blazix.colors.accent, strokeWidth = 2.dp)
@@ -604,6 +623,9 @@ private val WHITE = Color(0xFFF7F4EF)
 /** The parts viewers marked to skip, in a calm yellow that reads on any picture. */
 private val SEGMENT = Color(0xFFE8C547)
 private const val JUMP_SHOWN_MS = 650L
+
+/** How far two fingers must spread, or close, to fill the screen or fit the picture again. */
+private const val PINCH_TO_FILL = 1.15f
 private const val CONTROLS_SHOWN_MS = 3000L
 
 /** Marks a broadcast that is live now, where the time would be. */

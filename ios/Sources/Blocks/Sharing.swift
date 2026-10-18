@@ -5,12 +5,23 @@ import UIKit
 /// plain tap, the way Android's share opens.
 @MainActor
 func openShareSheet(for link: String) {
+    guard let url = URL(string: link) else { return }
+    present([url])
+}
+
+/// Shows the phone's share sheet for words, such as a problem report.
+@MainActor
+func openShareSheet(text: String) {
+    present([text])
+}
+
+@MainActor
+private func present(_ items: [Any]) {
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-    guard let url = URL(string: link),
-          let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first,
+    guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first,
           var top = scene.keyWindow?.rootViewController else { return }
     while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
-    let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+    let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
     // On a tablet the share sheet is a popover, and needs somewhere to point.
     sheet.popoverPresentationController?.sourceView = top.view
     sheet.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.maxY, width: 0, height: 0)
