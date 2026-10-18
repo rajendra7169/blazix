@@ -10,6 +10,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.Link
 import com.blazify.video.core.browse.Topic
+import com.blazify.video.core.music.Mood
+import com.blazify.video.core.music.MusicCard
+import com.blazify.video.core.music.MusicKind
+import com.blazify.video.core.music.asSong
 import com.blazify.video.ui.play.PlayerSheet
 
 /** The five places the bottom bar leads to. */
@@ -54,6 +58,21 @@ sealed interface Screen {
 
     /** The customisation hub. */
     data object LookAndFeel : Screen
+
+    /** The music hub: moods, the music home's shelves, and music search. */
+    data object Music : Screen
+
+    data class MusicAlbum(val id: String, val title: String?) : Screen
+
+    data class MusicArtist(val id: String, val name: String?) : Screen
+
+    data class MusicPlaylist(val id: String, val title: String?) : Screen
+
+    /** The playlists for one mood or genre. */
+    data class MusicMood(val mood: Mood) : Screen
+
+    /** Everything a music shelf's "More" leads to. */
+    data class MusicMore(val browseId: String, val title: String) : Screen
 }
 
 enum class SavedList(val title: String) {
@@ -129,6 +148,17 @@ class Navigator(start: Tab = Tab.Home) {
             null -> return false
         }
         return true
+    }
+
+    /** Opens a music tile: an album, artist or playlist as a page, a song as a song, and a video as a video. */
+    fun open(card: MusicCard) {
+        when (card.kind) {
+            MusicKind.Album -> open(Screen.MusicAlbum(card.id, card.title))
+            MusicKind.Artist -> open(Screen.MusicArtist(card.id, card.title))
+            MusicKind.Playlist -> open(Screen.MusicPlaylist(card.id, card.title))
+            MusicKind.Song -> card.asSong()?.let { player.playSongs(listOf(it)) }
+            MusicKind.Video -> card.asSong()?.let { player.open(it.toVideo().copy(badges = emptyList())) }
+        }
     }
 
     /** Opens whatever [item] is: a video (short ones in the short-video player), a channel or a playlist. */

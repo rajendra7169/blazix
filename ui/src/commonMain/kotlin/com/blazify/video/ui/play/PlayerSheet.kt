@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.blazify.video.core.browse.Chapter
 import com.blazify.video.core.browse.Item
+import com.blazify.video.core.music.Song
 import com.blazify.video.ui.frame.Entry
 import com.blazify.video.ui.frame.Screen
 
@@ -64,6 +65,31 @@ class PlayerSheet {
         val first = videos.firstOrNull() ?: return
         open(first)
         queue = videos.drop(1)
+    }
+
+    /**
+     * Plays [songs] from the one at [from], the rest after it, as an album or a list of
+     * songs does; with [shuffle], all of them in a mixed order. Once the queue runs out,
+     * the song's radio carries on.
+     */
+    fun playSongs(songs: List<Song>, from: Int = 0, shuffle: Boolean = false) {
+        val order = if (shuffle) songs.shuffled() else songs.drop(from)
+        val first = order.firstOrNull() ?: return
+        open(first.toVideo())
+        queue = order.drop(1).map { it.toVideo() }
+        shuffled = shuffle
+    }
+
+    /** True when the songs queued were mixed into a random order. */
+    var shuffled by mutableStateOf(false)
+
+    /** Mixes what is queued and what plays next into a random order, or leaves them as they are. */
+    fun shuffleUpNext(on: Boolean) {
+        shuffled = on
+        if (on) {
+            queue = queue.shuffled()
+            upNext = upNext.shuffled()
+        }
     }
 
     /** Moves on to what plays next, keeping the player open or minimised as it is. */

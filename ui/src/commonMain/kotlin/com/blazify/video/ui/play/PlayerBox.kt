@@ -391,8 +391,11 @@ fun SeekBar(
     chapters: List<Chapter> = emptyList(),
     replays: List<Float> = emptyList(),
     style: SeekBarStyle = Blazix.appearance.seekBar,
+    onPage: Boolean = false,
 ) {
     var dragging by remember { mutableStateOf<Float?>(null) }
+    // Over a picture the track is white; on a page, such as the music player's, it takes the text colour.
+    val ink = if (onPage) Blazix.colors.text else WHITE
     val duration = state.durationMs.coerceAtLeast(1)
     val shown = (dragging ?: (state.positionMs.toFloat() / duration)).coerceIn(0f, 1f)
     val loaded = (state.bufferedMs.toFloat() / duration).coerceIn(0f, 1f)
@@ -411,7 +414,7 @@ fun SeekBar(
         modifier
             .fillMaxWidth()
             .height(28.dp)
-            .padding(horizontal = 14.dp)
+            .padding(horizontal = if (onPage) 0.dp else 14.dp)
             .pointerInput(duration) {
                 detectTapGestures { at -> onSeek((at.x / size.width * duration).toLong().coerceIn(0, duration)) }
             }
@@ -443,10 +446,10 @@ fun SeekBar(
                         lineTo(size.width, base)
                         close()
                     }
-                    drawPath(hill, WHITE.copy(alpha = if (active) 0.32f else 0.12f))
+                    drawPath(hill, ink.copy(alpha = if (active) 0.32f else 0.12f))
                 }
-                drawRoundRect(WHITE.copy(alpha = 0.25f), Offset(0f, top), Size(size.width, thickness), corner)
-                drawRoundRect(WHITE.copy(alpha = 0.45f), Offset(0f, top), Size(size.width * loaded, thickness), corner)
+                drawRoundRect(ink.copy(alpha = if (onPage) 0.14f else 0.25f), Offset(0f, top), Size(size.width, thickness), corner)
+                drawRoundRect(ink.copy(alpha = if (onPage) 0.24f else 0.45f), Offset(0f, top), Size(size.width * loaded, thickness), corner)
                 segments.forEach { part ->
                     val start = size.width * (part.startMs.toFloat() / duration).coerceIn(0f, 1f)
                     val end = size.width * (part.endMs.toFloat() / duration).coerceIn(0f, 1f)

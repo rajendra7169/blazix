@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import com.blazify.video.core.browse.CaptionLine
 import com.blazify.video.core.browse.Segment
+import com.blazify.video.core.music.isSong
 import com.blazify.video.core.library.SavedVideo
 import com.blazify.video.core.settings.MiniPlayer
 import com.blazify.video.ui.blocks.IconButton
@@ -139,6 +140,11 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
     var left by remember { mutableStateOf(AUTOPLAY_SECONDS) }
     LaunchedEffect(coming?.id) {
         if (coming == null) return@LaunchedEffect
+        // Songs follow one another at once, as in a music player.
+        if (video.isSong) {
+            sheet.advance()
+            return@LaunchedEffect
+        }
         for (second in AUTOPLAY_SECONDS downTo 1) {
             left = second
             delay(1000)
@@ -193,7 +199,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
     )
 
     CompositionLocalProvider(LocalEntry provides entry) {
-        Stage(navigator, bottomInset, mine, prefs.miniPlayer == MiniPlayer.Floating, pictureInPicture, modifier) { videoModifier, bare, fill ->
+        Stage(navigator, bottomInset, mine, prefs.miniPlayer == MiniPlayer.Floating, pictureInPicture, modifier, onMore = { settings = true }) { videoModifier, bare, fill ->
             PlayerBox(
                 mine, playback, videoModifier, actions,
                 fullscreen = sheet.fullscreen, segments = segments, seekSeconds = prefs.seekSeconds, caption = caption,
@@ -245,6 +251,7 @@ private fun Stage(
     floating: Boolean,
     pictureInPicture: Boolean,
     modifier: Modifier,
+    onMore: () -> Unit,
     player: @Composable (modifier: Modifier, bare: Boolean, fill: Boolean) -> Unit,
 ) {
     val sheet = navigator.player
@@ -360,7 +367,7 @@ private fun Stage(
                         translationY = p * size.height * 0.3f
                     },
             ) {
-                if (sheet.entry != null) WatchPage(video, sheet, navigator, Modifier.fillMaxSize())
+                if (sheet.entry != null && !video.isSong) WatchPage(video, sheet, navigator, Modifier.fillMaxSize())
             }
         }
         if (!whole && !floating && p > 0.5f) {
@@ -414,6 +421,21 @@ private fun Stage(
         ) {
             player(Modifier.fillMaxSize(), pictureInPicture || (!whole && p > 0.5f), !whole && p > 0.5f)
             if (moving) FloatControls(state, services.playback::toggle, ::close)
+        }
+
+        // A song shows as a music player over its video, which plays on underneath for the sound and the mini player.
+        if (video.isSong && !whole && p < 0.5f) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = (1f - p * 2f).coerceIn(0f, 1f)
+                        translationY = p * size.height * 0.3f
+                    }
+                    .then(pullable),
+            ) {
+                MusicPage(video, sheet, navigator, state, onMore = onMore)
+            }
         }
     }
 }

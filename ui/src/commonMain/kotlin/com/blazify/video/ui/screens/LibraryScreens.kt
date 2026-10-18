@@ -138,6 +138,7 @@ fun LibraryScreen(navigator: Navigator, devTools: (@Composable () -> Unit)?) {
         item("yours-title") { SectionHeader("Make it yours", Modifier.padding(top = 4.dp)) }
         item("yours") {
             Group {
+                PlaceRow(BlazixIcons.Music, "Music", "Songs, albums, artists and the words to songs", { navigator.open(Screen.Music) })
                 PlaceRow(BlazixIcons.Person, "Account", account?.name ?: if (account != null) "Signed in" else "Not signed in", { navigator.open(Screen.Account) })
                 PlaceRow(BlazixIcons.Palette, "Look & feel", "Theme, colours, layout and motion", { navigator.open(Screen.LookAndFeel) })
                 PlaceRow(BlazixIcons.Settings, "Settings", "Playing, feeds, downloads and privacy", { navigator.open(Screen.Settings) })

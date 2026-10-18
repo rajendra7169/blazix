@@ -65,6 +65,14 @@ data class MusicCard(
 
 enum class MusicKind { Album, Playlist, Artist, Song, Video }
 
+/** A song or video tile as a song to play; null for albums, artists and playlists. */
+fun MusicCard.asSong(): Song? {
+    if (kind != MusicKind.Song && kind != MusicKind.Video) return null
+    val videoId = VideoId.of(id) ?: return null
+    val parts = subtitle?.split(" • ").orEmpty().filter { it.isNotBlank() && it !in setOf("Song", "Video") }
+    return Song(videoId, title, parts.take(1).map { ArtistLink(it, null) }, null, null, thumbnails)
+}
+
 /** A shelf of the music side: its title, and its songs in a list or its cards in a row. */
 data class MusicShelf(
     val title: String,

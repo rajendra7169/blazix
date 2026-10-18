@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -374,6 +375,7 @@ private fun Browse(recent: List<String>, onPick: (String) -> Unit, navigator: Na
     val newest = rememberLibrary().history.firstOrNull()?.id
     val picks = rememberLoad("picks", newest) { services.engine.home.picks(services.library.current).takeIf { it.isNotEmpty() } }
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item("music") { MusicDoor(Modifier.padding(top = 8.dp).riseIn(0)) { navigator.open(Screen.Music) } }
         when (val state = picks.state) {
             Load.Loading -> {
                 item("picks-title") { SectionHeader("You may like", Modifier.padding(top = 8.dp)) }
@@ -510,3 +512,29 @@ private fun Color.mix(other: Color, amount: Float) = Color(
 )
 
 private const val SUGGEST_DELAY_MS = 150L
+
+
+/** The way into the music hub: a warm card with what is inside it. */
+@Composable
+private fun MusicDoor(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val colors = Blazix.colors
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(BlazixShapes.card)
+            .background(Brush.linearGradient(listOf(colors.accent, colors.accent.copy(alpha = 0.55f))))
+            .clickable(onClick = onClick)
+            .padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(Modifier.size(48.dp).clip(CircleShape).background(colors.onAccent.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+            Icon(BlazixIcons.Music, null, tint = colors.onAccent, modifier = Modifier.size(26.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Music", style = Blazix.type.heading.copy(color = colors.onAccent))
+            Text("Songs, albums, artists, charts, moods and the words to songs", style = Blazix.type.caption.copy(color = colors.onAccent.copy(alpha = 0.85f)))
+        }
+        Icon(BlazixIcons.Forward, null, tint = colors.onAccent, modifier = Modifier.size(20.dp))
+    }
+}

@@ -46,6 +46,12 @@ import com.blazify.video.ui.screens.ChannelScreen
 import com.blazify.video.ui.screens.ExploreScreen
 import com.blazify.video.ui.screens.HomeScreen
 import com.blazify.video.ui.screens.LibraryScreen
+import com.blazify.video.ui.screens.MusicMoreScreen
+import com.blazify.video.ui.screens.MusicMoodScreen
+import com.blazify.video.ui.screens.MusicPlaylistScreen
+import com.blazify.video.ui.screens.MusicArtistScreen
+import com.blazify.video.ui.screens.MusicAlbumScreen
+import com.blazify.video.ui.screens.MusicScreen
 import com.blazify.video.ui.screens.MyPlaylistScreen
 import com.blazify.video.ui.screens.OfflineScreen
 import com.blazify.video.ui.screens.PlaylistScreen
@@ -194,5 +200,11 @@ private fun Route(screen: Screen, navigator: Navigator, devTools: (@Composable (
         Screen.SignIn -> SignInScreen(navigator)
         Screen.BuildingBlocks -> BuildingBlocks()
         Screen.LookAndFeel -> LookAndFeel(services.appearance, services.wallpaperAvailable, onBack = { navigator.back() })
+        Screen.Music -> MusicScreen(navigator)
+        is Screen.MusicAlbum -> MusicAlbumScreen(screen.id, screen.title, navigator)
+        is Screen.MusicArtist -> MusicArtistScreen(screen.id, screen.name, navigator)
+        is Screen.MusicPlaylist -> MusicPlaylistScreen(screen.id, screen.title, navigator)
+        is Screen.MusicMood -> MusicMoodScreen(screen.mood, navigator)
+        is Screen.MusicMore -> MusicMoreScreen(screen.browseId, screen.title, navigator)
     }
 }
