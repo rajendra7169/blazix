@@ -17,3 +17,4 @@ dependencyResolutionManagement {
 rootProject.name = "blazix"
 
 include(":core")
+include(":tools:probe")
