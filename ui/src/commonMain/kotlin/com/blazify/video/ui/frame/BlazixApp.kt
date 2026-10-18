@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import com.blazify.video.ui.blocks.BuildingBlocks
 import com.blazify.video.ui.looks.LookAndFeel
 import com.blazify.video.ui.play.MiniPlayer
+import com.blazify.video.ui.screens.AccountScreen
 import com.blazify.video.ui.screens.ChannelScreen
 import com.blazify.video.ui.screens.ExploreScreen
 import com.blazify.video.ui.screens.HomeScreen
@@ -37,6 +38,7 @@ import com.blazify.video.ui.screens.PlaylistScreen
 import com.blazify.video.ui.screens.SavedScreen
 import com.blazify.video.ui.screens.ShelfScreen
 import com.blazify.video.ui.screens.ShortsScreen
+import com.blazify.video.ui.screens.SignInScreen
 import com.blazify.video.ui.screens.TopicScreen
 import com.blazify.video.ui.screens.WatchScreen
 import com.blazify.video.ui.theme.Blazix
@@ -154,6 +156,8 @@ private fun Route(screen: Screen, navigator: Navigator, devTools: (@Composable (
         is Screen.Shelf -> ShelfScreen(screen.reason, screen.title, screen.items, navigator)
         is Screen.Saved -> SavedScreen(screen.list, navigator)
         is Screen.MyPlaylist -> MyPlaylistScreen(screen.id, navigator)
+        Screen.Account -> AccountScreen(navigator)
+        Screen.SignIn -> SignInScreen(navigator)
         Screen.BuildingBlocks -> BuildingBlocks()
         Screen.LookAndFeel -> LookAndFeel(services.appearance, services.wallpaperAvailable)
     }

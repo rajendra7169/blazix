@@ -38,6 +38,12 @@ sealed interface Screen {
     /** One of the library's lists. */
     data class Saved(val list: SavedList) : Screen
 
+    /** The person's account, signed in or not. */
+    data object Account : Screen
+
+    /** The service's own sign-in page. */
+    data object SignIn : Screen
+
     /** A developer screen showing every building block, while the app is being built. */
     data object BuildingBlocks : Screen
 

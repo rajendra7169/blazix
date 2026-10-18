@@ -37,6 +37,7 @@ import com.blazify.video.ui.blocks.shelfPreviewSize
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Screen
 import com.blazify.video.ui.frame.Tab
+import com.blazify.video.ui.frame.rememberAccount
 import com.blazify.video.ui.frame.rememberKept
 import com.blazify.video.ui.frame.rememberLibrary
 import com.blazify.video.ui.frame.services
@@ -54,7 +55,8 @@ fun HomeScreen(navigator: Navigator) {
     var topic by rememberKept("topic") { mutableStateOf<Topic?>(null) }
     // Built once from the library as it was when Home opened, so liking a video doesn't reshuffle the page.
     val snapshot = rememberKept("library") { services.library.current }
-    val shelves = rememberLoad("shelves", topic) {
+    val signedIn = rememberAccount() != null
+    val shelves = rememberLoad("shelves", "$topic|$signedIn") {
         val chosen = topic
         if (chosen == null) {
             services.engine.home.build(snapshot).takeIf { it.isNotEmpty() }
@@ -76,6 +78,7 @@ fun HomeScreen(navigator: Navigator) {
                 Wordmark()
                 Spacer(Modifier.weight(1f))
                 IconButton(BlazixIcons.Search, "Search", { navigator.select(Tab.Explore) })
+                AvatarButton { navigator.open(Screen.Account) }
             }
         }
         item("chips") {
