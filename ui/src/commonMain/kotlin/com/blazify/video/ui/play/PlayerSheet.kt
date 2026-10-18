@@ -5,6 +5,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.blazify.video.core.browse.Chapter
 import com.blazify.video.core.browse.Item
 import com.blazify.video.ui.frame.Entry
 import com.blazify.video.ui.frame.Screen
@@ -38,6 +39,9 @@ class PlayerSheet {
     /** The videos to play next, best first, for autoplay. Filled in by the video's page. */
     var upNext: List<Item.Video> by mutableStateOf(emptyList())
 
+    /** The open video's chapters, filled in by its page. */
+    var chapters: List<Chapter> by mutableStateOf(emptyList())
+
     /** Captions on for what is playing; starts from the setting. */
     var captions by mutableStateOf(false)
 
@@ -66,6 +70,7 @@ class PlayerSheet {
             this.video = video
             entry = Entry(Screen.Watch(video))
             upNext = emptyList()
+            chapters = emptyList()
             looping = false
         }
         expanded = true

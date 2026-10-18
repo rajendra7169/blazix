@@ -41,7 +41,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.blazify.video.core.browse.Chapter
 import com.blazify.video.core.browse.Segment
 import com.blazify.video.ui.blocks.PrimaryButton
 import com.blazify.video.ui.blocks.durationText
@@ -77,6 +79,7 @@ fun PlayerBox(
     segments: List<Segment> = emptyList(),
     seekSeconds: Int = 10,
     caption: String? = null,
+    chapters: List<Chapter> = emptyList(),
 ) {
     var controls by remember { mutableStateOf(true) }
     // The last jump, and a count that changes on every one so the marker shows again.
@@ -166,16 +169,19 @@ fun PlayerBox(
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         val now = durationText(state.positionMs / 1000)
+                        val chapter = chapters.lastOrNull { it.startMs <= state.positionMs }?.title
                         Text(
-                            if (state.durationMs > 0) "$now / ${durationText(state.durationMs / 1000)}" else now,
+                            (if (state.durationMs > 0) "$now / ${durationText(state.durationMs / 1000)}" else now) + (chapter?.let { "  ·  $it" } ?: ""),
                             style = Blazix.type.label.copy(color = WHITE),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
                         actions.onFullscreen?.let {
                             Glyph(if (fullscreen) BlazixIcons.ExitFullscreen else BlazixIcons.Fullscreen, if (fullscreen) "Leave full screen" else "Full screen", it)
                         }
                     }
-                    SeekBar(state, playback::seekTo, segments = segments)
+                    SeekBar(state, playback::seekTo, segments = segments, chapters = chapters)
                 }
             }
         }
@@ -188,7 +194,7 @@ fun PlayerBox(
  * it to jump there, or drag the dot.
  */
 @Composable
-fun SeekBar(state: PlayerState, onSeek: (Long) -> Unit, modifier: Modifier = Modifier, segments: List<Segment> = emptyList()) {
+fun SeekBar(state: PlayerState, onSeek: (Long) -> Unit, modifier: Modifier = Modifier, segments: List<Segment> = emptyList(), chapters: List<Chapter> = emptyList()) {
     var dragging by remember { mutableStateOf<Float?>(null) }
     val duration = state.durationMs.coerceAtLeast(1)
     val shown = (dragging ?: (state.positionMs.toFloat() / duration)).coerceIn(0f, 1f)
@@ -226,6 +232,11 @@ fun SeekBar(state: PlayerState, onSeek: (Long) -> Unit, modifier: Modifier = Mod
                     drawRect(SEGMENT, Offset(start, top), Size((end - start).coerceAtLeast(2f), thickness))
                 }
                 drawRoundRect(accent, Offset(0f, top), Size(size.width * shown, thickness), corner)
+                // A small gap where one chapter ends and the next begins.
+                chapters.drop(1).forEach { chapter ->
+                    val at = size.width * (chapter.startMs.toFloat() / duration).coerceIn(0f, 1f)
+                    drawRect(Color.Black, Offset(at - 1.dp.toPx(), top), Size(2.dp.toPx(), thickness))
+                }
                 drawCircle(accent, (if (active) 9.dp else 6.dp).toPx(), Offset(size.width * shown, size.height / 2))
             },
     )

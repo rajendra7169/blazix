@@ -154,11 +154,11 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
     CompositionLocalProvider(LocalEntry provides entry) {
         if (sheet.fullscreen) {
             Fullscreen(sheet) {
-                PlayerBox(mine, playback, Modifier.fillMaxSize(), actions, fullscreen = true, segments = segments, seekSeconds = prefs.seekSeconds, caption = caption)
+                PlayerBox(mine, playback, Modifier.fillMaxSize(), actions, fullscreen = true, segments = segments, seekSeconds = prefs.seekSeconds, caption = caption, chapters = sheet.chapters)
             }
         } else {
             Sheet(navigator, bottomInset, mine, modifier) { videoModifier ->
-                PlayerBox(mine, playback, videoModifier, actions, segments = segments, seekSeconds = prefs.seekSeconds, caption = caption)
+                PlayerBox(mine, playback, videoModifier, actions, segments = segments, seekSeconds = prefs.seekSeconds, caption = caption, chapters = sheet.chapters)
             }
         }
         skipped?.let { category ->

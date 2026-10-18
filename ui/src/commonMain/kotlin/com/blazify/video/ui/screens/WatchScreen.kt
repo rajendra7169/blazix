@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -15,11 +16,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -35,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.blazify.video.core.browse.Chapter
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.Page
 import com.blazify.video.core.browse.Votes
@@ -43,12 +47,14 @@ import com.blazify.video.core.library.SavedChannel
 import com.blazify.video.core.library.SavedVideo
 import com.blazify.video.ui.blocks.ActionPill
 import com.blazify.video.ui.blocks.DownloadSheet
-import com.blazify.video.ui.blocks.downloadLabel
 import com.blazify.video.ui.blocks.Initial
 import com.blazify.video.ui.blocks.Load
 import com.blazify.video.ui.blocks.SaveSheet
 import com.blazify.video.ui.blocks.Shimmer
+import com.blazify.video.ui.blocks.Thumbnail
 import com.blazify.video.ui.blocks.Toggle
+import com.blazify.video.ui.blocks.downloadLabel
+import com.blazify.video.ui.blocks.durationText
 import com.blazify.video.ui.blocks.metaLine
 import com.blazify.video.ui.blocks.pagedFeed
 import com.blazify.video.ui.blocks.pressScale
@@ -94,6 +100,7 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
         first = { loaded?.related ?: Page(emptyList(), null) },
         more = { services.engine.videos.moreRelated(it) },
     )
+    LaunchedEffect(loaded) { sheet.chapters = loaded?.chapters.orEmpty() }
     LaunchedEffect(related.items) {
         sheet.upNext = related.items.filterIsInstance<Item.Video>().filter { !it.isShort && it.id != video.id }
     }
@@ -208,6 +215,9 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
                 }
             }
         }
+        loaded?.chapters?.takeIf { it.isNotEmpty() }?.let { chapters ->
+            item("chapters") { ChaptersRow(chapters) { services.playback.seekTo(it.startMs) } }
+        }
         if (comments != null) {
             item("comments") {
                 CommentsTeaser(comments) { showComments = true }
@@ -297,5 +307,38 @@ private fun CommentsTeaser(list: CommentList, onOpen: () -> Unit) {
                 Text(first.text, style = Blazix.type.caption.copy(color = Blazix.colors.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         } ?: if (list.loading) Shimmer(Modifier.fillMaxWidth().height(24.dp).clip(BlazixShapes.pill)) else Unit
+    }
+}
+
+/** The video's chapters, sideways, each with its picture, name and start; a tap jumps there. */
+@Composable
+private fun ChaptersRow(chapters: List<Chapter>, onPick: (Chapter) -> Unit) {
+    val state by services.playback.state.collectAsState()
+    val current = chapters.lastOrNull { it.startMs <= state.positionMs }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Chapters", style = Blazix.type.title)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(chapters, key = { it.startMs }) { chapter ->
+                val now = chapter == current
+                Column(
+                    Modifier
+                        .width(150.dp)
+                        .clip(BlazixShapes.small)
+                        .background(if (now) Blazix.colors.accent.copy(alpha = 0.16f) else Blazix.colors.surface)
+                        .clickable { onPick(chapter) }
+                        .padding(bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Thumbnail(chapter.picture, Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = BlazixShapes.small, corner = durationText(chapter.startMs / 1000))
+                    Text(
+                        chapter.title,
+                        style = Blazix.type.label.copy(color = if (now) Blazix.colors.accent else Blazix.colors.text),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                }
+            }
+        }
     }
 }
