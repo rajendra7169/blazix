@@ -1,0 +1,257 @@
+package com.blazify.video.ui.play
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import com.blazify.video.core.browse.Comment
+import com.blazify.video.core.browse.CommentOrder
+import com.blazify.video.core.browse.Comments
+import com.blazify.video.core.browse.VideoPage
+import com.blazify.video.ui.blocks.Chip
+import com.blazify.video.ui.blocks.Initial
+import com.blazify.video.ui.blocks.ProblemState
+import com.blazify.video.ui.blocks.Shimmer
+import com.blazify.video.ui.frame.services
+import com.blazify.video.ui.icons.BlazixIcons
+import com.blazify.video.ui.theme.Blazix
+import com.blazify.video.ui.theme.BlazixShapes
+import kotlinx.coroutines.launch
+
+/** Comments loaded page by page, from a first key. Used for a video's comments and for one comment's replies. */
+@Stable
+class CommentList(private val comments: Comments, private var first: String) {
+    var items: List<Comment> by mutableStateOf(emptyList())
+        private set
+    var countText: String? by mutableStateOf(null)
+        private set
+    var orders: List<CommentOrder> by mutableStateOf(emptyList())
+        private set
+    var loading by mutableStateOf(false)
+        private set
+    var failed by mutableStateOf(false)
+        private set
+    private var next: String? = null
+    private var started = false
+
+    val hasMore: Boolean get() = next != null
+
+    suspend fun start() {
+        if (started) return
+        started = true
+        load(first)
+    }
+
+    suspend fun more() {
+        val key = next ?: return
+        if (!loading) load(key)
+    }
+
+    /** Starts again in another order, such as Newest. */
+    suspend fun reorder(order: CommentOrder) {
+        items = emptyList()
+        next = null
+        first = order.key
+        load(order.key)
+    }
+
+    suspend fun retry() = load(next ?: first)
+
+    private suspend fun load(key: String) {
+        loading = true
+        failed = false
+        try {
+            val page = comments.page(key)
+            if (page == null) {
+                failed = true
+            } else {
+                page.countText?.let { countText = it }
+                if (page.orders.isNotEmpty()) orders = page.orders
+                items = items + page.comments.filter { new -> items.none { it.id == new.id } }
+                next = page.next
+            }
+        } finally {
+            loading = false
+        }
+    }
+}
+
+/** A video's comments in a sheet: their count, an order to pick, and replies that open in place. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CommentsSheet(list: CommentList, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var order by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(list) { list.start() }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(), containerColor = Blazix.colors.surface) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.9f)) {
+            Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Comments", style = Blazix.type.heading)
+                list.countText?.let { Text(it.substringBefore(' '), style = Blazix.type.caption, modifier = Modifier.padding(bottom = 3.dp)) }
+            }
+            if (list.orders.isNotEmpty()) {
+                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(list.orders) { each ->
+                        Chip(each.title, (order ?: list.orders.first().title) == each.title, {
+                            order = each.title
+                            scope.launch { list.reorder(each) }
+                        })
+                    }
+                }
+            }
+            LazyColumn(
+                Modifier.weight(1f).navigationBarsPadding(),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                items(list.items, key = { it.id }) { comment -> CommentRow(comment) }
+                item("footer") {
+                    LaunchedEffect(list.items.size, list.hasMore) { if (list.hasMore && !list.failed) list.more() }
+                    when {
+                        list.failed -> ProblemState(onRetry = { scope.launch { list.retry() } })
+                        list.loading || list.hasMore -> CommentSkeleton()
+                        list.items.isEmpty() -> Text("No comments yet.", style = Blazix.type.caption)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One comment: who wrote it and when, the words, its likes, and its replies, which open in place. */
+@Composable
+fun CommentRow(comment: Comment, modifier: Modifier = Modifier) {
+    val services = services
+    var open by remember { mutableStateOf(false) }
+    var replies by remember { mutableStateOf<CommentList?>(null) }
+    var whole by remember { mutableStateOf(false) }
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(32.dp)) {
+            Initial(comment.author.removePrefix("@"), Modifier.size(32.dp))
+            AsyncImage(comment.authorPicture, null, Modifier.size(32.dp).clip(CircleShape))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    comment.author,
+                    style = Blazix.type.caption.copy(color = if (comment.byCreator) Blazix.colors.accent else Blazix.colors.muted),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                comment.published?.let { Text("· $it", style = Blazix.type.caption.copy(color = Blazix.colors.faint), maxLines = 1) }
+            }
+            Text(
+                comment.text,
+                style = Blazix.type.body,
+                maxLines = if (whole) Int.MAX_VALUE else 5,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.animateContentSize().clickable { whole = !whole },
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(BlazixIcons.ThumbUp, null, tint = Blazix.colors.muted, modifier = Modifier.size(15.dp))
+                    comment.likes?.let { Text(it, style = Blazix.type.caption) }
+                }
+                if (comment.replies != null && comment.repliesKey != null) {
+                    Text(
+                        if (open) "Hide replies" else "${comment.replies} replies",
+                        style = Blazix.type.label.copy(color = Blazix.colors.accent),
+                        modifier = Modifier.clip(BlazixShapes.pill).clickable {
+                            open = !open
+                            if (replies == null) replies = CommentList(services.engine.comments, comment.repliesKey!!)
+                        }.padding(vertical = 4.dp),
+                    )
+                }
+            }
+            val thread = replies
+            if (open && thread != null) {
+                LaunchedEffect(thread) { thread.start() }
+                Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    thread.items.forEach { reply -> CommentRow(reply) }
+                    if (thread.loading) CommentSkeleton()
+                    if (thread.hasMore && !thread.loading) {
+                        val scope = rememberCoroutineScope()
+                        Text("More replies", style = Blazix.type.label.copy(color = Blazix.colors.accent), modifier = Modifier.clickable { scope.launch { thread.more() } })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommentSkeleton() {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Shimmer(Modifier.size(32.dp).clip(CircleShape))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Shimmer(Modifier.fillMaxWidth(0.4f).padding(vertical = 5.dp).clip(BlazixShapes.pill))
+            Shimmer(Modifier.fillMaxWidth(0.9f).padding(vertical = 6.dp).clip(BlazixShapes.pill))
+        }
+    }
+}
+
+/** The whole description, with the video's numbers above it. The words can be selected and copied. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DescriptionSheet(page: VideoPage, likes: String?, onClose: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onClose, containerColor = Blazix.colors.surface) {
+        Column(
+            Modifier.fillMaxWidth().fillMaxHeight(0.9f).navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(page.title, style = Blazix.type.heading)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                Stat(likes ?: page.likesText ?: "–", "Likes")
+                Stat(page.viewsText?.substringBefore(' ') ?: "–", "Views")
+                Stat(page.dateText?.removePrefix("Premiered ")?.removePrefix("Streamed live on ") ?: page.relativeDateText ?: "–", "Published")
+            }
+            SelectionContainer {
+                Text(page.description, style = Blazix.type.body, modifier = Modifier.clip(BlazixShapes.card).background(Blazix.colors.raised).padding(14.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Stat(value: String, label: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(value, style = Blazix.type.title, maxLines = 1)
+        Text(label, style = Blazix.type.caption)
+    }
+}
