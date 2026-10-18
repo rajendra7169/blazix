@@ -12,6 +12,7 @@ class FormatChoiceTest {
         kind: StreamKind,
         codec: String,
         height: Int? = null,
+        width: Int? = null,
         fps: Int? = null,
         bitrate: Int = 1000,
         hdr: Boolean = false,
@@ -20,7 +21,7 @@ class FormatChoiceTest {
         link: StreamLink = StreamLink.Plain("https://media.example/$itag"),
     ) = Stream(
         itag = itag, kind = kind, container = "x", codecs = listOf(codec), mimeType = "x",
-        bitrate = bitrate, width = null, height = height, fps = fps, sizeBytes = null, durationMs = null,
+        bitrate = bitrate, width = width, height = height, fps = fps, sizeBytes = null, durationMs = null,
         audioSampleRate = null, audioChannels = null, audioTrack = track, isHdr = hdr, isDrc = drc, link = link,
     )
 
@@ -112,5 +113,27 @@ class FormatChoiceTest {
     @Test
     fun nothingPlayableIsNull() {
         assertNull(chooseFormats(listOf(av1at2160), PlaybackWish()))
+    }
+
+    @Test
+    fun uprightVideosAreNamedByTheirShorterSide() {
+        // A Short 1080 wide and 1920 tall is 1080p: it fits a 1080p limit and a decoder that handles 1080p.
+        val upright1080 = stream(1, StreamKind.VIDEO, "vp9", height = 1920, width = 1080, fps = 30)
+        val upright720 = stream(2, StreamKind.VIDEO, "vp9", height = 1280, width = 720, fps = 30)
+        val list = listOf(upright1080, upright720, opus)
+        val limits = mapOf(VideoCodec.VP9 to DecodeLimit(maxHeight = 1080, maxHeightAtHighFrameRate = 720))
+
+        assertEquals(1, separate(chooseFormats(list, PlaybackWish(maxHeight = 1080, decodeLimits = limits))).video.itag)
+        assertEquals(listOf(1080, 720), qualitiesFor(list, PlaybackWish()))
+        assertEquals(1080, chooseFormats(list, PlaybackWish())?.quality)
+    }
+
+    @Test
+    fun autoPlaysNoSharperThanTheScreen() {
+        assertEquals(1080, qualityForScreen(1080))
+        assertEquals(1440, qualityForScreen(1170), "a screen between two qualities gets the one that fills it")
+        assertEquals(720, qualityForScreen(720))
+        assertEquals(2160, qualityForScreen(3000))
+        assertEquals(360, qualityForScreen(100))
     }
 }

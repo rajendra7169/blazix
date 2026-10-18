@@ -34,6 +34,8 @@ import com.blazify.video.core.video.Stream
 import com.blazify.video.core.video.StreamLink
 import com.blazify.video.core.video.chooseFormats
 import com.blazify.video.core.video.qualitiesFor
+import com.blazify.video.core.video.quality
+import com.blazify.video.core.video.qualityForScreen
 import com.blazify.video.ui.play.Playback
 import com.blazify.video.ui.play.PlayerState
 import kotlinx.coroutines.CancellationException
@@ -143,7 +145,9 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     private fun wishNow(): PlaybackWish {
         val prefs = preferences.current
         val metered = (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
-        return baseWish.copy(maxHeight = (if (metered) prefs.qualityOnMobile else prefs.qualityOnWifi).maxHeight)
+        // Auto plays as sharp as this screen shows, no sharper.
+        val screen = context.resources.displayMetrics.let { minOf(it.widthPixels, it.heightPixels) }
+        return baseWish.copy(maxHeight = (if (metered) prefs.qualityOnMobile else prefs.qualityOnWifi).maxHeight ?: qualityForScreen(screen))
     }
 
     /** Finds the streams for [id] once, sharing a search already under way and keeping the answer a while. */
@@ -212,7 +216,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
                             channelName = resolution.info.channelName,
                             durationMs = resolution.info.lengthSeconds * 1000,
                             qualities = qualitiesFor(resolution.info.streams, baseWish),
-                            quality = choice.height(),
+                            quality = choice.quality,
                             qualityPicked = false,
                         )
                     }
@@ -286,7 +290,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         val wasPlaying = player.playWhenReady
         start(resolution, choice, position)
         player.playWhenReady = wasPlaying
-        current.update { it.copy(quality = choice.height(), qualityPicked = height != null) }
+        current.update { it.copy(quality = choice.quality, qualityPicked = height != null) }
     }
 
     override fun toggle() {
@@ -374,13 +378,8 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
 
 /** Which streams were chosen, for the log. */
 private fun FormatChoice.describe(): String = when (this) {
-    is FormatChoice.Separate -> "video ${video.itag} ${video.height}p ${video.container}, audio ${audio.itag} ${audio.container}"
-    is FormatChoice.Combined -> "combined ${stream.itag} ${stream.height}p"
+    is FormatChoice.Separate -> "video ${video.itag} ${video.quality}p ${video.container}, audio ${audio.itag} ${audio.container}"
+    is FormatChoice.Combined -> "combined ${stream.itag} ${stream.quality}p"
     is FormatChoice.AudioOnly -> "audio ${audio.itag}"
 }
 
-private fun FormatChoice.height(): Int? = when (this) {
-    is FormatChoice.Separate -> video.height
-    is FormatChoice.Combined -> stream.height
-    is FormatChoice.AudioOnly -> null
-}

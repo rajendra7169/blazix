@@ -6,14 +6,15 @@ enum class VideoCodec { AV1, VP9, H264 }
 enum class AudioCodec { OPUS, AAC }
 
 /**
- * The tallest picture a device's decoder handles smoothly for one codec: at an
- * ordinary frame rate, and at 60 frames a second, which takes about twice the work.
+ * The sharpest picture, by its shorter side, a device's decoder handles smoothly for
+ * one codec: at an ordinary frame rate, and at 60 frames a second, which takes about
+ * twice the work.
  */
 data class DecodeLimit(val maxHeight: Int, val maxHeightAtHighFrameRate: Int)
 
 /** What the device can play and what the person asked for. */
 data class PlaybackWish(
-    /** The tallest picture wanted, such as 1080. Null means the best there is. */
+    /** The sharpest picture wanted, by its shorter side, such as 1080. Null means the best there is. */
     val maxHeight: Int? = null,
     /** The codecs this device decodes in hardware, in the order it prefers them. */
     val videoCodecs: List<VideoCodec> = listOf(VideoCodec.VP9, VideoCodec.H264),
@@ -29,9 +30,23 @@ data class PlaybackWish(
 
 private fun PlaybackWish.decodes(stream: Stream, codec: VideoCodec): Boolean {
     val limit = decodeLimits[codec] ?: return true
-    val height = stream.height ?: return true
-    return height <= if ((stream.fps ?: 30) > 30) limit.maxHeightAtHighFrameRate else limit.maxHeight
+    val quality = stream.quality ?: return true
+    return quality <= if ((stream.fps ?: 30) > 30) limit.maxHeightAtHighFrameRate else limit.maxHeight
 }
+
+/**
+ * How sharp a stream's picture is, by its shorter side, the way qualities are named:
+ * an upright 1080 by 1920 video is 1080p, the same as a wide 1920 by 1080 one.
+ */
+val Stream.quality: Int? get() = height?.let { tall -> width?.let { minOf(it, tall) } ?: tall }
+
+/**
+ * The sharpest quality worth playing on a screen whose shorter side is [pixels]: the
+ * first standard one that fills it. Anything sharper only costs data and start-up time.
+ */
+fun qualityForScreen(pixels: Int): Int = SCREEN_QUALITIES.firstOrNull { it >= pixels } ?: SCREEN_QUALITIES.last()
+
+private val SCREEN_QUALITIES = listOf(360, 480, 720, 1080, 1440, 2160)
 
 /** The video and audio streams to play together, or one stream that has both. */
 sealed interface FormatChoice {
@@ -77,13 +92,13 @@ fun chooseFormats(streams: List<Stream>, wish: PlaybackWish, audioOnly: Boolean 
 
     val video = usable
         .filter { it.kind == StreamKind.VIDEO }
-        .filter { wish.maxHeight == null || (it.height ?: 0) <= wish.maxHeight }
+        .filter { wish.maxHeight == null || (it.quality ?: 0) <= wish.maxHeight }
         .filter { wish.allowHdr || !it.isHdr }
         .mapNotNull { stream -> videoCodecOf(stream.codecs)?.let { stream to it } }
         .filter { (_, codec) -> codec in wish.videoCodecs }
         .filter { (stream, codec) -> wish.decodes(stream, codec) }
         .sortedWith(
-            compareByDescending<Pair<Stream, VideoCodec>> { (stream, _) -> stream.height ?: 0 }
+            compareByDescending<Pair<Stream, VideoCodec>> { (stream, _) -> stream.quality ?: 0 }
                 .thenBy { (_, codec) -> wish.videoCodecs.indexOf(codec) }
                 .thenByDescending { (stream, _) -> stream.fps ?: 0 }
                 .thenByDescending { (stream, _) -> stream.bitrate ?: 0 },
@@ -94,8 +109,8 @@ fun chooseFormats(streams: List<Stream>, wish: PlaybackWish, audioOnly: Boolean 
 
     return usable
         .filter { it.kind == StreamKind.VIDEO_WITH_AUDIO }
-        .filter { wish.maxHeight == null || (it.height ?: 0) <= wish.maxHeight }
-        .maxByOrNull { it.height ?: 0 }
+        .filter { wish.maxHeight == null || (it.quality ?: 0) <= wish.maxHeight }
+        .maxByOrNull { it.quality ?: 0 }
         ?.let(FormatChoice::Combined)
 }
 
@@ -120,17 +135,21 @@ private fun bestAudio(streams: List<Stream>, wish: PlaybackWish): Stream? {
 }
 
 /**
- * The heights [streams] can play at on this device, best first, for the
- * quality menu. A height is offered only when asking for it really gives a
- * video that tall.
+ * The qualities [streams] can play at on this device, best first, for the
+ * quality menu. A quality is offered only when asking for it really gives a
+ * video that sharp.
  */
 fun qualitiesFor(streams: List<Stream>, wish: PlaybackWish): List<Int> =
-    streams.filter { it.kind != StreamKind.AUDIO }.mapNotNull { it.height }.distinct().sortedDescending().filter { height ->
-        when (val choice = chooseFormats(streams, wish.copy(maxHeight = height))) {
-            is FormatChoice.Separate -> choice.video.height == height
-            is FormatChoice.Combined -> choice.stream.height == height
-            else -> false
-        }
+    streams.filter { it.kind != StreamKind.AUDIO }.mapNotNull { it.quality }.distinct().sortedDescending().filter { quality ->
+        chooseFormats(streams, wish.copy(maxHeight = quality))?.quality == quality
+    }
+
+/** The quality of what this plays, or null for sound alone. */
+val FormatChoice.quality: Int?
+    get() = when (this) {
+        is FormatChoice.Separate -> video.quality
+        is FormatChoice.Combined -> stream.quality
+        is FormatChoice.AudioOnly -> null
     }
 
 /** This wish no taller than [height]; 0 leaves it as it is. For apps that can't pass a missing number. */

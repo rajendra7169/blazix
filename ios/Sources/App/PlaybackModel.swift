@@ -96,7 +96,10 @@ final class PlaybackModel: NSObject, ObservableObject {
     /// The quality the settings ask for on the network in use now.
     private func wishNow() -> PlaybackWish {
         guard let prefs = preferences?.current else { return baseWish }
-        let cap = (expensive ? prefs.qualityOnMobile : prefs.qualityOnWifi).maxHeight?.int32Value ?? 0
+        // Auto plays as sharp as this screen shows, no sharper.
+        let screen = UIScreen.main.nativeBounds
+        let cap = (expensive ? prefs.qualityOnMobile : prefs.qualityOnWifi).maxHeight?.int32Value
+            ?? FormatChoiceKt.qualityForScreen(pixels: Int32(min(screen.width, screen.height)))
         return baseWish.capped(height: cap)
     }
 
@@ -393,10 +396,12 @@ final class PlaybackModel: NSObject, ObservableObject {
 
     // MARK: Making player items
 
+    /// How sharp `choice` plays, by the picture's shorter side, the way qualities are named.
     private static func height(of choice: FormatChoice) -> Int? {
-        if let separate = choice as? FormatChoiceSeparate { return separate.video.height?.intValue }
-        if let combined = choice as? FormatChoiceCombined { return combined.stream.height?.intValue }
-        return nil
+        let stream = (choice as? FormatChoiceSeparate)?.video ?? (choice as? FormatChoiceCombined)?.stream
+        guard let stream, let tall = stream.height?.intValue else { return nil }
+        if let wide = stream.width?.intValue { return min(wide, tall) }
+        return tall
     }
 
     /// The service sends video and audio as separate files, so they are laid

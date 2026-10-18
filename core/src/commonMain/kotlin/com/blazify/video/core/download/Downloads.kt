@@ -11,6 +11,7 @@ import com.blazify.video.core.video.PlaybackWish
 import com.blazify.video.core.video.Stream
 import com.blazify.video.core.video.StreamKind
 import com.blazify.video.core.video.StreamLink
+import com.blazify.video.core.video.quality
 import com.russhwolf.settings.Settings
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -51,7 +52,7 @@ data class DownloadItem(
     val state: DownloadState = DownloadState.Queued,
     val bytesDone: Long = 0,
     val bytesTotal: Long = 0,
-    /** How tall the downloaded picture is, once known. */
+    /** How sharp the downloaded picture is, by its shorter side, once known. */
     val height: Int = 0,
     val videoFile: String? = null,
     val audioFile: String? = null,
@@ -193,7 +194,7 @@ class Downloads internal constructor(
             edit(item.id) {
                 it.copy(
                     bytesTotal = total,
-                    height = (choice.choice as? FormatChoice.Separate)?.video?.height ?: (choice.choice as? FormatChoice.Combined)?.stream?.height ?: 0,
+                    height = choice.choice.quality ?: 0,
                     lengthSeconds = it.lengthSeconds.takeIf { s -> s > 0 } ?: choice.info.lengthSeconds,
                     title = it.title.ifEmpty { choice.info.title },
                     channelName = it.channelName ?: choice.info.channelName,
