@@ -1,10 +1,13 @@
 package com.blazify.video.core
 
+import com.blazify.video.core.account.AccountActions
 import com.blazify.video.core.account.AccountInfo
 import com.blazify.video.core.account.AccountStore
 import com.blazify.video.core.account.Accounts
 import com.blazify.video.core.browse.CaptionService
 import com.blazify.video.core.browse.Channels
+import com.blazify.video.core.browse.Comments
+import com.blazify.video.core.browse.Community
 import com.blazify.video.core.browse.Playlists
 import com.blazify.video.core.browse.Search
 import com.blazify.video.core.browse.ShortsFeed
@@ -13,6 +16,7 @@ import com.blazify.video.core.browse.Topics
 import com.blazify.video.core.browse.VideoPage
 import com.blazify.video.core.browse.VideoPages
 import com.blazify.video.core.home.HomeFeed
+import com.blazify.video.core.library.LibraryStore
 import com.blazify.video.core.net.Http
 import com.blazify.video.core.script.Challenges
 import com.blazify.video.core.script.ScriptRunner
@@ -54,6 +58,22 @@ class Engine internal constructor(private val http: Http, private val account: A
     val suggestions = Suggestions(http)
     val home = HomeFeed(videos, playlists, topics, web) { account?.current != null }
     val accounts = Accounts(web)
+    val comments = Comments(web)
+    val community = Community(http)
+
+    /** The signed-in person's actions, sent to their account. Use only while someone is signed in. */
+    val actions = AccountActions(web, playlists)
+
+    /** Whether someone is signed in right now. */
+    val signedIn: Boolean get() = account?.current != null
+
+    /** Brings the signed-in person's subscriptions, likes, Watch later, history and playlists to [library]. False when no one is signed in or the service didn't answer. */
+    suspend fun syncAccount(library: LibraryStore): Boolean {
+        if (!signedIn) return false
+        val theirs = actions.library() ?: return false
+        library.mergeAccount(theirs)
+        return true
+    }
 
     /** Asks who is signed in and keeps their name and picture with the account. Null when no one is, or the service didn't say. */
     suspend fun describeAccount(): AccountInfo? {

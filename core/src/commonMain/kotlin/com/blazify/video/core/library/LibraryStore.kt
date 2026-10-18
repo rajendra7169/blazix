@@ -1,5 +1,6 @@
 package com.blazify.video.core.library
 
+import com.blazify.video.core.account.AccountLibrary
 import com.blazify.video.core.settings.Kept
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.flow.StateFlow
@@ -113,6 +114,29 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
 
     private fun editPlaylist(id: String, edit: (MyPlaylist) -> MyPlaylist) = change { library ->
         library.copy(myPlaylists = library.myPlaylists.map { if (it.id == id) edit(it) else it })
+    }
+
+    /**
+     * Brings in what the signed-in person keeps on the service. Nothing kept
+     * only on this device is lost: the lists are joined, the service's
+     * entries first, and where a video was stopped stays as it was.
+     */
+    fun mergeAccount(account: AccountLibrary) = change { library ->
+        fun <T> joined(theirs: List<T>, mine: List<T>, key: (T) -> String): List<T> {
+            val seen = theirs.map(key).toSet()
+            return theirs + mine.filter { key(it) !in seen }
+        }
+        val positions = library.history.associate { it.id to it.positionSeconds }
+        library.copy(
+            subscriptions = joined(account.subscriptions.map(SavedChannel::from), library.subscriptions) { it.id },
+            liked = joined(account.liked.map(SavedVideo::from), library.liked) { it.id },
+            watchLater = joined(account.watchLater.map(SavedVideo::from), library.watchLater) { it.id },
+            history = joined(
+                library.history,
+                account.history.map { SavedVideo.from(it).copy(positionSeconds = positions[it.id.value] ?: 0) },
+            ) { it.id }.take(HISTORY_SIZE),
+            playlists = joined(account.playlists.map(SavedPlaylist::from), library.playlists) { it.id },
+        )
     }
 
     fun removeFromHistory(id: String) = change { it.copy(history = it.history.filter { video -> video.id != id }) }

@@ -22,6 +22,9 @@ internal fun readItems(entry: JsonElement): List<Item> {
     entry.obj("gridVideoRenderer")?.let { return listOfNotNull(readVideo(it)) }
     entry.obj("compactVideoRenderer")?.let { return listOfNotNull(readVideo(it)) }
     entry.obj("channelRenderer")?.let { return listOfNotNull(readChannel(it)) }
+    entry.obj("gridChannelRenderer")?.let { return listOfNotNull(readChannel(it)) }
+    entry.obj("gridPlaylistRenderer")?.let { return listOfNotNull(readPlaylist(it)) }
+    entry.obj("playlistRenderer")?.let { return listOfNotNull(readPlaylist(it)) }
     entry.obj("lockupViewModel")?.let { return listOfNotNull(readLockup(it)) }
     entry.obj("shortsLockupViewModel")?.let { return listOfNotNull(readShort(it)) }
     entry.obj("gridShelfViewModel")?.let { shelf ->
@@ -67,6 +70,20 @@ private fun readChannel(node: JsonObject): Item.Channel? {
         subscribersText = small.firstOrNull { !it.startsWith("@") },
         description = node.obj("descriptionSnippet").text(),
         thumbnails = readImages(node.arr("thumbnail", "thumbnails")).map { it.copy(url = absolute(it.url)) },
+    )
+}
+
+/** The older playlist shapes, still used on some account pages. */
+private fun readPlaylist(node: JsonObject): Item.Playlist? {
+    val id = node.str("playlistId") ?: return null
+    return Item.Playlist(
+        id = id,
+        title = node.obj("title").text().orEmpty(),
+        channelName = node.obj("shortBylineText").text() ?: node.obj("longBylineText").text(),
+        sizeText = node.obj("videoCountText").text() ?: node.obj("videoCountShortText").text()?.let { "$it videos" },
+        thumbnails = readImages(
+            node.arr("thumbnail", "thumbnails") ?: node.arr("thumbnails")?.firstOrNull()?.arr("thumbnails"),
+        ).map { it.copy(url = absolute(it.url)) },
     )
 }
 
@@ -151,6 +168,7 @@ private val VIEWS = Regex("""\b(views?|watching)\b""", RegexOption.IGNORE_CASE)
 /** The result shapes [readItems] understands, so a walk can stop at them instead of looking inside. */
 private val ITEM_KEYS = setOf(
     "videoRenderer", "gridVideoRenderer", "compactVideoRenderer", "channelRenderer",
+    "gridChannelRenderer", "gridPlaylistRenderer", "playlistRenderer",
     "lockupViewModel", "shortsLockupViewModel",
 )
 

@@ -1,0 +1,86 @@
+package com.blazify.video.core.account
+
+import com.blazify.video.core.browse.Item
+import com.blazify.video.core.browse.Page
+import com.blazify.video.core.browse.Playlists
+import com.blazify.video.core.browse.collectItems
+import com.blazify.video.core.service.WebApi
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+
+/** What the signed-in person keeps on the service, brought to the device. */
+data class AccountLibrary(
+    val subscriptions: List<Item.Channel>,
+    val liked: List<Item.Video>,
+    val watchLater: List<Item.Video>,
+    val history: List<Item.Video>,
+    val playlists: List<Item.Playlist>,
+)
+
+/**
+ * The signed-in person's own actions, sent to the service so their account
+ * stays the same everywhere: likes, subscriptions and Watch later, and their
+ * library read back. Each returns false when the service didn't take it.
+ */
+class AccountActions internal constructor(private val api: WebApi, private val playlists: Playlists) {
+
+    suspend fun like(videoId: String): Boolean = rate("like/like", videoId)
+
+    suspend fun dislike(videoId: String): Boolean = rate("like/dislike", videoId)
+
+    /** Takes back a like or a dislike. */
+    suspend fun unrate(videoId: String): Boolean = rate("like/removelike", videoId)
+
+    suspend fun subscribe(channelId: String): Boolean = subscription("subscription/subscribe", channelId, "EgIIAhgA")
+
+    suspend fun unsubscribe(channelId: String): Boolean = subscription("subscription/unsubscribe", channelId, "CgIIAhgA")
+
+    suspend fun addToWatchLater(videoId: String): Boolean = api.call("browse/edit_playlist") {
+        put("playlistId", "WL")
+        putJsonArray("actions") {
+            addJsonObject {
+                put("addedVideoId", videoId)
+                put("action", "ACTION_ADD_VIDEO")
+            }
+        }
+    } != null
+
+    suspend fun removeFromWatchLater(videoId: String): Boolean = api.call("browse/edit_playlist") {
+        put("playlistId", "WL")
+        putJsonArray("actions") {
+            addJsonObject {
+                put("removedVideoId", videoId)
+                put("action", "ACTION_REMOVE_VIDEO_BY_VIDEO_ID")
+            }
+        }
+    } != null
+
+    /** Everything the person keeps on the service, or null when the service didn't answer at all. */
+    suspend fun library(): AccountLibrary? {
+        val subscriptions = browse("FEchannels")
+        val history = browse("FEhistory")
+        val lists = browse("FEplaylist_aggregation") ?: browse("FElibrary")
+        if (subscriptions == null && history == null && lists == null) return null
+        return AccountLibrary(
+            subscriptions = subscriptions?.items.orEmpty().filterIsInstance<Item.Channel>(),
+            liked = playlists.get("LL")?.items?.items.orEmpty().filterIsInstance<Item.Video>(),
+            watchLater = playlists.get("WL")?.items?.items.orEmpty().filterIsInstance<Item.Video>(),
+            history = history?.items.orEmpty().filterIsInstance<Item.Video>(),
+            playlists = lists?.items.orEmpty().filterIsInstance<Item.Playlist>().filter { it.id != "LL" && it.id != "WL" },
+        )
+    }
+
+    private suspend fun browse(id: String): Page? = api.call("browse") { put("browseId", id) }?.let { collectItems(it) }
+
+    private suspend fun rate(endpoint: String, videoId: String): Boolean =
+        api.call(endpoint) { putJsonObject("target") { put("videoId", videoId) } } != null
+
+    private suspend fun subscription(endpoint: String, channelId: String, params: String): Boolean =
+        api.call(endpoint) {
+            putJsonArray("channelIds") { add(channelId) }
+            put("params", params)
+        } != null
+}

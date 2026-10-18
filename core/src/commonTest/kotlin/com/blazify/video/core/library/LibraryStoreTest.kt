@@ -1,5 +1,6 @@
 package com.blazify.video.core.library
 
+import com.blazify.video.core.account.AccountLibrary
 import com.russhwolf.settings.MapSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -95,6 +96,28 @@ class LibraryStoreTest {
         assertEquals("Sunday", store.current.myPlaylist(id)!!.name)
         store.deletePlaylist(empty)
         assertEquals(listOf(id), store.current.myPlaylists.map { it.id })
+    }
+
+    @Test
+    fun theAccountsLibraryJoinsWhatIsOnTheDevice() {
+        val store = store()
+        store.watched(first)
+        store.progress(first.id, 120, 600)
+        store.toggleSubscription(SavedChannel("UC_mine", "Mine"))
+        val theirs = AccountLibrary(
+            subscriptions = listOf(SavedChannel("UC_theirs", "Theirs").toItem(), SavedChannel("UC_mine", "Mine").toItem()),
+            liked = listOfNotNull(second.toItem()),
+            watchLater = emptyList(),
+            history = listOfNotNull(first.toItem(), second.toItem()),
+            playlists = listOf(SavedPlaylist("PL_theirs", "Their list").toItem()),
+        )
+        store.mergeAccount(theirs)
+        val library = store.current
+        assertEquals(listOf("UC_theirs", "UC_mine"), library.subscriptions.map { it.id })
+        assertTrue(library.isLiked(second.id))
+        assertEquals(listOf(first.id, second.id), library.history.map { it.id }, "the device's history first, then what the account adds")
+        assertEquals(120, library.positionOf(first.id), "where it stopped is kept")
+        assertTrue(library.isSaved("PL_theirs"))
     }
 
     @Test
