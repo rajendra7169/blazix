@@ -21,7 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +29,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -38,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.media3.ui.compose.PlayerSurface
 import com.blazify.video.core.Engine
+import com.blazify.video.ui.theme.Blazix
+import com.blazify.video.ui.theme.BlazixTheme
 import com.blazify.video.core.service.DoorAttempt
 import com.blazify.video.core.service.Resolution
 import com.blazify.video.core.service.streams
@@ -53,8 +59,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
-                Surface(Modifier.fillMaxSize()) { TestScreen(engine) }
+            BlazixTheme {
+                Surface(Modifier.fillMaxSize(), color = Blazix.colors.ground) { TestScreen(engine) }
             }
         }
     }
@@ -133,6 +139,11 @@ private fun TestScreen(engine: Engine) {
         Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("blazix", style = Blazix.type.display)
+            Box(Modifier.padding(bottom = 9.dp).size(8.dp).background(Blazix.colors.accent, CircleShape))
+        }
+        Text("Engine test screen", style = Blazix.type.caption)
         PlayerSurface(player = player, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(

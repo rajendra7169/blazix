@@ -26,6 +26,7 @@ kotlin {
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":ui"))
     implementation(libs.coroutines.core)
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.runtime.compose)
