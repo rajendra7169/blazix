@@ -41,6 +41,7 @@ struct AppFrame: View {
     @State private var tab: AppTab = .home
     @State private var stacks: [AppTab: [Route]] = [:]
     @State private var barHeight: CGFloat = 68
+    @StateObject private var turner = ScreenTurner()
 
     var body: some View {
         ZStack {
@@ -76,7 +77,20 @@ struct AppFrame: View {
                 .environment(\.open, OpenAction { route in open(route, in: tab) })
         }
         .background(colors.ground)
-        .onChange(of: phase) { _, now in playback.leftApp(now == .background) }
+        // The screen turns only on a video's page and in full screen, as on Android.
+        .background {
+            GeometryReader { box in
+                Color.clear.onChange(of: box.size.width > box.size.height) { _, sideways in turner.turned(sideways: sideways) }
+            }
+        }
+        .onAppear { turner.attach(sheet) }
+        .onChange(of: sheet.fullscreen) { _, now in turner.fullscreen(now) }
+        .onChange(of: sheet.expanded) { _, _ in turner.turnScreen() }
+        .onChange(of: sheet.video?.id) { _, _ in turner.turnScreen() }
+        .onChange(of: phase) { _, now in
+            playback.leftApp(now == .background)
+            turner.front(now == .active)
+        }
         .task {
             // Signed in, the account's library joins the phone's once each time the app opens.
             if Services.engine.signedIn { _ = try? await Services.engine.syncAccount(library: library.store) }

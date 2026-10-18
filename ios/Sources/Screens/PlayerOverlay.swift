@@ -41,7 +41,6 @@ struct PlayerOverlay: View {
                 .onChange(of: sheet.expanded) { _, now in
                     withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { sheet.collapse = now ? 0 : 1 }
                 }
-                .onChange(of: sheet.fullscreen) { _, now in turn(now) }
                 .onChange(of: playback.ended) { _, ended in if ended { atEnd(video) } else { stopCountdown() } }
                 .onChange(of: playback.position) { _, seconds in tick(video, seconds) }
                 .task(id: sheet.sleepStarts) {
@@ -400,12 +399,6 @@ struct PlayerOverlay: View {
             }
             .transition(.opacity)
         }
-    }
-
-    /// Full screen turns the phone sideways; leaving it turns it back.
-    private func turn(_ fullscreen: Bool) {
-        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: fullscreen ? .landscapeRight : .portrait)) { _ in }
     }
 }
 

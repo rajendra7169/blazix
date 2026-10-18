@@ -3,6 +3,8 @@ import SwiftUI
 
 @main
 struct BlazixApp: App {
+    /// Says which ways the screen may turn at each moment.
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var theme = ThemeModel()
     @StateObject private var library = LibraryModel()
     @StateObject private var account = AccountModel()
