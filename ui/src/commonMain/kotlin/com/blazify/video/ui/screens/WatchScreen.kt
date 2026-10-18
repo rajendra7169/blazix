@@ -88,7 +88,7 @@ fun WatchScreen(video: Item.Video, navigator: Navigator) {
         onDispose {
             val now = playback.state.value
             if (now.id == id) {
-                services.library.progress(id, now.positionMs / 1000, now.durationMs.takeIf { it > 0 }?.div(1000))
+                services.library.progress(id, now.positionMs / 1000, now.durationMs / 1000)
                 playback.pause()
             }
         }

@@ -66,11 +66,11 @@ class LibraryStore(private val settings: Settings, private val now: () -> Long) 
         library.copy(history = (listOf(entry) + library.history.filter { it.id != video.id }).take(HISTORY_SIZE))
     }
 
-    /** Notes where [id] was stopped, if it is in the history. */
-    fun progress(id: String, positionSeconds: Long, lengthSeconds: Long?) = change { library ->
+    /** Notes where [id] was stopped, if it is in the history. A [lengthSeconds] of 0 means it isn't known. */
+    fun progress(id: String, positionSeconds: Long, lengthSeconds: Long) = change { library ->
         library.copy(
             history = library.history.map {
-                if (it.id == id) it.copy(positionSeconds = positionSeconds, lengthSeconds = lengthSeconds ?: it.lengthSeconds) else it
+                if (it.id == id) it.copy(positionSeconds = positionSeconds, lengthSeconds = lengthSeconds.takeIf { s -> s > 0 } ?: it.lengthSeconds) else it
             },
         )
     }

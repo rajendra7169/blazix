@@ -23,7 +23,7 @@ class LibraryStoreTest {
     fun watchingPutsAVideoOnTopOnceAndKeepsWhereItStopped() {
         val store = store()
         store.watched(first)
-        store.progress(first.id, 120, null)
+        store.progress(first.id, 120, 0)
         store.watched(second)
         store.watched(first)
         assertEquals(listOf(first.id, second.id), store.current.history.map { it.id })
