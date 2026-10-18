@@ -31,6 +31,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixMotion
 import com.blazify.video.ui.theme.BlazixShapes
@@ -92,7 +94,7 @@ fun Toggle(checked: Boolean, modifier: Modifier = Modifier) {
 
 /** A setting: what it is, what it does, and its switch. The whole row is the target. */
 @Composable
-fun ToggleRow(title: String, help: String?, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun ToggleRow(title: String, help: String?, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
     Row(
         modifier
             .fillMaxWidth()
@@ -101,11 +103,20 @@ fun ToggleRow(title: String, help: String?, checked: Boolean, onChange: (Boolean
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        icon?.let { SettingIcon(it) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize))
             help?.let { Text(it, style = Blazix.type.caption) }
         }
         Toggle(checked)
+    }
+}
+
+/** A setting's icon: the accent on a soft round patch, the same for every row. */
+@Composable
+fun SettingIcon(icon: ImageVector) {
+    Box(Modifier.size(36.dp).clip(CircleShape).background(Blazix.colors.accent.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = Blazix.colors.accent, modifier = Modifier.size(20.dp))
     }
 }
 

@@ -44,68 +44,68 @@ struct SettingsView: View {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     SectionHeader(title: "Playing")
                     CardGroup {
-                        toggle("Autoplay", "Play the next video when one ends", current.autoplay) { on in prefs.update { $0.with(autoplay: on) } }
-                        ValueRow(title: "Quality on Wi-Fi", value: current.qualityOnWifi.label) {
+                        toggle(.next, "Autoplay", "Play the next video when one ends", current.autoplay) { on in prefs.update { $0.with(autoplay: on) } }
+                        ValueRow(glyph: .wifi, title: "Quality on Wi-Fi", value: current.qualityOnWifi.label) {
                             picking = Picking("Quality on Wi-Fi", qualities, current.qualityOnWifi) { q in prefs.update { $0.with(qualityOnWifi: q) } }
                         }
-                        ValueRow(title: "Quality on mobile data", value: current.qualityOnMobile.label) {
+                        ValueRow(glyph: .signal, title: "Quality on mobile data", value: current.qualityOnMobile.label) {
                             picking = Picking("Quality on mobile data", qualities, current.qualityOnMobile) { q in prefs.update { $0.with(qualityOnMobile: q) } }
                         }
-                        ValueRow(title: "Speed", value: speedText(current.speed)) {
+                        ValueRow(glyph: .speed, title: "Speed", value: speedText(current.speed)) {
                             picking = Picking("Speed", speeds.map { Choice(value: $0, title: speedText($0), help: nil) }, current.speed) { s in prefs.update { $0.with(speed: s) } }
                         }
-                        toggle("Captions", "Show captions when a video has them", current.captions) { on in prefs.update { $0.with(captions: on) } }
-                        toggle("Pick up where you left off", "Start videos you didn't finish from where you stopped", current.resume) { on in prefs.update { $0.with(resume: on) } }
-                        toggle("Original audio", "Play videos in the language they were made in, not a dubbed version", current.originalAudio) { on in prefs.update { $0.with(originalAudio: on) } }
-                        toggle("Even volume", "Quieten videos mastered louder than the rest", current.evenVolume) { on in prefs.update { $0.with(evenVolume: on) } }
-                        ValueRow(title: "Double tap jumps", value: "\(current.seekSeconds) seconds") {
+                        toggle(.captions, "Captions", "Show captions when a video has them", current.captions) { on in prefs.update { $0.with(captions: on) } }
+                        toggle(.later, "Pick up where you left off", "Start videos you didn't finish from where you stopped", current.resume) { on in prefs.update { $0.with(resume: on) } }
+                        toggle(.globe, "Original audio", "Play videos in the language they were made in, not a dubbed version", current.originalAudio) { on in prefs.update { $0.with(originalAudio: on) } }
+                        toggle(.volume, "Even volume", "Quieten videos mastered louder than the rest", current.evenVolume) { on in prefs.update { $0.with(evenVolume: on) } }
+                        ValueRow(glyph: .touch, title: "Double tap jumps", value: "\(current.seekSeconds) seconds") {
                             picking = Picking("Double tap jumps", [Int32(5), 10, 15, 30].map { Choice(value: $0, title: "\($0) seconds", help: nil) }, current.seekSeconds) { s in prefs.update { $0.with(seekSeconds: s) } }
                         }
-                        ValueRow(title: "When you leave the app", value: leaveChoices.first(where: { $0.value == leaving })?.title) {
+                        ValueRow(glyph: .pictureInPicture, title: "When you leave the app", value: leaveChoices.first(where: { $0.value == leaving })?.title) {
                             picking = Picking("When you leave the app", leaveChoices, leaving) { a in prefs.update { $0.with(onLeave: a) } }
                         }
-                        ValueRow(title: "Mini player", value: miniPlayers.first(where: { $0.value == current.miniPlayer })?.title) {
+                        ValueRow(glyph: .exitFullscreen, title: "Mini player", value: miniPlayers.first(where: { $0.value == current.miniPlayer })?.title) {
                             picking = Picking("Mini player", miniPlayers, current.miniPlayer) { m in prefs.update { $0.with(miniPlayer: m) } }
                         }
                     }
                     SectionHeader(title: "Feeds").padding(.top, 8)
                     CardGroup {
-                        toggle("Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only", current.shortsInFeeds) { on in prefs.update { $0.with(shortsInFeeds: on) } }
-                        toggle("Previews", "Play a video silently in the feed when it stops scrolling", current.previews) { on in prefs.update { $0.with(previews: on) } }
-                        toggle("Previews on mobile data", "Off saves data", current.previewsOnMobile) { on in prefs.update { $0.with(previewsOnMobile: on) } }
-                        toggle("Hide members-only videos", "Leave out videos only a channel's paying members can watch", current.hideMembersOnly) { on in prefs.update { $0.with(hideMembersOnly: on) } }
-                        ValueRow(title: "Blocked words", value: current.blockedWords.isEmpty ? "None" : current.blockedWords.joined(separator: ", ")) { blocking = true }
+                        toggle(.shorts, "Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only", current.shortsInFeeds) { on in prefs.update { $0.with(shortsInFeeds: on) } }
+                        toggle(.eye, "Previews", "Play a video silently in the feed when it stops scrolling", current.previews) { on in prefs.update { $0.with(previews: on) } }
+                        toggle(.signal, "Previews on mobile data", "Off saves data", current.previewsOnMobile) { on in prefs.update { $0.with(previewsOnMobile: on) } }
+                        toggle(.lock, "Hide members-only videos", "Leave out videos only a channel's paying members can watch", current.hideMembersOnly) { on in prefs.update { $0.with(hideMembersOnly: on) } }
+                        ValueRow(glyph: .block, title: "Blocked words", value: current.blockedWords.isEmpty ? "None" : current.blockedWords.joined(separator: ", ")) { blocking = true }
                     }
                     SectionHeader(title: "Help from the community").padding(.top, 8)
                     CardGroup {
-                        toggle("Skip sponsors", "Jump over sponsored parts that other viewers marked", current.skipSponsors) { on in prefs.update { $0.with(skipSponsors: on) } }
-                        toggle("Dislike counts", "Show how many disliked a video, as other viewers estimate it", current.dislikes) { on in prefs.update { $0.with(dislikes: on) } }
+                        toggle(.skip, "Skip sponsors", "Jump over sponsored parts that other viewers marked", current.skipSponsors) { on in prefs.update { $0.with(skipSponsors: on) } }
+                        toggle(.thumbDown, "Dislike counts", "Show how many disliked a video, as other viewers estimate it", current.dislikes) { on in prefs.update { $0.with(dislikes: on) } }
                     }
                     SectionHeader(title: "Downloads").padding(.top, 8)
                     CardGroup {
-                        ValueRow(title: "Download quality", value: current.downloadQuality == Quality.automatic ? "Best available" : current.downloadQuality.label) {
+                        ValueRow(glyph: .quality, title: "Download quality", value: current.downloadQuality == Quality.automatic ? "Best available" : current.downloadQuality.label) {
                             let choices = qualities.map { $0.value == Quality.automatic ? Choice(value: Quality.automatic, title: "Best available", help: "The highest quality this phone plays") : $0 }
                             picking = Picking("Download quality", choices, current.downloadQuality) { q in prefs.update { $0.with(downloadQuality: q) } }
                         }
-                        toggle("Download on mobile data", "Off waits for Wi-Fi", current.downloadOnMobile) { on in prefs.update { $0.with(downloadOnMobile: on) } }
+                        toggle(.signal, "Download on mobile data", "Off waits for Wi-Fi", current.downloadOnMobile) { on in prefs.update { $0.with(downloadOnMobile: on) } }
                     }
                     SectionHeader(title: "Privacy").padding(.top, 8)
                     CardGroup {
-                        toggle("Pause history", "Don't keep what you watch while this is on", current.pauseHistory) { on in prefs.update { $0.with(pauseHistory: on) } }
-                        toggle("Keep searches", "Remember what you search for, to find it again", current.keepSearches) { on in prefs.update { $0.with(keepSearches: on) } }
-                        ValueRow(title: "Clear history", value: nil) { clearing = "history" }
-                        ValueRow(title: "Clear searches", value: nil) { clearing = "searches" }
+                        toggle(.history, "Pause history", "Don't keep what you watch while this is on", current.pauseHistory) { on in prefs.update { $0.with(pauseHistory: on) } }
+                        toggle(.search, "Keep searches", "Remember what you search for, to find it again", current.keepSearches) { on in prefs.update { $0.with(keepSearches: on) } }
+                        ValueRow(glyph: .trash, title: "Clear history", value: nil) { clearing = "history" }
+                        ValueRow(glyph: .trash, title: "Clear searches", value: nil) { clearing = "searches" }
                     }
                     SectionHeader(title: "Wellbeing").padding(.top, 8)
                     CardGroup {
-                        ValueRow(title: "Remind me to take a break", value: current.breakMinutes == 0 ? "Off" : "Every \(current.breakMinutes) min") {
+                        ValueRow(glyph: .timer, title: "Remind me to take a break", value: current.breakMinutes == 0 ? "Off" : "Every \(current.breakMinutes) min") {
                             picking = Picking("Remind me to take a break", breaks, current.breakMinutes) { m in prefs.update { $0.with(breakMinutes: m) } }
                         }
                     }
                     SectionHeader(title: "More").padding(.top, 8)
                     CardGroup {
-                        ValueRow(title: "Look & feel", value: "Theme, colours, layout and motion") { open(.lookAndFeel) }
-                        ValueRow(title: "Account", value: nil) { open(.account) }
+                        ValueRow(glyph: .palette, title: "Look & feel", value: "Theme, colours, layout and motion") { open(.lookAndFeel) }
+                        ValueRow(glyph: .person, title: "Account", value: nil) { open(.account) }
                     }
                 }
                 .padding(.horizontal, 20)
@@ -126,8 +126,8 @@ struct SettingsView: View {
         }
     }
 
-    private func toggle(_ title: String, _ help: String, _ value: Bool, _ change: @escaping (Bool) -> Void) -> some View {
-        ToggleRow(title: title, help: help, isOn: Binding(get: { value }, set: change))
+    private func toggle(_ glyph: Glyph, _ title: String, _ help: String, _ value: Bool, _ change: @escaping (Bool) -> Void) -> some View {
+        ToggleRow(title: title, help: help, isOn: Binding(get: { value }, set: change), glyph: glyph)
     }
 }
 
@@ -160,6 +160,7 @@ private let miniPlayers: [Choice<MiniPlayer>] = [
 /// A setting that opens a choice: its name, and its current value on the right.
 private struct ValueRow: View {
     @Environment(\.colors) private var colors
+    let glyph: Glyph
     let title: String
     let value: String?
     let action: () -> Void
@@ -167,6 +168,7 @@ private struct ValueRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
+                SettingIcon(glyph: glyph)
                 Text(title)
                     .font(Typeface.sans(14, weight: 600))
                     .foregroundStyle(colors.text)
@@ -177,7 +179,8 @@ private struct ValueRow: View {
                 }
             }
             .multilineTextAlignment(.leading)
-            .padding(14)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

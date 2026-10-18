@@ -97,17 +97,34 @@ struct ToggleRow: View {
     let title: String
     let help: String?
     @Binding var isOn: Bool
+    var glyph: Glyph?
 
     var body: some View {
         Toggle(isOn: $isOn) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text)
-                if let help { Text(help).font(TextStyle.caption).foregroundStyle(colors.muted) }
+            HStack(spacing: 12) {
+                if let glyph { SettingIcon(glyph: glyph) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text)
+                    if let help { Text(help).font(TextStyle.caption).foregroundStyle(colors.muted) }
+                }
             }
         }
         .toggleStyle(EmberToggleStyle())
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
+    }
+}
+
+/// A setting's icon: the accent on a soft round patch, the same for every row.
+struct SettingIcon: View {
+    @Environment(\.colors) private var colors
+    let glyph: Glyph
+
+    var body: some View {
+        LineIcon(glyph, size: 20)
+            .foregroundStyle(colors.accent)
+            .frame(width: 36, height: 36)
+            .background(colors.accent.opacity(0.14), in: Circle())
     }
 }
 

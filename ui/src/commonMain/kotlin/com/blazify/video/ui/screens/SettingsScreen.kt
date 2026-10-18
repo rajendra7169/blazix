@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,12 +46,14 @@ import com.blazify.video.ui.blocks.ConfirmDialog
 import com.blazify.video.ui.blocks.PrimaryButton
 import com.blazify.video.ui.blocks.ScreenHeader
 import com.blazify.video.ui.blocks.SectionHeader
+import com.blazify.video.ui.blocks.SettingIcon
 import com.blazify.video.ui.blocks.ToggleRow
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Screen
 import com.blazify.video.ui.frame.rememberKept
 import com.blazify.video.ui.frame.rememberPreferences
 import com.blazify.video.ui.frame.services
+import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 
@@ -77,78 +80,78 @@ fun SettingsScreen(navigator: Navigator) {
             item("playing") { SectionHeader("Playing") }
             item("playing-rows") {
                 Card {
-                    ToggleRow("Autoplay", "Play the next video when one ends", prefs.autoplay, { on -> update { it.copy(autoplay = on) } })
-                    ValueRow("Quality on Wi-Fi", prefs.qualityOnWifi.label) {
+                    ToggleRow("Autoplay", "Play the next video when one ends", prefs.autoplay, { on -> update { it.copy(autoplay = on) } }, icon = BlazixIcons.Next)
+                    ValueRow(BlazixIcons.Wifi, "Quality on Wi-Fi", prefs.qualityOnWifi.label) {
                         picker = Picker("Quality on Wi-Fi", QUALITIES, prefs.qualityOnWifi) { q -> update { it.copy(qualityOnWifi = q) } }
                     }
-                    ValueRow("Quality on mobile data", prefs.qualityOnMobile.label) {
+                    ValueRow(BlazixIcons.Signal, "Quality on mobile data", prefs.qualityOnMobile.label) {
                         picker = Picker("Quality on mobile data", QUALITIES, prefs.qualityOnMobile) { q -> update { it.copy(qualityOnMobile = q) } }
                     }
-                    ValueRow("Speed", speedText(prefs.speed)) {
+                    ValueRow(BlazixIcons.Speed, "Speed", speedText(prefs.speed)) {
                         picker = Picker("Speed", SPEEDS.map { Choice(it, speedText(it), null) }, prefs.speed) { s -> update { it.copy(speed = s) } }
                     }
-                    ToggleRow("Captions", "Show captions when a video has them", prefs.captions, { on -> update { it.copy(captions = on) } })
-                    ToggleRow("Pick up where you left off", "Start videos you didn't finish from where you stopped", prefs.resume, { on -> update { it.copy(resume = on) } })
-                    ToggleRow("Original audio", "Play videos in the language they were made in, not a dubbed version", prefs.originalAudio, { on -> update { it.copy(originalAudio = on) } })
-                    ToggleRow("Even volume", "Quieten videos mastered louder than the rest", prefs.evenVolume, { on -> update { it.copy(evenVolume = on) } })
-                    ValueRow("Double tap jumps", "${prefs.seekSeconds} seconds") {
+                    ToggleRow("Captions", "Show captions when a video has them", prefs.captions, { on -> update { it.copy(captions = on) } }, icon = BlazixIcons.Captions)
+                    ToggleRow("Pick up where you left off", "Start videos you didn't finish from where you stopped", prefs.resume, { on -> update { it.copy(resume = on) } }, icon = BlazixIcons.Later)
+                    ToggleRow("Original audio", "Play videos in the language they were made in, not a dubbed version", prefs.originalAudio, { on -> update { it.copy(originalAudio = on) } }, icon = BlazixIcons.Globe)
+                    ToggleRow("Even volume", "Quieten videos mastered louder than the rest", prefs.evenVolume, { on -> update { it.copy(evenVolume = on) } }, icon = BlazixIcons.Volume)
+                    ValueRow(BlazixIcons.Touch, "Double tap jumps", "${prefs.seekSeconds} seconds") {
                         picker = Picker("Double tap jumps", listOf(5, 10, 15, 30).map { Choice(it, "$it seconds", null) }, prefs.seekSeconds) { s -> update { it.copy(seekSeconds = s) } }
                     }
-                    ValueRow("When you leave the app", LEAVE.first { it.value == prefs.onLeave }.title) {
+                    ValueRow(BlazixIcons.PictureInPicture, "When you leave the app", LEAVE.first { it.value == prefs.onLeave }.title) {
                         picker = Picker("When you leave the app", LEAVE, prefs.onLeave) { a ->
                             update { it.copy(onLeave = a) }
                             if (a == LeaveAction.Popup && services.popupAllowed?.invoke() == false) services.allowPopup()
                         }
                     }
-                    ValueRow("Mini player", MINI_PLAYERS.first { it.value == prefs.miniPlayer }.title) {
+                    ValueRow(BlazixIcons.ExitFullscreen, "Mini player", MINI_PLAYERS.first { it.value == prefs.miniPlayer }.title) {
                         picker = Picker("Mini player", MINI_PLAYERS, prefs.miniPlayer) { m -> update { it.copy(miniPlayer = m) } }
                     }
                     if (prefs.onLeave == LeaveAction.Popup && services.popupAllowed?.invoke() == false) {
-                        ValueRow("Allow the popup player", "Open") { services.allowPopup() }
+                        ValueRow(BlazixIcons.PictureInPicture, "Allow the popup player", "Open") { services.allowPopup() }
                     }
                 }
             }
             item("feeds") { SectionHeader("Feeds", Modifier.padding(top = 8.dp)) }
             item("feeds-rows") {
                 Card {
-                    ToggleRow("Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only", prefs.shortsInFeeds, { on -> update { it.copy(shortsInFeeds = on) } })
-                    ToggleRow("Previews", "Play a video silently in the feed when it stops scrolling", prefs.previews, { on -> update { it.copy(previews = on) } })
-                    ToggleRow("Previews on mobile data", "Off saves data", prefs.previewsOnMobile, { on -> update { it.copy(previewsOnMobile = on) } })
-                    ToggleRow("Hide members-only videos", "Leave out videos only a channel's paying members can watch", prefs.hideMembersOnly, { on -> update { it.copy(hideMembersOnly = on) } })
-                    ValueRow("Blocked words", if (prefs.blockedWords.isEmpty()) "None" else prefs.blockedWords.joinToString()) { blocking = true }
+                    ToggleRow("Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only", prefs.shortsInFeeds, { on -> update { it.copy(shortsInFeeds = on) } }, icon = BlazixIcons.Shorts)
+                    ToggleRow("Previews", "Play a video silently in the feed when it stops scrolling", prefs.previews, { on -> update { it.copy(previews = on) } }, icon = BlazixIcons.Eye)
+                    ToggleRow("Previews on mobile data", "Off saves data", prefs.previewsOnMobile, { on -> update { it.copy(previewsOnMobile = on) } }, icon = BlazixIcons.Signal)
+                    ToggleRow("Hide members-only videos", "Leave out videos only a channel's paying members can watch", prefs.hideMembersOnly, { on -> update { it.copy(hideMembersOnly = on) } }, icon = BlazixIcons.Lock)
+                    ValueRow(BlazixIcons.Block, "Blocked words", if (prefs.blockedWords.isEmpty()) "None" else prefs.blockedWords.joinToString()) { blocking = true }
                 }
             }
             item("community") { SectionHeader("Help from the community", Modifier.padding(top = 8.dp)) }
             item("community-rows") {
                 Card {
-                    ToggleRow("Skip sponsors", "Jump over sponsored parts that other viewers marked", prefs.skipSponsors, { on -> update { it.copy(skipSponsors = on) } })
-                    ToggleRow("Dislike counts", "Show how many disliked a video, as other viewers estimate it", prefs.dislikes, { on -> update { it.copy(dislikes = on) } })
+                    ToggleRow("Skip sponsors", "Jump over sponsored parts that other viewers marked", prefs.skipSponsors, { on -> update { it.copy(skipSponsors = on) } }, icon = BlazixIcons.Skip)
+                    ToggleRow("Dislike counts", "Show how many disliked a video, as other viewers estimate it", prefs.dislikes, { on -> update { it.copy(dislikes = on) } }, icon = BlazixIcons.ThumbDown)
                 }
             }
             item("downloads") { SectionHeader("Downloads", Modifier.padding(top = 8.dp)) }
             item("downloads-rows") {
                 Card {
-                    ValueRow("Download quality", if (prefs.downloadQuality == Quality.Automatic) "Best available" else prefs.downloadQuality.label) {
+                    ValueRow(BlazixIcons.Quality, "Download quality", if (prefs.downloadQuality == Quality.Automatic) "Best available" else prefs.downloadQuality.label) {
                         picker = Picker("Download quality", QUALITIES.map { if (it.value == Quality.Automatic) Choice(Quality.Automatic, "Best available", "The highest quality this device plays") else it }, prefs.downloadQuality) { q ->
                             update { it.copy(downloadQuality = q) }
                         }
                     }
-                    ToggleRow("Download on mobile data", "Off waits for Wi-Fi", prefs.downloadOnMobile, { on -> update { it.copy(downloadOnMobile = on) } })
+                    ToggleRow("Download on mobile data", "Off waits for Wi-Fi", prefs.downloadOnMobile, { on -> update { it.copy(downloadOnMobile = on) } }, icon = BlazixIcons.Signal)
                 }
             }
             item("privacy") { SectionHeader("Privacy", Modifier.padding(top = 8.dp)) }
             item("privacy-rows") {
                 Card {
-                    ToggleRow("Pause history", "Don't keep what you watch while this is on", prefs.pauseHistory, { on -> update { it.copy(pauseHistory = on) } })
-                    ToggleRow("Keep searches", "Remember what you search for, to find it again", prefs.keepSearches, { on -> update { it.copy(keepSearches = on) } })
-                    ValueRow("Clear history", null) { clearing = "history" }
-                    ValueRow("Clear searches", null) { clearing = "searches" }
+                    ToggleRow("Pause history", "Don't keep what you watch while this is on", prefs.pauseHistory, { on -> update { it.copy(pauseHistory = on) } }, icon = BlazixIcons.History)
+                    ToggleRow("Keep searches", "Remember what you search for, to find it again", prefs.keepSearches, { on -> update { it.copy(keepSearches = on) } }, icon = BlazixIcons.Search)
+                    ValueRow(BlazixIcons.Trash, "Clear history", null) { clearing = "history" }
+                    ValueRow(BlazixIcons.Trash, "Clear searches", null) { clearing = "searches" }
                 }
             }
             item("wellbeing") { SectionHeader("Wellbeing", Modifier.padding(top = 8.dp)) }
             item("wellbeing-rows") {
                 Card {
-                    ValueRow("Remind me to take a break", if (prefs.breakMinutes == 0) "Off" else "Every ${prefs.breakMinutes} min") {
+                    ValueRow(BlazixIcons.Timer, "Remind me to take a break", if (prefs.breakMinutes == 0) "Off" else "Every ${prefs.breakMinutes} min") {
                         picker = Picker("Remind me to take a break", BREAKS, prefs.breakMinutes) { m -> update { it.copy(breakMinutes = m) } }
                     }
                 }
@@ -156,9 +159,9 @@ fun SettingsScreen(navigator: Navigator) {
             item("more") { SectionHeader("More", Modifier.padding(top = 8.dp)) }
             item("more-rows") {
                 Card {
-                    ValueRow("Look & feel", "Theme, colours, layout and motion") { navigator.open(Screen.LookAndFeel) }
-                    services.linkSettings?.let { open -> ValueRow("Open video links here", "Let links from other apps play in Blazix", onClick = open) }
-                    ValueRow("Account", null) { navigator.open(Screen.Account) }
+                    ValueRow(BlazixIcons.Palette, "Look & feel", "Theme, colours, layout and motion") { navigator.open(Screen.LookAndFeel) }
+                    services.linkSettings?.let { open -> ValueRow(BlazixIcons.Link, "Open video links here", "Let links from other apps play in Blazix", onClick = open) }
+                    ValueRow(BlazixIcons.Person, "Account", null) { navigator.open(Screen.Account) }
                 }
             }
         }
@@ -202,12 +205,13 @@ private fun Card(content: @Composable () -> Unit) {
 
 /** A setting that opens a choice: its name, and its current value on the right. */
 @Composable
-private fun ValueRow(title: String, value: String?, onClick: () -> Unit) {
+private fun ValueRow(icon: ImageVector, title: String, value: String?, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        SettingIcon(icon)
         Text(title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), modifier = Modifier.weight(1f))
         value?.let { Text(it, style = Blazix.type.label.copy(color = Blazix.colors.accent), maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
