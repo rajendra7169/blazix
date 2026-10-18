@@ -178,6 +178,7 @@ extension HomeShelf {
 /// The signed-in person's own feed, page after page, with its rows straight in
 /// the surrounding feed so previews know which card is in the middle.
 private struct OwnFeed: View {
+    @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var prefs: PreferencesModel
     @EnvironmentObject private var playback: PlaybackModel
     @Environment(\.appearance) private var appearance
@@ -192,7 +193,8 @@ private struct OwnFeed: View {
     }
 
     var body: some View {
-        let items = prefs.current.shortsInFeeds ? model.items : model.items.filter { !(($0 as? ItemVideo)?.isShort ?? false) }
+        let items = (prefs.current.shortsInFeeds ? model.items : model.items.filter { !(($0 as? ItemVideo)?.isShort ?? false) })
+            .filter { !library.state.hides($0) }
         ForEach(feedRows(items, layout: appearance.cards)) { row in FeedRowView(row: row).id(row.id) }
         Group {
             if model.failed {

@@ -58,7 +58,7 @@ struct PlayerOverlay: View {
             onMinimize: { sheet.minimize() },
             onFullscreen: { sheet.fullscreen.toggle() },
             onSettings: { settings = true },
-            onNext: sheet.upNext.first.map { next in { sheet.open(next) } },
+            onNext: sheet.next.map { _ in { sheet.advance() } },
             onCaptions: { sheet.captions.toggle() },
             captionsOn: sheet.captions
         )
@@ -250,10 +250,8 @@ struct PlayerOverlay: View {
         guard playback.id == video.id, !sheet.looping else { return }
         if sheet.sleep.atEnd {
             sheet.slept()
-        } else if prefs.current.autoplay, let next = sheet.upNext.first {
-            let wasOpen = sheet.expanded
-            sheet.open(next)
-            if !wasOpen { sheet.minimize() }
+        } else if prefs.current.autoplay {
+            sheet.advance()
         }
     }
 

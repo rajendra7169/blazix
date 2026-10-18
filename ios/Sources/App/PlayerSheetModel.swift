@@ -43,6 +43,26 @@ final class PlayerSheetModel: ObservableObject {
         expanded = true
     }
 
+    /// Videos the person asked to play next, before anything from up next.
+    @Published private(set) var queue: [VideoData] = []
+
+    /// What plays when this one ends or Next is pressed.
+    var next: VideoData? { queue.first ?? upNext.first }
+
+    /// Plays `video` after the one playing, or now when nothing is.
+    func playNext(_ video: VideoData) {
+        if self.video == nil { open(video) } else { queue = [video] + queue.filter { $0.id != video.id } }
+    }
+
+    /// Moves on to what plays next, keeping the player open or minimised as it is.
+    func advance() {
+        guard let coming = next else { return }
+        queue.removeAll { $0.id == coming.id }
+        let wasOpen = expanded
+        open(coming)
+        if !wasOpen { expanded = false }
+    }
+
     func expand() { expanded = true }
 
     func minimize() {

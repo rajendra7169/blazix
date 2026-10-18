@@ -63,15 +63,16 @@ func feedRows(_ items: [any Item], layout: CardLayout) -> [FeedRow] {
     return rows
 }
 
-/// Items in the chosen layout. Only the first rows rise in, so scrolling back doesn't replay the entrance.
+/// Items in the chosen layout, without what the person hid. Only the first rows rise in, so scrolling back doesn't replay the entrance.
 struct FeedView: View {
     @Environment(\.appearance) private var appearance
+    @EnvironmentObject private var library: LibraryModel
     let items: [any Item]
     var startIndex = 0
 
     var body: some View {
         let layout = appearance.cards
-        let rows = feedRows(items, layout: layout)
+        let rows = feedRows(items.filter { !library.state.hides($0) }, layout: layout)
         LazyVStack(alignment: .leading, spacing: layout == CardLayout.large ? 22 : 14) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 FeedRowView(row: row).riseIn(min(startIndex + index, 6))
@@ -89,11 +90,14 @@ struct FeedRowView: View {
     var body: some View {
         switch row {
         case .video(let video):
-            if appearance.cards == CardLayout.large {
-                VideoCard(video: video, edgeToEdge: true) { open(.watch(video)) }
-            } else {
-                VideoRow(video: video) { open(.watch(video)) }
+            Group {
+                if appearance.cards == CardLayout.large {
+                    VideoCard(video: video, edgeToEdge: true) { open(.watch(video)) }
+                } else {
+                    VideoRow(video: video) { open(.watch(video)) }
+                }
             }
+            .contextMenu { ItemMenu(video: video) }
         case .channel(let channel):
             Button { open(channel) } label: {
                 ChannelRow(
@@ -115,7 +119,9 @@ struct FeedRowView: View {
             .buttonStyle(PressStyle(pressed: 0.98))
         case .two(let videos):
             HStack(alignment: .top, spacing: 12) {
-                ForEach(videos) { video in VideoTile(video: video) { open(.watch(video)) } }
+                ForEach(videos) { video in
+                    VideoTile(video: video) { open(.watch(video)) }.contextMenu { ItemMenu(video: video) }
+                }
                 if videos.count == 1 { Color.clear.frame(maxWidth: .infinity) }
             }
         case .shorts(let videos):
@@ -201,6 +207,7 @@ struct ShelfHeader: View {
 
 /// Shelves on a feed: each one's header with "See all" when there is more, and its first items in the chosen layout.
 struct ShelvesView: View {
+    @EnvironmentObject private var library: LibraryModel
     @Environment(\.appearance) private var appearance
     @Environment(\.open) private var open
     let shelves: [HomeShelf]
@@ -216,7 +223,7 @@ struct ShelvesView: View {
             )
             .padding(.top, 8)
             .id("h:\(index)")
-            ForEach(feedRows(Array(shelf.items.prefix(shown)), layout: appearance.cards)) { row in
+            ForEach(feedRows(Array(shelf.items.filter { !library.state.hides($0) }.prefix(shown)), layout: appearance.cards)) { row in
                 FeedRowView(row: row).id(index == 0 || !row.id.hasPrefix("v:") ? row.id : "\(row.id)#\(index)")
             }
         }
@@ -371,6 +378,45 @@ struct PreviewLayer: View {
                         .frame(height: 3)
                     }
                 }
+            }
+        }
+    }
+}
+
+extension LibraryState {
+    /// Whether a feed should leave `item` out, because the person hid it or its channel.
+    func hides(_ item: any Item) -> Bool {
+        guard let video = item as? ItemVideo else { return false }
+        return isHidden(id: "\(video.id)", channelId: video.channelId)
+    }
+}
+
+/// What can be done with a video without opening it, from a long press: play
+/// it next, keep it for later, download it, share it, or say it isn't wanted.
+struct ItemMenu: View {
+    @EnvironmentObject private var sheet: PlayerSheetModel
+    @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var downloads: DownloadsModel
+    @EnvironmentObject private var prefs: PreferencesModel
+    let video: VideoData
+
+    var body: some View {
+        Button { sheet.playNext(video) } label: { Label(sheet.video == nil ? "Play" : "Play next", systemImage: "text.line.first.and.arrowtriangle.forward") }
+        if let item = video.item {
+            Button { library.store.toggleWatchLater(video: SavedVideo.Companion.shared.from(video: item)) } label: {
+                Label(library.state.isInWatchLater(id: video.id) ? "Remove from Watch later" : "Watch later", systemImage: "clock")
+            }
+            Button { downloads.downloads.add(video: item, maxHeight: prefs.current.downloadQuality.maxHeight?.int32Value ?? 0, audioOnly: false) } label: {
+                Label("Download", systemImage: "arrow.down.to.line")
+            }
+        }
+        if let link = URL(string: "https://youtu.be/\(video.id)") {
+            ShareLink(item: link) { Label("Share", systemImage: "square.and.arrow.up") }
+        }
+        Button(role: .destructive) { library.store.notInterested(id: video.id) } label: { Label("Not interested", systemImage: "hand.raised") }
+        if let channel = video.item?.channelId {
+            Button(role: .destructive) { library.store.dontRecommend(channelId: channel) } label: {
+                Label("Don't recommend \(video.channel ?? "this channel")", systemImage: "nosign")
             }
         }
     }
