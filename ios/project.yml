@@ -1,0 +1,42 @@
+# XcodeGen spec. There is no Mac here to make an .xcodeproj by hand, so the
+# cloud build runs `xcodegen generate` to turn this into a real project before
+# compiling. Edit this file, never the generated project.
+name: Blazix
+options:
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+targets:
+  Blazix:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+    dependencies:
+      # The shared engine, built by Gradle before this project is generated.
+      # It is a static framework, so it is linked in and not embedded.
+      - framework: ../core/build/bin/iosArm64/releaseFramework/BlazixCore.framework
+        embed: false
+    info:
+      path: Sources/Generated-Info.plist
+      properties:
+        CFBundleDisplayName: Blazix
+        CFBundleShortVersionString: "0.0.1"
+        CFBundleVersion: "1"
+        UIBackgroundModes:
+          - audio
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.blazify.video
+        MARKETING_VERSION: "0.0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        # The engine is Kotlin; its static framework needs the C++ runtime.
+        OTHER_LDFLAGS: ["-lc++"]
