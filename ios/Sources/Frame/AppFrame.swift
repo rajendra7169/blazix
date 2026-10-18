@@ -1,0 +1,133 @@
+import SwiftUI
+
+/// The five places the bottom bar leads to.
+enum AppTab: CaseIterable, Hashable {
+    case home, shorts, explore, offline, library
+
+    var title: String {
+        switch self {
+        case .home: "Home"
+        case .shorts: "Shorts"
+        case .explore: "Explore"
+        case .offline: "Offline"
+        case .library: "Library"
+        }
+    }
+
+    /// Apple's own symbols, which iPhone users already know.
+    var symbol: String {
+        switch self {
+        case .home: "house"
+        case .shorts: "play.square.stack"
+        case .explore: "safari"
+        case .offline: "arrow.down.to.line"
+        case .library: "books.vertical"
+        }
+    }
+}
+
+/// The whole app inside its frame: each tab keeps its own stack of screens,
+/// and switching tabs fades the old one out while the new one rises in.
+struct AppFrame: View {
+    @State private var tab: AppTab = .home
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                ForEach(AppTab.allCases, id: \.self) { each in
+                    let showing = each == tab
+                    NavigationStack { TabRoot(tab: each) }
+                        .opacity(showing ? 1 : 0)
+                        .offset(y: showing ? 0 : 12)
+                        .allowsHitTesting(showing)
+                        .accessibilityHidden(!showing)
+                }
+            }
+            .animation(Motion.enter, value: tab)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            BottomBar(selected: $tab)
+        }
+        .background(Palette.ground)
+    }
+}
+
+/// Each tab's first screen. They fill in step by step as the screens are built.
+private struct TabRoot: View {
+    let tab: AppTab
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(tab.title).font(TextStyle.display).foregroundStyle(Palette.text)
+            Text("This screen is built in a later step.").font(TextStyle.caption).foregroundStyle(Palette.muted)
+            if tab == .library {
+                NavigationLink {
+                    TestScreen()
+                } label: {
+                    Text("Open the engine test screen")
+                        .font(TextStyle.label)
+                        .foregroundStyle(Palette.onAccent)
+                        .padding(.horizontal, 20)
+                        .frame(height: 48)
+                        .background(Palette.accent, in: Capsule())
+                }
+                .padding(.top, 8)
+            }
+            Spacer()
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.ground)
+        .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
+/// The five tabs. A soft ember pill slides to the chosen one.
+private struct BottomBar: View {
+    @Binding var selected: AppTab
+    @Namespace private var pill
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(Palette.raised).frame(height: 1)
+            HStack(spacing: 0) {
+                ForEach(AppTab.allCases, id: \.self) { tab in
+                    let chosen = tab == selected
+                    Button {
+                        withAnimation(Motion.enter) { selected = tab }
+                    } label: {
+                        VStack(spacing: 4) {
+                            ZStack {
+                                if chosen {
+                                    Capsule()
+                                        .fill(Palette.accent.opacity(0.14))
+                                        .frame(width: 56, height: 30)
+                                        .matchedGeometryEffect(id: "pill", in: pill)
+                                }
+                                Image(systemName: tab.symbol)
+                                    .font(.system(size: 19, weight: .medium))
+                            }
+                            .frame(height: 30)
+                            Text(tab.title).font(Typeface.sans(11, weight: chosen ? 600 : 400))
+                        }
+                        .foregroundStyle(chosen ? Palette.accent : Palette.muted)
+                        .frame(maxWidth: .infinity, minHeight: 68)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressStyle())
+                    .accessibilityAddTraits(chosen ? [.isSelected] : [])
+                }
+            }
+        }
+        .background(Color(hex: 0x0F0F11).ignoresSafeArea(edges: .bottom))
+    }
+}
+
+/// Buttons shrink a little while pressed.
+struct PressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.92 : 1)
+            .animation(Motion.quick, value: configuration.isPressed)
+    }
+}

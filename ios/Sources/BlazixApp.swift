@@ -4,8 +4,9 @@ import SwiftUI
 struct BlazixApp: App {
     var body: some Scene {
         WindowGroup {
-            TestScreen()
+            AppFrame()
                 .preferredColorScheme(.dark)
+                .tint(Palette.accent)
         }
     }
 }
