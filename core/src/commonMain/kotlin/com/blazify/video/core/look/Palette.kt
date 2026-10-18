@@ -1,0 +1,100 @@
+package com.blazify.video.core.look
+
+import com.materialkolor.hct.Hct
+import com.materialkolor.quantize.QuantizerCelebi
+import com.materialkolor.score.Score
+import kotlin.math.max
+
+/**
+ * Every colour Blazix draws with, as ARGB. Built from one seed colour, so a
+ * new accent, a video's artwork or the wallpaper recolours the whole app at
+ * once, and every platform gets exactly the same values.
+ */
+data class Palette(
+    /** The screen behind everything. */
+    val ground: Int,
+    /** Cards and fields. */
+    val surface: Int,
+    /** Things that sit on a card: chips, the mini player. */
+    val raised: Int,
+    val line: Int,
+    /** Behind the bottom bar. */
+    val bar: Int,
+    val text: Int,
+    /** Secondary text, readable on the ground and on cards. */
+    val muted: Int,
+    val faint: Int,
+    val accent: Int,
+    /** Text and icons placed on the accent. */
+    val onAccent: Int,
+    val good: Int,
+    /** Behind labels placed over pictures, which are dark in both modes. */
+    val scrim: Int,
+    val isDark: Boolean,
+)
+
+object Palettes {
+
+    /**
+     * The palette for [seed]. Hue comes from the seed; how light each part is
+     * comes from fixed tones chosen so text stays readable whatever the seed.
+     * Neutrals carry a whisper of the seed's hue so the greys feel related.
+     */
+    fun build(seed: Int, dark: Boolean, pureBlack: Boolean = false): Palette {
+        val source = Hct.fromInt(seed)
+        val hue = source.hue
+        val accentChroma = max(source.chroma, 48.0)
+        fun neutral(tone: Double, chroma: Double = 4.0) = Hct.from(hue, chroma, tone).toInt()
+        fun accentAt(tone: Double, chroma: Double = accentChroma) = Hct.from(hue, chroma, tone).toInt()
+
+        return if (dark) {
+            Palette(
+                ground = if (pureBlack) BLACK else neutral(4.0, 2.0),
+                surface = neutral(if (pureBlack) 7.0 else 9.0),
+                raised = neutral(if (pureBlack) 11.0 else 13.0),
+                line = neutral(20.0),
+                bar = if (pureBlack) BLACK else neutral(6.0, 2.0),
+                text = neutral(95.0, 6.0),
+                muted = neutral(68.0),
+                faint = neutral(52.0),
+                accent = accentAt(70.0),
+                onAccent = accentAt(10.0, 16.0),
+                good = GOOD_DARK,
+                scrim = SCRIM,
+                isDark = true,
+            )
+        } else {
+            Palette(
+                ground = neutral(98.0, 3.0),
+                surface = neutral(100.0, 0.0),
+                raised = neutral(94.0),
+                line = neutral(88.0),
+                bar = neutral(97.0, 3.0),
+                text = neutral(10.0, 6.0),
+                muted = neutral(40.0),
+                faint = neutral(55.0),
+                accent = accentAt(45.0),
+                onAccent = accentAt(99.0, 4.0),
+                good = GOOD_LIGHT,
+                scrim = SCRIM,
+                isDark = false,
+            )
+        }
+    }
+
+    /**
+     * The colour that best represents a picture, for theming the app after
+     * what is playing. [pixels] are ARGB; a few thousand are plenty. Null when
+     * the picture has no colour worth using, such as a grey one.
+     */
+    fun seedFrom(pixels: IntArray): Int? {
+        if (pixels.isEmpty()) return null
+        val counts = QuantizerCelebi.quantize(pixels, 128)
+        return Score.score(counts, 1, null, true).firstOrNull()
+    }
+
+    private const val BLACK = 0xFF000000.toInt()
+    private const val SCRIM = 0xD90A0A0B.toInt()
+    private const val GOOD_DARK = 0xFF4CC38A.toInt()
+    private const val GOOD_LIGHT = 0xFF1E8A57.toInt()
+}

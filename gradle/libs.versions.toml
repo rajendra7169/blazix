@@ -11,6 +11,7 @@ media3 = "1.10.1"
 quickjs = "1.0.15"
 compose-multiplatform = "1.11.1"
 coil = "3.5.0"
+material-color = "6.0.0"
 
 [libraries]
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
@@ -32,6 +33,7 @@ media3-ui-compose = { module = "androidx.media3:media3-ui-compose", version.ref 
 quickjs = { module = "io.github.dokar3:quickjs-kt", version.ref = "quickjs" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-ktor = { module = "io.coil-kt.coil3:coil-network-ktor3", version.ref = "coil" }
+material-color = { module = "com.materialkolor:material-color-utilities", version.ref = "material-color" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 
 [plugins]

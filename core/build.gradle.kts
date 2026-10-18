@@ -31,6 +31,7 @@ kotlin {
             implementation(libs.ktor.client.encoding)
             implementation(libs.ktor.serialization.json)
             implementation(libs.quickjs)
+            implementation(libs.material.color)
         }
         androidMain.dependencies {
             implementation(libs.ktor.client.okhttp)
