@@ -1,0 +1,66 @@
+package com.blazify.video.core.service
+
+import com.blazify.video.core.net.Http
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+
+/**
+ * Asks the service's browsing endpoints (search, browse, next) the way its own
+ * web page does, as the shared [visitor]. Playback goes through the doors;
+ * everything people look at goes through here.
+ */
+class WebApi(
+    private val http: Http,
+    private val visitor: Visitor,
+    private val language: String = "en",
+    private val country: String = "US",
+) {
+
+    /** The answer of [endpoint], such as `search`, or null when there was no usable answer. */
+    internal suspend fun call(endpoint: String, fields: JsonObjectBuilder.() -> Unit): JsonObject? {
+        val visitorId = visitor.id()
+        val door = ClientProfiles.web
+        val body = buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", door.clientName)
+                    put("clientVersion", door.clientVersion)
+                    put("hl", language)
+                    put("gl", country)
+                    visitorId?.let { put("visitorData", it) }
+                }
+            }
+            fields()
+        }
+        return try {
+            val response = http.client.post("${PlayerService.ORIGIN}/youtubei/v1/$endpoint?prettyPrint=false") {
+                contentType(ContentType.Application.Json)
+                header(HttpHeaders.UserAgent, door.userAgent)
+                header(HttpHeaders.Origin, PlayerService.ORIGIN)
+                header("X-YouTube-Client-Name", door.clientNameId.toString())
+                header("X-YouTube-Client-Version", door.clientVersion)
+                visitorId?.let { header("X-Goog-Visitor-Id", it) }
+                setBody(body)
+            }
+            if (!response.status.isSuccess()) return null
+            Json.parseToJsonElement(response.bodyAsText()) as? JsonObject
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
+}

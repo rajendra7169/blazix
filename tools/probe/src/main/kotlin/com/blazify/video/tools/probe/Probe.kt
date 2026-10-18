@@ -1,6 +1,8 @@
 package com.blazify.video.tools.probe
 
+import com.blazify.video.core.Engine
 import com.blazify.video.core.VideoId
+import com.blazify.video.core.browse.Item
 import com.blazify.video.core.net.Http
 import com.blazify.video.core.service.ClientProfiles
 import com.blazify.video.core.service.PlayerResult
@@ -20,8 +22,11 @@ import kotlin.system.exitProcess
  * best plain video and audio links really answer, at the start and halfway in.
  *
  *     ./gradlew :tools:probe:run --args="<video link or id> [--no-visitor]"
+ *
+ * With `search <words>` it shows the first two pages of a search instead.
  */
 fun main(args: Array<String>) = runBlocking {
+    if (args.firstOrNull() == "search") return@runBlocking search(args.drop(1).joinToString(" "))
     val id = args.firstOrNull()?.let(VideoId::fromLink) ?: run {
         System.err.println("Give a video link or id.")
         exitProcess(2)
@@ -70,4 +75,26 @@ fun main(args: Array<String>) = runBlocking {
         }
     }
     http.close()
+}
+
+private suspend fun search(query: String) {
+    val engine = Engine()
+    var page = engine.search.first(query)
+    var number = 1
+    while (page != null && number <= 2) {
+        println("page $number: ${page.items.size} results")
+        for (item in page.items) {
+            println(
+                "  " + when (item) {
+                    is Item.Video -> "video    ${item.id} ${if (item.isShort) "short " else ""}${if (item.isLive) "live " else ""}" +
+                        "${item.lengthSeconds ?: "-"}s  ${item.title.take(50)}  · ${item.channelName.orEmpty()}"
+                    is Item.Channel -> "channel  ${item.id} ${item.name} ${item.handle.orEmpty()} ${item.subscribersText.orEmpty()}"
+                    is Item.Playlist -> "playlist ${item.id} ${item.title.take(50)} (${item.sizeText.orEmpty()})"
+                },
+            )
+        }
+        page = page.next?.let { engine.search.more(it) }
+        number++
+    }
+    engine.close()
 }

@@ -40,7 +40,7 @@ two tracks, one step of each in turn.
 
 **Browse**, the data the real app shows:
 
-- [ ] **Search**: videos, channels, playlists and short videos, page by page.
+- [x] **Search**: videos, channels, playlists and short videos, page by page.
 - [ ] **Video page**: likes, upload date, full description, the channel, and
   related videos.
 - [ ] **Captions**: the list of tracks, and one track's lines with their times.

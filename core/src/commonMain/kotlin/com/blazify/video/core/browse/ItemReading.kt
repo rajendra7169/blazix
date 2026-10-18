@@ -1,0 +1,125 @@
+package com.blazify.video.core.browse
+
+import com.blazify.video.core.VideoId
+import com.blazify.video.core.net.arr
+import com.blazify.video.core.net.obj
+import com.blazify.video.core.net.str
+import com.blazify.video.core.net.text
+import com.blazify.video.core.video.Image
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+
+/**
+ * The items in one entry of a result list. Most entries are one item; a shelf
+ * of short videos is several. Entries Blazix doesn't show, such as ads or
+ * "people also searched for", come back empty.
+ */
+internal fun readItems(entry: JsonElement): List<Item> {
+    entry.obj("videoRenderer")?.let { return listOfNotNull(readVideo(it)) }
+    entry.obj("channelRenderer")?.let { return listOfNotNull(readChannel(it)) }
+    entry.obj("lockupViewModel")?.let { return listOfNotNull(readLockup(it)) }
+    entry.obj("shortsLockupViewModel")?.let { return listOfNotNull(readShort(it)) }
+    entry.obj("gridShelfViewModel")?.let { shelf ->
+        return shelf.arr("contents").orEmpty().flatMap(::readItems)
+    }
+    entry.obj("reelShelfRenderer")?.let { shelf ->
+        return shelf.arr("items").orEmpty().flatMap(::readItems)
+    }
+    return emptyList()
+}
+
+private fun readVideo(node: JsonObject): Item.Video? {
+    val id = node.str("videoId")?.let(VideoId::of) ?: return null
+    val owner = node.obj("ownerText") ?: node.obj("longBylineText") ?: node.obj("shortBylineText")
+    val badges = node.arr("badges").orEmpty().mapNotNull { it.str("metadataBadgeRenderer", "label") }
+    val overlayStyles = node.arr("thumbnailOverlays").orEmpty()
+        .mapNotNull { it.str("thumbnailOverlayTimeStatusRenderer", "style") }
+    val lengthText = node.obj("lengthText").text()
+    return Item.Video(
+        id = id,
+        title = node.obj("title").text().orEmpty(),
+        channelName = owner.text(),
+        channelId = owner.arr("runs")?.firstOrNull().str("navigationEndpoint", "browseEndpoint", "browseId"),
+        lengthSeconds = lengthText?.let(::parseDuration),
+        viewsText = node.obj("viewCountText").text(),
+        publishedText = node.obj("publishedTimeText").text(),
+        thumbnails = readImages(node.arr("thumbnail", "thumbnails")),
+        isLive = "LIVE" in overlayStyles || badges.any { it.equals("LIVE", ignoreCase = true) },
+        isShort = "SHORTS" in overlayStyles,
+        badges = badges,
+    )
+}
+
+private fun readChannel(node: JsonObject): Item.Channel? {
+    val id = node.str("channelId") ?: return null
+    // Search shows the handle where the subscriber count used to be, and the
+    // count where the video count was. Whichever starts with @ is the handle.
+    val small = listOfNotNull(node.obj("subscriberCountText").text(), node.obj("videoCountText").text())
+    return Item.Channel(
+        id = id,
+        name = node.obj("title").text().orEmpty(),
+        handle = small.firstOrNull { it.startsWith("@") },
+        subscribersText = small.firstOrNull { !it.startsWith("@") },
+        description = node.obj("descriptionSnippet").text(),
+        thumbnails = readImages(node.arr("thumbnail", "thumbnails")).map { it.copy(url = absolute(it.url)) },
+    )
+}
+
+/** The newer result shape, used for playlists and mixes. */
+private fun readLockup(node: JsonObject): Item? {
+    val id = node.str("contentId") ?: return null
+    if (node.str("contentType") != "LOCKUP_CONTENT_TYPE_PLAYLIST") return null
+    val metadata = node.obj("metadata", "lockupMetadataViewModel")
+    val rows = metadata.arr("metadata", "contentMetadataViewModel", "metadataRows").orEmpty()
+    val image = node.obj("contentImage", "collectionThumbnailViewModel", "primaryThumbnail", "thumbnailViewModel")
+    val badge = image.arr("overlays").orEmpty()
+        .flatMap { it.arr("thumbnailOverlayBadgeViewModel", "thumbnailBadges").orEmpty() }
+        .firstNotNullOfOrNull { it.str("thumbnailBadgeViewModel", "text") }
+    return Item.Playlist(
+        id = id,
+        title = metadata.obj("title").text().orEmpty(),
+        channelName = rows.firstOrNull().arr("metadataParts")?.firstOrNull().obj("text").text(),
+        sizeText = badge,
+        thumbnails = readImages(image.arr("image", "sources")),
+    )
+}
+
+private fun readShort(node: JsonObject): Item.Video? {
+    val id = node.str("onTap", "innertubeCommand", "reelWatchEndpoint", "videoId")?.let(VideoId::of)
+        ?: node.str("entityId")?.substringAfterLast('-')?.let(VideoId::of)
+        ?: return null
+    val overlay = node.obj("overlayMetadata")
+    return Item.Video(
+        id = id,
+        title = overlay.obj("primaryText").text().orEmpty(),
+        channelName = null,
+        channelId = null,
+        lengthSeconds = null,
+        viewsText = overlay.obj("secondaryText").text(),
+        publishedText = null,
+        thumbnails = readImages(node.arr("thumbnailViewModel", "thumbnailViewModel", "image", "sources")),
+        isLive = false,
+        isShort = true,
+        badges = emptyList(),
+    )
+}
+
+internal fun readImages(list: List<JsonElement>?): List<Image> = list.orEmpty()
+    .mapNotNull { node ->
+        val url = node.str("url") ?: return@mapNotNull null
+        Image(url, intAt(node, "width"), intAt(node, "height"))
+    }
+    .sortedByDescending { (it.width ?: 0) * (it.height ?: 0) }
+
+private fun intAt(node: JsonElement, key: String): Int? =
+    (node as? JsonObject)?.get(key)?.toString()?.toIntOrNull()
+
+/** Some image links come without a scheme, as `//host/path`. */
+private fun absolute(url: String) = if (url.startsWith("//")) "https:$url" else url
+
+/** "7:45" or "1:02:03" as seconds; null when it isn't a duration. */
+internal fun parseDuration(text: String): Long? {
+    val parts = text.trim().split(':')
+    if (parts.size !in 1..3) return null
+    return parts.fold(0L) { total, part -> total * 60 + (part.toLongOrNull() ?: return null) }
+}
