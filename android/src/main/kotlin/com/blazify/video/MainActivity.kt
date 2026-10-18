@@ -1,11 +1,21 @@
 package com.blazify.video
 
+import android.app.PictureInPictureParams
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
+import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -13,7 +23,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -31,66 +43,74 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import androidx.media3.ui.compose.PlayerSurface
 import com.blazify.video.core.Engine
-import com.blazify.video.core.account.AccountStore
-import com.blazify.video.core.library.LibraryStore
-import com.blazify.video.core.look.AppearanceStore
-import com.blazify.video.core.settings.PreferencesStore
+import com.blazify.video.core.service.DoorAttempt
+import com.blazify.video.core.service.Resolution
+import com.blazify.video.core.service.streams
+import com.blazify.video.core.settings.LeaveAction
+import com.blazify.video.core.video.PlaybackWish
 import com.blazify.video.ui.frame.BlazixApp
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Services
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixTheme
-import com.blazify.video.core.service.DoorAttempt
-import com.blazify.video.core.service.Resolution
-import com.blazify.video.core.service.streams
-import com.blazify.video.core.video.PlaybackWish
+import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
-    private val account by lazy { AccountStore() }
-    private val engine by lazy { Engine(account) }
-    private val appearance by lazy { AppearanceStore() }
-    private val library by lazy { LibraryStore() }
-    private val preferences by lazy { PreferencesStore() }
-    private val playback by lazy { ExoPlayback(this, engine) }
+    private val playback get() = app.playback
+    private val navigator = Navigator()
+    private var inPictureInPicture by mutableStateOf(false)
+    private var session: ListenableFuture<MediaController>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val app = app
         setContent {
             val wallpaper = remember { wallpaperSeed(this) }
-            val look by appearance.appearance.collectAsState()
+            val look by app.appearance.appearance.collectAsState()
             BlazixTheme(appearance = look, wallpaperSeed = wallpaper) {
                 SystemBarIcons(dark = Blazix.colors.isDark)
-                val navigator = remember { Navigator() }
+                if (inPictureInPicture) {
+                    // In the system's floating window, only the picture shows.
+                    Box(Modifier.fillMaxSize().background(Color.Black)) { playback.Picture(Modifier.fillMaxSize(), fill = false) }
+                    return@BlazixTheme
+                }
                 var testing by remember { mutableStateOf(false) }
                 BackHandler(enabled = testing || navigator.canGoBack) {
                     if (testing) testing = false else navigator.back()
                 }
                 if (testing) {
-                    Surface(Modifier.fillMaxSize(), color = Blazix.colors.ground) { TestScreen(engine) }
+                    Surface(Modifier.fillMaxSize(), color = Blazix.colors.ground) { TestScreen(app.engine) }
                 } else {
                     val services = remember {
                         Services(
-                            engine, appearance, library, account, preferences, playback,
+                            app.engine, app.appearance, app.library, app.account, app.preferences, playback,
                             wallpaperAvailable = wallpaper != null,
                             signInPage = { onSignedIn, _ -> SignInPage(onSignedIn) },
                             forgetSignIn = ::forgetSignInPage,
+                            share = ::share,
+                            fullscreen = ::fullscreen,
+                            popupAllowed = { PopupService.allowed(this) },
+                            allowPopup = ::allowPopup,
                         )
                     }
                     BlazixApp(services, navigator, devTools = {
@@ -101,16 +121,68 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Playing on with the screen off comes with background play; until then a video pauses when the app is left.
+    override fun onStart() {
+        super.onStart()
+        // Back in the app: the popup player gives way to the app's own.
+        PopupService.hide(this)
+        // Connecting to the playback service starts it, so playing carries on when the app is left.
+        if (session == null) {
+            session = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlaybackService::class.java))).buildAsync()
+        }
+    }
+
+    /** The person pressed Home or switched apps: the video goes where Settings say. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (navigator.player.video == null || !playback.state.value.playing) return
+        when (app.preferences.current.onLeave) {
+            LeaveAction.Popup -> if (PopupService.allowed(this)) PopupService.show(this) else enterPictureInPicture()
+            LeaveAction.PictureInPicture -> enterPictureInPicture()
+            LeaveAction.Background, LeaveAction.Pause -> Unit
+        }
+    }
+
+    private fun enterPictureInPicture() {
+        runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()) }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPictureInPicture = isInPictureInPictureMode
+        // The floating window was closed rather than opened back into the app.
+        if (!isInPictureInPictureMode && lifecycle.currentState == Lifecycle.State.CREATED) playback.pause()
+    }
+
     override fun onStop() {
-        playback.pause()
+        if (app.preferences.current.onLeave == LeaveAction.Pause && !isChangingConfigurations) playback.pause()
         super.onStop()
     }
 
     override fun onDestroy() {
-        playback.release()
-        engine.close()
+        session?.let(MediaController::releaseFuture)
+        session = null
         super.onDestroy()
+    }
+
+    private fun share(text: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        startActivity(Intent.createChooser(send, null))
+    }
+
+    /** Full screen turns the device sideways and hides the system bars; leaving it puts both back. */
+    private fun fullscreen(on: Boolean) {
+        requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        if (on) {
+            bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            bars.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            bars.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    private fun allowPopup() {
+        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
     }
 }
 
