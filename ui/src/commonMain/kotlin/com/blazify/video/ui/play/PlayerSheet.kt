@@ -114,6 +114,9 @@ class PlayerSheet {
     /** Captions on for what is playing; starts from the setting. */
     var captions by mutableStateOf(false)
 
+    /** The language captions are shown in, chosen in the player; null takes the setting, else the phone's own. */
+    var captionLanguage by mutableStateOf<String?>(null)
+
     /** Repeat what is playing. */
     var looping by mutableStateOf(false)
 

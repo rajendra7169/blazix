@@ -44,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -179,8 +180,9 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
     }
 
     // Captions, read once per video while they are on.
-    val lines by produceState<List<CaptionLine>?>(null, id, sheet.captions) {
-        value = if (sheet.captions) offScreen { services.engine.captions.linesFor(id, "en") } else null
+    val language = sheet.captionLanguage ?: prefs.captionLanguage ?: Locale.current.language
+    val lines by produceState<List<CaptionLine>?>(null, id, sheet.captions, language) {
+        value = if (sheet.captions) offScreen { services.engine.captions.linesFor(id, language) } else null
     }
     val caption = lines?.lastOrNull { it.startMs <= state.positionMs && state.positionMs < it.startMs + it.durationMs }?.text
 
@@ -219,7 +221,11 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
                 }
             }
             if (settings) {
-                PlayerSettingsSheet(state, playback, sheet, prefs.autoplay, { on -> services.preferences.update { it.copy(autoplay = on) } }, onClose = { settings = false })
+                PlayerSettingsSheet(
+                    state, playback, sheet, prefs.autoplay, { on -> services.preferences.update { it.copy(autoplay = on) } }, onClose = { settings = false },
+                    language = language,
+                    onCaptionLanguage = { code -> services.preferences.update { it.copy(captionLanguage = code) } },
+                )
             }
         }
     }
