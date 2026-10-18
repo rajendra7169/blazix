@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -34,21 +36,32 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.SearchFilter
 import com.blazify.video.core.browse.Topic
 import com.blazify.video.ui.blocks.Chip
 import com.blazify.video.ui.blocks.EmptyState
 import com.blazify.video.ui.blocks.IconButton
+import com.blazify.video.ui.blocks.Load
 import com.blazify.video.ui.blocks.SectionHeader
+import com.blazify.video.ui.blocks.bakedCorners
+import com.blazify.video.ui.blocks.bakesCorners
 import com.blazify.video.ui.blocks.nameColor
 import com.blazify.video.ui.blocks.pagedFeed
 import com.blazify.video.ui.blocks.pressScale
+import com.blazify.video.ui.blocks.rememberLoad
 import com.blazify.video.ui.blocks.rememberPaged
 import com.blazify.video.ui.blocks.rememberPress
 import com.blazify.video.ui.blocks.riseIn
@@ -229,24 +242,62 @@ private fun Browse(recent: List<String>, onPick: (String) -> Unit, navigator: Na
     }
 }
 
-/** A topic as a soft coloured tile. Each topic keeps its colour on every platform. */
+/**
+ * A topic as a card: its colour, its name, and three of today's videos fanned
+ * out at the top. The pictures are small and their corners are cut once when
+ * they load, so the tilted stack scrolls smoothly even on older phones.
+ */
 @Composable
 private fun TopicTile(topic: Topic, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val services = services
     val press = rememberPress()
     val tone = nameColor(topic.title)
+    val pictures = rememberLoad("pictures", topic) {
+        services.engine.topics.get(topic)?.flatMap { it.items }?.filterIsInstance<Item.Video>()?.filter { !it.isShort }
+            ?.take(3)?.map { "https://i.ytimg.com/vi/${it.id.value}/mqdefault.jpg" }
+    }
     Box(
         modifier
-            .height(88.dp)
+            .height(132.dp)
             .pressScale(press, 0.96f)
             .clip(BlazixShapes.card)
-            .background(Brush.linearGradient(listOf(tone, tone.copy(alpha = 0.55f))))
-            .clickable(interactionSource = press, indication = null, onClick = onClick)
-            .padding(14.dp),
-        contentAlignment = Alignment.BottomStart,
+            .background(Brush.linearGradient(listOf(tone, tone.copy(alpha = 0.5f))))
+            .clickable(interactionSource = press, indication = null, onClick = onClick),
     ) {
-        Text(topic.title, style = Blazix.type.title.copy(color = TILE_INK))
+        (pictures.state as? Load.Ready)?.value?.let { urls -> FannedPictures(urls, Modifier.align(Alignment.TopEnd).padding(top = 16.dp, end = 14.dp)) }
+        Text(topic.title, style = Blazix.type.title.copy(color = TILE_INK), modifier = Modifier.align(Alignment.BottomStart).padding(14.dp))
     }
 }
+
+/** Up to three pictures fanned like cards in a hand, back to front. */
+@Composable
+private fun FannedPictures(urls: List<String>, modifier: Modifier) {
+    val context = LocalPlatformContext.current
+    val density = LocalDensity.current
+    val corner = with(density) { 8.dp.toPx() }
+    Box(modifier.width(112.dp).height(64.dp)) {
+        urls.take(3).forEachIndexed { index, url ->
+            val (shift, angle) = FAN[index]
+            val request = remember(url) {
+                ImageRequest.Builder(context).data(url).size(240, 135).bakedCorners(corner).build()
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .offset(x = shift)
+                    .size(80.dp, 45.dp)
+                    .graphicsLayer { rotationZ = angle }
+                    .then(if (bakesCorners) Modifier else Modifier.clip(BlazixShapes.small)),
+            )
+        }
+    }
+}
+
+/** Where each picture in the fan sits and how far it leans, back to front. */
+private val FAN = listOf((-16).dp to -9f, 16.dp to 9f, 0.dp to 0f)
 
 /** The tiles are pale in light and dark mode alike, so their words are dark ink. */
 private val TILE_INK = Color(0xFF1A1A1C)
