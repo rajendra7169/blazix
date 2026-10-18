@@ -2,6 +2,7 @@ package com.blazify.video.core.service
 
 import com.blazify.video.core.account.authorization
 import com.blazify.video.core.net.Http
+import com.blazify.video.core.net.Trouble
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -69,14 +70,19 @@ class WebApi(
                 }
                 setBody(body)
             }
-            if (!response.status.isSuccess()) return null
+            if (!response.status.isSuccess()) {
+                Trouble.note("$endpoint: the service answered ${response.status.value}")
+                return null
+            }
             val text = response.bodyAsText()
             // An answer can be a megabyte of text: it is read away from whichever thread asked,
             // which on a phone may be the one drawing the screen.
             withContext(Dispatchers.Default) { Json.parseToJsonElement(text) as? JsonObject }
+                ?: null.also { Trouble.note("$endpoint: the answer was not readable (${text.length} characters)") }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            Trouble.note("$endpoint: ${e::class.simpleName}: ${e.message?.take(200)}")
             null
         }
     }

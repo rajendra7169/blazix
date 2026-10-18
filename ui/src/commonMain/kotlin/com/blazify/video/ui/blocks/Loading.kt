@@ -1,6 +1,7 @@
 package com.blazify.video.ui.blocks
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -32,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.Page
 import com.blazify.video.core.look.CardLayout
+import com.blazify.video.core.net.Trouble
 import com.blazify.video.ui.frame.Services
 import com.blazify.video.ui.frame.rememberKept
 import com.blazify.video.ui.theme.Blazix
@@ -244,9 +247,14 @@ fun EmptyState(icon: ImageVector, title: String, help: String, modifier: Modifie
     }
 }
 
-/** Shown when something could not be loaded, with a way to try again. */
+/**
+ * Shown when something could not be loaded, with a way to try again, and the
+ * reason underneath for whoever asks with Details.
+ */
 @Composable
 fun ProblemState(onRetry: () -> Unit, modifier: Modifier = Modifier, message: String = "Couldn't load this. Check the connection and try again.") {
+    var details by remember { mutableStateOf(false) }
+    val reason = remember { Trouble.last }
     Column(
         modifier.fillMaxWidth().padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -254,6 +262,13 @@ fun ProblemState(onRetry: () -> Unit, modifier: Modifier = Modifier, message: St
     ) {
         Text(message, style = Blazix.type.body, textAlign = TextAlign.Center)
         PrimaryButton("Try again", onClick = onRetry)
+        if (reason != null) {
+            if (details) {
+                Text(reason, style = Blazix.type.caption.copy(color = Blazix.colors.faint), textAlign = TextAlign.Center)
+            } else {
+                Text("Details", style = Blazix.type.caption, modifier = Modifier.clickable { details = true }.padding(4.dp))
+            }
+        }
     }
 }
 

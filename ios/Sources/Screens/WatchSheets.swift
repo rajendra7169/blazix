@@ -7,7 +7,8 @@ final class CommentListModel: ObservableObject {
     @Published private(set) var items: [Comment] = []
     @Published private(set) var countText: String?
     @Published private(set) var orders: [CommentOrder] = []
-    @Published private(set) var loading = false
+    /// Loading until the first page has come, so the view that starts it always shows something.
+    @Published private(set) var loading = true
     @Published private(set) var failed = false
     private var first: String
     private var next: String?

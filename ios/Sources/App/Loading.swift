@@ -17,7 +17,9 @@ enum Loadable<Value> {
 @MainActor
 final class PagedModel: ObservableObject {
     @Published private(set) var items: [any Item] = []
-    @Published private(set) var loading = false
+    /// True from the start: a list is loading until its first page has come, so the
+    /// view that starts it always has something to show, and so always starts it.
+    @Published private(set) var loading = true
     @Published private(set) var failed = false
     private var next: String?
     private var started = false
@@ -43,6 +45,7 @@ final class PagedModel: ObservableObject {
         started = true
         items = page.items
         next = page.next
+        loading = false
     }
 
     func loadMore() async {
@@ -202,16 +205,28 @@ struct EmptyStateView: View {
     }
 }
 
-/// Shown when something could not be loaded, with a way to try again.
+/// Shown when something could not be loaded, with a way to try again, and the
+/// reason underneath for whoever asks with Details.
 struct ProblemView: View {
     @Environment(\.colors) private var colors
     var message = "Couldn't load this. Check the connection and try again."
     let retry: () -> Void
+    @State private var details = false
+    @State private var reason = Trouble.shared.last
 
     var body: some View {
         VStack(spacing: 14) {
             Text(message).font(TextStyle.body).foregroundStyle(colors.text).multilineTextAlignment(.center)
             PrimaryButton(label: "Try again", action: retry)
+            if let reason {
+                if details {
+                    Text(reason).font(TextStyle.caption).foregroundStyle(colors.faint).multilineTextAlignment(.center).textSelection(.enabled)
+                } else {
+                    Button("Details") { details = true }
+                        .font(TextStyle.caption)
+                        .foregroundStyle(colors.muted)
+                }
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(32)

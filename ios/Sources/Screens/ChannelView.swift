@@ -432,7 +432,8 @@ private struct GridShort: View {
 @MainActor
 private final class PostListModel: ObservableObject {
     @Published private(set) var posts: [ChannelPost] = []
-    @Published private(set) var loading = false
+    /// Loading until the first page has come, so the view that starts it always shows something.
+    @Published private(set) var loading = true
     @Published private(set) var failed = false
     private var next: String?
     private var started = false
