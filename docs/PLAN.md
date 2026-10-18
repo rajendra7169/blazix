@@ -11,7 +11,7 @@ comes first. The UI is designed in parallel and built in phase 2.
 ### Engine (`core/`)
 
 - [x] **Link parsing**: any pasted link or bare id turns into a video id.
-- [ ] **Network layer**: one HTTP client for every platform, with JSON,
+- [x] **Network layer**: one HTTP client for every platform, with JSON,
   compression and timeouts.
 - [ ] **Client profiles**: the "doors" the service accepts (client name,
   version, user agent, device details), in a fixed order. They live in a table
