@@ -13,7 +13,7 @@ comes first. The UI is designed in parallel and built in phase 2.
 - [x] **Link parsing**: any pasted link or bare id turns into a video id.
 - [x] **Network layer**: one HTTP client for every platform, with JSON,
   compression and timeouts.
-- [ ] **Client profiles**: the "doors" the service accepts (client name,
+- [x] **Client profiles**: the "doors" the service accepts (client name,
   version, user agent, device details), in a fixed order. They live in a table
   that can later be updated from our own server without an app update.
 - [ ] **Player request**: ask for one video through one door, and read the
