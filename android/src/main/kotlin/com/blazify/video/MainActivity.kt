@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Bundle
@@ -72,6 +73,7 @@ import com.blazify.video.ui.frame.Services
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixTheme
 import com.google.common.util.concurrent.ListenableFuture
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -116,6 +118,8 @@ class MainActivity : ComponentActivity() {
                             popupAllowed = { PopupService.allowed(this) },
                             allowPopup = ::allowPopup,
                             downloads = app.downloads,
+                            brightness = ::changeBrightness,
+                            volume = ::changeVolume,
                             meteredNetwork = { (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered },
                         )
                     }
@@ -187,10 +191,37 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Changes this window's brightness, starting from the system's own level. */
+    private fun changeBrightness(change: Float): Float {
+        val now = window.attributes.screenBrightness.takeIf { it >= 0 }
+            ?: (Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f)
+        val next = (now + change).coerceIn(0.01f, 1f)
+        window.attributes = window.attributes.apply { screenBrightness = next }
+        return next
+    }
+
+    /** Changes the media volume, in the steps the device has. */
+    private fun changeVolume(change: Float): Float {
+        val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+        val most = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        // The fine level is kept only within one swipe, so volume buttons pressed in between are respected.
+        val now = System.currentTimeMillis()
+        if (now - volumeAt > SWIPE_GAP_MS) volumeLevel = null
+        volumeAt = now
+        volumeLevel = ((volumeLevel ?: (audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / most)) + change).coerceIn(0f, 1f)
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, (volumeLevel!! * most).roundToInt(), 0)
+        return volumeLevel!!
+    }
+
+    private var volumeLevel: Float? = null
+    private var volumeAt = 0L
+
     private fun allowPopup() {
         startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
     }
 }
+
+private const val SWIPE_GAP_MS = 600L
 
 /** The phase-1 test screen: paste a link, see which door answered, watch it play. */
 @Composable

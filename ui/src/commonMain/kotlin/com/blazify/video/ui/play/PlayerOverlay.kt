@@ -291,21 +291,13 @@ private fun MiniControls(state: PlayerState, title: String, channel: String?, mo
     }
 }
 
-/** The video alone on the whole screen; a swipe down comes back. */
+/** The video alone on the whole screen; a swipe down from the top comes back. */
 @Composable
 private fun Fullscreen(sheet: PlayerSheet, player: @Composable () -> Unit) {
-    val density = LocalDensity.current
-    var pulled by remember { mutableStateOf(0f) }
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
-            .draggable(
-                rememberDraggableState { pulled += it },
-                Orientation.Vertical,
-                onDragStarted = { pulled = 0f },
-                onDragStopped = { if (pulled > with(density) { 64.dp.toPx() }) sheet.fullscreen = false },
-            ),
+            .background(Color.Black),
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)) { player() }

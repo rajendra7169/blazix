@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -47,6 +48,7 @@ import com.blazify.video.core.browse.Chapter
 import com.blazify.video.core.browse.Segment
 import com.blazify.video.ui.blocks.PrimaryButton
 import com.blazify.video.ui.blocks.durationText
+import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixMotion
@@ -82,6 +84,9 @@ fun PlayerBox(
     chapters: List<Chapter> = emptyList(),
 ) {
     var controls by remember { mutableStateOf(true) }
+    // In full screen, what a vertical swipe is changing and its level now, for the marker.
+    var level by remember { mutableStateOf<Pair<String, Float>?>(null) }
+    val services = services
     // The last jump, and a count that changes on every one so the marker shows again.
     var jump by remember { mutableStateOf(0L to 0) }
     LaunchedEffect(jump) {
@@ -110,9 +115,55 @@ fun PlayerBox(
                         }
                     },
                 )
-            },
+            }
+            .then(
+                if (fullscreen) {
+                    Modifier.pointerInput(Unit) {
+                        // Left half brightness, right half volume; a swipe down from the top leaves full screen.
+                        var kind: String? = null
+                        var pulled = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { at ->
+                                pulled = 0f
+                                kind = when {
+                                    at.y < size.height * 0.25f -> "leave"
+                                    at.x < size.width / 2 -> if (services.brightness != null) "Brightness" else null
+                                    else -> if (services.volume != null) "Volume" else null
+                                }
+                            },
+                            onVerticalDrag = { change, amount ->
+                                pulled += amount
+                                val step = -amount / size.height
+                                when (kind) {
+                                    "Brightness" -> services.brightness?.invoke(step)?.let { level = "Brightness" to it }
+                                    "Volume" -> services.volume?.invoke(step)?.let { level = "Volume" to it }
+                                }
+                                change.consume()
+                            },
+                            onDragEnd = {
+                                if (kind == "leave" && pulled > 64.dp.toPx()) actions.onFullscreen?.invoke()
+                                kind = null
+                                level = null
+                            },
+                            onDragCancel = {
+                                kind = null
+                                level = null
+                            },
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         playback.Picture(Modifier.fillMaxSize(), fill = false)
+        level?.let { (what, value) ->
+            Text(
+                "$what ${(value * 100).toInt()}%",
+                style = Blazix.type.label.copy(color = WHITE),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 24.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+        }
         caption?.let {
             Text(
                 it,

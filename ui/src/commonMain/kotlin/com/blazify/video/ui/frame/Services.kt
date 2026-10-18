@@ -49,6 +49,10 @@ class Services(
     val meteredNetwork: () -> Boolean = { false },
     /** Downloads to watch offline, where the platform keeps them. */
     val downloads: Downloads? = null,
+    /** Changes the screen's brightness by a fraction and gives back the new level, 0 to 1, where the platform allows it. */
+    val brightness: ((change: Float) -> Float)? = null,
+    /** Changes the volume by a fraction and gives back the new level, 0 to 1, where the platform allows it. */
+    val volume: ((change: Float) -> Float)? = null,
 )
 
 val LocalServices = staticCompositionLocalOf<Services> { error("BlazixApp provides the services") }
