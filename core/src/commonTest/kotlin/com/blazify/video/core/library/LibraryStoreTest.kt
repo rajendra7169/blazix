@@ -68,6 +68,18 @@ class LibraryStoreTest {
     }
 
     @Test
+    fun searchesAreKeptNewestFirstOnceEach() {
+        val store = store()
+        store.searched("open films")
+        store.searched("  animation ")
+        store.searched("Open Films")
+        store.searched(" ")
+        assertEquals(listOf("Open Films", "animation"), store.current.searches)
+        store.forgetSearch("animation")
+        assertEquals(listOf("Open Films"), store.current.searches)
+    }
+
+    @Test
     fun anUnreadableValueStartsEmpty() {
         val settings = MapSettings("library" to "not json")
         assertEquals(LibraryState(), store(settings).current)

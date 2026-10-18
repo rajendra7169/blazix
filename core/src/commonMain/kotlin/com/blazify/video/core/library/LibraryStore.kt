@@ -17,6 +17,8 @@ data class LibraryState(
     val watchLater: List<SavedVideo> = emptyList(),
     val subscriptions: List<SavedChannel> = emptyList(),
     val playlists: List<SavedPlaylist> = emptyList(),
+    /** What the person searched for, newest first. */
+    val searches: List<String> = emptyList(),
 ) {
     fun isLiked(id: String): Boolean = liked.any { it.id == id }
 
@@ -73,6 +75,15 @@ class LibraryStore(private val settings: Settings, private val now: () -> Long) 
         )
     }
 
+    /** Remembers [query] as the newest search. */
+    fun searched(query: String) = change { library ->
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return@change library
+        library.copy(searches = (listOf(trimmed) + library.searches.filter { !it.equals(trimmed, ignoreCase = true) }).take(SEARCHES_SIZE))
+    }
+
+    fun forgetSearch(query: String) = change { it.copy(searches = it.searches.filter { saved -> saved != query }) }
+
     fun removeFromHistory(id: String) = change { it.copy(history = it.history.filter { video -> video.id != id }) }
 
     fun clearHistory() = change { it.copy(history = emptyList()) }
@@ -117,6 +128,7 @@ class LibraryStore(private val settings: Settings, private val now: () -> Long) 
 
         /** Enough to find last month's videos again without the stored value growing without end. */
         const val HISTORY_SIZE = 500
+        const val SEARCHES_SIZE = 20
     }
 }
 
