@@ -2,8 +2,11 @@ package com.blazify.video.core.service
 
 import com.blazify.video.core.VideoId
 import com.blazify.video.core.net.Http
+import com.blazify.video.core.script.Challenges
+import com.blazify.video.core.script.ScriptRunner
 import com.blazify.video.core.video.FormatChoice
 import com.blazify.video.core.video.PlaybackWish
+import com.blazify.video.core.video.StreamLink
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
@@ -54,12 +57,15 @@ class StreamResolverTest {
     ) {
         val timestampsSent = mutableMapOf<String, Boolean>()
         val visitorsSent = mutableMapOf<String, String?>()
+        val mediaRequests = mutableListOf<String>()
         var visitorFetches = 0
     }
 
     private fun resolver(service: Service, doors: List<ClientProfile>): StreamResolver {
         val http = Http(MockEngine { request -> respondTo(service, request) })
-        return StreamResolver(PlayerService(http), PlayerScripts(http), StreamCheck(http), Visitor(http)) { doors }
+        return StreamResolver(
+            PlayerService(http), PlayerScripts(http), StreamCheck(http), Visitor(http), Challenges(ScriptRunner()),
+        ) { doors }
     }
 
     private fun MockRequestHandleScope.respondTo(service: Service, request: HttpRequestData): HttpResponseData {
@@ -80,8 +86,9 @@ class StreamResolverTest {
                 respond("""{"responseContext":{"visitorData":"visitor-${service.visitorFetches}"}}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
             }
             path == "/iframe_api" -> respond("""'https:\/\/www.youtube.com\/s\/player\/1a2b3c4d\/x'""")
-            path.endsWith("/base.js") -> respond("""var p={signatureTimestamp:20727};""")
+            path.endsWith("/base.js") -> respond(PLAYER)
             request.url.host == "media.example" -> {
+                service.mediaRequests += request.url.toString()
                 val fromStart = request.headers[HttpHeaders.Range]!!.startsWith("bytes=0-")
                 if (fromStart || service.wholeFiles) respond("ab", HttpStatusCode.PartialContent) else respondError(HttpStatusCode.Forbidden)
             }
@@ -164,8 +171,38 @@ class StreamResolverTest {
     }
 
     @Test
+    fun aScriptDoorsLinksAreSolvedBeforeTheyAreChecked() = test {
+        val scrambled = """
+            {"playabilityStatus":{"status":"OK"},"videoDetails":{"title":"A test video"},
+             "streamingData":{"adaptiveFormats":[
+               {"itag":248,"url":"https://media.example/video?n=abc","mimeType":"video/webm; codecs=\"vp9\"","height":1080},
+               {"itag":251,"signatureCipher":"s=xyz&sp=sig&url=https%3A%2F%2Fmedia.example%2Faudio%3Fn%3Dabc",
+                "mimeType":"audio/webm; codecs=\"opus\""}
+             ]}}
+        """
+        val service = Service(mapOf("SCRIPTED" to scrambled))
+        val result = assertIs<Resolution.Playable>(
+            resolver(service, listOf(door("scripted", script = true))).resolve(id, PlaybackWish()),
+        )
+        val choice = assertIs<FormatChoice.Separate>(result.choice)
+        assertEquals("https://media.example/video?n=cba", (choice.video.link as StreamLink.Plain).url)
+        assertEquals("https://media.example/audio?n=cba&sig=zyx", (choice.audio.link as StreamLink.Plain).url)
+        assertTrue(service.mediaRequests.all { "n=cba" in it }, "only solved links reach the media server")
+    }
+
+    @Test
     fun deadConnectionsEverywhereIsNothingWorked() = test {
         val result = resolver(Service(emptyMap()), listOf(door("first"), door("second"))).resolve(id, PlaybackWish())
         assertEquals(2, assertIs<Resolution.NothingWorked>(result).attempts.size)
+    }
+
+    private companion object {
+        /** A stand-in player script with the real one's outline: it reverses `n` and signatures. */
+        const val PLAYER = """var _yt_player={};(function(g){var window=this;var p={signatureTimestamp:20727};
+var Link=function(u){this.p={};var q=u.split("?")[1]||"";var self=this;q.split("&").forEach(function(kv){var a=kv.split("=");self.p[a[0]]=a[1]})};
+Link.prototype.set=function(k,v){this.p[k]=v};Link.prototype.get=function(k){return this.p[k]};
+var flip=function(s){return s.split("").reverse().join("")};
+var Qz;Qz=function(N,L,v){L=L===void 0?"":L;v=v===void 0?"":v;N=new Link(N,!0);N.set("alr","yes");N.p.n&&N.set("n",flip(N.p.n));v&&N.set(L,flip(v));return N};
+})(_yt_player);"""
     }
 }

@@ -54,3 +54,18 @@ The TV door is now sent as a Samsung Tizen TV (version 5.x, with make, model
 and OS). It answers OK with 42 plain links up to 2160p, but every link is
 refused at once (403). The links carry the `n` throttling parameter, which has
 to be transformed by the player script first.
+
+### 2026-10-18, later: the challenges solved
+
+The player script has one routine that rewrites a stream link before it is
+requested: it marks the link `alr=yes`, transforms `n`, and unscrambles the
+signature. The engine finds it by that shape, not its name, exposes it, and
+calls it in the embedded engine with a few browser stand-ins.
+
+- The real player script (`0229cd64`) loads in about 300 ms. Each solve after
+  that takes about 1 ms.
+- Through the `tv` door alone, the test film resolves to 4K VP9 + Opus whole
+  files in 3.7 s, including the first download of the player script.
+
+So there are now two independent ways to play a video: `vision` (no
+challenges) and `tv` (challenges solved).

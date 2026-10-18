@@ -55,8 +55,9 @@ children are one known case):
 - [x] **TV door**: send the full device details it now asks for. It now
   answers with 42 links up to 2160p, which are refused until the throttling
   challenge is solved.
-- [ ] **Signature challenge**: our own solver, run through the script runner.
-- [ ] **Throttling challenge**: the same for the `n` parameter.
+- [x] **Signature challenge**: our own solver, run through the script runner.
+- [x] **Throttling challenge**: the same for the `n` parameter. With both
+  solved, the TV door plays whole 4K files on its own.
 - [ ] **Proof-of-origin token**: made in each platform's web engine.
 - [ ] **Adaptive protocol**: the service's own streaming protocol, for the
   doors that use nothing else.

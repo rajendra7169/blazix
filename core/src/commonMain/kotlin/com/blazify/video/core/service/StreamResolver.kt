@@ -1,6 +1,7 @@
 package com.blazify.video.core.service
 
 import com.blazify.video.core.VideoId
+import com.blazify.video.core.script.Challenges
 import com.blazify.video.core.video.FormatChoice
 import com.blazify.video.core.video.Playability
 import com.blazify.video.core.video.PlaybackWish
@@ -48,6 +49,7 @@ class StreamResolver(
     private val scripts: PlayerScripts,
     private val check: StreamCheck,
     private val visitor: Visitor,
+    private val challenges: Challenges,
     private val doors: () -> List<ClientProfile> = { ClientProfiles.defaults.profiles },
 ) {
 
@@ -100,10 +102,29 @@ class StreamResolver(
                 continue
             }
 
-            val plainOnly = info.streams.filter { it.link is StreamLink.Plain }
-            val choice = chooseFormats(plainOnly, wish, audioOnly) ?: run {
-                attempts += DoorAttempt(door.key, "no plain links that fit")
+            // A door that needs the player script hands out links with challenges:
+            // the formats are picked first, and only the chosen links are solved.
+            val usable = if (door.needsPlayerScript) {
+                info.streams
+            } else {
+                info.streams.filter { it.link is StreamLink.Plain }
+            }
+            val picked = chooseFormats(usable, wish, audioOnly) ?: run {
+                attempts += DoorAttempt(door.key, "no links that fit")
                 continue
+            }
+            val choice = if (door.needsPlayerScript) {
+                val playerScript = script
+                if (playerScript == null || !challenges.canSolve(playerScript)) {
+                    attempts += DoorAttempt(door.key, "can't solve this player's challenges")
+                    continue
+                }
+                picked.solvedWith(playerScript) ?: run {
+                    attempts += DoorAttempt(door.key, "challenges not solved")
+                    continue
+                }
+            } else {
+                picked
             }
 
             val links = choice.streams()
@@ -128,6 +149,30 @@ class StreamResolver(
             return Resolution.Refused(reason, attempts)
         }
         return Resolution.NothingWorked(attempts)
+    }
+
+    /** The choice with every link's challenges solved, or null when one can't be. */
+    private suspend fun FormatChoice.solvedWith(script: PlayerScript): FormatChoice? {
+        suspend fun solve(stream: Stream): Stream? {
+            val link = when (val link = stream.link) {
+                is StreamLink.Plain -> {
+                    if (Challenges.queryValue(link.url, "n") == null) return stream
+                    challenges.solve(script, link.url)?.applyTo(link.url) ?: return null
+                }
+                is StreamLink.Scrambled -> {
+                    val solved = challenges.solve(script, link.url, link.parameter, link.signature)
+                    if (solved?.signature == null) return null
+                    solved.applyTo(link.url, link.parameter)
+                }
+                StreamLink.None -> return null
+            }
+            return stream.copy(link = StreamLink.Plain(link))
+        }
+        return when (this) {
+            is FormatChoice.Separate -> FormatChoice.Separate(solve(video) ?: return null, solve(audio) ?: return null)
+            is FormatChoice.Combined -> FormatChoice.Combined(solve(stream) ?: return null)
+            is FormatChoice.AudioOnly -> FormatChoice.AudioOnly(solve(audio) ?: return null)
+        }
     }
 
     private companion object {

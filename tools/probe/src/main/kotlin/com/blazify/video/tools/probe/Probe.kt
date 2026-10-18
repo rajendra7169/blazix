@@ -10,7 +10,11 @@ import com.blazify.video.core.service.ClientProfiles
 import com.blazify.video.core.service.PlayerResult
 import com.blazify.video.core.service.PlayerScripts
 import com.blazify.video.core.service.PlayerService
+import com.blazify.video.core.service.Resolution
 import com.blazify.video.core.service.StreamCheck
+import com.blazify.video.core.service.StreamResolver
+import com.blazify.video.core.service.streams
+import com.blazify.video.core.video.PlaybackWish
 import com.blazify.video.core.service.Visitor
 import com.blazify.video.core.video.Playability
 import com.blazify.video.core.video.StreamKind
@@ -27,12 +31,15 @@ import kotlin.system.exitProcess
  *
  * With `search <words>` it shows the first two pages of a search instead, and
  * with `page <link>` the page under the player, and with `challenge` how long
- * the current player script takes to solve a throttling challenge.
+ * the current player script takes to solve a throttling challenge. With
+ * `through <door> <link>` it resolves the video through that door alone, the
+ * way the app would.
  */
 fun main(args: Array<String>) = runBlocking {
     if (args.firstOrNull() == "search") return@runBlocking search(args.drop(1).joinToString(" "))
     if (args.firstOrNull() == "page") return@runBlocking page(args.getOrNull(1).orEmpty())
     if (args.firstOrNull() == "challenge") return@runBlocking challenge()
+    if (args.firstOrNull() == "through") return@runBlocking through(args.getOrNull(1).orEmpty(), args.getOrNull(2).orEmpty())
     val id = args.firstOrNull()?.let(VideoId::fromLink) ?: run {
         System.err.println("Give a video link or id.")
         exitProcess(2)
@@ -132,6 +139,26 @@ private suspend fun challenge() {
         started = System.currentTimeMillis()
         val second = challenges.solve(script, url.replace("ABCDEFGHIJKLMNOP", "QRSTUVWXYZabcdef"))
         println("next solve: ${System.currentTimeMillis() - started} ms -> n ${second?.n}")
+    }
+    http.close()
+}
+
+private suspend fun through(doorKey: String, link: String) {
+    val door = ClientProfiles.defaults.profiles.firstOrNull { it.key == doorKey } ?: return println("No door $doorKey.")
+    val id = VideoId.fromLink(link) ?: return println("Give a video link or id.")
+    val http = Http()
+    ScriptRunner().use { runner ->
+        val resolver = StreamResolver(
+            PlayerService(http), PlayerScripts(http), StreamCheck(http), Visitor(http), Challenges(runner),
+        ) { listOf(door) }
+        val started = System.currentTimeMillis()
+        when (val result = resolver.resolve(id, PlaybackWish())) {
+            is Resolution.Playable -> {
+                println("playable through ${result.door.key} in ${System.currentTimeMillis() - started} ms, whole file: ${result.wholeFile}")
+                result.choice.streams().forEach { println("  itag ${it.itag} ${it.height?.let { h -> "${h}p " }.orEmpty()}${it.codecs.joinToString()}") }
+            }
+            else -> println(result)
+        }
     }
     http.close()
 }

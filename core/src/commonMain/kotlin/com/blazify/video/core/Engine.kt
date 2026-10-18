@@ -3,6 +3,8 @@ package com.blazify.video.core
 import com.blazify.video.core.browse.Search
 import com.blazify.video.core.browse.VideoPages
 import com.blazify.video.core.net.Http
+import com.blazify.video.core.script.Challenges
+import com.blazify.video.core.script.ScriptRunner
 import com.blazify.video.core.service.PlayerScripts
 import com.blazify.video.core.service.PlayerService
 import com.blazify.video.core.service.Resolution
@@ -21,7 +23,10 @@ class Engine internal constructor(private val http: Http) {
     constructor() : this(Http())
 
     private val visitor = Visitor(http)
-    private val resolver = StreamResolver(PlayerService(http), PlayerScripts(http), StreamCheck(http), visitor)
+    private val runner = ScriptRunner()
+    private val resolver = StreamResolver(
+        PlayerService(http), PlayerScripts(http), StreamCheck(http), visitor, Challenges(runner),
+    )
     private val web = WebApi(http, visitor)
 
     val search = Search(web)
@@ -31,5 +36,8 @@ class Engine internal constructor(private val http: Http) {
     suspend fun resolve(link: String, wish: PlaybackWish, audioOnly: Boolean = false): Resolution? =
         VideoId.fromLink(link)?.let { resolver.resolve(it, wish, audioOnly) }
 
-    fun close() = http.close()
+    fun close() {
+        runner.close()
+        http.close()
+    }
 }
