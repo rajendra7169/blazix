@@ -19,7 +19,7 @@ comes first. The UI is designed in parallel and built in phase 2.
 - [x] **Player request**: ask for one video through one door, and read the
   answer into our own models: can it play and why not, the title, channel,
   length and thumbnails, every format, and the manifest links.
-- [ ] **Door probe**: a developer tool that asks every door for a test video
+- [x] **Door probe**: a developer tool that asks every door for a test video
   and reports which ones return playable links from this network.
 - [x] **Format choice**: pick the best video-only and audio-only streams for a
   quality limit and the codecs the device can decode.
@@ -30,8 +30,8 @@ comes first. The UI is designed in parallel and built in phase 2.
   last resort.
 - [x] **Player script**: fetch the service's player script and read its
   signature timestamp.
-- [x] **Script runner**: one interface for running that script, backed on each
-  platform by its own engine.
+- [x] **Script runner**: runs that script with one small embedded JavaScript
+  engine, the same on every platform.
 
 ### Engine, two tracks taken in turns (decided 2026-10-18)
 
