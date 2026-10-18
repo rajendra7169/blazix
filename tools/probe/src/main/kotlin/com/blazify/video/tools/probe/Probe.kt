@@ -4,6 +4,8 @@ import com.blazify.video.core.Engine
 import com.blazify.video.core.VideoId
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.net.Http
+import com.blazify.video.core.script.Challenges
+import com.blazify.video.core.script.ScriptRunner
 import com.blazify.video.core.service.ClientProfiles
 import com.blazify.video.core.service.PlayerResult
 import com.blazify.video.core.service.PlayerScripts
@@ -24,11 +26,13 @@ import kotlin.system.exitProcess
  *     ./gradlew :tools:probe:run --args="<video link or id> [--no-visitor]"
  *
  * With `search <words>` it shows the first two pages of a search instead, and
- * with `page <link>` the page under the player.
+ * with `page <link>` the page under the player, and with `challenge` how long
+ * the current player script takes to solve a throttling challenge.
  */
 fun main(args: Array<String>) = runBlocking {
     if (args.firstOrNull() == "search") return@runBlocking search(args.drop(1).joinToString(" "))
     if (args.firstOrNull() == "page") return@runBlocking page(args.getOrNull(1).orEmpty())
+    if (args.firstOrNull() == "challenge") return@runBlocking challenge()
     val id = args.firstOrNull()?.let(VideoId::fromLink) ?: run {
         System.err.println("Give a video link or id.")
         exitProcess(2)
@@ -113,4 +117,21 @@ private suspend fun page(link: String) {
     val more = page.related.next?.let { engine.videos.moreRelated(it) }
     println("next related page: ${more?.items?.size}")
     engine.close()
+}
+
+private suspend fun challenge() {
+    val http = Http()
+    val script = PlayerScripts(http).current() ?: return println("No player script.")
+    println("player ${script.id}: link routine ${if (Challenges(ScriptRunner()).canSolve(script)) "found" else "NOT FOUND"}")
+    ScriptRunner(timeoutMillis = 60_000).use { runner ->
+        val challenges = Challenges(runner)
+        val url = "https://rr1---sn-test.googlevideo.com/videoplayback?id=1&n=ABCDEFGHIJKLMNOP"
+        var started = System.currentTimeMillis()
+        val first = challenges.solve(script, url, "sig", "AOq0QJ8wRQIhAKxyz0123456789abcdefghijklmnop")
+        println("first solve (loads the script): ${System.currentTimeMillis() - started} ms -> n ${first?.n}, signature ${first?.signature?.take(20)}")
+        started = System.currentTimeMillis()
+        val second = challenges.solve(script, url.replace("ABCDEFGHIJKLMNOP", "QRSTUVWXYZabcdef"))
+        println("next solve: ${System.currentTimeMillis() - started} ms -> n ${second?.n}")
+    }
+    http.close()
 }
