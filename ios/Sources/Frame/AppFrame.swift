@@ -1,3 +1,4 @@
+import BlazixCore
 import SwiftUI
 
 /// The five places the bottom bar leads to.
@@ -30,6 +31,7 @@ enum AppTab: CaseIterable, Hashable {
 /// and switching tabs fades the old one out while the new one rises in.
 struct AppFrame: View {
     @Environment(\.colors) private var colors
+    @Environment(\.appearance) private var appearance
     @State private var tab: AppTab = .home
 
     var body: some View {
@@ -39,12 +41,12 @@ struct AppFrame: View {
                     let showing = each == tab
                     NavigationStack { TabRoot(tab: each) }
                         .opacity(showing ? 1 : 0)
-                        .offset(y: showing ? 0 : 12)
+                        .offset(y: showing || appearance.motion != MotionLevel.full ? 0 : 12)
                         .allowsHitTesting(showing)
                         .accessibilityHidden(!showing)
                 }
             }
-            .animation(Motion.enter, value: tab)
+            .animates(Motion.enter, value: tab)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             BottomBar(selected: $tab)
@@ -63,28 +65,13 @@ private struct TabRoot: View {
             Text(tab.title).font(TextStyle.display).foregroundStyle(colors.text)
             Text("This screen is built in a later step.").font(TextStyle.caption).foregroundStyle(colors.muted)
             if tab == .library {
-                NavigationLink {
-                    BuildingBlocksView()
-                } label: {
-                    Text("See the building blocks")
-                        .font(TextStyle.label)
-                        .foregroundStyle(colors.onAccent)
-                        .padding(.horizontal, 20)
-                        .frame(height: 48)
-                        .background(colors.accent, in: Capsule())
-                }
-                .padding(.top, 8)
-                NavigationLink {
-                    TestScreen()
-                } label: {
-                    Text("Open the engine test screen")
-                        .font(TextStyle.label)
-                        .foregroundStyle(colors.onAccent)
-                        .padding(.horizontal, 20)
-                        .frame(height: 48)
-                        .background(colors.accent, in: Capsule())
-                }
-                .padding(.top, 8)
+                NavigationLink { LookAndFeelView() } label: { PillLabel("Look & feel") }
+                    .buttonStyle(PressStyle())
+                    .padding(.top, 8)
+                NavigationLink { BuildingBlocksView() } label: { PillLabel("See the building blocks") }
+                    .buttonStyle(PressStyle())
+                NavigationLink { TestScreen() } label: { PillLabel("Open the engine test screen") }
+                    .buttonStyle(PressStyle())
             }
             Spacer()
         }
@@ -98,6 +85,7 @@ private struct TabRoot: View {
 /// The five tabs. A soft ember pill slides to the chosen one.
 struct BottomBar: View {
     @Environment(\.colors) private var colors
+    @Environment(\.appearance) private var appearance
     @Binding var selected: AppTab
     @Namespace private var pill
 
@@ -108,7 +96,7 @@ struct BottomBar: View {
                 ForEach(AppTab.allCases, id: \.self) { tab in
                     let chosen = tab == selected
                     Button {
-                        withAnimation(Motion.enter) { selected = tab }
+                        withAnimation(appearance.moving(Motion.enter)) { selected = tab }
                     } label: {
                         VStack(spacing: 4) {
                             ZStack {
