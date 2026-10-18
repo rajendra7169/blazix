@@ -32,6 +32,9 @@ kotlin {
             implementation(libs.ktor.serialization.json)
             implementation(libs.quickjs)
             implementation(libs.material.color)
+            api(libs.settings)
+            implementation(libs.settings.no.arg)
+            implementation(libs.coroutines.core)
         }
         androidMain.dependencies {
             implementation(libs.ktor.client.okhttp)
@@ -46,6 +49,7 @@ kotlin {
             implementation(libs.kotlin.test)
             implementation(libs.ktor.client.mock)
             implementation(libs.coroutines.test)
+            implementation(libs.settings.test)
         }
     }
 }
