@@ -1,0 +1,134 @@
+package com.blazify.video.core.download
+
+import com.blazify.video.core.VideoId
+import com.blazify.video.core.net.Http
+import com.blazify.video.core.service.ClientProfiles
+import com.blazify.video.core.service.Resolution
+import com.blazify.video.core.video.FormatChoice
+import com.blazify.video.core.video.Playability
+import com.blazify.video.core.video.PlaybackWish
+import com.blazify.video.core.video.Stream
+import com.blazify.video.core.video.StreamKind
+import com.blazify.video.core.video.StreamLink
+import com.blazify.video.core.video.VideoInfo
+import com.russhwolf.settings.MapSettings
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.io.buffered
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
+import kotlinx.io.files.SystemTemporaryDirectory
+import kotlinx.io.readByteArray
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+
+class DownloadsTest {
+
+    // A made-up video in two files, each a little over one piece long.
+    private val videoBytes = Random(1).nextBytes(5 * 1024 * 1024)
+    private val audioBytes = Random(2).nextBytes(1024 * 1024 + 7)
+
+    private fun stream(itag: Int, kind: StreamKind, size: Int, url: String, height: Int?) = Stream(
+        itag = itag, kind = kind, container = "mp4", codecs = emptyList(), mimeType = "video/mp4", bitrate = null,
+        width = null, height = height, fps = null, sizeBytes = size.toLong(), durationMs = null, audioSampleRate = null,
+        audioChannels = null, audioTrack = null, isHdr = false, isDrc = false, link = StreamLink.Plain(url),
+    )
+
+    private val video = stream(137, StreamKind.VIDEO, videoBytes.size, "https://media.example/video", 1080)
+    private val audio = stream(140, StreamKind.AUDIO, audioBytes.size, "https://media.example/audio", null)
+
+    private val playable = Resolution.Playable(
+        info = VideoInfo(
+            id = VideoId.of("Ab3_dE-6gH9")!!, title = "A test video", channelId = null, channelName = "Test Channel",
+            description = "", lengthSeconds = 60, viewCount = null, isLive = false, thumbnails = emptyList(),
+            playability = Playability.Playable, streams = listOf(video, audio), hlsManifestUrl = null, dashManifestUrl = null,
+            adaptiveProtocolUrl = null, linksValidForSeconds = null, loudnessDb = null,
+        ),
+        choice = FormatChoice.Separate(video, audio),
+        door = ClientProfiles.vision,
+        userAgent = "test",
+        wholeFile = true,
+        attempts = emptyList(),
+    )
+
+    /** Serves the two files by range, as the media server does. */
+    private fun server(requests: MutableList<String>) = Http(MockEngine { request ->
+        val bytes = if (request.url.encodedPath.endsWith("video")) videoBytes else audioBytes
+        val range = request.headers[HttpHeaders.Range]!!.removePrefix("bytes=").split('-')
+        val from = range[0].toInt()
+        val to = range[1].toInt()
+        requests += "${request.url.encodedPath} $from-$to"
+        respond(bytes.copyOfRange(from, to + 1), HttpStatusCode.PartialContent)
+    })
+
+    private fun folder(): String {
+        val path = Path(SystemTemporaryDirectory, "blazix-downloads-${Random.nextLong().toULong()}")
+        SystemFileSystem.createDirectories(path)
+        return path.toString()
+    }
+
+    private fun downloads(folder: String, requests: MutableList<String>, settings: MapSettings = MapSettings()) =
+        Downloads(settings, folder, server(requests), { _, _, _ -> playable }, { PlaybackWish() }, { 1L })
+
+    private suspend fun Downloads.waitFor(id: String, state: DownloadState) = withTimeout(10_000) {
+        while (state(id)?.state != state) delay(20)
+    }
+
+    private fun read(file: String) = SystemFileSystem.source(Path(file)).buffered().use { it.readByteArray() }
+
+    @Test
+    fun downloadsBothFilesInPiecesAndPlaysFromThem() = runTest {
+        withContext(Dispatchers.Default) {
+            val requests = mutableListOf<String>()
+            val downloads = downloads(folder(), requests)
+            downloads.add(playable.info.id.value, "A test video", "Test Channel", null, 60, false, 0, false)
+            downloads.waitFor("Ab3_dE-6gH9", DownloadState.Done)
+
+            val local = assertNotNull(downloads.local("Ab3_dE-6gH9"))
+            assertContentEquals(videoBytes, read(local.videoFile!!))
+            assertContentEquals(audioBytes, read(local.audioFile))
+            assertEquals(listOf("/video 0-4194303", "/video 4194304-5242879", "/audio 0-1048582"), requests, "bounded pieces, never open-ended")
+            assertEquals(1080, downloads.state("Ab3_dE-6gH9")!!.height)
+        }
+    }
+
+    @Test
+    fun aHalfDownloadedFileCarriesOnWhereItEnds() = runTest {
+        withContext(Dispatchers.Default) {
+            val folder = folder()
+            // What a download cut off after its first piece left behind.
+            SystemFileSystem.sink(Path("$folder/Ab3_dE-6gH9.137.mp4")).buffered().use { it.write(videoBytes.copyOfRange(0, 4 * 1024 * 1024)) }
+            val requests = mutableListOf<String>()
+            val downloads = downloads(folder, requests)
+            downloads.add(playable.info.id.value, "A test video", null, null, 0, false, 0, false)
+            downloads.waitFor("Ab3_dE-6gH9", DownloadState.Done)
+
+            assertEquals("/video 4194304-5242879", requests.first())
+            assertContentEquals(videoBytes, read(downloads.local("Ab3_dE-6gH9")!!.videoFile!!))
+        }
+    }
+
+    @Test
+    fun removingDeletesTheFiles() = runTest {
+        withContext(Dispatchers.Default) {
+            val downloads = downloads(folder(), mutableListOf())
+            downloads.add(playable.info.id.value, "A test video", null, null, 0, false, 0, false)
+            downloads.waitFor("Ab3_dE-6gH9", DownloadState.Done)
+            val local = downloads.local("Ab3_dE-6gH9")!!
+            downloads.remove("Ab3_dE-6gH9")
+            assertNull(downloads.state("Ab3_dE-6gH9"))
+            assertEquals(false, SystemFileSystem.exists(Path(local.audioFile)))
+        }
+    }
+}

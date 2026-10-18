@@ -1,0 +1,293 @@
+package com.blazify.video.core.download
+
+import com.blazify.video.core.VideoId
+import com.blazify.video.core.browse.Item
+import com.blazify.video.core.net.Http
+import com.blazify.video.core.service.Resolution
+import com.blazify.video.core.settings.Kept
+import com.blazify.video.core.video.FormatChoice
+import com.blazify.video.core.video.Image
+import com.blazify.video.core.video.PlaybackWish
+import com.blazify.video.core.video.Stream
+import com.blazify.video.core.video.StreamKind
+import com.blazify.video.core.video.StreamLink
+import com.russhwolf.settings.Settings
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.statement.bodyAsBytes
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.io.buffered
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+
+enum class DownloadState { Queued, Downloading, Paused, Done, Failed }
+
+/** A video downloaded, or being downloaded, to watch without a connection. */
+@Serializable
+data class DownloadItem(
+    val id: String,
+    val title: String,
+    val channelName: String? = null,
+    val picture: String? = null,
+    val lengthSeconds: Long = 0,
+    val isShort: Boolean = false,
+    /** The tallest picture asked for; 0 is the best this device plays. */
+    val maxHeight: Int = 0,
+    val audioOnly: Boolean = false,
+    val state: DownloadState = DownloadState.Queued,
+    val bytesDone: Long = 0,
+    val bytesTotal: Long = 0,
+    /** How tall the downloaded picture is, once known. */
+    val height: Int = 0,
+    val videoFile: String? = null,
+    val audioFile: String? = null,
+    /** Why it stopped, in words for the person. */
+    val problem: String? = null,
+    val at: Long = 0,
+) {
+    /** From 0 to 1, or 0 while the size isn't known. */
+    val progress: Float get() = if (bytesTotal > 0) (bytesDone.toFloat() / bytesTotal).coerceIn(0f, 1f) else 0f
+
+    val isDone: Boolean get() = state == DownloadState.Done
+
+    /** As an item for the lists that show feeds. */
+    fun toItem(): Item.Video? = VideoId.of(id)?.let { videoId ->
+        Item.Video(
+            id = videoId, title = title, channelName = channelName, channelId = null,
+            lengthSeconds = lengthSeconds.takeIf { it > 0 }, viewsText = null, publishedText = null,
+            thumbnails = listOfNotNull(picture?.let { Image(it, null, null) }), isLive = false, isShort = isShort,
+            badges = emptyList(),
+        )
+    }
+}
+
+/** The files a downloaded video plays from: separate video and audio, or audio alone. */
+data class LocalMedia(val videoFile: String?, val audioFile: String)
+
+/**
+ * Downloads videos and short videos into the app's own folder, to watch with
+ * no connection, inside the app only. One at a time, in the order asked; each
+ * file comes in bounded pieces, so a download picks up where it stopped after
+ * a pause, a lost connection or a restart. Links that expired are found again.
+ */
+class Downloads internal constructor(
+    settings: Settings,
+    private val folder: String,
+    private val http: Http,
+    private val resolve: suspend (id: String, wish: PlaybackWish, audioOnly: Boolean) -> Resolution?,
+    private val wish: () -> PlaybackWish,
+    private val now: () -> Long,
+) {
+    private val kept = Kept(settings, KEY, ListSerializer(DownloadItem.serializer())) { emptyList() }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val live = MutableStateFlow<Map<String, Long>>(emptyMap())
+    private var working: Job? = null
+    private var workingOn: String? = null
+
+    /** Everything downloaded or on its way, newest first. */
+    val items: StateFlow<List<DownloadItem>> = kept.flow
+
+    /** Bytes so far for the download under way, more often than [items] changes. */
+    val progress: StateFlow<Map<String, Long>> = live.asStateFlow()
+
+    val current: List<DownloadItem> get() = kept.value
+
+    init {
+        SystemFileSystem.createDirectories(Path(folder))
+        // A download cut off by the app closing carries on.
+        kept.change { list -> list.map { if (it.state == DownloadState.Downloading) it.copy(state = DownloadState.Queued) else it } }
+        scope.launch { work() }
+    }
+
+    /** Asks for [video] to be downloaded no taller than [maxHeight] (0 for the best), or its sound alone. */
+    fun add(video: Item.Video, maxHeight: Int, audioOnly: Boolean) = add(
+        video.id.value, video.title, video.channelName, video.thumbnails.firstOrNull()?.url, video.lengthSeconds ?: 0,
+        video.isShort, maxHeight, audioOnly,
+    )
+
+    /** The same, from what is known about a video without its item, as for a short video. */
+    fun add(id: String, title: String, channelName: String?, picture: String?, lengthSeconds: Long, isShort: Boolean, maxHeight: Int, audioOnly: Boolean) {
+        val existing = current.firstOrNull { it.id == id }
+        if (existing != null && existing.state != DownloadState.Failed) return resume(id)
+        val item = DownloadItem(id, title, channelName, picture, lengthSeconds, isShort, maxHeight, audioOnly, at = now())
+        kept.change { list -> listOf(item) + list.filter { it.id != id } }
+        wake.trySend(Unit)
+    }
+
+    fun pause(id: String) {
+        edit(id) { if (it.state == DownloadState.Queued || it.state == DownloadState.Downloading) it.copy(state = DownloadState.Paused) else it }
+        if (workingOn == id) working?.cancel()
+    }
+
+    fun resume(id: String) {
+        edit(id) { if (it.state == DownloadState.Paused || it.state == DownloadState.Failed) it.copy(state = DownloadState.Queued, problem = null) else it }
+        wake.trySend(Unit)
+    }
+
+    /** Stops it if it is under way and deletes its files. */
+    fun remove(id: String) {
+        if (workingOn == id) working?.cancel()
+        current.firstOrNull { it.id == id }?.let(::deleteFiles)
+        kept.change { list -> list.filter { it.id != id } }
+    }
+
+    fun state(id: String): DownloadItem? = current.firstOrNull { it.id == id }
+
+    /** The files to play [id] from, when it is downloaded and they are all there. */
+    fun local(id: String): LocalMedia? {
+        val item = current.firstOrNull { it.id == id && it.isDone } ?: return null
+        val audio = item.audioFile?.takeIf(::exists) ?: return null
+        val video = item.videoFile
+        if (video != null && !exists(video)) return null
+        return LocalMedia(video, audio)
+    }
+
+    /** How much room downloads take, in bytes. */
+    val totalBytes: Long get() = current.sumOf { it.bytesDone }
+
+    /** Calls [onChange] now and after every change, until the returned handle is closed. For the iPhone app. */
+    fun watch(onChange: (List<DownloadItem>) -> Unit): AutoCloseable = kept.watch(onChange)
+
+    private suspend fun work() {
+        while (true) {
+            val next = current.lastOrNull { it.state == DownloadState.Queued }
+            if (next == null) {
+                wake.receive()
+                continue
+            }
+            workingOn = next.id
+            val job = scope.launch { download(next) }
+            working = job
+            job.join()
+            workingOn = null
+        }
+    }
+
+    private suspend fun download(item: DownloadItem) {
+        edit(item.id) { it.copy(state = DownloadState.Downloading, problem = null) }
+        try {
+            var choice = find(item) ?: return fail(item.id, "This video can't be downloaded right now.")
+            var streams = streamsOf(choice.choice)
+            val total = streams.sumOf { it.sizeBytes ?: 0 }
+            edit(item.id) {
+                it.copy(
+                    bytesTotal = total,
+                    height = (choice.choice as? FormatChoice.Separate)?.video?.height ?: (choice.choice as? FormatChoice.Combined)?.stream?.height ?: 0,
+                    lengthSeconds = it.lengthSeconds.takeIf { s -> s > 0 } ?: choice.info.lengthSeconds,
+                    title = it.title.ifEmpty { choice.info.title },
+                    channelName = it.channelName ?: choice.info.channelName,
+                )
+            }
+            val files = streams.map { fileFor(item.id, it) }
+            var retried = false
+            var index = 0
+            while (index < streams.size) {
+                val finished = fetch(item.id, streams[index], files[index], streams, files, choice.userAgent)
+                if (finished) {
+                    index++
+                } else if (!retried) {
+                    // The links expired: find the video again and carry on from where the files end.
+                    retried = true
+                    choice = find(item) ?: return fail(item.id, "This video can't be downloaded right now.")
+                    streams = streamsOf(choice.choice)
+                } else {
+                    return fail(item.id, "The download stopped. Try again.")
+                }
+            }
+            val audioIndex = streams.indexOfFirst { it.kind == StreamKind.AUDIO }.takeIf { it >= 0 } ?: 0
+            val videoFile = files.filterIndexed { i, _ -> i != audioIndex }.firstOrNull()
+            edit(item.id) {
+                it.copy(state = DownloadState.Done, videoFile = videoFile, audioFile = files[audioIndex], bytesDone = it.bytesTotal.takeIf { t -> t > 0 } ?: it.bytesDone)
+            }
+            live.value = live.value - item.id
+        } catch (e: CancellationException) {
+            // Paused or removed; what is on disk stays for picking up later.
+            throw e
+        } catch (e: Exception) {
+            fail(item.id, "The download stopped. Try again.")
+        }
+    }
+
+    private suspend fun find(item: DownloadItem): Resolution.Playable? {
+        val asked = wish().let { if (item.maxHeight > 0) it.copy(maxHeight = item.maxHeight) else it }
+        return resolve(item.id, asked, item.audioOnly) as? Resolution.Playable
+    }
+
+    /** Downloads the rest of [stream] into [file], piece by piece. False when its link stopped working. */
+    private suspend fun fetch(id: String, stream: Stream, file: String, all: List<Stream>, files: List<String>, userAgent: String): Boolean {
+        val url = (stream.link as? StreamLink.Plain)?.url ?: return false
+        val size = stream.sizeBytes
+        var at = sizeOf(file)
+        if (size != null && at >= size) return true
+        while (size == null || at < size) {
+            val end = size?.let { minOf(at + PIECE_BYTES, it) - 1 }
+            val response = http.client.get(url) {
+                header(HttpHeaders.UserAgent, userAgent)
+                header(HttpHeaders.Range, "bytes=$at-${end ?: ""}")
+            }
+            if (response.status == HttpStatusCode.Forbidden || response.status == HttpStatusCode.Gone) return false
+            if (!response.status.isSuccess()) throw IllegalStateException("HTTP ${response.status.value}")
+            val bytes = response.bodyAsBytes()
+            if (bytes.isEmpty()) break
+            SystemFileSystem.sink(Path(file), append = true).buffered().use { it.write(bytes) }
+            at += bytes.size
+            val done = all.indices.sumOf { i -> if (files[i] == file) at else sizeOf(files[i]) }
+            live.value = live.value + (id to done)
+            if (++pieces % SAVE_EVERY == 0) edit(id) { it.copy(bytesDone = done) }
+            if (size == null) break
+        }
+        edit(id) { it.copy(bytesDone = all.indices.sumOf { i -> sizeOf(files[i]) }) }
+        return true
+    }
+
+    private var pieces = 0
+
+    private fun streamsOf(choice: FormatChoice): List<Stream> = when (choice) {
+        is FormatChoice.Separate -> listOf(choice.video, choice.audio)
+        is FormatChoice.Combined -> listOf(choice.stream)
+        is FormatChoice.AudioOnly -> listOf(choice.audio)
+    }
+
+    private fun fileFor(id: String, stream: Stream) = "$folder/$id.${stream.itag}.${stream.container}"
+
+    private fun fail(id: String, problem: String) {
+        edit(id) { it.copy(state = DownloadState.Failed, problem = problem) }
+    }
+
+    private fun edit(id: String, change: (DownloadItem) -> DownloadItem) =
+        kept.change { list -> list.map { if (it.id == id) change(it) else it } }
+
+    private fun deleteFiles(item: DownloadItem) {
+        val prefix = "${item.id}."
+        SystemFileSystem.list(Path(folder)).filter { it.name.startsWith(prefix) }.forEach { SystemFileSystem.delete(it, mustExist = false) }
+    }
+
+    private fun exists(file: String) = SystemFileSystem.exists(Path(file))
+
+    private fun sizeOf(file: String): Long = SystemFileSystem.metadataOrNull(Path(file))?.size ?: 0
+
+    private companion object {
+        const val KEY = "downloads"
+
+        /** Bounded pieces are served at full speed, where one open-ended request is paced. */
+        const val PIECE_BYTES = 4L * 1024 * 1024
+
+        /** How often the bytes so far are kept, in pieces; the rest of the time only [progress] moves. */
+        const val SAVE_EVERY = 8
+    }
+}

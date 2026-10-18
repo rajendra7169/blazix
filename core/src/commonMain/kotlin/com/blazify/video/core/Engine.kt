@@ -5,6 +5,7 @@ import com.blazify.video.core.account.AccountInfo
 import com.blazify.video.core.account.AccountStore
 import com.blazify.video.core.account.Accounts
 import com.blazify.video.core.browse.CaptionService
+import com.blazify.video.core.download.Downloads
 import com.blazify.video.core.browse.Channels
 import com.blazify.video.core.browse.Comments
 import com.blazify.video.core.browse.Community
@@ -28,6 +29,9 @@ import com.blazify.video.core.service.StreamResolver
 import com.blazify.video.core.service.Visitor
 import com.blazify.video.core.service.WebApi
 import com.blazify.video.core.video.PlaybackWish
+import com.russhwolf.settings.Settings
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 
 /**
  * The one object an app needs. It sets the engine up once, shares its
@@ -73,6 +77,13 @@ class Engine internal constructor(private val http: Http, private val account: A
         visitor.id()
     }
 
+    /**
+     * The downloads, kept in [folder], a directory inside the app. [wish]
+     * says what this device plays, the same as for playing. Make one per app.
+     */
+    fun downloads(folder: String, wish: () -> PlaybackWish): Downloads =
+        Downloads(Settings(), folder, http, { id, asked, audioOnly -> resolve(id, asked, audioOnly) }, wish, ::nowMillis)
+
     /** Whether someone is signed in right now. */
     val signedIn: Boolean get() = account?.current != null
 
@@ -105,3 +116,6 @@ class Engine internal constructor(private val http: Http, private val account: A
         http.close()
     }
 }
+
+@OptIn(ExperimentalTime::class)
+private fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()

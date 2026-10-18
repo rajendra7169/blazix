@@ -31,6 +31,7 @@ kotlin {
             implementation(libs.ktor.client.encoding)
             implementation(libs.ktor.serialization.json)
             implementation(libs.quickjs)
+            implementation(libs.kotlinx.io)
             implementation(libs.material.color)
             api(libs.settings)
             implementation(libs.settings.no.arg)
