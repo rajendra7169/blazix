@@ -102,7 +102,8 @@ fun FeedRowView(row: FeedRow, onOpen: (Item) -> Unit, modifier: Modifier = Modif
         is FeedRow.One -> when (val item = row.item) {
             is Item.Video ->
                 if (Blazix.appearance.cards == CardLayout.Large) {
-                    VideoCard(item, { onOpen(item) }, modifier.bleed(Gutter), edgeToEdge = true)
+                    // The bleed comes first, so the rise-in layer outside it is as wide as the screen.
+                    VideoCard(item, { onOpen(item) }, Modifier.bleed(Gutter).then(modifier), edgeToEdge = true)
                 } else {
                     VideoRow(item, { onOpen(item) }, modifier)
                 }
@@ -134,7 +135,7 @@ private const val RISING_ROWS = 6
 @Composable
 fun ShortsStrip(videos: List<Item.Video>, onOpen: (Item) -> Unit, modifier: Modifier = Modifier) {
     // The strip scrolls from edge to edge, while its first tile keeps the page's margin.
-    Column(modifier.bleed(Gutter), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.bleed(Gutter).then(modifier), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.padding(horizontal = Gutter), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(BlazixIcons.Shorts, null, tint = Blazix.colors.accent, modifier = Modifier.size(20.dp))
             Text("Shorts", style = Blazix.type.title)
