@@ -231,6 +231,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         asked = (ready.id, 0, loop)
         id = ready.id
         nowPlaying = playable
+        streaming = playable.choice
         title = playable.info.title
         channelName = playable.info.channelName
         duration = Double(playable.info.lengthSeconds)
@@ -284,6 +285,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         qualityPicked = false
         live = false
         nowPlaying = nil
+        streaming = nil
 
         // Downloaded videos play from the phone, with no connection.
         if let local = downloads?.local(id: id) {
@@ -323,6 +325,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         }
         guard "\(playable.info.id)" == id else { return }
         resolving = false
+        streaming = choice
         player.replaceCurrentItem(with: item)
         player.volume = gain(playable.info.loudnessDb)
         if seconds > 0 { _ = await player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600)) }
@@ -447,6 +450,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         id = nil
         title = nil
         nowPlaying = nil
+        streaming = nil
         asked = nil
         playing = false
         loading = false
@@ -615,6 +619,85 @@ final class PlaybackModel: NSObject, ObservableObject {
         ]
         guard let picture = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
         return UIImage(cgImage: picture)
+    }
+
+    // MARK: Stats for nerds
+
+    /// The streams playing now, for Stats for nerds: nil for a download or a broadcast.
+    private var streaming: FormatChoice?
+
+    /// How the video playing is played, for the curious, as named lines: shown under Stats for nerds.
+    /// Empty when nothing is playing.
+    func stats() -> [(name: String, value: String)] {
+        guard let id else { return [] }
+        var lines: [(name: String, value: String)] = [("Video", id)]
+        let playable = nowPlaying.flatMap { "\($0.info.id)" == id ? $0 : nil }
+        if let playable {
+            lines.append(("Found through", playable.door.key + (playable.wholeFile ? "" : ", links that stop partway")))
+        } else if downloads?.local(id: id) != nil {
+            lines.append(("Playing from", "This device"))
+        }
+        let choice = playable == nil ? nil : streaming
+        let item = player.currentItem
+        let picture = (choice as? FormatChoiceSeparate)?.video ?? (choice as? FormatChoiceCombined)?.stream
+        let size = item?.presentationSize ?? .zero
+        if size.width > 0 || picture != nil {
+            let shown: String? = size.width > 0
+                ? "\(Int(size.width))×\(Int(size.height))"
+                : Self.positive(picture?.width).flatMap { wide in Self.positive(picture?.height).map { "\(wide)×\($0)" } }
+            let parts: [String?] = [
+                shown,
+                Self.positive(picture?.fps).map { "\($0) fps" },
+                picture?.codecs.first,
+                Self.positive(picture?.bitrate).map { Self.rateText(Int64($0)) },
+                picture.map { "itag \($0.itag)" },
+            ]
+            lines.append(("Picture", parts.compactMap { $0 }.joined(separator: " · ")))
+        }
+        // A file with the picture and sound in one names the sound's codec second.
+        let sound = (choice as? FormatChoiceSeparate)?.audio ?? (choice as? FormatChoiceAudioOnly)?.audio
+        if let heard = sound ?? (choice as? FormatChoiceCombined)?.stream {
+            let parts: [String?] = [
+                sound == nil ? heard.codecs.dropFirst().first : heard.codecs.first,
+                Self.positive(heard.audioSampleRate).map { "\(Float($0) / 1000) kHz" },
+                Self.positive(heard.audioChannels).map { $0 == 1 ? "mono" : $0 == 2 ? "stereo" : "\($0) channels" },
+                Self.positive(sound?.bitrate).map { Self.rateText(Int64($0)) },
+                sound.map { "itag \($0.itag)" },
+                sound?.audioTrack?.name,
+            ]
+            lines.append(("Sound", parts.compactMap { $0 }.joined(separator: " · ")))
+        }
+        let now = player.currentTime().seconds
+        let ahead = now.isFinite
+            ? (item?.loadedTimeRanges ?? []).map(\.timeRangeValue)
+                .first { $0.start.seconds <= now + 0.5 && $0.end.seconds >= now }
+                .map { $0.end.seconds - now } ?? 0
+            : 0
+        lines.append(("Buffered ahead", String(format: "%.1f s", max(ahead, 0))))
+        // The player's own log of what it fetched, which it may not keep for a picture and sound
+        // joined here: these two show when it has them.
+        let events = item?.accessLog()?.events ?? []
+        if !events.isEmpty {
+            lines.append(("Dropped frames", "\(events.reduce(0) { $0 + max($1.numberOfDroppedVideoFrames, 0) })"))
+        }
+        if let observed = events.last?.observedBitrate, observed > 0 {
+            lines.append(("Connection", Self.rateText(Int64(observed))))
+        }
+        if preferences?.current.evenVolume ?? true {
+            lines.append(("Even volume", "\(Int((player.volume * 100).rounded()))%"))
+        }
+        return lines
+    }
+
+    /// A number the service may leave out or give as 0, when it is there.
+    private static func positive(_ number: KotlinInt?) -> Int? {
+        guard let value = number?.intValue, value > 0 else { return nil }
+        return value
+    }
+
+    /// 2400000 bits a second as "2.4 Mbps".
+    private static func rateText(_ bitsPerSecond: Int64) -> String {
+        bitsPerSecond >= 1_000_000 ? String(format: "%.1f Mbps", Double(bitsPerSecond) / 1_000_000) : "\(bitsPerSecond / 1000) kbps"
     }
 
     // MARK: Making player items

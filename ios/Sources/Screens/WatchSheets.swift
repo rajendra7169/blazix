@@ -454,7 +454,7 @@ struct PlayerSettingsSheet: View {
     @Environment(\.colors) private var colors
     @Environment(\.dismiss) private var dismiss
 
-    private enum Page { case main, quality, speed, captions, sleep }
+    private enum Page { case main, quality, speed, captions, sleep, stats }
     @State private var page: Page = .main
     /// The video's own caption tracks, written ones first, for choosing a language.
     @State private var tracks: [CaptionTrack] = []
@@ -479,6 +479,7 @@ struct PlayerSettingsSheet: View {
                     ToggleRow(title: "Autoplay", help: "Play the next video when this one ends", isOn: Binding(get: { prefs.current.autoplay }, set: { on in
                         prefs.update { $0.with(autoplay: on) }
                     }))
+                    choiceRow("Stats for nerds", "") { page = .stats }
                 case .quality:
                     header("Quality")
                     pick("Auto", help: "Follows your settings for Wi-Fi and mobile data", chosen: !playback.qualityPicked) { playback.setQuality(nil) }
@@ -512,6 +513,35 @@ struct PlayerSettingsSheet: View {
                     header("Sleep timer")
                     ForEach(Array(timers.enumerated()), id: \.offset) { _, timer in
                         pick(timer.label, help: nil, chosen: sheet.sleep == timer) { sheet.startSleep(timer) }
+                    }
+                case .stats:
+                    header("Stats for nerds")
+                    // Read again every second while shown, so the buffer and the connection move.
+                    TimelineView(.periodic(from: Date(), by: 1)) { _ in
+                        let lines = playback.stats()
+                        VStack(alignment: .leading, spacing: 0) {
+                            if lines.isEmpty {
+                                Text("Nothing is playing.")
+                                    .font(TextStyle.caption)
+                                    .foregroundStyle(colors.muted)
+                                    .padding(.horizontal, 20)
+                                    .padding(.vertical, 8)
+                            }
+                            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                    Text(line.name)
+                                        .font(TextStyle.caption)
+                                        .foregroundStyle(colors.muted)
+                                        .frame(width: 118, alignment: .leading)
+                                    Text(line.value)
+                                        .font(TextStyle.body)
+                                        .foregroundStyle(colors.text)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .padding(.horizontal, 20)
+                                .padding(.vertical, 7)
+                            }
+                        }
                     }
                 }
             }
