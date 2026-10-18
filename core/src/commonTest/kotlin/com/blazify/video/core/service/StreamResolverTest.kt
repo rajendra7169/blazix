@@ -46,7 +46,12 @@ class StreamResolverTest {
     private fun refused(reason: String) = """{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"$reason"}}"""
 
     /** Which answer each door gets, by client name, and whether media links answer past the start. */
-    private class Service(val answers: Map<String, String>, val wholeFiles: Boolean = true) {
+    private class Service(
+        val answers: Map<String, String>,
+        val wholeFiles: Boolean = true,
+        /** Answers for requests made as the second visitor, when the first one is distrusted. */
+        val secondVisitorAnswers: Map<String, String>? = null,
+    ) {
         val timestampsSent = mutableMapOf<String, Boolean>()
         val visitorsSent = mutableMapOf<String, String?>()
         var visitorFetches = 0
@@ -65,12 +70,14 @@ class StreamResolverTest {
                 val client = Regex("\"clientName\":\"([A-Z-]+)\"").find(body)!!.groupValues[1]
                 service.timestampsSent[client] = "signatureTimestamp" in body
                 service.visitorsSent[client] = request.headers["X-Goog-Visitor-Id"]
-                val answer = service.answers[client] ?: return respondError(HttpStatusCode.InternalServerError)
+                val asSecond = request.headers["X-Goog-Visitor-Id"] == "visitor-2"
+                val answers = service.secondVisitorAnswers.takeIf { asSecond } ?: service.answers
+                val answer = answers[client] ?: return respondError(HttpStatusCode.InternalServerError)
                 respond(answer, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
             }
             path == "/youtubei/v1/visitor_id" -> {
                 service.visitorFetches++
-                respond("""{"responseContext":{"visitorData":"visitor-1"}}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                respond("""{"responseContext":{"visitorData":"visitor-${service.visitorFetches}"}}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
             }
             path == "/iframe_api" -> respond("""'https:\/\/www.youtube.com\/s\/player\/1a2b3c4d\/x'""")
             path.endsWith("/base.js") -> respond("""var p={signatureTimestamp:20727};""")
@@ -137,6 +144,22 @@ class StreamResolverTest {
         val service = Service(mapOf("FIRST" to refused("no"), "SECOND" to refused("no")))
         resolver(service, listOf(door("first"), door("second"))).resolve(id, PlaybackWish())
         assertEquals(mapOf<String, String?>("FIRST" to "visitor-1", "SECOND" to "visitor-1"), service.visitorsSent)
+        assertEquals(1, service.visitorFetches)
+    }
+
+    @Test
+    fun aDistrustedVisitorIsReplacedOnce() = test {
+        val bot = refused("Sign in to confirm you’re not a bot")
+        val service = Service(mapOf("FIRST" to bot), secondVisitorAnswers = mapOf("FIRST" to playable))
+        val result = assertIs<Resolution.Playable>(resolver(service, listOf(door("first"))).resolve(id, PlaybackWish()))
+        assertEquals("first", result.door.key)
+        assertEquals(2, service.visitorFetches)
+    }
+
+    @Test
+    fun aRefusalThatIsNotTheBotCheckIsNotRetried() = test {
+        val service = Service(mapOf("FIRST" to refused("Private video")))
+        assertIs<Resolution.Refused>(resolver(service, listOf(door("first"))).resolve(id, PlaybackWish()))
         assertEquals(1, service.visitorFetches)
     }
 

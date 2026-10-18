@@ -52,6 +52,17 @@ class StreamResolver(
 ) {
 
     suspend fun resolve(id: VideoId, wish: PlaybackWish, audioOnly: Boolean = false): Resolution {
+        val first = resolveOnce(id, wish, audioOnly)
+        if (first is Resolution.Playable && first.wholeFile) return first
+        // A visitor id the service has started to distrust gets every door the
+        // bot check. A fresh one usually doesn't, so it is worth one more round.
+        if (first.attempts.none { BOT_CHECK in it.outcome }) return first
+        visitor.forget()
+        val second = resolveOnce(id, wish, audioOnly)
+        return if (second is Resolution.Playable || first !is Resolution.Playable) second else first
+    }
+
+    private suspend fun resolveOnce(id: VideoId, wish: PlaybackWish, audioOnly: Boolean): Resolution {
         val attempts = mutableListOf<DoorAttempt>()
         val refusals = mutableListOf<String>()
         var answered = 0
@@ -117,6 +128,11 @@ class StreamResolver(
             return Resolution.Refused(reason, attempts)
         }
         return Resolution.NothingWorked(attempts)
+    }
+
+    private companion object {
+        /** What the service says when it suspects the visitor, in every door's refusal. */
+        const val BOT_CHECK = "not a bot"
     }
 }
 
