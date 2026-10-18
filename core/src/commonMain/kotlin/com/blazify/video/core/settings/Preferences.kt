@@ -56,6 +56,10 @@ data class Preferences(
     val shortsInFeeds: Boolean = true,
     val previews: Boolean = true,
     val previewsOnMobile: Boolean = false,
+    /** Words and names whose videos, channels and playlists never show. */
+    val blockedWords: List<String> = emptyList(),
+    /** Leave out videos only a channel's paying members can watch. */
+    val hideMembersOnly: Boolean = true,
     // Help from the community
     val skipSponsors: Boolean = true,
     val sponsorCategories: List<String> = listOf("sponsor", "selfpromo", "interaction"),

@@ -9,6 +9,7 @@ struct SettingsView: View {
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
     @State private var clearing: String?
+    @State private var blocking = false
 
     private let qualities: [(Quality, String)] = [
         (Quality.automatic, "Auto"), (Quality.p2160, "2160p"), (Quality.p1440, "1440p"), (Quality.p1080, "1080p"),
@@ -41,6 +42,16 @@ struct SettingsView: View {
                 toggle("Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only", current.shortsInFeeds) { on in prefs.update { $0.with(shortsInFeeds: on) } }
                 toggle("Previews", "Play a video silently in the feed when it stops scrolling", current.previews) { on in prefs.update { $0.with(previews: on) } }
                 toggle("Previews on mobile data", "Off saves data", current.previewsOnMobile) { on in prefs.update { $0.with(previewsOnMobile: on) } }
+                toggle("Hide members-only videos", "Leave out videos only a channel's paying members can watch", current.hideMembersOnly) { on in prefs.update { $0.with(hideMembersOnly: on) } }
+                Button { blocking = true } label: {
+                    HStack {
+                        Text("Blocked words").foregroundStyle(colors.text)
+                        Spacer()
+                        Text(current.blockedWords.isEmpty ? "None" : current.blockedWords.joined(separator: ", "))
+                            .foregroundStyle(colors.muted)
+                            .lineLimit(1)
+                    }
+                }
             }
             Section("Help from the community") {
                 toggle("Skip sponsors", "Jump over sponsored parts that other viewers marked", current.skipSponsors) { on in prefs.update { $0.with(skipSponsors: on) } }
@@ -66,6 +77,7 @@ struct SettingsView: View {
         .tint(colors.accent)
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $blocking) { BlockedWordsSheet() }
         .alert(clearing == "history" ? "Clear history?" : "Clear searches?", isPresented: Binding(get: { clearing != nil }, set: { if !$0 { clearing = nil } })) {
             Button("Clear", role: .destructive) {
                 if clearing == "history" { library.store.clearHistory() } else { library.store.clearSearches() }
@@ -89,5 +101,54 @@ struct SettingsView: View {
             ForEach(options, id: \.0) { option in Text(option.1).tag(option.0) }
         }
         .foregroundStyle(colors.text)
+    }
+}
+
+/// Words and names whose videos, channels and playlists never show: typed in
+/// and added, swiped away again. Every feed follows at once.
+private struct BlockedWordsSheet: View {
+    @EnvironmentObject private var prefs: PreferencesModel
+    @Environment(\.colors) private var colors
+    @State private var typed = ""
+
+    var body: some View {
+        let words = prefs.current.blockedWords
+        NavigationStack {
+            List {
+                Section {
+                    HStack {
+                        TextField("A word or a channel's name", text: $typed)
+                            .submitLabel(.done)
+                            .onSubmit(add)
+                        Button("Add", action: add)
+                            .disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                } footer: {
+                    Text("Videos, channels and playlists with these in their name never show. Swipe one away to take it off.")
+                }
+                Section {
+                    ForEach(words, id: \.self) { word in Text(word).foregroundStyle(colors.text) }
+                        .onDelete { offsets in
+                            let remaining = words.enumerated().filter { !offsets.contains($0.offset) }.map { $0.element }
+                            prefs.update { $0.with(blockedWords: remaining) }
+                        }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(colors.ground)
+            .tint(colors.accent)
+            .navigationTitle("Blocked words")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func add() {
+        let word = typed.trimmingCharacters(in: .whitespaces)
+        let words = prefs.current.blockedWords
+        if !word.isEmpty, !words.contains(where: { $0.caseInsensitiveCompare(word) == .orderedSame }) {
+            prefs.update { $0.with(blockedWords: words + [word]) }
+        }
+        typed = ""
     }
 }

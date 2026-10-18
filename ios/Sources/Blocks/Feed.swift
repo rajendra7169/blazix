@@ -67,12 +67,14 @@ func feedRows(_ items: [any Item], layout: CardLayout) -> [FeedRow] {
 struct FeedView: View {
     @Environment(\.appearance) private var appearance
     @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var prefs: PreferencesModel
     let items: [any Item]
     var startIndex = 0
 
     var body: some View {
         let layout = appearance.cards
-        let rows = feedRows(items.filter { !library.state.hides($0) }, layout: layout)
+        let rules = prefs.current.feedRules()
+        let rows = feedRows(items.filter { !library.state.hides($0, rules: rules) }, layout: layout)
         LazyVStack(alignment: .leading, spacing: layout == CardLayout.large ? 22 : 14) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 FeedRowView(row: row).riseIn(min(startIndex + index, 6))
@@ -208,12 +210,14 @@ struct ShelfHeader: View {
 /// Shelves on a feed: each one's header with "See all" when there is more, and its first items in the chosen layout.
 struct ShelvesView: View {
     @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var prefs: PreferencesModel
     @Environment(\.appearance) private var appearance
     @Environment(\.open) private var open
     let shelves: [HomeShelf]
 
     var body: some View {
         let shown = appearance.cards == CardLayout.large ? 2 : 4
+        let rules = prefs.current.feedRules()
         // The rows go straight into the feed, each with an id, so the feed knows which one is in the middle.
         ForEach(Array(shelves.enumerated()), id: \.offset) { index, shelf in
             ShelfHeader(
@@ -223,7 +227,7 @@ struct ShelvesView: View {
             )
             .padding(.top, 8)
             .id("h:\(index)")
-            ForEach(feedRows(Array(shelf.items.filter { !library.state.hides($0) }.prefix(shown)), layout: appearance.cards)) { row in
+            ForEach(feedRows(Array(shelf.items.filter { !library.state.hides($0, rules: rules) }.prefix(shown)), layout: appearance.cards)) { row in
                 FeedRowView(row: row).id(index == 0 || !row.id.hasPrefix("v:") ? row.id : "\(row.id)#\(index)")
             }
         }
@@ -384,8 +388,10 @@ struct PreviewLayer: View {
 }
 
 extension LibraryState {
-    /// Whether a feed should leave `item` out, because the person hid it or its channel.
-    func hides(_ item: any Item) -> Bool {
+    /// Whether a feed should leave `item` out: the person hid it or its channel, or
+    /// the settings do, for a blocked word or a members-only video.
+    func hides(_ item: any Item, rules: FeedRules) -> Bool {
+        if !rules.allows(item: item) { return true }
         guard let video = item as? ItemVideo else { return false }
         return isHidden(id: "\(video.id)", channelId: video.channelId)
     }

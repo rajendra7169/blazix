@@ -28,9 +28,11 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.blazify.video.core.browse.Item
+import com.blazify.video.core.browse.feedRules
 import com.blazify.video.ui.blocks.BuildingBlocks
 import com.blazify.video.ui.blocks.ItemMenu
 import com.blazify.video.ui.blocks.LocalItemMenu
+import com.blazify.video.ui.blocks.feedRules
 import com.blazify.video.ui.blocks.hiddenChannels
 import com.blazify.video.ui.blocks.hiddenVideos
 import com.blazify.video.ui.looks.LookAndFeel
@@ -76,6 +78,8 @@ fun BlazixApp(
             hiddenVideos.value = library.hiddenVideos.toSet()
             hiddenChannels.value = library.hiddenChannels.toSet()
         }
+        val prefs = rememberPreferences()
+        LaunchedEffect(prefs.blockedWords, prefs.hideMembersOnly) { feedRules.value = prefs.feedRules() }
         var menu by remember { mutableStateOf<Item.Video?>(null) }
         // Signed in, the account's library joins the device's once each time the app opens.
         LaunchedEffect(services) { if (services.engine.signedIn) services.engine.syncAccount(services.library) }

@@ -3,14 +3,21 @@ package com.blazify.video.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -23,14 +30,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.blazify.video.core.settings.LeaveAction
 import com.blazify.video.core.settings.Preferences
 import com.blazify.video.core.settings.Quality
+import com.blazify.video.ui.blocks.Chip
 import com.blazify.video.ui.blocks.Choice
 import com.blazify.video.ui.blocks.ChoiceCards
 import com.blazify.video.ui.blocks.ConfirmDialog
+import com.blazify.video.ui.blocks.PrimaryButton
 import com.blazify.video.ui.blocks.ScreenHeader
 import com.blazify.video.ui.blocks.SectionHeader
 import com.blazify.video.ui.blocks.ToggleRow
@@ -56,6 +67,7 @@ fun SettingsScreen(navigator: Navigator) {
     val list = rememberKept("list") { LazyListState() }
     var picker by remember { mutableStateOf<Picker<*>?>(null) }
     var clearing by remember { mutableStateOf<String?>(null) }
+    var blocking by remember { mutableStateOf(false) }
     fun update(change: (Preferences) -> Preferences) = services.preferences.update(change)
 
     Column(Modifier.fillMaxSize()) {
@@ -98,6 +110,8 @@ fun SettingsScreen(navigator: Navigator) {
                     ToggleRow("Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only", prefs.shortsInFeeds, { on -> update { it.copy(shortsInFeeds = on) } })
                     ToggleRow("Previews", "Play a video silently in the feed when it stops scrolling", prefs.previews, { on -> update { it.copy(previews = on) } })
                     ToggleRow("Previews on mobile data", "Off saves data", prefs.previewsOnMobile, { on -> update { it.copy(previewsOnMobile = on) } })
+                    ToggleRow("Hide members-only videos", "Leave out videos only a channel's paying members can watch", prefs.hideMembersOnly, { on -> update { it.copy(hideMembersOnly = on) } })
+                    ValueRow("Blocked words", if (prefs.blockedWords.isEmpty()) "None" else prefs.blockedWords.joinToString()) { blocking = true }
                 }
             }
             item("community") { SectionHeader("Help from the community", Modifier.padding(top = 8.dp)) }
@@ -139,6 +153,7 @@ fun SettingsScreen(navigator: Navigator) {
     }
 
     picker?.let { open -> PickerSheet(open) { picker = null } }
+    if (blocking) BlockedWordsSheet(prefs.blockedWords, { words -> update { it.copy(blockedWords = words) } }, onClose = { blocking = false })
     clearing?.let { what ->
         ConfirmDialog(
             if (what == "history") "Clear history?" else "Clear searches?",
@@ -206,3 +221,47 @@ private val LEAVE = listOf(
     Choice(LeaveAction.Background, "Keep playing the sound", "With controls on the lock screen"),
     Choice(LeaveAction.Pause, "Pause", "Stop when you leave"),
 )
+
+/**
+ * Words and names whose videos, channels and playlists never show: typed in and
+ * added, tapped to take away again. Every feed follows at once.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun BlockedWordsSheet(words: List<String>, onChange: (List<String>) -> Unit, onClose: () -> Unit) {
+    val colors = Blazix.colors
+    var typed by remember { mutableStateOf("") }
+    fun add() {
+        val word = typed.trim()
+        if (word.isNotEmpty() && words.none { it.equals(word, ignoreCase = true) }) onChange(words + word)
+        typed = ""
+    }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("Blocked words", style = Blazix.type.heading)
+            Text("Videos, channels and playlists with these in their name never show. Tap one to take it away.", style = Blazix.type.caption)
+            Row(
+                Modifier.fillMaxWidth().height(52.dp).clip(BlazixShapes.pill).background(colors.raised).padding(start = 16.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) {
+                    if (typed.isEmpty()) Text("A word or a channel's name", style = Blazix.type.body.copy(color = colors.faint))
+                    BasicTextField(
+                        value = typed,
+                        onValueChange = { typed = it },
+                        singleLine = true,
+                        textStyle = Blazix.type.body,
+                        cursorBrush = SolidColor(colors.accent),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { add() }),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                PrimaryButton("Add", onClick = ::add)
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                words.forEach { word -> Chip("$word  ×", selected = true, onClick = { onChange(words - word) }) }
+            }
+        }
+    }
+}

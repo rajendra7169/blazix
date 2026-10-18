@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.blazify.video.core.browse.FeedRules
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.library.SavedVideo
 import com.blazify.video.ui.frame.Navigator
@@ -38,9 +39,13 @@ val LocalItemMenu = compositionLocalOf<((Item.Video) -> Unit)?> { null }
 internal val hiddenVideos = mutableStateOf(emptySet<String>())
 internal val hiddenChannels = mutableStateOf(emptySet<String>())
 
+/** What the settings leave out of feeds: blocked words and members-only videos. Kept in step by the app frame. */
+internal val feedRules = mutableStateOf(FeedRules())
+
 /** Whether a feed should leave [item] out. */
 internal fun isHidden(item: Item): Boolean =
-    item is Item.Video && (item.id.value in hiddenVideos.value || item.channelId?.let { it in hiddenChannels.value } == true)
+    (item is Item.Video && (item.id.value in hiddenVideos.value || item.channelId?.let { it in hiddenChannels.value } == true)) ||
+        !feedRules.value.allows(item)
 
 /**
  * What can be done with a video without opening it: play it next, save it,

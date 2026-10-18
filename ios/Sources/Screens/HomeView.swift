@@ -196,7 +196,7 @@ private struct OwnFeed: View {
 
     var body: some View {
         let items = (prefs.current.shortsInFeeds ? model.items : model.items.filter { !(($0 as? ItemVideo)?.isShort ?? false) })
-            .filter { !library.state.hides($0) }
+            .filter { !library.state.hides($0, rules: prefs.current.feedRules()) }
         ForEach(feedRows(items, layout: appearance.cards)) { row in FeedRowView(row: row).id(row.id) }
         Group {
             if model.failed {
