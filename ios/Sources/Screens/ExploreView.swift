@@ -11,7 +11,7 @@ struct ExploreView: View {
     @Environment(\.colors) private var colors
     @State private var text = ""
     @State private var query: String?
-    @State private var filter = SearchFilter.all
+    @State private var options = SearchOptions(kind: .all, sort: .relevance, uploaded: .anyTime, length: .anyLength, features: [])
     @State private var suggestions: [String] = []
     @FocusState private var typing: Bool
     @StateObject private var voice = VoiceSearch()
@@ -63,7 +63,7 @@ struct ExploreView: View {
             } else if typing && text.trimmingCharacters(in: .whitespaces) != query {
                 suggestionList
             } else if let query {
-                ResultsView(query: query, filter: $filter).id("\(query)|\(filter.name)")
+                ResultsView(query: query, options: $options).id("\(query)|\(options)")
             } else {
                 BrowseView(recent: library.state.searches, pick: search)
             }
@@ -133,16 +133,18 @@ private let filters: [(SearchFilter, String)] = [
     (SearchFilter.playlists, "Playlists"),
 ]
 
-/// Search results, page after page, narrowed by the chips.
+/// Search results, page after page, narrowed by the chips and the filters sheet.
 private struct ResultsView: View {
-    @Binding var filter: SearchFilter
+    @Environment(\.colors) private var colors
+    @Binding var options: SearchOptions
     @StateObject private var results: PagedModel
+    @State private var narrowing = false
 
-    init(query: String, filter: Binding<SearchFilter>) {
-        _filter = filter
-        let kind = filter.wrappedValue
+    init(query: String, options: Binding<SearchOptions>) {
+        _options = options
+        let asked = options.wrappedValue
         _results = StateObject(wrappedValue: PagedModel(
-            first: { (try? await Services.engine.search.first(query: query, filter: kind)) ?? nil },
+            first: { (try? await Services.engine.search.first(query: query, options: asked)) ?? nil },
             more: { next in (try? await Services.engine.search.more(next: next)) ?? nil }
         ))
     }
@@ -152,21 +154,124 @@ private struct ResultsView: View {
             LazyVStack(alignment: .leading, spacing: 16) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
+                        let count = Int(options.narrowedBy)
+                        Button { narrowing = true } label: {
+                            HStack(spacing: 6) {
+                                SwiftUI.Image(systemName: "slider.horizontal.3").font(.system(size: 14, weight: .semibold))
+                                Text(count > 0 ? "Filters · \(count)" : "Filters").font(TextStyle.label)
+                            }
+                            .foregroundStyle(count > 0 ? colors.ground : colors.text)
+                            .padding(.horizontal, 14)
+                            .frame(height: 40)
+                            .background(count > 0 ? colors.text : colors.surface, in: Capsule())
+                            .overlay(Capsule().stroke(count > 0 ? colors.text : colors.line, lineWidth: 1))
+                        }
+                        .buttonStyle(PressStyle())
                         ForEach(filters, id: \.1) { kind, label in
-                            Chip(label: label, selected: filter == kind) { filter = kind }
+                            Chip(label: label, selected: options.kind == kind) { options = options.withKind(kind: kind) }
                         }
                     }
                 }
                 PagedFeed(model: results) {
-                    EmptyStateView(symbol: "magnifyingglass", title: "Nothing found", help: "Try other words, or fewer of them.")
+                    EmptyStateView(symbol: "magnifyingglass", title: "Nothing found", help: "Try other words, fewer of them, or fewer filters.")
                 }
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
         }
         .scrollDismissesKeyboard(.immediately)
+        .sheet(isPresented: $narrowing) { FiltersSheet(options: options) { options = $0 } }
     }
 }
+
+/// Narrows a search by order, how recent, how long and what the videos must
+/// have. The choices are tried out here and only searched for on Show results.
+private struct FiltersSheet: View {
+    @Environment(\.colors) private var colors
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: SearchOptions
+    let apply: (SearchOptions) -> Void
+
+    init(options: SearchOptions, apply: @escaping (SearchOptions) -> Void) {
+        _draft = State(initialValue: options)
+        self.apply = apply
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Filters").font(TextStyle.heading).foregroundStyle(colors.text)
+                section("Sort by") {
+                    ForEach(sorts, id: \.1) { each, label in Chip(label: label, selected: draft.sort == each) { draft = draft.withSort(sort: each) } }
+                }
+                section("Uploaded") {
+                    ForEach(uploaded, id: \.1) { each, label in Chip(label: label, selected: draft.uploaded == each) { draft = draft.withUploaded(uploaded: each) } }
+                }
+                section("Length") {
+                    ForEach(lengths, id: \.1) { each, label in Chip(label: label, selected: draft.length == each) { draft = draft.withLength(length: each) } }
+                }
+                section("Must have") {
+                    ForEach(features, id: \.1) { each, label in Chip(label: label, selected: draft.features.contains(each)) { draft = draft.toggling(feature: each) } }
+                }
+                HStack {
+                    Button("Reset") { draft = SearchOptions(kind: draft.kind, sort: .relevance, uploaded: .anyTime, length: .anyLength, features: []) }
+                        .font(TextStyle.label)
+                        .foregroundStyle(colors.text)
+                    Spacer()
+                    PrimaryButton(label: "Show results") {
+                        apply(draft)
+                        dismiss()
+                    }
+                }
+                .padding(.top, 6)
+            }
+            .padding(20)
+        }
+        .background(colors.surface)
+        .presentationDetents([.large])
+    }
+
+    @ViewBuilder private func section<Content: View>(_ title: String, @ViewBuilder chips: () -> Content) -> some View {
+        Text(title).font(TextStyle.title).foregroundStyle(colors.text)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) { chips() }
+        }
+    }
+}
+
+private let sorts: [(SearchSort, String)] = [
+    (SearchSort.relevance, "Relevance"),
+    (SearchSort.uploadDate, "Newest"),
+    (SearchSort.views, "Most viewed"),
+    (SearchSort.rating, "Top rated"),
+]
+
+private let uploaded: [(UploadedWithin, String)] = [
+    (UploadedWithin.anyTime, "Any time"),
+    (UploadedWithin.lastHour, "Last hour"),
+    (UploadedWithin.today, "Today"),
+    (UploadedWithin.thisWeek, "This week"),
+    (UploadedWithin.thisMonth, "This month"),
+    (UploadedWithin.thisYear, "This year"),
+]
+
+private let lengths: [(VideoLength, String)] = [
+    (VideoLength.anyLength, "Any length"),
+    (VideoLength.underFour, "Under 4 minutes"),
+    (VideoLength.fourToTwenty, "4 to 20 minutes"),
+    (VideoLength.overTwenty, "Over 20 minutes"),
+]
+
+private let features: [(SearchFeature, String)] = [
+    (SearchFeature.live, "Live"),
+    (SearchFeature.fourK, "4K"),
+    (SearchFeature.hd, "HD"),
+    (SearchFeature.subtitles, "Subtitles"),
+    (SearchFeature.creativeCommons, "Creative Commons"),
+    (SearchFeature.video360, "360°"),
+    (SearchFeature.hdr, "HDR"),
+    (SearchFeature.vr180, "VR180"),
+]
 
 /// Before searching: recent searches and the topic pages as tiles.
 private struct BrowseView: View {

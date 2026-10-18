@@ -3,6 +3,10 @@ package com.blazify.video.tools.probe
 import com.blazify.video.core.Engine
 import com.blazify.video.core.VideoId
 import com.blazify.video.core.browse.Item
+import com.blazify.video.core.browse.SearchFeature
+import com.blazify.video.core.browse.SearchOptions
+import com.blazify.video.core.browse.SearchSort
+import com.blazify.video.core.browse.VideoLength
 import com.blazify.video.core.browse.Topic
 import com.blazify.video.core.library.LibraryState
 import com.blazify.video.core.library.SavedChannel
@@ -33,7 +37,7 @@ import kotlin.system.exitProcess
  *
  *     ./gradlew :tools:probe:run --args="<video link or id> [--no-visitor]"
  *
- * With `search <words>` it shows the first two pages of a search instead, and
+ * With `search <words> [--newest] [--long] [--4k]` it shows the first two pages of a search instead, and
  * with `page <link>` the page under the player, and with `challenge` how long
  * the current player script takes to solve a throttling challenge. With
  * `through <door> <link>` it resolves the video through that door alone, the
@@ -50,7 +54,7 @@ import kotlin.system.exitProcess
  * now and shows which doors hand out its live stream.
  */
 fun main(args: Array<String>) = runBlocking {
-    if (args.firstOrNull() == "search") return@runBlocking search(args.drop(1).joinToString(" "))
+    if (args.firstOrNull() == "search") return@runBlocking search(args.drop(1).filterNot { it.startsWith("--") }.joinToString(" "), args.toList())
     if (args.firstOrNull() == "page") return@runBlocking page(args.getOrNull(1).orEmpty())
     if (args.firstOrNull() == "challenge") return@runBlocking challenge()
     if (args.firstOrNull() == "playlist") return@runBlocking playlist(args.getOrNull(1).orEmpty())
@@ -114,9 +118,15 @@ fun main(args: Array<String>) = runBlocking {
     http.close()
 }
 
-private suspend fun search(query: String) {
+private suspend fun search(query: String, flags: List<String> = emptyList()) {
     val engine = Engine()
-    var page = engine.search.first(query)
+    // --newest, --long and --4k narrow the search the way the filters sheet does.
+    val options = SearchOptions(
+        sort = if ("--newest" in flags) SearchSort.UploadDate else SearchSort.Relevance,
+        length = if ("--long" in flags) VideoLength.OverTwenty else VideoLength.AnyLength,
+        features = if ("--4k" in flags) setOf(SearchFeature.FourK) else emptySet(),
+    )
+    var page = engine.search.first(query, options)
     var number = 1
     while (page != null && number <= 2) {
         println("page $number: ${page.items.size} results")

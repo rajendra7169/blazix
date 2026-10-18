@@ -1,18 +1,23 @@
 package com.blazify.video.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,12 +25,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,12 +69,19 @@ import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import com.blazify.video.core.browse.Item
+import com.blazify.video.core.browse.SearchFeature
 import com.blazify.video.core.browse.SearchFilter
+import com.blazify.video.core.browse.SearchOptions
+import com.blazify.video.core.browse.SearchSort
 import com.blazify.video.core.browse.Topic
+import com.blazify.video.core.browse.UploadedWithin
+import com.blazify.video.core.browse.VideoLength
+import com.blazify.video.core.browse.toggling
 import com.blazify.video.ui.blocks.Chip
 import com.blazify.video.ui.blocks.EmptyState
 import com.blazify.video.ui.blocks.IconButton
 import com.blazify.video.ui.blocks.Load
+import com.blazify.video.ui.blocks.PrimaryButton
 import com.blazify.video.ui.blocks.SectionHeader
 import com.blazify.video.ui.blocks.bakedCorners
 import com.blazify.video.ui.blocks.bakesCorners
@@ -98,7 +115,7 @@ fun ExploreScreen(navigator: Navigator) {
     val keyboard = LocalSoftwareKeyboardController.current
     var text by rememberKept("text") { mutableStateOf("") }
     var query by rememberKept("query") { mutableStateOf<String?>(null) }
-    var filter by rememberKept("filter") { mutableStateOf(SearchFilter.All) }
+    var options by rememberKept("options") { mutableStateOf(SearchOptions()) }
     var typing by remember { mutableStateOf(false) }
 
     fun search(words: String) {
@@ -135,7 +152,7 @@ fun ExploreScreen(navigator: Navigator) {
         val shown = query
         when {
             typing && text.trim() != shown -> Suggestions(text, library.searches, ::search, onForget = services.library::forgetSearch)
-            shown != null -> Results(shown, filter, { filter = it }, navigator)
+            shown != null -> Results(shown, options, { options = it }, navigator)
             else -> Browse(library.searches, ::search, navigator)
         }
     }
@@ -217,28 +234,134 @@ private val FILTERS = listOf(
 )
 
 @Composable
-private fun Results(query: String, filter: SearchFilter, onFilter: (SearchFilter) -> Unit, navigator: Navigator) {
+private fun Results(query: String, options: SearchOptions, onOptions: (SearchOptions) -> Unit, navigator: Navigator) {
     val layout = Blazix.appearance.cards
     val prefs = rememberPreferences()
     val services = services
+    var narrowing by remember { mutableStateOf(false) }
     val results = rememberPaged(
         "results",
-        "$query|$filter",
-        first = { services.engine.search.first(query, filter) },
+        "$query|$options",
+        first = { services.engine.search.first(query, options) },
         more = { services.engine.search.more(it) },
     )
-    val list = rememberKept("results-list", query, filter) { LazyListState() }
+    val list = rememberKept("results-list", query, options) { LazyListState() }
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item("filters") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(FILTERS) { (each, label) -> Chip(label, filter == each, { onFilter(each) }) }
+                item("narrow") {
+                    val count = options.narrowedBy
+                    IconChip(BlazixIcons.Tune, if (count > 0) "Filters · $count" else "Filters", count > 0) { narrowing = true }
+                }
+                items(FILTERS) { (each, label) -> Chip(label, options.kind == each, { onOptions(options.copy(kind = each)) }) }
             }
         }
-        pagedFeed(results, layout, navigator::open, keyPrefix = "result:", withShorts = filter != SearchFilter.All || prefs.shortsInFeeds) {
-            EmptyState(BlazixIcons.Search, "Nothing found", "Try other words, or fewer of them.")
+        pagedFeed(results, layout, navigator::open, keyPrefix = "result:", withShorts = options.kind != SearchFilter.All || prefs.shortsInFeeds) {
+            EmptyState(BlazixIcons.Search, "Nothing found", "Try other words, fewer of them, or fewer filters.")
+        }
+    }
+    if (narrowing) FiltersSheet(options, onApply = { onOptions(it) }, onClose = { narrowing = false })
+}
+
+/** A chip with an icon before its words, such as the one that opens the filters. */
+@Composable
+private fun IconChip(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = Blazix.colors
+    Row(
+        Modifier
+            .height(40.dp)
+            .clip(BlazixShapes.pill)
+            .background(if (selected) colors.text else colors.surface)
+            .border(1.dp, if (selected) colors.text else colors.line, BlazixShapes.pill)
+            .clickable(onClick = onClick)
+            .padding(start = 12.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(icon, null, tint = if (selected) colors.ground else colors.text, modifier = Modifier.size(18.dp))
+        Text(label, style = Blazix.type.label.copy(color = if (selected) colors.ground else colors.text))
+    }
+}
+
+/**
+ * Narrows a search by order, how recent, how long and what the videos must
+ * have. The choices are tried out here and only searched for on Show results.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun FiltersSheet(options: SearchOptions, onApply: (SearchOptions) -> Unit, onClose: () -> Unit) {
+    var draft by remember { mutableStateOf(options) }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text("Filters", style = Blazix.type.heading)
+            Text("Sort by", style = Blazix.type.title)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SORTS.forEach { (each, label) -> Chip(label, draft.sort == each, { draft = draft.copy(sort = each) }) }
+            }
+            Text("Uploaded", style = Blazix.type.title)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                UPLOADED.forEach { (each, label) -> Chip(label, draft.uploaded == each, { draft = draft.copy(uploaded = each) }) }
+            }
+            Text("Length", style = Blazix.type.title)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LENGTHS.forEach { (each, label) -> Chip(label, draft.length == each, { draft = draft.copy(length = each) }) }
+            }
+            Text("Must have", style = Blazix.type.title)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FEATURES.forEach { (each, label) -> Chip(label, each in draft.features, { draft = draft.toggling(each) }) }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Reset",
+                    style = Blazix.type.label,
+                    modifier = Modifier.clip(BlazixShapes.pill).clickable { draft = SearchOptions(kind = draft.kind) }.padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+                Spacer(Modifier.weight(1f))
+                PrimaryButton("Show results", onClick = {
+                    onApply(draft)
+                    onClose()
+                })
+            }
         }
     }
 }
+
+private val SORTS = listOf(
+    SearchSort.Relevance to "Relevance",
+    SearchSort.UploadDate to "Newest",
+    SearchSort.Views to "Most viewed",
+    SearchSort.Rating to "Top rated",
+)
+
+private val UPLOADED = listOf(
+    UploadedWithin.AnyTime to "Any time",
+    UploadedWithin.LastHour to "Last hour",
+    UploadedWithin.Today to "Today",
+    UploadedWithin.ThisWeek to "This week",
+    UploadedWithin.ThisMonth to "This month",
+    UploadedWithin.ThisYear to "This year",
+)
+
+private val LENGTHS = listOf(
+    VideoLength.AnyLength to "Any length",
+    VideoLength.UnderFour to "Under 4 minutes",
+    VideoLength.FourToTwenty to "4 to 20 minutes",
+    VideoLength.OverTwenty to "Over 20 minutes",
+)
+
+private val FEATURES = listOf(
+    SearchFeature.Live to "Live",
+    SearchFeature.FourK to "4K",
+    SearchFeature.HD to "HD",
+    SearchFeature.Subtitles to "Subtitles",
+    SearchFeature.CreativeCommons to "Creative Commons",
+    SearchFeature.Video360 to "360°",
+    SearchFeature.HDR to "HDR",
+    SearchFeature.VR180 to "VR180",
+)
 
 /** Before searching: the topic pages as tiles, and the person's recent searches. */
 @Composable
