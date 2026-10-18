@@ -3,6 +3,10 @@ package com.blazify.video.tools.probe
 import com.blazify.video.core.Engine
 import com.blazify.video.core.VideoId
 import com.blazify.video.core.browse.Item
+import com.blazify.video.core.browse.Topic
+import com.blazify.video.core.library.LibraryState
+import com.blazify.video.core.library.SavedChannel
+import com.blazify.video.core.library.SavedVideo
 import com.blazify.video.core.net.Http
 import com.blazify.video.core.script.Challenges
 import com.blazify.video.core.script.ScriptRunner
@@ -36,7 +40,10 @@ import kotlin.system.exitProcess
  * way the app would. With `captions <link> [language]` it shows the caption
  * tracks and the first lines, translated when a language code is given. With
  * `channel <id>` it shows a channel's header, tabs, uploads and playlists, and
- * with `playlist <id>` a playlist's header and videos.
+ * with `playlist <id>` a playlist's header and videos. With `topics` it shows
+ * the shelves on every topic page, with `shorts <words>` a Shorts feed started
+ * from a search, with `suggest <words>` what people search for, and with
+ * `home [video id] [channel id]` Home as someone who watched and follows those.
  */
 fun main(args: Array<String>) = runBlocking {
     if (args.firstOrNull() == "search") return@runBlocking search(args.drop(1).joinToString(" "))
@@ -45,6 +52,10 @@ fun main(args: Array<String>) = runBlocking {
     if (args.firstOrNull() == "playlist") return@runBlocking playlist(args.getOrNull(1).orEmpty())
     if (args.firstOrNull() == "channel") return@runBlocking channel(args.getOrNull(1).orEmpty())
     if (args.firstOrNull() == "captions") return@runBlocking captions(args.getOrNull(1).orEmpty(), args.getOrNull(2))
+    if (args.firstOrNull() == "topics") return@runBlocking topics()
+    if (args.firstOrNull() == "shorts") return@runBlocking shorts(args.drop(1).joinToString(" "))
+    if (args.firstOrNull() == "suggest") return@runBlocking suggest(args.drop(1).joinToString(" "))
+    if (args.firstOrNull() == "home") return@runBlocking home(args.getOrNull(1), args.getOrNull(2))
     if (args.firstOrNull() == "through") return@runBlocking through(args.getOrNull(1).orEmpty(), args.getOrNull(2).orEmpty())
     val id = args.firstOrNull()?.let(VideoId::fromLink) ?: run {
         System.err.println("Give a video link or id.")
@@ -213,5 +224,45 @@ private suspend fun playlist(id: String) {
     println("videos: ${page.items.items.size}, more: ${page.items.next != null}")
     page.items.items.take(3).forEach { (it as? Item.Video)?.let { v -> println("  ${v.id} ${v.lengthSeconds}s ${v.title.take(50)} · ${v.viewsText}") } }
     page.items.next?.let { println("next page: ${engine.playlists.more(it)?.items?.size} videos") }
+    engine.close()
+}
+
+private suspend fun topics() {
+    val engine = Engine()
+    Topic.entries.forEach { topic ->
+        val shelves = engine.topics.get(topic)
+        println("${topic.title}: ${shelves?.size ?: "no answer"} shelves")
+        shelves.orEmpty().take(4).forEach { println("  ${it.title.take(40)} · ${it.items.size} items") }
+    }
+    engine.close()
+}
+
+private suspend fun shorts(query: String) {
+    val engine = Engine()
+    val seeds = engine.shorts.seeds(query.ifBlank { "shorts" })
+    println("seeds: ${seeds.size}")
+    val seed = seeds.firstOrNull() ?: return println("No short videos found.")
+    val first = engine.shorts.after(seed) ?: return println("No feed.")
+    println("after the seed: ${first.ids.size}, more: ${first.next != null}")
+    first.next?.let { println("next page: ${engine.shorts.more(it)?.ids?.size} more") }
+    engine.close()
+}
+
+private suspend fun suggest(typed: String) {
+    val engine = Engine()
+    println(engine.suggestions.of(typed))
+    engine.close()
+}
+
+private suspend fun home(videoId: String?, channelId: String?) {
+    val engine = Engine()
+    val library = LibraryState(
+        history = listOfNotNull(videoId?.let { SavedVideo(it, "the video given") }),
+        subscriptions = listOfNotNull(channelId?.let { SavedChannel(it, "the channel given") }),
+    )
+    val started = System.currentTimeMillis()
+    val shelves = engine.home.build(library)
+    println("${shelves.size} shelves in ${System.currentTimeMillis() - started} ms")
+    shelves.forEach { println("  ${it.reason} · ${it.title.take(40)} · ${it.items.size} items") }
     engine.close()
 }
