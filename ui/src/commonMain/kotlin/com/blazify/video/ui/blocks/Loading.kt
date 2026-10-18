@@ -1,0 +1,217 @@
+package com.blazify.video.ui.blocks
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.blazify.video.core.browse.Item
+import com.blazify.video.core.browse.Page
+import com.blazify.video.core.look.CardLayout
+import com.blazify.video.ui.frame.rememberKept
+import com.blazify.video.ui.theme.Blazix
+import com.blazify.video.ui.theme.BlazixShapes
+import kotlinx.coroutines.launch
+
+/** Where a load is: still going, done with a value, or failed. */
+sealed interface Load<out T> {
+    data object Loading : Load<Nothing>
+    data class Ready<T>(val value: T) : Load<T>
+    data object Failed : Load<Nothing>
+}
+
+/** Something fetched for a screen, which can be fetched again. */
+@Stable
+class Loader<T> internal constructor() {
+    var state: Load<T> by mutableStateOf(Load.Loading)
+        internal set
+    internal var attempt by mutableIntStateOf(0)
+    internal var finished = -1
+
+    fun retry() {
+        attempt++
+    }
+}
+
+/**
+ * Fetches with [fetch] for [key], and again on [Loader.retry]. The result is
+ * kept with the screen, so coming back to it doesn't fetch again. A null
+ * answer counts as a failure, which the screen shows with a way to retry.
+ */
+@Composable
+fun <T> rememberLoad(name: String, key: Any?, fetch: suspend () -> T?): Loader<T> {
+    val loader = rememberKept(name, key) { Loader<T>() }
+    LaunchedEffect(loader, loader.attempt) {
+        if (loader.finished == loader.attempt) return@LaunchedEffect
+        loader.state = Load.Loading
+        loader.state = fetch()?.let { Load.Ready(it) } ?: Load.Failed
+        loader.finished = loader.attempt
+    }
+    return loader
+}
+
+/** A list that loads one page at a time as the person scrolls. */
+@Stable
+class Paged internal constructor(private val first: suspend () -> Page?, private val more: suspend (String) -> Page?) {
+    var items: List<Item> by mutableStateOf(emptyList())
+        private set
+    var loading by mutableStateOf(true)
+        private set
+    var failed by mutableStateOf(false)
+        private set
+    private var next: String? = null
+    private var firstDone = false
+
+    val hasMore: Boolean get() = next != null
+
+    internal suspend fun start() {
+        if (firstDone) return
+        load { first() }
+        firstDone = true
+    }
+
+    /** Fetches the next page, unless one is already on its way or there is none. */
+    suspend fun loadMore() {
+        val key = next ?: return
+        if (loading) return
+        load { more(key) }
+    }
+
+    suspend fun retry() {
+        if (items.isEmpty()) {
+            firstDone = false
+            start()
+        } else {
+            loadMore()
+        }
+    }
+
+    // A load cut short, as when its screen is left, leaves no half state behind.
+    private suspend fun load(fetch: suspend () -> Page?) {
+        loading = true
+        failed = false
+        try {
+            val page = fetch()
+            if (page == null) {
+                failed = true
+            } else {
+                val known = items.map { it.key }.toSet()
+                items = items + page.items.filter { it.key !in known }
+                next = page.next
+            }
+        } finally {
+            loading = false
+        }
+    }
+}
+
+/** A paged list for [key], kept with the screen, starting at once. */
+@Composable
+fun rememberPaged(name: String, key: Any?, first: suspend () -> Page?, more: suspend (String) -> Page?): Paged {
+    val paged = rememberKept(name, key) { Paged(first, more) }
+    LaunchedEffect(paged) { paged.start() }
+    return paged
+}
+
+/**
+ * [paged]'s items as a feed, then a footer that fetches the next page whenever
+ * it comes into view, shows a shimmer while the first page loads, and offers a
+ * retry when a page fails. [empty] is shown when there turned out to be nothing.
+ */
+fun LazyListScope.pagedFeed(
+    paged: Paged,
+    layout: CardLayout,
+    onOpen: (Item) -> Unit,
+    keyPrefix: String = "",
+    empty: @Composable () -> Unit = {},
+) {
+    feed(paged.items, layout, onOpen, keyPrefix)
+    item(keyPrefix + "footer") {
+        val scope = rememberCoroutineScope()
+        LaunchedEffect(paged, paged.items.size, paged.hasMore) {
+            if (paged.hasMore && !paged.failed) paged.loadMore()
+        }
+        when {
+            paged.failed -> ProblemState(onRetry = { scope.launch { paged.retry() } })
+            paged.loading && paged.items.isEmpty() -> FeedSkeleton()
+            paged.loading || paged.hasMore -> Shimmer(Modifier.fillMaxWidth().height(6.dp).clip(BlazixShapes.pill))
+            paged.items.isEmpty() -> empty()
+        }
+    }
+}
+
+/** A shimmering stand-in for a feed while it loads, shaped like the cards that will arrive. */
+@Composable
+fun FeedSkeleton(modifier: Modifier = Modifier, count: Int = 3) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        repeat(count) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Shimmer(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(BlazixShapes.card))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Shimmer(Modifier.size(36.dp).clip(CircleShape))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Shimmer(Modifier.fillMaxWidth(0.85f).height(14.dp).clip(BlazixShapes.pill))
+                        Shimmer(Modifier.width(140.dp).height(12.dp).clip(BlazixShapes.pill))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A friendly empty screen: what would be here, and how it gets filled. */
+@Composable
+fun EmptyState(icon: ImageVector, title: String, help: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier.size(64.dp).clip(CircleShape).background(Blazix.colors.accent.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, tint = Blazix.colors.accent, modifier = Modifier.size(30.dp))
+        }
+        Text(title, style = Blazix.type.heading, textAlign = TextAlign.Center)
+        Text(help, style = Blazix.type.caption, textAlign = TextAlign.Center)
+        action?.let { Box(Modifier.padding(top = 6.dp)) { it() } }
+    }
+}
+
+/** Shown when something could not be loaded, with a way to try again. */
+@Composable
+fun ProblemState(onRetry: () -> Unit, modifier: Modifier = Modifier, message: String = "Couldn't load this. Check the connection and try again.") {
+    Column(
+        modifier.fillMaxWidth().padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text(message, style = Blazix.type.body, textAlign = TextAlign.Center)
+        PrimaryButton("Try again", onClick = onRetry)
+    }
+}
