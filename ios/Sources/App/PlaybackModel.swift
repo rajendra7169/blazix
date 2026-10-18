@@ -52,6 +52,12 @@ final class PlaybackModel: NSObject, ObservableObject {
     @Published private(set) var qualities: [Int] = []
     @Published private(set) var quality: Int?
     @Published private(set) var qualityPicked = false
+    /// The different sound tracks the video comes with, when there is more than one: a dubbed video's languages.
+    @Published private(set) var audioTracks: [AudioTrackInfo] = []
+    /// The id of the sound track playing.
+    @Published private(set) var audioTrack: String?
+    /// The sound track picked for the video playing, kept when the quality changes; a new video starts without one.
+    private var audioPicked: String?
     /// True for a broadcast that is live now, which has no end to show or seek to.
     @Published private(set) var live = false
     /// True while the app is in the background with the picture hidden, so only the sound plays.
@@ -238,6 +244,9 @@ final class PlaybackModel: NSObject, ObservableObject {
         qualities = FormatChoiceKt.qualitiesFor(streams: playable.info.streams, wish: baseWish).map { $0.intValue }
         quality = Self.height(of: playable.choice)
         qualityPicked = false
+        audioTracks = Self.tracks(of: playable.info)
+        audioTrack = Self.track(of: playable.choice)
+        audioPicked = nil
         live = false
         problem = nil
         ended = false
@@ -283,6 +292,9 @@ final class PlaybackModel: NSObject, ObservableObject {
         qualities = []
         quality = nil
         qualityPicked = false
+        audioTracks = []
+        audioTrack = nil
+        audioPicked = nil
         live = false
         nowPlaying = nil
         streaming = nil
@@ -304,6 +316,8 @@ final class PlaybackModel: NSObject, ObservableObject {
                 duration = Double(playable.info.lengthSeconds)
                 qualities = FormatChoiceKt.qualitiesFor(streams: playable.info.streams, wish: baseWish).map { $0.intValue }
                 quality = Self.height(of: playable.choice)
+                audioTracks = Self.tracks(of: playable.info)
+                audioTrack = Self.track(of: playable.choice)
                 await self.start(playable, playable.choice, at: start)
             } else if let broadcast = resolution as? ResolutionLive {
                 startLive(broadcast)
@@ -315,7 +329,8 @@ final class PlaybackModel: NSObject, ObservableObject {
         }
     }
 
-    private func start(_ playable: ResolutionPlayable, _ choice: FormatChoice, at seconds: Double) async {
+    /// Plays `choice` of what was found from `seconds`; or, when `play` is false, leaves it paused there.
+    private func start(_ playable: ResolutionPlayable, _ choice: FormatChoice, at seconds: Double, play: Bool = true) async {
         let wanted = "\(playable.info.id)"
         // An item prepared ahead for this video starts at once; otherwise one is made now.
         var made = prepared.firstIndex { $0.id == wanted }.map { prepared.remove(at: $0).item }
@@ -330,9 +345,14 @@ final class PlaybackModel: NSObject, ObservableObject {
         player.volume = gain(playable.info.loudnessDb)
         if seconds > 0 { _ = await player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600)) }
         player.isMuted = muted
-        // Play sets the rate to normal, so the speed is set after it.
-        player.play()
-        player.rate = speed
+        if play {
+            // Play sets the rate to normal, so the speed is set after it.
+            player.play()
+            player.rate = speed
+        } else {
+            player.pause()
+        }
+        readPlayer()
         updateNowPlaying()
     }
 
@@ -425,15 +445,56 @@ final class PlaybackModel: NSObject, ObservableObject {
 
     func setLooping(_ value: Bool) { loop = value }
 
-    /// Plays at `height` from now on, keeping its place; nil goes back to what the settings say.
+    /// Plays at `height` from now on, keeping its place and the sound track picked; nil goes back to what the settings say.
     func setQuality(_ height: Int?) {
         guard let playable = nowPlaying else { return }
-        let wish = height.map { baseWish.capped(height: Int32($0)) } ?? wishNow()
-        guard let choice = FormatChoiceKt.chooseFormats(streams: playable.info.streams, wish: wish, audioOnly: false) else { return }
-        let at = position
+        let wish = wishNow().preferringTrack(audioPicked)
+        guard let choice = FormatChoiceKt.chooseFormats(streams: playable.info.streams, wish: height.map { wish.capped(height: Int32($0)) } ?? wish, audioOnly: false) else { return }
         quality = Self.height(of: choice)
         qualityPicked = height != nil
-        Task { @MainActor in await start(playable, choice, at: at) }
+        audioTrack = Self.track(of: choice)
+        rechoose(playable, choice)
+    }
+
+    /// Plays the video's sound in the track `id` from now on, keeping its place and the quality picked:
+    /// a dubbed video in another language.
+    func setAudioTrack(_ id: String?) {
+        guard let playable = nowPlaying else { return }
+        audioPicked = id
+        guard let choice = FormatChoiceKt.chooseFormats(streams: playable.info.streams, wish: wishHere(), audioOnly: false) else { return }
+        quality = Self.height(of: choice)
+        audioTrack = Self.track(of: choice)
+        rechoose(playable, choice)
+    }
+
+    /// Plays other streams of the video playing, from where it is, playing on or staying paused as it was.
+    private func rechoose(_ playable: ResolutionPlayable, _ choice: FormatChoice) {
+        let at = position
+        let going = player.rate != 0
+        // An item made ahead for this video holds the streams first chosen, not these.
+        let video = "\(playable.info.id)"
+        prepared.removeAll { $0.id == video }
+        Task { @MainActor in await start(playable, choice, at: at, play: going) }
+    }
+
+    /// What to play the video playing at: the settings, with the quality and sound track picked for it.
+    private func wishHere() -> PlaybackWish {
+        let wish = wishNow().preferringTrack(audioPicked)
+        if qualityPicked, let quality { return wish.capped(height: Int32(quality)) }
+        return wish
+    }
+
+    /// The different sound tracks among the video's streams, when there is more than one.
+    private static func tracks(of info: VideoInfo) -> [AudioTrackInfo] {
+        var seen = Set<String>()
+        let all = info.streams.compactMap { $0.audioTrack }.filter { track in track.id.map { seen.insert($0).inserted } ?? false }
+        return all.count > 1 ? all : []
+    }
+
+    /// The id of the sound track `choice` plays.
+    private static func track(of choice: FormatChoice) -> String? {
+        let heard = (choice as? FormatChoiceSeparate)?.audio ?? (choice as? FormatChoiceAudioOnly)?.audio ?? (choice as? FormatChoiceCombined)?.stream
+        return heard?.audioTrack?.id
     }
 
     func retry() {
@@ -452,6 +513,9 @@ final class PlaybackModel: NSObject, ObservableObject {
         title = nil
         nowPlaying = nil
         streaming = nil
+        audioTracks = []
+        audioTrack = nil
+        audioPicked = nil
         asked = nil
         playing = false
         loading = false
@@ -744,6 +808,22 @@ final class PlaybackModel: NSObject, ObservableObject {
 
     private static func url(of link: StreamLink) -> URL? {
         (link as? StreamLinkPlain).flatMap { URL(string: $0.url) }
+    }
+}
+
+extension PlaybackWish {
+    /// This wish preferring the sound track `id`; nil leaves the usual track.
+    func preferringTrack(_ id: String?) -> PlaybackWish {
+        doCopy(
+            maxHeight: maxHeight,
+            videoCodecs: videoCodecs,
+            audioCodecs: audioCodecs,
+            allowHdr: allowHdr,
+            preferDrc: preferDrc,
+            audioTrackId: id,
+            originalAudio: originalAudio,
+            decodeLimits: decodeLimits
+        )
     }
 }
 

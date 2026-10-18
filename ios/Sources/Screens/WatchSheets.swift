@@ -445,8 +445,9 @@ struct DownloadSheet: View {
     }
 }
 
-/// The player's own settings for what is playing now: quality, speed, captions, repeat, the sleep
-/// timer and autoplay, laid out as on Android: rows that open their choices in place, with a way back.
+/// The player's own settings for what is playing now: quality, speed, captions, the sound's language,
+/// repeat, the sleep timer, autoplay and stats for nerds, laid out as on Android: rows that open their
+/// choices in place, with a way back.
 struct PlayerSettingsSheet: View {
     @EnvironmentObject private var playback: PlaybackModel
     @EnvironmentObject private var sheet: PlayerSheetModel
@@ -454,7 +455,7 @@ struct PlayerSettingsSheet: View {
     @Environment(\.colors) private var colors
     @Environment(\.dismiss) private var dismiss
 
-    private enum Page { case main, quality, speed, captions, sleep, stats }
+    private enum Page { case main, quality, speed, captions, audio, sleep, stats }
     @State private var page: Page = .main
     /// The video's own caption tracks, written ones first, for choosing a language.
     @State private var tracks: [CaptionTrack] = []
@@ -471,6 +472,10 @@ struct PlayerSettingsSheet: View {
                     choiceRow("Quality", playback.quality.map { playback.qualityPicked ? "\($0)p" : "Auto · \($0)p" } ?? "Auto") { page = .quality }
                     choiceRow("Speed", speedText(playback.speed)) { page = .speed }
                     choiceRow("Captions", !sheet.captions ? "Off" : tracks.first { $0.languageCode == language }?.name ?? "On") { page = .captions }
+                    // Dubbed videos come with their sound in more than one language.
+                    if playback.audioTracks.count > 1 {
+                        choiceRow("Audio", playback.audioTracks.first { $0.id == playback.audioTrack }?.name ?? "Auto") { page = .audio }
+                    }
                     ToggleRow(title: "Repeat", help: "Play this video again when it ends", isOn: Binding(get: { sheet.looping }, set: { on in
                         sheet.looping = on
                         playback.setLooping(on)
@@ -508,6 +513,11 @@ struct PlayerSettingsSheet: View {
                             sheet.captions = true
                             prefs.update { $0.with(captionLanguage: track.languageCode) }
                         }
+                    }
+                case .audio:
+                    header("Audio")
+                    ForEach(Array(playback.audioTracks.enumerated()), id: \.offset) { _, track in
+                        pick(track.name ?? track.id ?? "", help: nil, chosen: playback.audioTrack == track.id) { playback.setAudioTrack(track.id) }
                     }
                 case .sleep:
                     header("Sleep timer")
@@ -610,7 +620,6 @@ struct PlayerSettingsSheet: View {
         }
         .buttonStyle(.plain)
     }
-
 }
 
 /// What a height is called: 2160 as "4K", 1080 as "Full HD"; nothing below HD.
