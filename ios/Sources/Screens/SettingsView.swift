@@ -1,89 +1,119 @@
 import BlazixCore
 import SwiftUI
 
-/// Every setting, grouped by what it is about, each showing its current value.
-/// Changes are kept at once.
+/// A choice with several answers, picked in a sheet.
+private struct Picking: Identifiable {
+    struct Option: Identifiable {
+        let id: Int
+        let title: String
+        let help: String?
+        let chosen: Bool
+        let pick: () -> Void
+    }
+
+    let id = UUID()
+    let title: String
+    let options: [Option]
+
+    init<T: Hashable>(_ title: String, _ choices: [Choice<T>], _ selected: T, _ onPick: @escaping (T) -> Void) {
+        self.title = title
+        options = choices.enumerated().map { index, choice in
+            Option(id: index, title: choice.title, help: choice.help, chosen: choice.value == selected) { onPick(choice.value) }
+        }
+    }
+}
+
+/// Every setting, grouped by what it is about, each row saying what it does
+/// and showing its current value. Changes are kept at once.
 struct SettingsView: View {
     @EnvironmentObject private var prefs: PreferencesModel
     @EnvironmentObject private var library: LibraryModel
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
+    @State private var picking: Picking?
     @State private var clearing: String?
     @State private var blocking = false
 
-    private let qualities: [(Quality, String)] = [
-        (Quality.automatic, "Auto"), (Quality.p2160, "2160p"), (Quality.p1440, "1440p"), (Quality.p1080, "1080p"),
-        (Quality.p720, "720p"), (Quality.p480, "480p"), (Quality.p360, "360p"),
-    ]
-    private let miniPlayers: [(MiniPlayer, String)] = [(MiniPlayer.floating, "Floating"), (MiniPlayer.docked, "Above the tabs")]
-    private let breaks: [(Int32, String)] = [(0, "Off"), (15, "Every 15 minutes"), (30, "Every 30 minutes"), (45, "Every 45 minutes"), (60, "Every hour"), (90, "Every 90 minutes"), (120, "Every 2 hours")]
-    private let leaving: [(LeaveAction, String)] = [
-        (LeaveAction.popup, "Picture in picture"),
-        (LeaveAction.pictureinpicture, "Picture in picture"),
-        (LeaveAction.background, "Keep playing the sound"),
-        (LeaveAction.pause, "Pause"),
-    ]
-
     var body: some View {
         let current = prefs.current
+        // iPhone floats videos over other apps in the system's own window, so the popup is picture in picture here.
+        let leaving = current.onLeave == LeaveAction.popup ? LeaveAction.pictureinpicture : current.onLeave
         VStack(spacing: 0) {
-        ScreenHeader("Settings")
-        List {
-            Section("Playing") {
-                toggle("Autoplay", "Play the next video when one ends", current.autoplay) { on in prefs.update { $0.with(autoplay: on) } }
-                picker("Quality on Wi-Fi", qualities, current.qualityOnWifi) { q in prefs.update { $0.with(qualityOnWifi: q) } }
-                picker("Quality on mobile data", qualities, current.qualityOnMobile) { q in prefs.update { $0.with(qualityOnMobile: q) } }
-                picker("Mini player", miniPlayers, current.miniPlayer) { m in prefs.update { $0.with(miniPlayer: m) } }
-                picker("Speed", [Float(0.25), 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map { ($0, speedText($0)) }, current.speed) { s in prefs.update { $0.with(speed: s) } }
-                toggle("Captions", "Show captions when a video has them", current.captions) { on in prefs.update { $0.with(captions: on) } }
-                toggle("Pick up where you left off", "Start videos you didn't finish from where you stopped", current.resume) { on in prefs.update { $0.with(resume: on) } }
-                toggle("Original audio", "Play videos in the language they were made in, not a dubbed version", current.originalAudio) { on in prefs.update { $0.with(originalAudio: on) } }
-                toggle("Even volume", "Quieten videos mastered louder than the rest", current.evenVolume) { on in prefs.update { $0.with(evenVolume: on) } }
-                picker("Double tap jumps", [Int32(5), 10, 15, 30].map { ($0, "\($0) seconds") }, current.seekSeconds) { s in prefs.update { $0.with(seekSeconds: s) } }
-                // iPhone floats videos over other apps in the system's own window, so the popup is picture in picture here.
-                picker("When you leave the app", Array(leaving.dropFirst()), current.onLeave == LeaveAction.popup ? LeaveAction.pictureinpicture : current.onLeave) { a in prefs.update { $0.with(onLeave: a) } }
-            }
-            Section("Feeds") {
-                toggle("Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only", current.shortsInFeeds) { on in prefs.update { $0.with(shortsInFeeds: on) } }
-                toggle("Previews", "Play a video silently in the feed when it stops scrolling", current.previews) { on in prefs.update { $0.with(previews: on) } }
-                toggle("Previews on mobile data", "Off saves data", current.previewsOnMobile) { on in prefs.update { $0.with(previewsOnMobile: on) } }
-                toggle("Hide members-only videos", "Leave out videos only a channel's paying members can watch", current.hideMembersOnly) { on in prefs.update { $0.with(hideMembersOnly: on) } }
-                Button { blocking = true } label: {
-                    HStack {
-                        Text("Blocked words").foregroundStyle(colors.text)
-                        Spacer()
-                        Text(current.blockedWords.isEmpty ? "None" : current.blockedWords.joined(separator: ", "))
-                            .foregroundStyle(colors.muted)
-                            .lineLimit(1)
+            ScreenHeader("Settings")
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    SectionHeader(title: "Playing")
+                    CardGroup {
+                        toggle("Autoplay", "Play the next video when one ends", current.autoplay) { on in prefs.update { $0.with(autoplay: on) } }
+                        ValueRow(title: "Quality on Wi-Fi", value: current.qualityOnWifi.label) {
+                            picking = Picking("Quality on Wi-Fi", qualities, current.qualityOnWifi) { q in prefs.update { $0.with(qualityOnWifi: q) } }
+                        }
+                        ValueRow(title: "Quality on mobile data", value: current.qualityOnMobile.label) {
+                            picking = Picking("Quality on mobile data", qualities, current.qualityOnMobile) { q in prefs.update { $0.with(qualityOnMobile: q) } }
+                        }
+                        ValueRow(title: "Speed", value: speedText(current.speed)) {
+                            picking = Picking("Speed", speeds.map { Choice(value: $0, title: speedText($0), help: nil) }, current.speed) { s in prefs.update { $0.with(speed: s) } }
+                        }
+                        toggle("Captions", "Show captions when a video has them", current.captions) { on in prefs.update { $0.with(captions: on) } }
+                        toggle("Pick up where you left off", "Start videos you didn't finish from where you stopped", current.resume) { on in prefs.update { $0.with(resume: on) } }
+                        toggle("Original audio", "Play videos in the language they were made in, not a dubbed version", current.originalAudio) { on in prefs.update { $0.with(originalAudio: on) } }
+                        toggle("Even volume", "Quieten videos mastered louder than the rest", current.evenVolume) { on in prefs.update { $0.with(evenVolume: on) } }
+                        ValueRow(title: "Double tap jumps", value: "\(current.seekSeconds) seconds") {
+                            picking = Picking("Double tap jumps", [Int32(5), 10, 15, 30].map { Choice(value: $0, title: "\($0) seconds", help: nil) }, current.seekSeconds) { s in prefs.update { $0.with(seekSeconds: s) } }
+                        }
+                        ValueRow(title: "When you leave the app", value: leaveChoices.first(where: { $0.value == leaving })?.title) {
+                            picking = Picking("When you leave the app", leaveChoices, leaving) { a in prefs.update { $0.with(onLeave: a) } }
+                        }
+                        ValueRow(title: "Mini player", value: miniPlayers.first(where: { $0.value == current.miniPlayer })?.title) {
+                            picking = Picking("Mini player", miniPlayers, current.miniPlayer) { m in prefs.update { $0.with(miniPlayer: m) } }
+                        }
+                    }
+                    SectionHeader(title: "Feeds").padding(.top, 8)
+                    CardGroup {
+                        toggle("Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only", current.shortsInFeeds) { on in prefs.update { $0.with(shortsInFeeds: on) } }
+                        toggle("Previews", "Play a video silently in the feed when it stops scrolling", current.previews) { on in prefs.update { $0.with(previews: on) } }
+                        toggle("Previews on mobile data", "Off saves data", current.previewsOnMobile) { on in prefs.update { $0.with(previewsOnMobile: on) } }
+                        toggle("Hide members-only videos", "Leave out videos only a channel's paying members can watch", current.hideMembersOnly) { on in prefs.update { $0.with(hideMembersOnly: on) } }
+                        ValueRow(title: "Blocked words", value: current.blockedWords.isEmpty ? "None" : current.blockedWords.joined(separator: ", ")) { blocking = true }
+                    }
+                    SectionHeader(title: "Help from the community").padding(.top, 8)
+                    CardGroup {
+                        toggle("Skip sponsors", "Jump over sponsored parts that other viewers marked", current.skipSponsors) { on in prefs.update { $0.with(skipSponsors: on) } }
+                        toggle("Dislike counts", "Show how many disliked a video, as other viewers estimate it", current.dislikes) { on in prefs.update { $0.with(dislikes: on) } }
+                    }
+                    SectionHeader(title: "Downloads").padding(.top, 8)
+                    CardGroup {
+                        ValueRow(title: "Download quality", value: current.downloadQuality == Quality.automatic ? "Best available" : current.downloadQuality.label) {
+                            let choices = qualities.map { $0.value == Quality.automatic ? Choice(value: Quality.automatic, title: "Best available", help: "The highest quality this phone plays") : $0 }
+                            picking = Picking("Download quality", choices, current.downloadQuality) { q in prefs.update { $0.with(downloadQuality: q) } }
+                        }
+                        toggle("Download on mobile data", "Off waits for Wi-Fi", current.downloadOnMobile) { on in prefs.update { $0.with(downloadOnMobile: on) } }
+                    }
+                    SectionHeader(title: "Privacy").padding(.top, 8)
+                    CardGroup {
+                        toggle("Pause history", "Don't keep what you watch while this is on", current.pauseHistory) { on in prefs.update { $0.with(pauseHistory: on) } }
+                        toggle("Keep searches", "Remember what you search for, to find it again", current.keepSearches) { on in prefs.update { $0.with(keepSearches: on) } }
+                        ValueRow(title: "Clear history", value: nil) { clearing = "history" }
+                        ValueRow(title: "Clear searches", value: nil) { clearing = "searches" }
+                    }
+                    SectionHeader(title: "Wellbeing").padding(.top, 8)
+                    CardGroup {
+                        ValueRow(title: "Remind me to take a break", value: current.breakMinutes == 0 ? "Off" : "Every \(current.breakMinutes) min") {
+                            picking = Picking("Remind me to take a break", breaks, current.breakMinutes) { m in prefs.update { $0.with(breakMinutes: m) } }
+                        }
+                    }
+                    SectionHeader(title: "More").padding(.top, 8)
+                    CardGroup {
+                        ValueRow(title: "Look & feel", value: "Theme, colours, layout and motion") { open(.lookAndFeel) }
+                        ValueRow(title: "Account", value: nil) { open(.account) }
                     }
                 }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 32)
             }
-            Section("Help from the community") {
-                toggle("Skip sponsors", "Jump over sponsored parts that other viewers marked", current.skipSponsors) { on in prefs.update { $0.with(skipSponsors: on) } }
-                toggle("Dislike counts", "Show how many disliked a video, as other viewers estimate it", current.dislikes) { on in prefs.update { $0.with(dislikes: on) } }
-            }
-            Section("Downloads") {
-                picker("Download quality", qualities.map { ($0.0, $0.0 == Quality.automatic ? "Best available" : $0.1) }, current.downloadQuality) { q in prefs.update { $0.with(downloadQuality: q) } }
-                toggle("Download on mobile data", "Off waits for Wi-Fi", current.downloadOnMobile) { on in prefs.update { $0.with(downloadOnMobile: on) } }
-            }
-            Section("Privacy") {
-                toggle("Pause history", "Don't keep what you watch while this is on", current.pauseHistory) { on in prefs.update { $0.with(pauseHistory: on) } }
-                toggle("Keep searches", "Remember what you search for, to find it again", current.keepSearches) { on in prefs.update { $0.with(keepSearches: on) } }
-                Button("Clear history") { clearing = "history" }.foregroundStyle(colors.accent)
-                Button("Clear searches") { clearing = "searches" }.foregroundStyle(colors.accent)
-            }
-            Section("Wellbeing") {
-                picker("Remind me to take a break", breaks, current.breakMinutes) { m in prefs.update { $0.with(breakMinutes: m) } }
-            }
-            Section("More") {
-                Button("Look & feel") { open(.lookAndFeel) }.foregroundStyle(colors.text)
-                Button("Account") { open(.account) }.foregroundStyle(colors.text)
-            }
-        }
-        .scrollContentBackground(.hidden)
         }
         .background(colors.ground)
-        .tint(colors.accent)
+        .sheet(item: $picking) { PickerSheet(picking: $0) }
         .sheet(isPresented: $blocking) { BlockedWordsSheet() }
         .confirmDialog(
             clearing == "history" ? "Clear history?" : "Clear searches?",
@@ -97,24 +127,91 @@ struct SettingsView: View {
     }
 
     private func toggle(_ title: String, _ help: String, _ value: Bool, _ change: @escaping (Bool) -> Void) -> some View {
-        Toggle(isOn: Binding(get: { value }, set: change)) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).foregroundStyle(colors.text)
-                Text(help).font(TextStyle.caption).foregroundStyle(colors.muted)
-            }
-        }
-    }
-
-    private func picker<T: Hashable>(_ title: String, _ options: [(T, String)], _ value: T, _ change: @escaping (T) -> Void) -> some View {
-        Picker(title, selection: Binding(get: { value }, set: change)) {
-            ForEach(options, id: \.0) { option in Text(option.1).tag(option.0) }
-        }
-        .foregroundStyle(colors.text)
+        ToggleRow(title: title, help: help, isOn: Binding(get: { value }, set: change))
     }
 }
 
-/// Words and names whose videos, channels and playlists never show: typed in
-/// and added, swiped away again. Every feed follows at once.
+private let qualities: [Choice<Quality>] = [
+    Choice(value: Quality.automatic, title: "Auto", help: "The best this phone plays smoothly"),
+    Choice(value: Quality.p2160, title: "2160p", help: "4K"),
+    Choice(value: Quality.p1440, title: "1440p", help: nil),
+    Choice(value: Quality.p1080, title: "1080p", help: "Full HD"),
+    Choice(value: Quality.p720, title: "720p", help: "HD, a good balance for mobile data"),
+    Choice(value: Quality.p480, title: "480p", help: "Saves data"),
+    Choice(value: Quality.p360, title: "360p", help: "Saves the most data"),
+]
+
+private let speeds: [Float] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
+
+private let leaveChoices: [Choice<LeaveAction>] = [
+    Choice(value: LeaveAction.pictureinpicture, title: "Picture in picture", help: "The system's floating video window"),
+    Choice(value: LeaveAction.background, title: "Keep playing the sound", help: "With controls on the lock screen"),
+    Choice(value: LeaveAction.pause, title: "Pause", help: "Stop when you leave"),
+]
+
+private let breaks: [Choice<Int32>] = [Choice(value: Int32(0), title: "Off", help: "Never pause for a break")] +
+    [Int32(15), 30, 45, 60, 90, 120].map { Choice(value: $0, title: "Every \($0) minutes", help: "Pause and ask after \($0) minutes of watching") }
+
+private let miniPlayers: [Choice<MiniPlayer>] = [
+    Choice(value: MiniPlayer.floating, title: "Floating", help: "A small window you can move anywhere; drop it on the tabs to close it"),
+    Choice(value: MiniPlayer.docked, title: "Above the tabs", help: "A bar with the title, play and close"),
+]
+
+/// A setting that opens a choice: its name, and its current value on the right.
+private struct ValueRow: View {
+    @Environment(\.colors) private var colors
+    let title: String
+    let value: String?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Text(title)
+                    .font(Typeface.sans(14, weight: 600))
+                    .foregroundStyle(colors.text)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(1)
+                if let value {
+                    Text(value).font(TextStyle.label).foregroundStyle(colors.accent).lineLimit(1)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .padding(14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The answers to one setting as choice cards; picking one keeps it and closes the sheet.
+private struct PickerSheet: View {
+    @Environment(\.colors) private var colors
+    @Environment(\.dismiss) private var dismiss
+    let picking: Picking
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(picking.title).font(TextStyle.heading).foregroundStyle(colors.text)
+                ForEach(picking.options) { option in
+                    ChoiceCard(title: option.title, help: option.help, selected: option.chosen) {
+                        option.pick()
+                        dismiss()
+                    }
+                }
+            }
+            .padding(EdgeInsets(top: 28, leading: 20, bottom: 16, trailing: 20))
+        }
+        .background(colors.surface)
+        .presentationDetents([.medium, .large])
+        .presentationBackground(colors.surface)
+        .presentationDragIndicator(.visible)
+    }
+}
+
+/// Words and names whose videos, channels and playlists never show: typed in and
+/// added, tapped to take away again. Every feed follows at once.
 private struct BlockedWordsSheet: View {
     @EnvironmentObject private var prefs: PreferencesModel
     @Environment(\.colors) private var colors
@@ -122,33 +219,40 @@ private struct BlockedWordsSheet: View {
 
     var body: some View {
         let words = prefs.current.blockedWords
-        VStack(spacing: 0) {
-            SheetHeader("Blocked words")
-            List {
-                Section {
-                    HStack {
-                        TextField("A word or a channel's name", text: $typed)
-                            .submitLabel(.done)
-                            .onSubmit(add)
-                        Button("Add", action: add)
-                            .disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
-                } footer: {
-                    Text("Videos, channels and playlists with these in their name never show. Swipe one away to take it off.")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Blocked words").font(TextStyle.heading).foregroundStyle(colors.text)
+                Text("Videos, channels and playlists with these in their name never show. Tap one to take it away.")
+                    .font(TextStyle.caption)
+                    .foregroundStyle(colors.muted)
+                HStack(spacing: 0) {
+                    TextField("", text: $typed, prompt: Text("A word or a channel's name").foregroundStyle(colors.faint))
+                        .font(TextStyle.body)
+                        .foregroundStyle(colors.text)
+                        .submitLabel(.done)
+                        .onSubmit(add)
+                    PrimaryButton(label: "Add", action: add)
                 }
-                Section {
-                    ForEach(words, id: \.self) { word in Text(word).foregroundStyle(colors.text) }
-                        .onDelete { offsets in
-                            let remaining = words.enumerated().filter { !offsets.contains($0.offset) }.map { $0.element }
-                            prefs.update { $0.with(blockedWords: remaining) }
+                .padding(.leading, 16)
+                .padding(.trailing, 6)
+                .frame(height: 52)
+                .background(colors.raised, in: Capsule())
+                let flow = FlowRows(spacing: 8)
+                flow {
+                    ForEach(words, id: \.self) { word in
+                        Chip(label: "\(word)  ×", selected: true) {
+                            prefs.update { $0.with(blockedWords: words.filter { $0 != word }) }
                         }
+                    }
                 }
             }
-            .scrollContentBackground(.hidden)
+            .padding(EdgeInsets(top: 28, leading: 20, bottom: 16, trailing: 20))
         }
-        .background(colors.ground)
+        .background(colors.surface)
         .tint(colors.accent)
         .presentationDetents([.medium, .large])
+        .presentationBackground(colors.surface)
+        .presentationDragIndicator(.visible)
     }
 
     private func add() {
