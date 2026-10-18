@@ -44,11 +44,11 @@ data class SleepTimer(val minutes: Int?, val atEnd: Boolean) {
     }
 }
 
-private enum class Page { Main, Quality, Speed, Captions, Sleep }
+private enum class Page { Main, Quality, Speed, Captions, Audio, Sleep }
 
 /**
  * The player's own settings for what is playing now: quality, speed,
- * captions, repeat, the sleep timer and autoplay. They apply to this video;
+ * captions, the audio language, repeat, the sleep timer and autoplay. They apply to this video;
  * the defaults live in Settings.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -76,6 +76,10 @@ fun PlayerSettingsSheet(
                     ChoiceRow("Quality", qualityText(state)) { page = Page.Quality }
                     ChoiceRow("Speed", speedLabel(state.speed)) { page = Page.Speed }
                     ChoiceRow("Captions", if (!sheet.captions) "Off" else tracks.firstOrNull { it.languageCode == language }?.name ?: "On") { page = Page.Captions }
+                    // Dubbed videos come with their sound in more than one language.
+                    if (state.audioTracks.size > 1) {
+                        ChoiceRow("Audio", state.audioTracks.firstOrNull { it.id == state.audioTrack }?.name ?: "Auto") { page = Page.Audio }
+                    }
                     ToggleRow("Repeat", "Play this video again when it ends", sheet.looping, { on ->
                         sheet.looping = on
                         playback.setLooping(on)
@@ -117,6 +121,15 @@ fun PlayerSettingsSheet(
                             sheet.captionLanguage = track.languageCode
                             sheet.captions = true
                             onCaptionLanguage(track.languageCode)
+                            onClose()
+                        }
+                    }
+                }
+                Page.Audio -> {
+                    Header("Audio") { page = Page.Main }
+                    state.audioTracks.forEach { track ->
+                        Pick(track.name ?: track.id.orEmpty(), null, state.audioTrack == track.id) {
+                            playback.setAudioTrack(track.id)
                             onClose()
                         }
                     }

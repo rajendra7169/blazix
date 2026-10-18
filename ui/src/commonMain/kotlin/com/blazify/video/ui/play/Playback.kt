@@ -3,6 +3,7 @@ package com.blazify.video.ui.play
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.blazify.video.core.video.AudioTrackInfo
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -36,6 +37,10 @@ data class PlayerState(
     val qualityPicked: Boolean = false,
     /** True for a broadcast that is live now, which has no end to show or seek to. */
     val live: Boolean = false,
+    /** The languages the video's sound comes in, when it has more than one. */
+    val audioTracks: List<AudioTrackInfo> = emptyList(),
+    /** The audio track playing, by its id. */
+    val audioTrack: String? = null,
 )
 
 /**
@@ -68,6 +73,9 @@ interface Playback {
 
     /** Plays at [height] from now on, keeping its place; null goes back to what the settings say. */
     fun setQuality(height: Int?)
+
+    /** Plays the sound in the audio track [id] from now on, keeping its place; null goes back to the usual one. */
+    fun setAudioTrack(id: String?) {}
 
     /** Repeats the video when it ends. */
     fun setLooping(loop: Boolean)

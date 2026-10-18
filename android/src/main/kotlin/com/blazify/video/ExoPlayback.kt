@@ -264,6 +264,38 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         )
     }
 
+    /** The audio track the person picked for the video playing, kept when the quality changes. */
+    private var audioPicked: String? = null
+
+    /** What to play the video now playing at: the settings, with the quality and track picked for it. */
+    private fun wishHere(): PlaybackWish {
+        val now = current.value
+        val picked = now.quality?.takeIf { now.qualityPicked }
+        return wishNow().copy(audioTrackId = audioPicked).let { if (picked != null) it.copy(maxHeight = picked) else it }
+    }
+
+    override fun setAudioTrack(id: String?) {
+        val resolution = playing ?: return
+        audioPicked = id
+        val choice = chooseFormats(resolution.info.streams, wishHere()) ?: return
+        val position = player.currentPosition
+        val wasPlaying = player.playWhenReady
+        start(resolution, choice, position)
+        player.playWhenReady = wasPlaying
+        current.update { it.copy(audioTrack = trackOf(choice)) }
+    }
+
+    /** The id of the audio track [choice] plays. */
+    private fun trackOf(choice: FormatChoice): String? = when (choice) {
+        is FormatChoice.Separate -> choice.audio.audioTrack?.id
+        is FormatChoice.AudioOnly -> choice.audio.audioTrack?.id
+        is FormatChoice.Combined -> choice.stream.audioTrack?.id
+    }
+
+    /** The different audio tracks among [streams], when there is more than one. */
+    private fun tracksOf(streams: List<com.blazify.video.core.video.Stream>) =
+        streams.mapNotNull { it.audioTrack }.filter { it.id != null }.distinctBy { it.id }.takeIf { it.size > 1 }.orEmpty()
+
     /** Finds the streams for [id] once, sharing a search already under way and keeping the answer a while. */
     private fun find(id: String): Deferred<Resolution?> {
         val now = System.currentTimeMillis()
@@ -357,6 +389,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         player.stop()
         player.clearMediaItems()
         playing = null
+        audioPicked = null
         holders = Holders(player, id, holders.standby)
         current.value = PlayerState(id = id, loading = true, speed = now.speed, muted = now.muted)
         // Downloaded videos play from the device, with no connection.
@@ -378,6 +411,8 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
                             qualities = qualitiesFor(resolution.info.streams, baseWish),
                             quality = choice.quality,
                             qualityPicked = false,
+                            audioTracks = tracksOf(resolution.info.streams),
+                            audioTrack = trackOf(choice),
                         )
                     }
                 }
@@ -462,6 +497,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         askedAt = 0
         swappedAt = System.currentTimeMillis()
         playing = ready.resolution
+        audioPicked = null
         val info = ready.resolution.info
         val choice = ready.resolution.choice
         ready.player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
@@ -477,6 +513,8 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
             muted = before.muted,
             qualities = qualitiesFor(info.streams, baseWish),
             quality = choice.quality,
+            audioTracks = tracksOf(info.streams),
+            audioTrack = trackOf(choice),
         )
         ready.player.playWhenReady = true
         readPlayer()
@@ -553,7 +591,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
 
     override fun setQuality(height: Int?) {
         val resolution = playing ?: return
-        val wish = if (height != null) baseWish.copy(maxHeight = height) else wishNow()
+        val wish = wishNow().copy(audioTrackId = audioPicked).let { if (height != null) it.copy(maxHeight = height) else it }
         val choice = chooseFormats(resolution.info.streams, wish) ?: return
         val position = player.currentPosition
         val wasPlaying = player.playWhenReady
