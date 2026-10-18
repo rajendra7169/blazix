@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -26,9 +27,13 @@ import com.blazify.video.core.look.CardLayout
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 
-/** A video given the whole width: big picture, then its title and details. */
+/**
+ * A video given the whole width: big picture, then its title and details.
+ * [edgeToEdge] runs the picture from one side of the screen to the other, for
+ * feeds; the words keep the page's margin.
+ */
 @Composable
-fun VideoCard(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifier, why: String? = null) {
+fun VideoCard(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifier, why: String? = null, edgeToEdge: Boolean = false) {
     val press = rememberPress()
     Column(
         modifier
@@ -40,11 +45,11 @@ fun VideoCard(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
         Thumbnail(
             video.picture,
             Modifier.fillMaxWidth().aspectRatio(16f / 9f),
-            shape = BlazixShapes.card,
+            shape = if (edgeToEdge) RectangleShape else BlazixShapes.card,
             corner = video.cornerLabel(),
             badge = video.badges.firstOrNull { it in HIGHLIGHT_BADGES },
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.padding(horizontal = if (edgeToEdge) Gutter else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Initial(video.channelName, Modifier.size(36.dp))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(video.title, style = Blazix.type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)

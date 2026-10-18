@@ -74,17 +74,21 @@ struct PictureLabel: View {
 }
 
 /// A video given the whole width: big picture, then its title and details.
+/// `edgeToEdge` runs the picture from one side of the screen to the other, for
+/// feeds; the words keep the page's margin.
 struct VideoCard: View {
     @Environment(\.colors) private var colors
     let video: VideoData
     var why: String?
+    var edgeToEdge = false
     var action: () -> Void = {}
 
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 10) {
-                Thumbnail(url: video.picture, corner: video.corner, badge: video.badge, radius: Corners.card)
+                Thumbnail(url: video.picture, corner: video.corner, badge: video.badge, radius: edgeToEdge ? 0 : Corners.card)
                     .aspectRatio(16 / 9, contentMode: .fit)
+                    .padding(.horizontal, edgeToEdge ? -Gutter : 0)
                 HStack(alignment: .top, spacing: 12) {
                     Initial(name: video.channel).frame(width: 36, height: 36)
                     VStack(alignment: .leading, spacing: 4) {

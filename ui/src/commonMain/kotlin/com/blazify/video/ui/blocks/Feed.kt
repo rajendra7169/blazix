@@ -26,6 +26,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.look.CardLayout
@@ -100,7 +102,7 @@ fun FeedRowView(row: FeedRow, onOpen: (Item) -> Unit, modifier: Modifier = Modif
         is FeedRow.One -> when (val item = row.item) {
             is Item.Video ->
                 if (Blazix.appearance.cards == CardLayout.Large) {
-                    VideoCard(item, { onOpen(item) }, modifier)
+                    VideoCard(item, { onOpen(item) }, modifier.bleed(Gutter), edgeToEdge = true)
                 } else {
                     VideoRow(item, { onOpen(item) }, modifier)
                 }
@@ -131,12 +133,13 @@ private const val RISING_ROWS = 6
 /** A sideways strip of short videos. */
 @Composable
 fun ShortsStrip(videos: List<Item.Video>, onOpen: (Item) -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // The strip scrolls from edge to edge, while its first tile keeps the page's margin.
+    Column(modifier.bleed(Gutter), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.padding(horizontal = Gutter), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(BlazixIcons.Shorts, null, tint = Blazix.colors.accent, modifier = Modifier.size(20.dp))
             Text("Shorts", style = Blazix.type.title)
         }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(end = 20.dp)) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = Gutter)) {
             items(videos, key = { it.key }) { video -> ShortTile(video, { onOpen(video) }) }
         }
     }
@@ -196,6 +199,23 @@ fun Wordmark(modifier: Modifier = Modifier) {
         Text("blazix", style = Blazix.type.display)
         Box(Modifier.padding(start = 2.dp, bottom = 9.dp).size(8.dp).clip(CircleShape).background(Blazix.colors.accent))
     }
+}
+
+/** The margin at each side of a page. */
+val Gutter = 20.dp
+
+/**
+ * Lets something reach past the page's margin to the screen's edges, such as a
+ * feed's pictures, while the page around it keeps its margin.
+ */
+fun Modifier.bleed(margin: Dp): Modifier = layout { measurable, constraints ->
+    val extra = margin.roundToPx() * 2
+    val wider = constraints.copy(
+        minWidth = (constraints.minWidth + extra).coerceAtLeast(0),
+        maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth + extra else constraints.maxWidth,
+    )
+    val placeable = measurable.measure(wider)
+    layout((placeable.width - extra).coerceAtLeast(0), placeable.height) { placeable.place(-extra / 2, 0) }
 }
 
 /** How many of a shelf's items to show on a feed before "See all", by layout. */

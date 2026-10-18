@@ -90,7 +90,7 @@ struct FeedRowView: View {
         switch row {
         case .video(let video):
             if appearance.cards == CardLayout.large {
-                VideoCard(video: video) { open(.watch(video)) }
+                VideoCard(video: video, edgeToEdge: true) { open(.watch(video)) }
             } else {
                 VideoRow(video: video) { open(.watch(video)) }
             }
@@ -135,14 +135,20 @@ struct ShortsStrip: View {
                 SwiftUI.Image(systemName: "play.square.stack").foregroundStyle(colors.accent)
                 Text("Shorts").font(TextStyle.title).foregroundStyle(colors.text)
             }
+            // The strip scrolls from edge to edge, while its first tile keeps the page's margin.
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 10) {
                     ForEach(videos) { video in ShortTile(video: video) }
                 }
+                .padding(.horizontal, Gutter)
             }
+            .padding(.horizontal, -Gutter)
         }
     }
 }
+
+/// The margin at each side of a page.
+let Gutter: CGFloat = 20
 
 /// A short video standing upright, its title over the bottom of the picture.
 struct ShortTile: View {
@@ -245,7 +251,7 @@ struct ContinueRail: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 Thumbnail(
                                     url: URL(string: saved.picture ?? "https://i.ytimg.com/vi/\(saved.id)/hqdefault.jpg"),
-                                    corner: saved.lengthSeconds.map { "\(durationText(max($0.int64Value - saved.positionSeconds, 0))) left" },
+                                    corner: saved.lengthSeconds.map { durationText($0.int64Value) },
                                     progress: saved.progress?.doubleValue,
                                     radius: Corners.small
                                 )
