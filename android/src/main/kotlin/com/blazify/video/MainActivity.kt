@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,7 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.media3.ui.compose.PlayerSurface
 import com.blazify.video.core.Engine
-import com.blazify.video.core.look.Appearance
+import com.blazify.video.core.look.AppearanceStore
 import com.blazify.video.ui.frame.BlazixApp
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.theme.Blazix
@@ -58,13 +59,15 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     private val engine = Engine()
+    private val store by lazy { AppearanceStore() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             val wallpaper = remember { wallpaperSeed(this) }
-            BlazixTheme(appearance = Appearance(), wallpaperSeed = wallpaper) {
+            val appearance by store.appearance.collectAsState()
+            BlazixTheme(appearance = appearance, wallpaperSeed = wallpaper) {
                 SystemBarIcons(dark = Blazix.colors.isDark)
                 val navigator = remember { Navigator() }
                 var testing by remember { mutableStateOf(false) }
@@ -74,7 +77,7 @@ class MainActivity : ComponentActivity() {
                 if (testing) {
                     Surface(Modifier.fillMaxSize(), color = Blazix.colors.ground) { TestScreen(engine) }
                 } else {
-                    BlazixApp(navigator, devTools = {
+                    BlazixApp(store, navigator, wallpaperAvailable = wallpaper != null, devTools = {
                         Button(onClick = { testing = true }) { Text("Open the engine test screen") }
                     })
                 }
