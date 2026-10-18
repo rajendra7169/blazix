@@ -35,12 +35,14 @@ import kotlin.system.exitProcess
  * `through <door> <link>` it resolves the video through that door alone, the
  * way the app would. With `captions <link> [language]` it shows the caption
  * tracks and the first lines, translated when a language code is given. With
- * `channel <id>` it shows a channel's header, tabs, uploads and playlists.
+ * `channel <id>` it shows a channel's header, tabs, uploads and playlists, and
+ * with `playlist <id>` a playlist's header and videos.
  */
 fun main(args: Array<String>) = runBlocking {
     if (args.firstOrNull() == "search") return@runBlocking search(args.drop(1).joinToString(" "))
     if (args.firstOrNull() == "page") return@runBlocking page(args.getOrNull(1).orEmpty())
     if (args.firstOrNull() == "challenge") return@runBlocking challenge()
+    if (args.firstOrNull() == "playlist") return@runBlocking playlist(args.getOrNull(1).orEmpty())
     if (args.firstOrNull() == "channel") return@runBlocking channel(args.getOrNull(1).orEmpty())
     if (args.firstOrNull() == "captions") return@runBlocking captions(args.getOrNull(1).orEmpty(), args.getOrNull(2))
     if (args.firstOrNull() == "through") return@runBlocking through(args.getOrNull(1).orEmpty(), args.getOrNull(2).orEmpty())
@@ -200,5 +202,16 @@ private suspend fun channel(id: String) {
         }
         first?.next?.let { println("  next page: ${engine.channels.more(it)?.items?.size} items") }
     }
+    engine.close()
+}
+
+private suspend fun playlist(id: String) {
+    val engine = Engine()
+    val page = engine.playlists.get(id) ?: return println("No playlist.")
+    println("${page.title} by ${page.ownerName} (${page.ownerId}) · ${page.sizeText} · ${page.viewsText}")
+    println("description: ${page.description?.take(70)}; cover ${page.cover.firstOrNull()?.width}px")
+    println("videos: ${page.items.items.size}, more: ${page.items.next != null}")
+    page.items.items.take(3).forEach { (it as? Item.Video)?.let { v -> println("  ${v.id} ${v.lengthSeconds}s ${v.title.take(50)} · ${v.viewsText}") } }
+    page.items.next?.let { println("next page: ${engine.playlists.more(it)?.items?.size} videos") }
     engine.close()
 }

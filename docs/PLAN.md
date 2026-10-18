@@ -47,7 +47,7 @@ two tracks, one step of each in turn.
   Automatic translation is refused (429) without a proof-of-origin token, so
   it waits on the token step.
 - [x] **Channel**: header, tabs, and uploads page by page.
-- [ ] **Playlist**: details and items page by page.
+- [x] **Playlist**: details and items page by page, in both header shapes.
 - [ ] **Home and charts** without an account.
 - [ ] **Search suggestions** while typing.
 
