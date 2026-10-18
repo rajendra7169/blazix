@@ -6,6 +6,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -36,3 +37,14 @@ fun ExoPlayer.play(resolution: Resolution.Playable) {
 }
 
 fun testPlayer(context: Context): ExoPlayer = ExoPlayer.Builder(context).build()
+
+/** Counts frames the decoder had to drop because it fell behind. */
+@OptIn(UnstableApi::class)
+class DroppedFrames : AnalyticsListener {
+    var count = 0
+        private set
+
+    override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
+        count += droppedFrames
+    }
+}

@@ -19,7 +19,8 @@ struct TestScreen: View {
         audioCodecs: [AudioCodec.aac],
         allowHdr: false,
         preferDrc: false,
-        audioTrackId: nil
+        audioTrackId: nil,
+        decodeLimits: [:]
     )
 
     var body: some View {

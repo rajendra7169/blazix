@@ -76,7 +76,11 @@ children are one known case):
   It is the first iPhone build. The code and the Codemagic recipe are written;
   it waits for the first cloud build.
 - [ ] **Tested on both phones**: plays, seeks, keeps playing in the background,
-  and no crashes in the logs.
+  and no crashes in the logs. Android done on 2026-10-18 (Redmi Note 8): it
+  plays with 0 errors and 0 dropped frames once the decoder limits are
+  respected. The iPhone waits for its first build.
+- [ ] **Chunked downloads**: fetch media in pieces of a few MB, so the media
+  server doesn't pace one long request and playback starts at once.
 
 ## Phase 2: the real apps
 

@@ -97,6 +97,19 @@ class FormatChoiceTest {
     }
 
     @Test
+    fun staysWithinWhatTheDecoderHandlesSmoothly() {
+        val vp9at2160fast = stream(315, StreamKind.VIDEO, "vp9", height = 2160, fps = 60)
+        val vp9at1440fast = stream(308, StreamKind.VIDEO, "vp9", height = 1440, fps = 60)
+        val list = listOf(vp9at2160fast, vp9at2160, vp9at1440fast, vp9at1080fast, opus)
+        val limits = mapOf(VideoCodec.VP9 to DecodeLimit(maxHeight = 2160, maxHeightAtHighFrameRate = 1080))
+
+        assertEquals(313, separate(chooseFormats(list, PlaybackWish(decodeLimits = limits))).video.itag, "4K only at 30 fps")
+        val noFour = mapOf(VideoCodec.VP9 to DecodeLimit(maxHeight = 1440, maxHeightAtHighFrameRate = 1080))
+        assertEquals(303, separate(chooseFormats(list, PlaybackWish(decodeLimits = noFour))).video.itag)
+        assertEquals(315, separate(chooseFormats(list, PlaybackWish())).video.itag, "no limits known, the best there is")
+    }
+
+    @Test
     fun nothingPlayableIsNull() {
         assertNull(chooseFormats(listOf(av1at2160), PlaybackWish()))
     }

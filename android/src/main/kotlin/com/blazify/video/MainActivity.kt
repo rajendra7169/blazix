@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,7 @@ import com.blazify.video.core.service.DoorAttempt
 import com.blazify.video.core.service.Resolution
 import com.blazify.video.core.service.streams
 import com.blazify.video.core.video.PlaybackWish
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -70,17 +72,39 @@ private fun TestScreen(engine: Engine) {
     DisposableEffect(player) { onDispose { player.release() } }
     val scope = rememberCoroutineScope()
     val codecs = remember { deviceVideoCodecs() }
+    val limits = remember { deviceDecodeLimits() }
 
     var link by remember { mutableStateOf("") }
-    var report by remember { mutableStateOf("Hardware video codecs: ${codecs.joinToString()}") }
+    var report by remember {
+        mutableStateOf(
+            "Hardware video codecs: " + codecs.joinToString { codec ->
+                limits[codec]?.let { "$codec (${it.maxHeight}p, ${it.maxHeightAtHighFrameRate}p at 60 fps)" } ?: "$codec"
+            },
+        )
+    }
     var busy by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf("") }
+    val frames = remember { DroppedFrames().also(player::addAnalyticsListener) }
+
+    // Where playback is against the clock, so a phone falling behind shows.
+    LaunchedEffect(player) {
+        while (true) {
+            if (player.duration > 0) {
+                progress = "at %.1f s of %.1f s, buffered to %.1f s, dropped frames %d".format(
+                    player.currentPosition / 1000.0, player.duration / 1000.0,
+                    player.bufferedPosition / 1000.0, frames.count,
+                )
+            }
+            delay(1000)
+        }
+    }
 
     fun play() {
         if (busy) return
         busy = true
         report = "Asking…"
         scope.launch {
-            val resolution = engine.resolve(link, PlaybackWish(videoCodecs = codecs))
+            val resolution = engine.resolve(link, PlaybackWish(videoCodecs = codecs, decodeLimits = limits))
             report = describe(resolution)
             if (resolution is Resolution.Playable) player.play(resolution)
             busy = false
@@ -104,6 +128,7 @@ private fun TestScreen(engine: Engine) {
             )
             Button(onClick = ::play, enabled = !busy, modifier = Modifier.padding(top = 8.dp)) { Text("Play") }
         }
+        if (progress.isNotEmpty()) Text(progress, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
         Text(report, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
     }
 }

@@ -5,6 +5,12 @@ enum class VideoCodec { AV1, VP9, H264 }
 
 enum class AudioCodec { OPUS, AAC }
 
+/**
+ * The tallest picture a device's decoder handles smoothly for one codec: at an
+ * ordinary frame rate, and at 60 frames a second, which takes about twice the work.
+ */
+data class DecodeLimit(val maxHeight: Int, val maxHeightAtHighFrameRate: Int)
+
 /** What the device can play and what the person asked for. */
 data class PlaybackWish(
     /** The tallest picture wanted, such as 1080. Null means the best there is. */
@@ -17,7 +23,15 @@ data class PlaybackWish(
     val preferDrc: Boolean = false,
     /** An audio track id to prefer, such as an original language; otherwise the default track. */
     val audioTrackId: String? = null,
+    /** What the decoder handles per codec. A codec missing here has no known limit. */
+    val decodeLimits: Map<VideoCodec, DecodeLimit> = emptyMap(),
 )
+
+private fun PlaybackWish.decodes(stream: Stream, codec: VideoCodec): Boolean {
+    val limit = decodeLimits[codec] ?: return true
+    val height = stream.height ?: return true
+    return height <= if ((stream.fps ?: 30) > 30) limit.maxHeightAtHighFrameRate else limit.maxHeight
+}
 
 /** The video and audio streams to play together, or one stream that has both. */
 sealed interface FormatChoice {
@@ -67,6 +81,7 @@ fun chooseFormats(streams: List<Stream>, wish: PlaybackWish, audioOnly: Boolean 
         .filter { wish.allowHdr || !it.isHdr }
         .mapNotNull { stream -> videoCodecOf(stream.codecs)?.let { stream to it } }
         .filter { (_, codec) -> codec in wish.videoCodecs }
+        .filter { (stream, codec) -> wish.decodes(stream, codec) }
         .sortedWith(
             compareByDescending<Pair<Stream, VideoCodec>> { (stream, _) -> stream.height ?: 0 }
                 .thenBy { (_, codec) -> wish.videoCodecs.indexOf(codec) }

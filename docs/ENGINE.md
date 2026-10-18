@@ -112,3 +112,15 @@ ran the whole token flow:
 
 **Next test:** the same flow in a real Android WebView, on a phone, on mobile
 data. Until then, playback relies on `vision` and `tv`, which need no token.
+
+### 2026-10-18, later: first run on a real phone (Redmi Note 8, Android 16, Wi-Fi)
+
+- The test app plays the 4K film through `vision` with no errors.
+- At 2160p60 VP9 the phone fell behind real time. Its hardware VP9 decoder
+  reports 2160p at 30 fps but only 1440p at 60 fps. Format choice now takes
+  each decoder's own limits into account and picks 1440p60 here.
+- After that, there are 0 dropped frames. The first seconds start slowly: the
+  whole-file download runs at about 12 Mbit/s, close to the stream's own
+  bitrate, which looks like the media server pacing a single open-ended
+  request. Fetching in chunks of a few MB is the known way around this. It is
+  the next playback improvement.
