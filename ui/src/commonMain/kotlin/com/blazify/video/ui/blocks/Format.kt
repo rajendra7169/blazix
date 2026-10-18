@@ -23,10 +23,12 @@ val Item.Video.picture: String? get() = thumbnails.firstOrNull()?.url
 
 /**
  * A soft colour for a channel with no picture yet, always the same for the
- * same name so it doesn't flicker between screens.
+ * same name so it doesn't flicker between screens or differ between devices.
  */
 fun nameColor(name: String?): Color {
     val palette = listOf(0xFF9FD3C7, 0xFFC3B6F2, 0xFFF2C9A0, 0xFFB8D99A, 0xFFF2A7B8, 0xFFA7C7F2)
-    val index = ((name ?: "").hashCode() % palette.size + palette.size) % palette.size
+    // A plain sum of the letters, which the iPhone app computes the same way,
+    // so a channel has the same colour on every platform.
+    val index = (name ?: "").sumOf { it.code } % palette.size
     return Color(palette[index])
 }
