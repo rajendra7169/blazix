@@ -36,9 +36,17 @@ class Services(
     val signInPage: (@Composable (onSignedIn: (cookies: String) -> Unit, onCancel: () -> Unit) -> Unit)? = null,
     /** Forgets the sign-in page's own cookies when the person signs out. */
     val forgetSignIn: () -> Unit = {},
+    /** Offers [text] to other apps, through the system's share sheet. */
+    val share: (text: String) -> Unit = {},
+    /** Turns the device sideways and hides the system bars for full screen, or back. */
+    val fullscreen: (on: Boolean) -> Unit = {},
+    /** Whether the popup player may show over other apps; null where there is no popup player. */
+    val popupAllowed: (() -> Boolean)? = null,
+    /** Takes the person to where they allow the popup player. */
+    val allowPopup: () -> Unit = {},
 ) {
-    /** The video opened last, which keeps playing in the mini player after its page is left. */
-    var watching: Item.Video? by mutableStateOf(null)
+    /** Starts downloading a video, where downloads are set up; the Offline tab shows how it goes. */
+    var download: (video: Item.Video) -> Unit = {}
 }
 
 val LocalServices = staticCompositionLocalOf<Services> { error("BlazixApp provides the services") }

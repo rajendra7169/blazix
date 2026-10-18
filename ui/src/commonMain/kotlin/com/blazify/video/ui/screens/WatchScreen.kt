@@ -1,45 +1,58 @@
 package com.blazify.video.ui.screens
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.Page
+import com.blazify.video.core.browse.Votes
+import com.blazify.video.core.browse.compactCount
 import com.blazify.video.core.library.SavedChannel
 import com.blazify.video.core.library.SavedVideo
 import com.blazify.video.ui.blocks.ActionPill
-import com.blazify.video.ui.blocks.ChannelRow
-import com.blazify.video.ui.blocks.Chip
+import com.blazify.video.ui.blocks.Initial
 import com.blazify.video.ui.blocks.Load
 import com.blazify.video.ui.blocks.SaveSheet
-import com.blazify.video.ui.blocks.SectionHeader
 import com.blazify.video.ui.blocks.Shimmer
+import com.blazify.video.ui.blocks.Toggle
 import com.blazify.video.ui.blocks.metaLine
 import com.blazify.video.ui.blocks.pagedFeed
+import com.blazify.video.ui.blocks.pressScale
 import com.blazify.video.ui.blocks.rememberLoad
 import com.blazify.video.ui.blocks.rememberPaged
+import com.blazify.video.ui.blocks.rememberPress
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Screen
 import com.blazify.video.ui.frame.rememberKept
@@ -47,117 +60,233 @@ import com.blazify.video.ui.frame.rememberLibrary
 import com.blazify.video.ui.frame.rememberPreferences
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
-import com.blazify.video.ui.play.PlayerBox
+import com.blazify.video.ui.play.CommentList
+import com.blazify.video.ui.play.CommentRow
+import com.blazify.video.ui.play.CommentsSheet
+import com.blazify.video.ui.play.DescriptionSheet
+import com.blazify.video.ui.play.PlayerSheet
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
+import kotlinx.coroutines.launch
 
 /**
- * A video's page: the player, what the video is, the person's own actions on
- * it, its channel, its description and what to watch next. It picks up where
- * the person stopped last time. Leaving the page keeps the video playing in
- * the mini player.
+ * The page under the player, laid out where people expect it: the title, the
+ * channel with Subscribe, a row of actions, the comments, and then what to
+ * watch next, which gets most of the room. Signed in, likes and subscriptions
+ * also go to the person's account.
  */
 @Composable
-fun WatchScreen(video: Item.Video, navigator: Navigator) {
-    val layout = Blazix.appearance.cards
-    val prefs = rememberPreferences()
+fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modifier: Modifier = Modifier) {
     val services = services
     val id = video.id.value
     val library = rememberLibrary()
-    val playback = services.playback
-    val player by playback.state.collectAsState()
+    val prefs = rememberPreferences()
+    val layout = Blazix.appearance.cards
+    val scope = rememberCoroutineScope()
     val page = rememberLoad("page", id) { services.engine.videoPage(id) }
     val loaded = (page.state as? Load.Ready)?.value
-
-    LaunchedEffect(id) {
-        val before = services.library.current.history.firstOrNull { it.id == id }
-        services.library.watched(SavedVideo.from(video))
-        services.watching = video
-        playback.load(id, before?.takeIf { it.isUnfinished }?.positionSeconds ?: 0, loop = false)
-    }
-
+    val votes by produceState<Votes?>(null, id, prefs.dislikes) { value = if (prefs.dislikes) services.engine.community.votes(id) else null }
     val related = rememberPaged(
         "related",
         loaded?.id,
         first = { loaded?.related ?: Page(emptyList(), null) },
         more = { services.engine.videos.moreRelated(it) },
     )
+    LaunchedEffect(related.items) {
+        sheet.upNext = related.items.filterIsInstance<Item.Video>().filter { !it.isShort && it.id != video.id }
+    }
+    val comments = remember(loaded?.commentsKey) { loaded?.commentsKey?.let { CommentList(services.engine.comments, it) } }
+    LaunchedEffect(comments) { comments?.start() }
+    // Signed in, the account's own like and subscription come with the page; the device's library follows them.
+    LaunchedEffect(loaded) {
+        val owner = loaded?.channel ?: return@LaunchedEffect
+        if (services.engine.signedIn && loaded.subscribed && !services.library.current.isSubscribed(owner.id)) {
+            services.library.toggleSubscription(SavedChannel.from(owner))
+        }
+        if (services.engine.signedIn && loaded.likeStatus == "LIKE" && !services.library.current.isLiked(id)) {
+            services.library.toggleLike(SavedVideo.from(video))
+        }
+    }
+    var disliked by rememberKept("disliked") { mutableStateOf(false) }
+    LaunchedEffect(loaded?.likeStatus) { if (loaded?.likeStatus == "DISLIKE") disliked = true }
+    var showComments by remember { mutableStateOf(false) }
+    var describing by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     val saved = SavedVideo.from(video)
     val list = rememberKept("list") { LazyListState() }
-    var saving by remember { mutableStateOf(false) }
-    if (saving) SaveSheet(saved, onDismiss = { saving = false })
+    val liked = library.isLiked(id)
 
-    Column(Modifier.fillMaxSize()) {
-        PlayerBox(player.takeIf { it.id == id } ?: player.copy(loading = true), playback, Modifier.fillMaxWidth().aspectRatio(16f / 9f), onBack = { navigator.back() })
-        LazyColumn(
-            Modifier.weight(1f),
-            state = list,
-            contentPadding = PaddingValues(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            item("title") {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(loaded?.title ?: video.title, style = Blazix.type.heading, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    val meta = loaded?.let { listOfNotNull(it.viewsText, it.relativeDateText).joinToString(" · ") } ?: video.metaLine(withChannel = false)
-                    Text(meta, style = Blazix.type.caption)
-                }
+    fun like() {
+        val now = !liked
+        if (liked != now) services.library.toggleLike(saved)
+        if (now) disliked = false
+        if (services.engine.signedIn) scope.launch { if (now) services.engine.actions.like(id) else services.engine.actions.unrate(id) }
+    }
+
+    fun dislike() {
+        disliked = !disliked
+        if (disliked && liked) services.library.toggleLike(saved)
+        if (services.engine.signedIn) scope.launch { if (disliked) services.engine.actions.dislike(id) else services.engine.actions.unrate(id) }
+    }
+
+    LazyColumn(
+        modifier,
+        state = list,
+        contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item("title") {
+            Column(Modifier.clip(BlazixShapes.small).clickable(enabled = loaded != null) { describing = true }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(loaded?.title ?: video.title, style = Blazix.type.title.copy(fontSize = Blazix.type.heading.fontSize * 0.9f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val meta = loaded?.let { listOfNotNull(it.viewsText, it.relativeDateText).joinToString(" · ") } ?: video.metaLine(withChannel = false)
+                Text(
+                    buildAnnotatedString {
+                        append(meta)
+                        withStyle(SpanStyle(color = Blazix.colors.text)) { append("  …more") }
+                    },
+                    style = Blazix.type.caption,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            item("actions") {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        val liked = library.isLiked(id)
-                        ActionPill(
-                            if (liked) BlazixIcons.HeartFilled else BlazixIcons.Heart,
-                            loaded?.likesText?.takeIf { !liked } ?: if (liked) "Liked" else "Like",
-                            { services.library.toggleLike(saved) },
-                            on = liked,
-                        )
-                    }
-                    item {
-                        val kept = library.isInWatchLater(id) || library.myPlaylists.any { it.has(id) }
-                        ActionPill(if (kept) BlazixIcons.SaveFilled else BlazixIcons.Save, if (kept) "Saved" else "Save", { saving = true }, on = kept)
-                    }
-                    item { ActionPill(BlazixIcons.Offline, "Download soon", {}, enabled = false) }
-                }
-            }
-            item("channel") {
-                val channel = loaded?.channel
-                if (channel == null) {
-                    Shimmer(Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(BlazixShapes.card).aspectRatio(5.5f))
-                } else {
-                    val followed = library.isSubscribed(channel.id)
-                    ChannelRow(
-                        Item.Channel(channel.id, channel.name, null, channel.subscribersText, null, channel.thumbnails),
-                        { navigator.open(Screen.Channel(channel.id, channel.name)) },
+        }
+        item("channel") {
+            val owner = loaded?.channel
+            if (owner == null) {
+                Shimmer(Modifier.fillMaxWidth().height(44.dp).clip(BlazixShapes.small))
+            } else {
+                val followed = library.isSubscribed(owner.id)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        Modifier.weight(1f).clip(BlazixShapes.pill).clickable { navigator.open(Screen.Channel(owner.id, owner.name)); sheet.minimize() },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Chip(if (followed) "Following" else "Follow", followed, { services.library.toggleSubscription(SavedChannel.from(channel)) })
+                        Box(Modifier.size(38.dp)) {
+                            Initial(owner.name, Modifier.size(38.dp))
+                            AsyncImage(owner.thumbnails.firstOrNull()?.url, null, Modifier.size(38.dp).clip(CircleShape))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(owner.name, style = Blazix.type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            owner.subscribersText?.let { Text(it, style = Blazix.type.caption, maxLines = 1) }
+                        }
+                    }
+                    SubscribeButton(followed) {
+                        services.library.toggleSubscription(SavedChannel.from(owner))
+                        if (services.engine.signedIn) {
+                            scope.launch { if (followed) services.engine.actions.unsubscribe(owner.id) else services.engine.actions.subscribe(owner.id) }
+                        }
                     }
                 }
             }
-            loaded?.description?.takeIf { it.isNotBlank() }?.let { text ->
-                item("description") { Description(text) }
+        }
+        item("actions") {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    RatingPill(
+                        liked = liked,
+                        disliked = disliked,
+                        likes = votes?.let { compactCount(it.likes) } ?: loaded?.likesText,
+                        dislikes = votes?.let { compactCount(it.dislikes) },
+                        onLike = ::like,
+                        onDislike = ::dislike,
+                    )
+                }
+                item { ActionPill(BlazixIcons.Share, "Share", { services.share("https://youtu.be/$id") }) }
+                item { ActionPill(BlazixIcons.Offline, "Download", { services.download(video) }) }
+                item {
+                    val kept = library.isInWatchLater(id) || library.myPlaylists.any { it.has(id) }
+                    ActionPill(if (kept) BlazixIcons.SaveFilled else BlazixIcons.Save, if (kept) "Saved" else "Save", { saving = true }, on = kept)
+                }
             }
-            item("next") { SectionHeader("Up next") }
-            pagedFeed(related, layout, navigator::open, keyPrefix = "related:", withShorts = prefs.shortsInFeeds)
+        }
+        if (comments != null) {
+            item("comments") {
+                CommentsTeaser(comments) { showComments = true }
+            }
+        }
+        item("next") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Up next", style = Blazix.type.heading, modifier = Modifier.weight(1f))
+                Text("Autoplay", style = Blazix.type.caption, modifier = Modifier.padding(end = 8.dp))
+                Box(Modifier.clip(BlazixShapes.pill).clickable { services.preferences.update { it.copy(autoplay = !it.autoplay) } }) {
+                    Toggle(prefs.autoplay)
+                }
+            }
+        }
+        pagedFeed(related, layout, navigator::open, keyPrefix = "related:", withShorts = prefs.shortsInFeeds)
+    }
+
+    if (saving) SaveSheet(saved, onDismiss = { saving = false })
+    if (showComments && comments != null) CommentsSheet(comments, onClose = { showComments = false })
+    if (describing && loaded != null) {
+        DescriptionSheet(loaded, votes?.let { compactCount(it.likes) }, onClose = { describing = false })
+    }
+}
+
+/** Like and dislike in one pill, split by a thin line, the way people know it. */
+@Composable
+private fun RatingPill(liked: Boolean, disliked: Boolean, likes: String?, dislikes: String?, onLike: () -> Unit, onDislike: () -> Unit) {
+    val colors = Blazix.colors
+    Row(Modifier.height(40.dp).clip(BlazixShapes.pill).background(colors.surface), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.clickable(onClick = onLike).padding(start = 14.dp, end = 12.dp).height(40.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(if (liked) BlazixIcons.ThumbUpFilled else BlazixIcons.ThumbUp, if (liked) "Liked" else "Like", tint = if (liked) colors.accent else colors.text, modifier = Modifier.size(18.dp))
+            Text(likes ?: "Like", style = Blazix.type.label.copy(color = if (liked) colors.accent else colors.text))
+        }
+        Box(Modifier.width(1.dp).height(22.dp).background(colors.line))
+        Row(
+            Modifier.clickable(onClick = onDislike).padding(start = 12.dp, end = 14.dp).height(40.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(if (disliked) BlazixIcons.ThumbDownFilled else BlazixIcons.ThumbDown, if (disliked) "Disliked" else "Dislike", tint = if (disliked) colors.accent else colors.text, modifier = Modifier.size(18.dp))
+            dislikes?.let { Text(it, style = Blazix.type.label.copy(color = if (disliked) colors.accent else colors.text)) }
         }
     }
 }
 
-/** The description, three lines until tapped, then all of it. */
+/** Subscribe as a filled pill, Subscribed as a quiet one. */
 @Composable
-private fun Description(text: String) {
-    var open by rememberKept("description") { mutableStateOf(false) }
-    Text(
-        text,
-        style = Blazix.type.body.copy(color = Blazix.colors.muted),
-        maxLines = if (open) Int.MAX_VALUE else 3,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(BlazixShapes.card)
-            .background(Blazix.colors.surface)
-            .clickable { open = !open }
-            .padding(14.dp)
-            .animateContentSize(),
-    )
+private fun SubscribeButton(followed: Boolean, onClick: () -> Unit) {
+    val colors = Blazix.colors
+    val press = rememberPress()
+    Box(
+        Modifier
+            .height(36.dp)
+            .pressScale(press)
+            .clip(BlazixShapes.pill)
+            .background(if (followed) colors.surface else colors.text)
+            .clickable(interactionSource = press, indication = null, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(if (followed) "Subscribed" else "Subscribe", style = Blazix.type.label.copy(color = if (followed) colors.text else colors.ground))
+    }
+}
+
+/** The comments, folded: how many, and the first one, opening the whole list on a tap. */
+@Composable
+private fun CommentsTeaser(list: CommentList, onOpen: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(BlazixShapes.card).background(Blazix.colors.surface).clickable(onClick = onOpen).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Comments", style = Blazix.type.title)
+            list.countText?.let { Text(it.substringBefore(' '), style = Blazix.type.caption) }
+        }
+        list.items.firstOrNull()?.let { first ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(24.dp)) {
+                    Initial(first.author.removePrefix("@"), Modifier.size(24.dp))
+                    AsyncImage(first.authorPicture, null, Modifier.size(24.dp).clip(CircleShape))
+                }
+                Text(first.text, style = Blazix.type.caption.copy(color = Blazix.colors.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        } ?: if (list.loading) Shimmer(Modifier.fillMaxWidth().height(24.dp).clip(BlazixShapes.pill)) else Unit
+    }
 }
