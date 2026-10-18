@@ -19,8 +19,9 @@ Settled choices, newest last. Change one only on purpose, and note why here.
   - Android: native, Kotlin + Jetpack Compose.
   - iPhone: native, Swift + SwiftUI.
   - Windows and Linux: one Kotlin + Compose Desktop app.
-  - `core/` holds the shared Kotlin video service client used by Android and
-    desktop. iOS has its own Swift version.
+  - `core/` is the engine: the video service client, downloads and data, written
+    once in Kotlin Multiplatform and used by all three apps. The iPhone app
+    calls it as a compiled framework. Every UI stays native.
 - **Order:** every feature is built for Android and iPhone in the same step,
   never one platform first. Desktop follows as closely as it can.
 - **Repository:** this one repo for every platform, private on GitHub while
@@ -39,10 +40,12 @@ Settled choices, newest last. Change one only on purpose, and note why here.
 
 ## 2026-10-18: how we work
 
-- **We build it ourselves.** If Blazix needs something, we write it, rather
-  than borrowing another app's code. Only the platforms' own toolkits are used
-  as tools: Android Jetpack, Media3, Apple's frameworks and the Kotlin
-  libraries.
+- **Ours:** the UI, the engine and every part that talks to the video service
+  are written here.
+- **Libraries:** the best open-source libraries and the platforms' own toolkits
+  are used wherever they help.
+- **Never:** no code copied or ported from another video app, and no other
+  app's library.
 - **No other app's name** appears in the code, the UI or the docs. The only
   exception is a credit that a licence requires.
 - **Small steps.** Each task is short, ends in its own commit, and is pushed.
