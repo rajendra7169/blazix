@@ -3,6 +3,7 @@ package com.blazify.video.core.download
 import com.blazify.video.core.VideoId
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.net.Http
+import com.blazify.video.core.net.Trouble
 import com.blazify.video.core.service.Resolution
 import com.blazify.video.core.service.streams
 import com.blazify.video.core.settings.Kept
@@ -250,6 +251,7 @@ class Downloads internal constructor(
                     choice = find(item) ?: return fail(item.id, "This video can't be downloaded right now.")
                     streams = streamsOf(choice.choice)
                 } else {
+                    Trouble.note("download ${item.id}: its links stopped answering partway, through ${choice.door.key}")
                     return fail(item.id, "The download stopped. Try again.")
                 }
             }
@@ -266,6 +268,7 @@ class Downloads internal constructor(
             edit(item.id) { it.copy(state = DownloadState.Queued) }
             live.value = live.value - item.id
         } catch (e: Exception) {
+            Trouble.note("download ${item.id}: ${e::class.simpleName}: ${e.message?.take(120)}")
             fail(item.id, "The download stopped. Try again.")
         }
     }

@@ -56,6 +56,7 @@ import com.blazify.video.ui.blocks.IconButton
 import com.blazify.video.ui.blocks.Initial
 import com.blazify.video.ui.blocks.NameDialog
 import com.blazify.video.ui.blocks.PlaceRow
+import com.blazify.video.ui.blocks.PrimaryButton
 import com.blazify.video.ui.blocks.ScreenHeader
 import com.blazify.video.ui.blocks.SectionHeader
 import com.blazify.video.ui.blocks.ShelfHeader
@@ -77,6 +78,7 @@ import com.blazify.video.ui.frame.rememberAccount
 import com.blazify.video.ui.frame.rememberDownloads
 import com.blazify.video.ui.frame.rememberKept
 import com.blazify.video.ui.frame.rememberLibrary
+import com.blazify.video.ui.frame.rememberPreferences
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.frame.watchedText
 import com.blazify.video.ui.icons.BlazixIcons
@@ -357,8 +359,12 @@ fun OfflineScreen(navigator: Navigator) {
     val live by (downloads?.progress ?: NO_PROGRESS).collectAsState()
     val list = rememberKept("list") { LazyListState() }
     var removing by remember { mutableStateOf<DownloadItem?>(null) }
-    val ready = items.filter { it.isDone }
-    val waiting = items.filter { !it.isDone }
+    val prefs = rememberPreferences()
+    // The person's own downloads, and apart from them the ones Offline picks made.
+    val ready = items.filter { it.isDone && !it.picked }
+    val picked = items.filter { it.isDone && it.picked }
+    val waiting = items.filter { !it.isDone && !it.picked }
+    val picking = items.filter { !it.isDone && it.picked }
 
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item("title") { Text("Offline", style = Blazix.type.display, modifier = Modifier.padding(top = 12.dp).riseIn(0)) }
@@ -370,7 +376,7 @@ fun OfflineScreen(navigator: Navigator) {
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("On this device", style = Blazix.type.title)
-                    Text("${videosText(ready.size)} · ${sizeText(items.sumOf { live[it.id] ?: it.bytesDone })}", style = Blazix.type.caption)
+                    Text("${videosText(ready.size + picked.size)} · ${sizeText(items.sumOf { live[it.id] ?: it.bytesDone })}", style = Blazix.type.caption)
                 }
                 Text("Inside Blazix", style = Blazix.type.label.copy(color = Blazix.colors.accent))
             }
@@ -379,6 +385,54 @@ fun OfflineScreen(navigator: Navigator) {
             item("downloading") { SectionHeader("Downloading") }
             items(waiting, key = { "down:" + it.id }) { item ->
                 DownloadRow(item, live[item.id] ?: item.bytesDone, onPause = { downloads?.pause(item.id) }, onResume = { downloads?.resume(item.id) }, onRemove = { removing = item })
+            }
+        }
+        // Offline picks: videos picked for the person, ready with no connection; or the way to turn them on.
+        if (services.offlinePicks != null) {
+            if (!prefs.offlinePicks) {
+                item("picks-offer") {
+                    Column(
+                        Modifier.fillMaxWidth().clip(BlazixShapes.card).background(Blazix.colors.accent.copy(alpha = 0.12f)).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("Never be without something to watch", style = Blazix.type.title)
+                        Text(
+                            "Offline picks downloads videos picked for you that you haven't watched yet, on Wi-Fi, so there's always something ready on a bus, a train or when the network drops. Watched ones make room for new ones.",
+                            style = Blazix.type.caption,
+                        )
+                        PrimaryButton("Turn on Offline picks", {
+                            services.preferences.update { it.copy(offlinePicks = true) }
+                            services.offlinePicks?.invoke(true)
+                        })
+                    }
+                }
+            } else {
+                item("picks") {
+                    SectionHeader(
+                        "Picked for you",
+                        Modifier.padding(top = 4.dp),
+                        action = "Refresh",
+                        onAction = { services.refreshPicks?.invoke() },
+                    )
+                }
+                item("picks-help") {
+                    Text(
+                        "${prefs.offlinePicksCount} videos you haven't watched, at ${prefs.offlinePicksHeight}p${if (prefs.offlinePicksWifiOnly) ", on Wi-Fi" else ""}. Watched ones make room for new ones.",
+                        style = Blazix.type.caption,
+                    )
+                }
+                items(picking, key = { "picking:" + it.id }) { item ->
+                    DownloadRow(item, live[item.id] ?: item.bytesDone, onPause = { downloads?.pause(item.id) }, onResume = { downloads?.resume(item.id) }, onRemove = { downloads?.remove(item.id) })
+                }
+                items(picked, key = { "picked:" + it.id }) { item ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        item.toItem()?.let { video -> VideoRow(video, { navigator.open(video) }, Modifier.weight(1f)) }
+                        IconButton(BlazixIcons.Close, "Let this pick go", { downloads?.remove(item.id) }, tint = Blazix.colors.muted)
+                    }
+                }
+                if (picking.isEmpty() && picked.isEmpty()) {
+                    item("picks-empty") { Text("Picks download the next time the phone is on Wi-Fi.", style = Blazix.type.caption) }
+                }
             }
         }
         item("ready") { SectionHeader("Ready to watch offline") }

@@ -100,6 +100,14 @@ data class Preferences(
     val dataBudgetMb: Int = 0,
     /** Nothing watched or searched is kept, and no positions are saved, while this is on. */
     val incognito: Boolean = false,
+    /** Videos picked for the person and not yet watched are downloaded ahead, to watch with no connection. */
+    val offlinePicks: Boolean = false,
+    /** How many picked videos are kept ready. */
+    val offlinePicksCount: Int = 10,
+    /** The tallest picture picks are downloaded at, by its shorter side. */
+    val offlinePicksHeight: Int = 480,
+    /** Picks download only on Wi-Fi, not on mobile data. */
+    val offlinePicksWifiOnly: Boolean = true,
 ) {
     /** Whether what is watched, and where it was left, is kept now. */
     val keepsHistory: Boolean get() = !pauseHistory && !incognito

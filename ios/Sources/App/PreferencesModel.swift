@@ -60,7 +60,11 @@ extension Preferences {
         uploadAlerts: Bool? = nil,
         saveBattery: Bool? = nil,
         dataBudgetMb: Int32? = nil,
-        incognito: Bool? = nil
+        incognito: Bool? = nil,
+        offlinePicks: Bool? = nil,
+        offlinePicksCount: Int32? = nil,
+        offlinePicksHeight: Int32? = nil,
+        offlinePicksWifiOnly: Bool? = nil
     ) -> Preferences {
         doCopy(
             autoplay: autoplay ?? self.autoplay,
@@ -94,7 +98,11 @@ extension Preferences {
             uploadAlerts: uploadAlerts ?? self.uploadAlerts,
             saveBattery: saveBattery ?? self.saveBattery,
             dataBudgetMb: dataBudgetMb ?? self.dataBudgetMb,
-            incognito: incognito ?? self.incognito
+            incognito: incognito ?? self.incognito,
+            offlinePicks: offlinePicks ?? self.offlinePicks,
+            offlinePicksCount: offlinePicksCount ?? self.offlinePicksCount,
+            offlinePicksHeight: offlinePicksHeight ?? self.offlinePicksHeight,
+            offlinePicksWifiOnly: offlinePicksWifiOnly ?? self.offlinePicksWifiOnly
         )
     }
 }

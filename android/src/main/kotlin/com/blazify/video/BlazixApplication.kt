@@ -1,6 +1,9 @@
 package com.blazify.video
 
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import com.blazify.video.core.Engine
 import com.blazify.video.core.account.AccountStore
 import com.blazify.video.core.library.LibraryStore
@@ -32,6 +35,12 @@ class BlazixApplication : Application() {
     val downloads by lazy {
         engine.downloads(java.io.File(filesDir, "downloads").path) {
             PlaybackWish(videoCodecs = deviceVideoCodecs(), decodeLimits = deviceDecodeLimits())
+        }.also { downloads ->
+            // Offline picks wait for Wi-Fi when the person wants that, and carry on as the network changes.
+            downloads.mayFetch = { item -> OfflinePicksWork.mayFetch(this, item.picked) }
+            getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = downloads.nudge()
+            })
         }
     }
 
@@ -40,7 +49,10 @@ class BlazixApplication : Application() {
         // Downloads keep going with the app closed, with their progress in a notification.
         DownloadService.follow(this)
         // The look for new videos is made sure of, as stopping the app from the system's settings cancels it.
-        MainScope().launch(Dispatchers.Default) { if (preferences.current.uploadAlerts) UploadAlerts.schedule(this@BlazixApplication, true) }
+        MainScope().launch(Dispatchers.Default) {
+            if (preferences.current.uploadAlerts) UploadAlerts.schedule(this@BlazixApplication, true)
+            if (preferences.current.offlinePicks) OfflinePicksWork.schedule(this@BlazixApplication, true, again = false)
+        }
     }
 }
 

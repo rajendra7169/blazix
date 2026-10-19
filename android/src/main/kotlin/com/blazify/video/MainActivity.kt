@@ -155,6 +155,11 @@ class MainActivity : ComponentActivity() {
                             saveFile = ::saveFile,
                             uploadAlerts = ::uploadAlerts,
                             outputPicker = ::pickOutput,
+                            offlinePicks = { on ->
+                                OfflinePicksWork.schedule(this, on)
+                                if (on) lifecycleScope.launch { OfflinePicksWork.refresh(this@MainActivity) }
+                            },
+                            refreshPicks = { lifecycleScope.launch { OfflinePicksWork.refresh(this@MainActivity) } },
                             meteredNetwork = { (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered },
                         )
                     }
