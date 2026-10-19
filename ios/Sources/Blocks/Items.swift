@@ -145,6 +145,43 @@ struct VideoRow: View {
     }
 }
 
+/// A video in a short list, as the service's own app lists its notifications: the channel's round
+/// picture on the left, the title and the channel, views and age beside it, a small picture of the
+/// video on the right, and its menu.
+struct CompactVideoRow: View {
+    @Environment(\.colors) private var colors
+    @EnvironmentObject private var library: LibraryModel
+    let video: VideoData
+    var action: () -> Void = {}
+    @State private var menuOpen = false
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Button { if !menuOpen { action() } } label: {
+                HStack(alignment: .center, spacing: 12) {
+                    Initial(name: video.channel ?? video.title, picture: video.item?.channelPicture.flatMap { URL(string: $0) })
+                        .frame(width: 40, height: 40)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(video.title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text).lineLimit(2)
+                        Text([video.channel ?? "", video.meta].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(TextStyle.caption)
+                            .foregroundStyle(colors.muted)
+                            .lineLimit(1)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Thumbnail(url: video.picture, corner: video.corner, progress: library.part(video.id), radius: Corners.small)
+                        .frame(width: 112, height: 63)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle(pressed: 0.98))
+            IconButton(.dots, label: "More for this video", tint: colors.muted) { menuOpen = true }
+        }
+        .holdsMenu(for: video, open: $menuOpen)
+    }
+}
+
 /// A video in a grid: picture on top, two lines of title under it.
 struct VideoTile: View {
     @Environment(\.colors) private var colors

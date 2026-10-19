@@ -289,8 +289,9 @@ private struct BrowseView: View {
                 if picks?.isEmpty != true {
                     SectionHeader(title: "You may like").padding(.top, 8)
                     if let picks {
+                        // Listed as the service's app lists notifications.
                         ForEach(picks) { video in
-                            VideoRow(video: video) { if let item = video.item { open(item) } }
+                            CompactVideoRow(video: video) { if let item = video.item { open(item) } }
                         }
                     } else {
                         RowsSkeleton(rows: 7)
