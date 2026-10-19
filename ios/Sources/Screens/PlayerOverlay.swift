@@ -40,7 +40,17 @@ struct PlayerOverlay: View {
         if let video = sheet.video {
             content(video)
                 .task(id: video.id) { await open(video) }
-                .task(id: video.id) { await fillRadio(after: video) }
+                .task(id: video.id) { await fillUpNext(after: video) }
+                // The lock screen, Control Center and headphones get the same Next and Previous as the player.
+                .task(id: "\(sheet.next != nil)|\(playback.live)") {
+                    let player = playback
+                    let queue = sheet
+                    player.setSkips(
+                        next: queue.next == nil ? nil : { queue.advance() },
+                        previous: player.live ? nil : { Self.goBack(player, queue) }
+                    )
+                }
+                .onDisappear { playback.setSkips(next: nil, previous: nil) }
                 // The song coming next is fetched ahead, whatever form the player is in, so songs follow without a gap.
                 .task(id: sheet.next?.id) {
                     guard video.isSong, let coming = sheet.next?.id else { return }
@@ -58,11 +68,19 @@ struct PlayerOverlay: View {
                 .onChange(of: playback.position) { _, seconds in tick(video, seconds) }
                 .task(id: sheet.sleepStarts) {
                     guard let minutes = sheet.sleep.minutes else { return }
-                    try? await Task.sleep(for: .seconds(Double(minutes) * 60))
-                    if !Task.isCancelled {
-                        playback.pause()
-                        sheet.slept()
+                    try? await Task.sleep(for: .seconds(max(Double(minutes) * 60 - Self.sleepFadeSeconds, 0)))
+                    // The sound fades out over the last half minute instead of stopping all at once, and comes
+                    // back at full loudness for the next play, or when the timer is changed or turned off.
+                    let player = playback
+                    defer { player.setFade(1) }
+                    guard !Task.isCancelled else { return }
+                    for step in 1...Self.sleepFadeSteps {
+                        player.setFade(1 - Float(step) / Float(Self.sleepFadeSteps + 1))
+                        try? await Task.sleep(for: .seconds(Self.sleepFadeSeconds / Double(Self.sleepFadeSteps)))
+                        if Task.isCancelled { return }
                     }
+                    player.pause()
+                    sheet.slept()
                 }
                 // Captions, read once per video while they are on, in the language picked, set or the phone's.
                 .task(id: "\(video.id)|\(sheet.captions)|\(sheet.captionsLanguage(prefs.current))") {
@@ -81,9 +99,7 @@ struct PlayerOverlay: View {
             onMinimize: { sheet.minimize() },
             // Partway in, Previous starts the video again; at its start it goes back to the one before,
             // or, with none before, starts this one again. Always there, as people expect it to be.
-            onPrevious: playback.live ? nil : {
-                if playback.position > 3 || !sheet.hasPrevious { playback.seek(to: 0) } else { sheet.previous() }
-            },
+            onPrevious: playback.live ? nil : { [playback, sheet] in Self.goBack(playback, sheet) },
             onFullscreen: { sheet.fullscreen.toggle() },
             onSettings: { settings = true },
             onNext: sheet.next.map { _ in { sheet.advance() } },
@@ -337,7 +353,7 @@ struct PlayerOverlay: View {
         // A link that names a moment starts there; otherwise where the person stopped, if they want that.
         let asked = sheet.startAt
         sheet.startAt = nil
-        let start = asked ?? (prefs.resume ? (before.map { $0.isUnfinished ? Double($0.positionSeconds) : 0 } ?? 0) : 0)
+        let start = asked ?? (prefs.resume ? (before.map { $0.isUnfinished ? Double(Self.resumeAt($0)) : 0 } ?? 0) : 0)
         playback.load(video.id, start: start)
         playback.setMuted(false)
         playback.setSpeed(prefs.speed)
@@ -402,13 +418,42 @@ struct PlayerOverlay: View {
         countdown = nil
     }
 
-    /// After the songs asked for, a song's radio plays on, endlessly: songs like it, found as
-    /// it starts, whether the player is open, put away or in picture in picture.
-    private func fillRadio(after video: VideoData) async {
-        guard video.isSong, sheet.upNext.isEmpty else { return }
-        let found = (try? await Services.engine.music.radio(videoId: video.id, playlistId: nil)) ?? nil
-        guard let radio = found, !Task.isCancelled, sheet.video?.id == video.id else { return }
-        let after = radio.songs.filter { "\($0.id)" != video.id }.map { VideoData($0.toVideo()) }
+    /// How long the sleep timer takes to fade the sound out at its end, and in how many steps.
+    private static let sleepFadeSeconds: Double = 30
+    private static let sleepFadeSteps = 30
+
+    /// Coming back to a video after a while starts it a few seconds before where it was left, more
+    /// the longer it has been away, so the thread isn't lost: 5 seconds after an hour, 10 after a day, 15 after a week.
+    private static func resumeAt(_ saved: SavedVideo) -> Int64 {
+        let away = Int64(Date().timeIntervalSince1970 * 1000) - saved.at
+        let hour: Int64 = 3_600_000
+        let back: Int64 = away > 7 * 24 * hour ? 15 : away > 24 * hour ? 10 : away > hour ? 5 : 0
+        return max(saved.positionSeconds - back, 0)
+    }
+
+    /// Partway in, Previous starts the video again; at its start it goes back to the one before,
+    /// or, with none before, starts this one again. Always there, as people expect it to be.
+    private static func goBack(_ playback: PlaybackModel, _ sheet: PlayerSheetModel) {
+        if playback.position > 3 || !sheet.hasPrevious { playback.seek(to: 0) } else { sheet.previous() }
+    }
+
+    /// What plays next is found here, whether the page is open, put away or in picture in picture, so
+    /// autoplay and Next, in the app and on the lock screen, never run dry: after the songs asked for, a
+    /// song's radio plays on, endlessly; a video is followed by its related videos, unwatched ones first.
+    private func fillUpNext(after video: VideoData) async {
+        guard sheet.upNext.isEmpty else { return }
+        var after: [VideoData] = []
+        if video.isSong {
+            guard let radio = (try? await Services.engine.music.radio(videoId: video.id, playlistId: nil)) ?? nil else { return }
+            after = radio.songs.filter { "\($0.id)" != video.id }.map { VideoData($0.toVideo()) }
+        } else {
+            guard let page = (try? await Services.engine.videoPage(id: video.id)) ?? nil else { return }
+            let seen = Set(library.state.history.map { $0.id })
+            let related = page.related.items.compactMap { $0 as? ItemVideo }.filter { !$0.isShort && "\($0.id)" != video.id }.map(VideoData.init)
+            after = related.filter { !seen.contains($0.id) } + related.filter { seen.contains($0.id) }
+        }
+        // The video's page may have got there first, with more of the list.
+        guard !Task.isCancelled, sheet.video?.id == video.id, sheet.upNext.isEmpty else { return }
         sheet.upNext = sheet.shuffled ? after.shuffled() : after
     }
 

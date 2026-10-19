@@ -262,6 +262,81 @@ struct DescriptionSheet: View {
     }
 }
 
+/// Everything said in the video, line by line with its time, in the captions' language: searchable,
+/// and a tap on a line plays from there.
+struct TranscriptSheet: View {
+    @EnvironmentObject private var prefs: PreferencesModel
+    @Environment(\.colors) private var colors
+    let id: String
+    let onTime: (Int64) -> Void
+    /// Nil while they are read; empty when the video has none.
+    @State private var lines: [CaptionLine]?
+    @State private var typed = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Transcript").font(TextStyle.heading).foregroundStyle(colors.text)
+            HStack(spacing: 10) {
+                LineIcon(.search, size: 18).foregroundStyle(colors.muted)
+                TextField("", text: $typed, prompt: Text("Find words in the video").foregroundStyle(colors.faint))
+                    .font(TextStyle.body)
+                    .foregroundStyle(colors.text)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .background(colors.raised, in: Capsule())
+            if let all = lines {
+                if all.isEmpty {
+                    EmptyStateView(glyph: .lyrics, title: "No transcript", help: "This video has no captions to read from.")
+                } else {
+                    let words = typed.trimmingCharacters(in: .whitespaces)
+                    let shown = words.isEmpty ? all : all.filter { $0.text.localizedCaseInsensitiveContains(words) }
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 4) {
+                            ForEach(Array(shown.enumerated()), id: \.offset) { _, line in
+                                Button { onTime(line.startMs) } label: {
+                                    HStack(alignment: .top, spacing: 12) {
+                                        Text(durationText(line.startMs / 1000))
+                                            .font(TextStyle.label)
+                                            .foregroundStyle(colors.accent)
+                                            .frame(width: 56, alignment: .leading)
+                                        Text(line.text)
+                                            .font(TextStyle.body)
+                                            .foregroundStyle(colors.text)
+                                            .multilineTextAlignment(.leading)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                    }
+                                    .padding(.vertical, 6)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.bottom, 24)
+                    }
+                    .scrollDismissesKeyboard(.immediately)
+                }
+            } else {
+                RowsSkeleton(rows: 6)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(colors.surface)
+        .presentationDetents([.large])
+        .presentationBackground(colors.surface)
+        .presentationDragIndicator(.visible)
+        .task(id: id) {
+            let language = prefs.current.captionLanguage ?? phoneLanguage
+            let found = ((try? await Services.engine.captions.linesFor(id: id, language: language)) ?? nil) ?? []
+            if !Task.isCancelled { lines = found }
+        }
+    }
+}
+
 /// How to download a video: the best it comes in, a smaller size, or the
 /// sound alone. It stays inside the app and plays from Offline with no connection.
 struct DownloadSheet: View {
@@ -270,21 +345,19 @@ struct DownloadSheet: View {
     @Environment(\.colors) private var colors
     @Environment(\.dismiss) private var dismiss
     let video: ItemVideo
+    /// The heights this video really comes in, with their sizes, looked up as the sheet opens;
+    /// nil while looking, empty when they couldn't be found, when the usual list stands in.
+    @State private var choices: [DownloadChoice]?
 
     var body: some View {
         let id = "\(video.id)"
-        let best = prefs.current.downloadQuality.maxHeight?.int32Value ?? 0
-        let kinds: [(String, String, Int32, Bool)] = [
-            (best == 0 ? "Best available" : "\(best)p", best == 0 ? "The highest quality this phone plays" : "From your download settings", best, false),
-            ("1080p", "Full HD", 1080, false),
-            ("720p", "HD, smaller", 720, false),
-            ("480p", "Smaller still", 480, false),
-            ("360p", "The smallest picture", 360, false),
-            ("Sound only", "For listening, the smallest of all", 0, true),
-        ]
         VStack(alignment: .leading, spacing: 0) {
             Text("Download").font(TextStyle.heading).foregroundStyle(colors.text).padding(EdgeInsets(top: 20, leading: 20, bottom: 2, trailing: 20))
-            Text("Kept inside Blazix, to watch with no connection.").font(TextStyle.caption).foregroundStyle(colors.muted).padding(.horizontal, 20).padding(.bottom, 8)
+            Text(downloads.item(id) == nil && choices == nil ? "Looking up the sizes this video comes in…" : "Kept inside Blazix, to watch with no connection.")
+                .font(TextStyle.caption)
+                .foregroundStyle(colors.muted)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
             if let existing = downloads.item(id) {
                 HStack {
                     Text(downloads.label(id).0).font(TextStyle.title).foregroundStyle(colors.text)
@@ -300,14 +373,16 @@ struct DownloadSheet: View {
             } else {
                 ForEach(Array(kinds.enumerated()), id: \.offset) { _, kind in
                     Button {
-                        downloads.downloads.add(video: video, maxHeight: kind.2, audioOnly: kind.3)
+                        downloads.downloads.add(video: video, maxHeight: kind.maxHeight, audioOnly: kind.audioOnly)
                         dismiss()
                     } label: {
                         HStack(spacing: 14) {
                             LineIcon(.offline, size: 20).foregroundStyle(colors.accent)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(kind.0).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text)
-                                Text(kind.1).font(TextStyle.caption).foregroundStyle(colors.muted)
+                                Text(kind.title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text)
+                                if let help = kind.help {
+                                    Text(help).font(TextStyle.caption).foregroundStyle(colors.muted)
+                                }
                             }
                             Spacer()
                         }
@@ -323,11 +398,56 @@ struct DownloadSheet: View {
         .background(colors.surface)
         .presentationDetents([.medium, .large])
         .presentationBackground(colors.surface)
+        .task(id: id) {
+            guard choices == nil else { return }
+            if downloads.item(id) != nil {
+                choices = []
+                return
+            }
+            let found = ((try? await downloads.downloads.choices(id: id)) ?? nil) ?? []
+            if !Task.isCancelled { choices = found }
+        }
+    }
+
+    /// One way to download: a height (0 for the best) or the sound alone.
+    private struct Kind {
+        let title: String
+        let help: String?
+        let maxHeight: Int32
+        var audioOnly = false
+    }
+
+    /// The heights the video really comes in, tallest first, each with its size, then the sound alone;
+    /// the usual list while they are looked up, or when they can't be found.
+    private var kinds: [Kind] {
+        let best = prefs.current.downloadQuality.maxHeight?.int32Value
+        guard let found = choices, !found.isEmpty else {
+            let usual = [
+                Kind(title: best.map { "\($0)p" } ?? "Best available", help: best == nil ? "The highest quality this phone plays" : "From your download settings", maxHeight: best ?? 0),
+                Kind(title: "1080p", help: "Full HD", maxHeight: 1080),
+                Kind(title: "720p", help: "HD, smaller", maxHeight: 720),
+                Kind(title: "480p", help: "Smaller still", maxHeight: 480),
+                Kind(title: "360p", help: "The smallest picture", maxHeight: 360),
+                Kind(title: "Sound only", help: "For listening, the smallest of all", maxHeight: 0, audioOnly: true),
+            ]
+            var seen = Set<String>()
+            return usual.filter { seen.insert($0.title).inserted }
+        }
+        return found.map { (choice: DownloadChoice) -> Kind in
+            let size = choice.bytes.map { sizeText($0.int64Value) }
+            if choice.audioOnly {
+                return Kind(title: "Sound only", help: (["For listening"] + [size].compactMap { $0 }).joined(separator: " · "), maxHeight: 0, audioOnly: true)
+            }
+            let yours: String? = choice.height == best ? "Your download setting" : nil
+            let help = [qualityName(Int(choice.height)), size, yours].compactMap { $0 }.joined(separator: " · ")
+            return Kind(title: "\(choice.height)p", help: help.isEmpty ? nil : help, maxHeight: choice.height)
+        }
     }
 }
 
-/// The player's own settings for what is playing now: quality, speed, captions, repeat, the sleep
-/// timer and autoplay, laid out as on Android: rows that open their choices in place, with a way back.
+/// The player's own settings for what is playing now: quality, speed, captions, the sound's language,
+/// repeat, the sleep timer, autoplay and stats for nerds, laid out as on Android: rows that open their
+/// choices in place, with a way back.
 struct PlayerSettingsSheet: View {
     @EnvironmentObject private var playback: PlaybackModel
     @EnvironmentObject private var sheet: PlayerSheetModel
@@ -335,7 +455,7 @@ struct PlayerSettingsSheet: View {
     @Environment(\.colors) private var colors
     @Environment(\.dismiss) private var dismiss
 
-    private enum Page { case main, quality, speed, captions, sleep }
+    private enum Page { case main, quality, speed, captions, audio, sleep, stats }
     @State private var page: Page = .main
     /// The video's own caption tracks, written ones first, for choosing a language.
     @State private var tracks: [CaptionTrack] = []
@@ -352,6 +472,10 @@ struct PlayerSettingsSheet: View {
                     choiceRow("Quality", playback.quality.map { playback.qualityPicked ? "\($0)p" : "Auto · \($0)p" } ?? "Auto") { page = .quality }
                     choiceRow("Speed", speedText(playback.speed)) { page = .speed }
                     choiceRow("Captions", !sheet.captions ? "Off" : tracks.first { $0.languageCode == language }?.name ?? "On") { page = .captions }
+                    // Dubbed videos come with their sound in more than one language.
+                    if playback.audioTracks.count > 1 {
+                        choiceRow("Audio", playback.audioTracks.first { $0.id == playback.audioTrack }?.name ?? "Auto") { page = .audio }
+                    }
                     ToggleRow(title: "Repeat", help: "Play this video again when it ends", isOn: Binding(get: { sheet.looping }, set: { on in
                         sheet.looping = on
                         playback.setLooping(on)
@@ -360,6 +484,7 @@ struct PlayerSettingsSheet: View {
                     ToggleRow(title: "Autoplay", help: "Play the next video when this one ends", isOn: Binding(get: { prefs.current.autoplay }, set: { on in
                         prefs.update { $0.with(autoplay: on) }
                     }))
+                    choiceRow("Stats for nerds", "") { page = .stats }
                 case .quality:
                     header("Quality")
                     pick("Auto", help: "Follows your settings for Wi-Fi and mobile data", chosen: !playback.qualityPicked) { playback.setQuality(nil) }
@@ -389,10 +514,44 @@ struct PlayerSettingsSheet: View {
                             prefs.update { $0.with(captionLanguage: track.languageCode) }
                         }
                     }
+                case .audio:
+                    header("Audio")
+                    ForEach(Array(playback.audioTracks.enumerated()), id: \.offset) { _, track in
+                        pick(track.name ?? track.id ?? "", help: nil, chosen: playback.audioTrack == track.id) { playback.setAudioTrack(track.id) }
+                    }
                 case .sleep:
                     header("Sleep timer")
                     ForEach(Array(timers.enumerated()), id: \.offset) { _, timer in
                         pick(timer.label, help: nil, chosen: sheet.sleep == timer) { sheet.startSleep(timer) }
+                    }
+                case .stats:
+                    header("Stats for nerds")
+                    // Read again every second while shown, so the buffer and the connection move.
+                    TimelineView(.periodic(from: Date(), by: 1)) { _ in
+                        let lines = playback.stats()
+                        VStack(alignment: .leading, spacing: 0) {
+                            if lines.isEmpty {
+                                Text("Nothing is playing.")
+                                    .font(TextStyle.caption)
+                                    .foregroundStyle(colors.muted)
+                                    .padding(.horizontal, 20)
+                                    .padding(.vertical, 8)
+                            }
+                            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                    Text(line.name)
+                                        .font(TextStyle.caption)
+                                        .foregroundStyle(colors.muted)
+                                        .frame(width: 118, alignment: .leading)
+                                    Text(line.value)
+                                        .font(TextStyle.body)
+                                        .foregroundStyle(colors.text)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .padding(.horizontal, 20)
+                                .padding(.vertical, 7)
+                            }
+                        }
                     }
                 }
             }
@@ -461,16 +620,16 @@ struct PlayerSettingsSheet: View {
         }
         .buttonStyle(.plain)
     }
+}
 
-    /// What a height is called, as on Android.
-    private func qualityName(_ height: Int) -> String? {
-        switch height {
-        case 2160...: return "4K"
-        case 1440...: return "2K"
-        case 1080...: return "Full HD"
-        case 720...: return "HD"
-        default: return nil
-        }
+/// What a height is called: 2160 as "4K", 1080 as "Full HD"; nothing below HD.
+func qualityName(_ height: Int) -> String? {
+    switch height {
+    case 2160...: return "4K"
+    case 1440...: return "2K"
+    case 1080...: return "Full HD"
+    case 720...: return "HD"
+    default: return nil
     }
 }
 

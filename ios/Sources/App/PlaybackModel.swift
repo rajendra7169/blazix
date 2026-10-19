@@ -1,6 +1,7 @@
 import AVFoundation
 import AVKit
 import BlazixCore
+import ImageIO
 import MediaPlayer
 import Network
 import SwiftUI
@@ -51,6 +52,12 @@ final class PlaybackModel: NSObject, ObservableObject {
     @Published private(set) var qualities: [Int] = []
     @Published private(set) var quality: Int?
     @Published private(set) var qualityPicked = false
+    /// The different sound tracks the video comes with, when there is more than one: a dubbed video's languages.
+    @Published private(set) var audioTracks: [AudioTrackInfo] = []
+    /// The id of the sound track playing.
+    @Published private(set) var audioTrack: String?
+    /// The sound track picked for the video playing, kept when the quality changes; a new video starts without one.
+    private var audioPicked: String?
     /// True for a broadcast that is live now, which has no end to show or seek to.
     @Published private(set) var live = false
     /// True while the app is in the background with the picture hidden, so only the sound plays.
@@ -121,6 +128,23 @@ final class PlaybackModel: NSObject, ObservableObject {
     /// The volume for a video this loud: lower for one mastered louder than the rest, when the setting asks.
     private func gain(_ loudnessDb: KotlinDouble?) -> Float {
         (preferences?.current.evenVolume ?? true) ? LoudnessKt.levelledVolume(loudnessDb: loudnessDb) : 1
+    }
+
+    /// The video's own volume, from how loud it is, and how far the sleep timer has faded the sound.
+    private var loudness: Float = 1
+    private var fade: Float = 1
+
+    /// Plays the video playing at `volume`, faded as far as the sleep timer has it.
+    private func level(_ volume: Float) {
+        loudness = volume
+        player.volume = volume * fade
+    }
+
+    /// Plays the sound at `level` of its usual loudness, 1 for all of it: the sleep timer fades out with it.
+    /// Never quite silent, which would read as muted.
+    func setFade(_ level: Float) {
+        fade = min(max(level, 0.02), 1)
+        player.volume = loudness * fade
     }
 
     /// Finds the streams for `id` once, sharing a search already under way and keeping the answer half an hour.
@@ -230,18 +254,22 @@ final class PlaybackModel: NSObject, ObservableObject {
         asked = (ready.id, 0, loop)
         id = ready.id
         nowPlaying = playable
+        streaming = playable.choice
         title = playable.info.title
         channelName = playable.info.channelName
         duration = Double(playable.info.lengthSeconds)
         qualities = FormatChoiceKt.qualitiesFor(streams: playable.info.streams, wish: baseWish).map { $0.intValue }
         quality = Self.height(of: playable.choice)
         qualityPicked = false
+        audioTracks = Self.tracks(of: playable.info)
+        audioTrack = Self.track(of: playable.choice)
+        audioPicked = nil
         live = false
         problem = nil
         ended = false
         position = 0
         resolving = false
-        player.volume = gain(playable.info.loudnessDb)
+        level(gain(playable.info.loudnessDb))
         player.isMuted = muted
         player.play()
         player.rate = speed
@@ -281,8 +309,12 @@ final class PlaybackModel: NSObject, ObservableObject {
         qualities = []
         quality = nil
         qualityPicked = false
+        audioTracks = []
+        audioTrack = nil
+        audioPicked = nil
         live = false
         nowPlaying = nil
+        streaming = nil
 
         // Downloaded videos play from the phone, with no connection.
         if let local = downloads?.local(id: id) {
@@ -301,6 +333,8 @@ final class PlaybackModel: NSObject, ObservableObject {
                 duration = Double(playable.info.lengthSeconds)
                 qualities = FormatChoiceKt.qualitiesFor(streams: playable.info.streams, wish: baseWish).map { $0.intValue }
                 quality = Self.height(of: playable.choice)
+                audioTracks = Self.tracks(of: playable.info)
+                audioTrack = Self.track(of: playable.choice)
                 await self.start(playable, playable.choice, at: start)
             } else if let broadcast = resolution as? ResolutionLive {
                 startLive(broadcast)
@@ -312,7 +346,8 @@ final class PlaybackModel: NSObject, ObservableObject {
         }
     }
 
-    private func start(_ playable: ResolutionPlayable, _ choice: FormatChoice, at seconds: Double) async {
+    /// Plays `choice` of what was found from `seconds`; or, when `play` is false, leaves it paused there.
+    private func start(_ playable: ResolutionPlayable, _ choice: FormatChoice, at seconds: Double, play: Bool = true) async {
         let wanted = "\(playable.info.id)"
         // An item prepared ahead for this video starts at once; otherwise one is made now.
         var made = prepared.firstIndex { $0.id == wanted }.map { prepared.remove(at: $0).item }
@@ -322,12 +357,19 @@ final class PlaybackModel: NSObject, ObservableObject {
         }
         guard "\(playable.info.id)" == id else { return }
         resolving = false
+        streaming = choice
         player.replaceCurrentItem(with: item)
-        player.volume = gain(playable.info.loudnessDb)
+        level(gain(playable.info.loudnessDb))
         if seconds > 0 { _ = await player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600)) }
-        player.rate = speed
         player.isMuted = muted
-        player.play()
+        if play {
+            // Play sets the rate to normal, so the speed is set after it.
+            player.play()
+            player.rate = speed
+        } else {
+            player.pause()
+        }
+        readPlayer()
         updateNowPlaying()
     }
 
@@ -340,7 +382,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         resolving = false
         let asset = AVURLAsset(url: url, options: [AVURLAssetHTTPUserAgentKey: broadcast.userAgent])
         player.replaceCurrentItem(with: AVPlayerItem(asset: asset))
-        player.volume = gain(broadcast.info.loudnessDb)
+        level(gain(broadcast.info.loudnessDb))
         player.isMuted = muted
         player.play()
         updateNowPlaying()
@@ -367,11 +409,11 @@ final class PlaybackModel: NSObject, ObservableObject {
             guard let made, self.id == id else { return fail("This download can't be played.") }
             resolving = false
             player.replaceCurrentItem(with: made)
-            player.volume = 1
+            level(1)
             if start > 0 { _ = await player.seek(to: CMTime(seconds: start, preferredTimescale: 600)) }
-            player.rate = speed
             player.isMuted = muted
             player.play()
+            player.rate = speed
             updateNowPlaying()
         }
     }
@@ -420,15 +462,56 @@ final class PlaybackModel: NSObject, ObservableObject {
 
     func setLooping(_ value: Bool) { loop = value }
 
-    /// Plays at `height` from now on, keeping its place; nil goes back to what the settings say.
+    /// Plays at `height` from now on, keeping its place and the sound track picked; nil goes back to what the settings say.
     func setQuality(_ height: Int?) {
         guard let playable = nowPlaying else { return }
-        let wish = height.map { baseWish.capped(height: Int32($0)) } ?? wishNow()
-        guard let choice = FormatChoiceKt.chooseFormats(streams: playable.info.streams, wish: wish, audioOnly: false) else { return }
-        let at = position
+        let wish = wishNow().preferringTrack(audioPicked)
+        guard let choice = FormatChoiceKt.chooseFormats(streams: playable.info.streams, wish: height.map { wish.capped(height: Int32($0)) } ?? wish, audioOnly: false) else { return }
         quality = Self.height(of: choice)
         qualityPicked = height != nil
-        Task { @MainActor in await start(playable, choice, at: at) }
+        audioTrack = Self.track(of: choice)
+        rechoose(playable, choice)
+    }
+
+    /// Plays the video's sound in the track `id` from now on, keeping its place and the quality picked:
+    /// a dubbed video in another language.
+    func setAudioTrack(_ id: String?) {
+        guard let playable = nowPlaying else { return }
+        audioPicked = id
+        guard let choice = FormatChoiceKt.chooseFormats(streams: playable.info.streams, wish: wishHere(), audioOnly: false) else { return }
+        quality = Self.height(of: choice)
+        audioTrack = Self.track(of: choice)
+        rechoose(playable, choice)
+    }
+
+    /// Plays other streams of the video playing, from where it is, playing on or staying paused as it was.
+    private func rechoose(_ playable: ResolutionPlayable, _ choice: FormatChoice) {
+        let at = position
+        let going = player.rate != 0
+        // An item made ahead for this video holds the streams first chosen, not these.
+        let video = "\(playable.info.id)"
+        prepared.removeAll { $0.id == video }
+        Task { @MainActor in await start(playable, choice, at: at, play: going) }
+    }
+
+    /// What to play the video playing at: the settings, with the quality and sound track picked for it.
+    private func wishHere() -> PlaybackWish {
+        let wish = wishNow().preferringTrack(audioPicked)
+        if qualityPicked, let quality { return wish.capped(height: Int32(quality)) }
+        return wish
+    }
+
+    /// The different sound tracks among the video's streams, when there is more than one.
+    private static func tracks(of info: VideoInfo) -> [AudioTrackInfo] {
+        var seen = Set<String>()
+        let all = info.streams.compactMap { $0.audioTrack }.filter { track in track.id.map { seen.insert($0).inserted } ?? false }
+        return all.count > 1 ? all : []
+    }
+
+    /// The id of the sound track `choice` plays.
+    private static func track(of choice: FormatChoice) -> String? {
+        let heard = (choice as? FormatChoiceSeparate)?.audio ?? (choice as? FormatChoiceAudioOnly)?.audio ?? (choice as? FormatChoiceCombined)?.stream
+        return heard?.audioTrack?.id
     }
 
     func retry() {
@@ -446,10 +529,15 @@ final class PlaybackModel: NSObject, ObservableObject {
         id = nil
         title = nil
         nowPlaying = nil
+        streaming = nil
+        audioTracks = []
+        audioTrack = nil
+        audioPicked = nil
         asked = nil
         playing = false
         loading = false
         problem = nil
+        artwork = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 
@@ -537,6 +625,30 @@ final class PlaybackModel: NSObject, ObservableObject {
             Task { @MainActor in self?.seek(to: seconds) }
             return .success
         }
+        // Next and Previous go where the player's own buttons go; off until the player says there is somewhere to go.
+        center.nextTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.skipNext?() }
+            return .success
+        }
+        center.previousTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.skipPrevious?() }
+            return .success
+        }
+        center.nextTrackCommand.isEnabled = false
+        center.previousTrackCommand.isEnabled = false
+    }
+
+    /// What Next and Previous do outside the app: on the lock screen, in Control Center and on headphones.
+    private var skipNext: (() -> Void)?
+    private var skipPrevious: (() -> Void)?
+
+    /// Sets what Next and Previous do outside the app, as the player on screen does; nil turns one off there.
+    func setSkips(next: (() -> Void)?, previous: (() -> Void)?) {
+        skipNext = next
+        skipPrevious = previous
+        let center = MPRemoteCommandCenter.shared()
+        center.nextTrackCommand.isEnabled = next != nil
+        center.previousTrackCommand.isEnabled = previous != nil
     }
 
     private func updateNowPlaying() {
@@ -548,7 +660,132 @@ final class PlaybackModel: NSObject, ObservableObject {
             MPNowPlayingInfoPropertyPlaybackRate: player.timeControlStatus == .playing ? Double(speed) : 0,
         ]
         if let channelName { info[MPMediaItemPropertyArtist] = channelName }
+        if let id {
+            if artwork?.id != id { fetchArtwork(id) }
+            if let picture = artwork?.picture { info[MPMediaItemPropertyArtwork] = picture }
+        }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    /// The picture on the lock screen, and the video it is for: fetched once per video.
+    private var artwork: (id: String, picture: MPMediaItemArtwork?)?
+
+    /// Fetches the lock screen's picture for `id` once, made small enough to keep, and shows it when it comes.
+    private func fetchArtwork(_ id: String) {
+        artwork = (id, nil)
+        guard let address = artworkAddress(id) else { return }
+        Task { @MainActor in
+            guard let (data, _) = try? await URLSession.shared.data(from: address) else { return }
+            let decoded = await Task.detached(priority: .utility) { Self.decodeArtwork(data) }.value
+            guard let image = decoded, artwork?.id == id else { return }
+            artwork = (id, Self.artwork(of: image))
+            if self.id == id { updateNowPlaying() }
+        }
+    }
+
+    /// Where the lock screen's picture for `id` is: the largest of the video's own pictures,
+    /// a download's picture, or else the service's usual picture for the video.
+    private func artworkAddress(_ id: String) -> URL? {
+        let pictures = nowPlaying.flatMap { "\($0.info.id)" == id ? $0.info.thumbnails : nil } ?? []
+        let largest = pictures.max { ($0.width?.intValue ?? 0) * ($0.height?.intValue ?? 0) < ($1.width?.intValue ?? 0) * ($1.height?.intValue ?? 0) }
+        return URL(string: largest?.url ?? downloads?.state(id: id)?.picture ?? "https://i.ytimg.com/vi/\(id)/hqdefault.jpg")
+    }
+
+    /// The lock screen's picture. The system asks for it from a thread of its own, so it is made away
+    /// from the main thread's rules.
+    nonisolated private static func artwork(of image: UIImage) -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+    }
+
+    /// Decodes the lock screen's picture at no more than 600 pixels across.
+    nonisolated private static func decodeArtwork(_ data: Data) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 600,
+        ]
+        guard let picture = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: picture)
+    }
+
+    // MARK: Stats for nerds
+
+    /// The streams playing now, for Stats for nerds: nil for a download or a broadcast.
+    private var streaming: FormatChoice?
+
+    /// How the video playing is played, for the curious, as named lines: shown under Stats for nerds.
+    /// Empty when nothing is playing.
+    func stats() -> [(name: String, value: String)] {
+        guard let id else { return [] }
+        var lines: [(name: String, value: String)] = [("Video", id)]
+        let playable = nowPlaying.flatMap { "\($0.info.id)" == id ? $0 : nil }
+        if let playable {
+            lines.append(("Found through", playable.door.key + (playable.wholeFile ? "" : ", links that stop partway")))
+        } else if downloads?.local(id: id) != nil {
+            lines.append(("Playing from", "This device"))
+        }
+        let choice = playable == nil ? nil : streaming
+        let item = player.currentItem
+        let picture = (choice as? FormatChoiceSeparate)?.video ?? (choice as? FormatChoiceCombined)?.stream
+        let size = item?.presentationSize ?? .zero
+        if size.width > 0 || picture != nil {
+            let shown: String? = size.width > 0
+                ? "\(Int(size.width))×\(Int(size.height))"
+                : Self.positive(picture?.width).flatMap { wide in Self.positive(picture?.height).map { "\(wide)×\($0)" } }
+            let parts: [String?] = [
+                shown,
+                Self.positive(picture?.fps).map { "\($0) fps" },
+                picture?.codecs.first,
+                Self.positive(picture?.bitrate).map { Self.rateText(Int64($0)) },
+                picture.map { "itag \($0.itag)" },
+            ]
+            lines.append(("Picture", parts.compactMap { $0 }.joined(separator: " · ")))
+        }
+        // A file with the picture and sound in one names the sound's codec second.
+        let sound = (choice as? FormatChoiceSeparate)?.audio ?? (choice as? FormatChoiceAudioOnly)?.audio
+        if let heard = sound ?? (choice as? FormatChoiceCombined)?.stream {
+            let parts: [String?] = [
+                sound == nil ? heard.codecs.dropFirst().first : heard.codecs.first,
+                Self.positive(heard.audioSampleRate).map { "\(Float($0) / 1000) kHz" },
+                Self.positive(heard.audioChannels).map { $0 == 1 ? "mono" : $0 == 2 ? "stereo" : "\($0) channels" },
+                Self.positive(sound?.bitrate).map { Self.rateText(Int64($0)) },
+                sound.map { "itag \($0.itag)" },
+                sound?.audioTrack?.name,
+            ]
+            lines.append(("Sound", parts.compactMap { $0 }.joined(separator: " · ")))
+        }
+        let now = player.currentTime().seconds
+        let ahead = now.isFinite
+            ? (item?.loadedTimeRanges ?? []).map(\.timeRangeValue)
+                .first { $0.start.seconds <= now + 0.5 && $0.end.seconds >= now }
+                .map { $0.end.seconds - now } ?? 0
+            : 0
+        lines.append(("Buffered ahead", String(format: "%.1f s", max(ahead, 0))))
+        // The player's own log of what it fetched, which it may not keep for a picture and sound
+        // joined here: these two show when it has them.
+        let events = item?.accessLog()?.events ?? []
+        if !events.isEmpty {
+            lines.append(("Dropped frames", "\(events.reduce(0) { $0 + max($1.numberOfDroppedVideoFrames, 0) })"))
+        }
+        if let observed = events.last?.observedBitrate, observed > 0 {
+            lines.append(("Connection", Self.rateText(Int64(observed))))
+        }
+        if preferences?.current.evenVolume ?? true {
+            lines.append(("Even volume", "\(Int((loudness * 100).rounded()))%"))
+        }
+        return lines
+    }
+
+    /// A number the service may leave out or give as 0, when it is there.
+    private static func positive(_ number: KotlinInt?) -> Int? {
+        guard let value = number?.intValue, value > 0 else { return nil }
+        return value
+    }
+
+    /// 2400000 bits a second as "2.4 Mbps".
+    private static func rateText(_ bitsPerSecond: Int64) -> String {
+        bitsPerSecond >= 1_000_000 ? String(format: "%.1f Mbps", Double(bitsPerSecond) / 1_000_000) : "\(bitsPerSecond / 1000) kbps"
     }
 
     // MARK: Making player items
@@ -594,6 +831,22 @@ final class PlaybackModel: NSObject, ObservableObject {
 
     private static func url(of link: StreamLink) -> URL? {
         (link as? StreamLinkPlain).flatMap { URL(string: $0.url) }
+    }
+}
+
+extension PlaybackWish {
+    /// This wish preferring the sound track `id`; nil leaves the usual track.
+    func preferringTrack(_ id: String?) -> PlaybackWish {
+        doCopy(
+            maxHeight: maxHeight,
+            videoCodecs: videoCodecs,
+            audioCodecs: audioCodecs,
+            allowHdr: allowHdr,
+            preferDrc: preferDrc,
+            audioTrackId: id,
+            originalAudio: originalAudio,
+            decodeLimits: decodeLimits
+        )
     }
 }
 
