@@ -168,6 +168,12 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     /** When playing stopped to wait for data partway through, for the problem report. */
     private var stalledAt = 0L
     private var playing: Resolution.Playable? = null
+
+    /**
+     * While a downloaded video plays from the device, its streams found online, when there is a connection,
+     * so every quality is offered: picking another one goes on from the same moment by streaming it.
+     */
+    private var online: Resolution.Playable? = null
     // The last video tried again after an error, and when, so a video that keeps failing is tried once.
     private var retriedId: String? = null
     private var retriedAt = 0L
@@ -457,8 +463,19 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         holders = Holders(player, id, holders.standby)
         current.value = PlayerState(id = id, loading = true, speed = now.speed, muted = now.muted)
         // Downloaded videos play from the device, with no connection.
+        online = null
         context.app.downloads.local(id)?.let { local ->
             playLocal(id, local, startSeconds * 1000)
+            // Online, the video's streams are found as well, quietly, for its other qualities.
+            loading = scope.launch {
+                val found = runCatching { find(id).await() }.getOrNull() as? Resolution.Playable ?: return@launch
+                if (asked?.id != id || playing != null) return@launch
+                online = found
+                val kept = context.app.downloads.state(id)?.height?.takeIf { it > 0 }
+                current.update {
+                    it.copy(qualities = (qualitiesFor(found.info.streams, baseWish) + listOfNotNull(kept)).distinct().sortedDescending())
+                }
+            }
             return
         }
         loading = scope.launch {
@@ -714,6 +731,16 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     }
 
     override fun setQuality(height: Int?) {
+        // Playing the downloaded copy, its own quality stays on it; any other streams from where it is.
+        if (playing == null) {
+            val kept = current.value.id?.let { context.app.downloads.state(it)?.height }
+            if (height == null || height == kept) return
+            online?.let { found ->
+                playing = found
+                online = null
+                current.update { it.copy(durationMs = found.info.lengthSeconds * 1000, audioTracks = tracksOf(found.info.streams)) }
+            }
+        }
         val resolution = playing ?: return
         val wish = wishNow().copy(audioTrackId = audioPicked).let { if (height != null) it.copy(maxHeight = height) else it }
         val choice = chooseFormats(resolution.info.streams, wish) ?: return
