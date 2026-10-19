@@ -1,5 +1,6 @@
 package com.blazify.video.ui.play
 
+import com.blazify.video.ui.frame.LocalPictureInPicture
 import androidx.compose.ui.draw.clipToBounds
 import kotlin.math.roundToInt
 import androidx.compose.foundation.gestures.calculatePan
@@ -169,8 +170,10 @@ fun PlayerBox(
         delay(ZOOM_SAID_MS)
         zoomSaid = null
     }
-    LaunchedEffect(fullscreen) {
-        if (!fullscreen) {
+    // The picture-in-picture window always shows the whole picture; a zoom is let go there.
+    val inWindow = LocalPictureInPicture.current
+    LaunchedEffect(fullscreen, inWindow) {
+        if (!fullscreen || inWindow) {
             zoomed = false
             zoom = 1f
             shift = Offset.Zero
@@ -265,10 +268,11 @@ fun PlayerBox(
                                         else -> {
                                             spread = 1f
                                             zoom = (zoom * change).coerceIn(1f, ZOOM_MOST)
-                                            val roomX = (zoom - 1f) * size.width / 2f
-                                            val roomY = (zoom - 1f) * size.height / 2f
-                                            val moved = shift + event.calculatePan()
-                                            shift = Offset(moved.x.coerceIn(-roomX, roomX), moved.y.coerceIn(-roomY, roomY))
+                                            // Kept as a share of the picture's size, so it stays right whatever size it shows at.
+                                            val room = (zoom - 1f) / 2f
+                                            val pan = event.calculatePan()
+                                            val moved = shift + Offset(pan.x / size.width, pan.y / size.height)
+                                            shift = Offset(moved.x.coerceIn(-room, room), moved.y.coerceIn(-room, room))
                                             say(if (zoom <= 1.01f) "Zoomed to fill" else "${(zoom * 10).roundToInt() / 10f}×")
                                         }
                                     }
@@ -329,18 +333,18 @@ fun PlayerBox(
         // when the player changes between the page, full screen and the mini player.
         playback.Picture(
             Modifier.fillMaxSize().then(
-                if (fullscreen && zoomed && zoom > 1f) {
+                if (fullscreen && zoomed && zoom > 1f && !bare && !inWindow) {
                     Modifier.graphicsLayer {
                         scaleX = zoom
                         scaleY = zoom
-                        translationX = shift.x
-                        translationY = shift.y
+                        translationX = shift.x * size.width
+                        translationY = shift.y * size.height
                     }
                 } else {
                     Modifier
                 },
             ),
-            fill = fill || (fullscreen && zoomed),
+            fill = fill || (fullscreen && zoomed && !inWindow),
         )
         zoomSaid?.let { (words, _) ->
             Text(
