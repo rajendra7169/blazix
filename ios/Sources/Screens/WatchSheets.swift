@@ -166,26 +166,46 @@ struct CommentRowView: View {
     @State private var open = false
     @State private var whole = false
     @State private var replies: CommentListModel?
+    /// True for a moment after the words were copied, while "Copied" shows under them.
+    @State private var copied = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Avatarish(name: comment.author, picture: comment.authorPicture, size: 32)
             VStack(alignment: .leading, spacing: 4) {
+                // The channel pinned it to the top, as the service says so.
+                if let pinned = comment.pinned {
+                    Text(pinned).font(TextStyle.caption).foregroundStyle(colors.accent)
+                }
                 HStack(spacing: 6) {
                     Text(comment.author).font(TextStyle.caption).foregroundStyle(comment.byCreator ? colors.accent : colors.muted).lineLimit(1)
                     if let published = comment.published { Text("· \(published)").font(TextStyle.caption).foregroundStyle(colors.faint).lineLimit(1) }
                 }
+                // A tap shows all of it; holding it copies its words.
                 Text(linked(comment.text, accent: colors.accent))
                     .font(TextStyle.body)
                     .foregroundStyle(colors.text)
                     .lineLimit(whole ? nil : 5)
                     .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { whole.toggle() } }
+                    .onLongPressGesture {
+                        UIPasteboard.general.string = comment.text
+                        copied = true
+                    }
+                if copied {
+                    Text("Copied").font(TextStyle.caption).foregroundStyle(colors.accent)
+                }
                 HStack(spacing: 16) {
                     HStack(spacing: 4) {
                         LineIcon(.thumbUp, size: 15)
                         if let likes = comment.likes { Text(likes).font(TextStyle.caption) }
                     }
                     .foregroundStyle(colors.muted)
+                    // The channel's own heart.
+                    if comment.hearted {
+                        LineIcon(.heartFilled, size: 15)
+                            .foregroundStyle(colors.accent)
+                            .accessibilityLabel("Hearted by the channel")
+                    }
                     if let count = comment.replies, let key = comment.repliesKey {
                         Button(open ? "Hide replies" : "\(count) replies") {
                             open.toggle()
@@ -199,6 +219,11 @@ struct CommentRowView: View {
                     RepliesView(list: thread).padding(.top, 8)
                 }
             }
+        }
+        .task(id: copied) {
+            guard copied else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            if !Task.isCancelled { copied = false }
         }
     }
 }
