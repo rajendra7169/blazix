@@ -51,6 +51,9 @@ struct HomeView: View {
     @State private var preview: String?
     /// True while nothing is open in the player, followed by a small part that observes it.
     @State private var playerIdle = true
+    /// How far the floating header has slid away, followed by the header alone, and how tall it is.
+    @State private var slide = HeaderSlide()
+    @State private var headerHeight: CGFloat = 0
     @State private var subscriptions = false
     /// The group of followed channels picked over the subscriptions, kept while the app is open; nil is all of them.
     @State private var group: String?
@@ -87,29 +90,12 @@ struct HomeView: View {
     }
 
     var body: some View {
+        // The header and the chips float over the feed, as in the service's app: scrolling down slides them
+        // away with the feed, any scroll up brings them straight back, and at the very top they always show.
+        // Clipped, so the header sliding away goes under the status bar instead of over it.
+        ZStack(alignment: .top) {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
-                HStack {
-                    HStack(spacing: 10) {
-                        Wordmark()
-                        // While incognito, Home says so, so it is never left on by mistake.
-                        if prefs.current.incognito {
-                            Text("Incognito")
-                                .font(TextStyle.label)
-                                .foregroundStyle(colors.accent)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4)
-                                .background(colors.accent.opacity(0.14), in: Capsule())
-                        }
-                    }
-                    Spacer()
-                    IconButton(.search, label: "Search") { search() }
-                    Button { open(.account) } label: { Avatar(account: account.account, size: 32).frame(width: 44, height: 44) }
-                        .accessibilityLabel("Account")
-                }
-                .padding(.top, 12)
-                .riseIn(0)
-
                 if backOnline && network.online {
                     HStack(spacing: 8) {
                         LineIcon(.wifi, size: 18).foregroundStyle(colors.accent)
@@ -126,31 +112,6 @@ struct HomeView: View {
                 if !network.online || unreachable {
                     OfflineHome(online: network.online) { reload() }
                 } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        Chip(label: "All", selected: topic == nil && !subscriptions) {
-                            if topic == nil && !subscriptions {
-                                if own { round += 1 } else { attempt += 1 }
-                            }
-                            topic = nil
-                            subscriptions = false
-                        }
-                        if account.account != nil || !library.state.subscriptions.isEmpty {
-                            Chip(label: "Subscriptions", selected: subscriptions && topic == nil) {
-                                topic = nil
-                                subscriptions = true
-                            }
-                        }
-                        ForEach(allTopics, id: \.self) { each in
-                            Chip(label: each.title, selected: topic == each) {
-                                topic = each
-                                subscriptions = false
-                            }
-                        }
-                    }
-                }
-                .riseIn(1)
-
                 if topic == nil && !subscriptions && prefs.current.homeContinueWatching && !library.state.unfinished.isEmpty {
                     ContinueRail(videos: Array(library.state.unfinished.prefix(12))).riseIn(2)
                 }
@@ -183,7 +144,12 @@ struct HomeView: View {
             }
             .scrollTargetLayout()
             .padding(.horizontal, 20)
+            .padding(.top, headerHeight + 8)
             .padding(.bottom, 32)
+            // How far the feed has scrolled, read as it moves, for the header to follow.
+            .background(GeometryReader { box in
+                Color.clear.onChange(of: box.frame(in: CoordinateSpace.named(Self.feedSpace)).minY) { _, top in slide.scrolled(to: -top) }
+            })
         }
         // SwiftUI says which card is in the middle; Home is drawn again only when the preview changes.
         .scrollPosition(id: Binding(get: { middle.id }, set: { middle.moved(to: $0) }), anchor: .center)
@@ -199,6 +165,11 @@ struct HomeView: View {
                 await load()
             }
         }
+        SlidingHeader(slide: slide) { headerBlock }
+        }
+        // Named here, not on the list, so the feed's top reads 0 at rest whatever room the list keeps for the status bar.
+        .coordinateSpace(name: Self.feedSpace)
+        .clipped()
         .background(colors.ground)
         .task(id: key) { await load() }
         // Looked at again when the player closes or the preview settings change, not only on a scroll.
@@ -228,6 +199,76 @@ struct HomeView: View {
             if !Task.isCancelled { reload() }
         }
     }
+
+    /// The header row and, while Home can be reached, the chips: the block that floats over the feed.
+    private var headerBlock: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                HStack(spacing: 10) {
+                    Wordmark()
+                    // While incognito, Home says so, so it is never left on by mistake.
+                    if prefs.current.incognito {
+                        Text("Incognito")
+                            .font(TextStyle.label)
+                            .foregroundStyle(colors.accent)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(colors.accent.opacity(0.14), in: Capsule())
+                    }
+                }
+                Spacer()
+                IconButton(.search, label: "Search") { search() }
+                Button { open(.account) } label: { Avatar(account: account.account, size: 32).frame(width: 44, height: 44) }
+                    .accessibilityLabel("Account")
+            }
+            .padding(.top, 12)
+            .riseIn(0)
+            if network.online && !unreachable {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        Chip(label: "All", selected: topic == nil && !subscriptions) {
+                            if topic == nil && !subscriptions {
+                                if own { round += 1 } else { attempt += 1 }
+                            }
+                            topic = nil
+                            subscriptions = false
+                        }
+                        if account.account != nil || !library.state.subscriptions.isEmpty {
+                            Chip(label: "Subscriptions", selected: subscriptions && topic == nil) {
+                                topic = nil
+                                subscriptions = true
+                            }
+                        }
+                        ForEach(allTopics, id: \.self) { each in
+                            Chip(label: each.title, selected: topic == each) {
+                                topic = each
+                                subscriptions = false
+                            }
+                        }
+                    }
+                }
+                .padding(.top, 12)
+                .padding(.bottom, 10)
+                .riseIn(1)
+            }
+        }
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(colors.ground)
+        .background(GeometryReader { box in
+            Color.clear
+                .onAppear { measured(box.size.height) }
+                .onChange(of: box.size.height) { _, now in measured(now) }
+        })
+    }
+
+    private func measured(_ height: CGFloat) {
+        slide.height = height
+        if headerHeight != height { headerHeight = height }
+    }
+
+    /// Home's frame, named, for how far the feed has scrolled within it.
+    private static let feedSpace = "home-feed"
 
     /// How long Home says it is back online, and how long it waits to try a feed again that failed while online.
     private static let backOnlineSeconds: Double = 2.5
@@ -281,6 +322,41 @@ struct HomeView: View {
             // A preview that ended without being opened lets go of the player.
             playback.stop()
         }
+    }
+}
+
+/// How far Home's floating header has slid away: down the feed it slides off by as much as the feed
+/// moved, up to its own height; any move back up brings it back by as much, so a small swipe up shows it
+/// at once; at the very top it always shows, and pulled down past the top it follows the feed down,
+/// so the refresh's spinner shows above it. Only the header observes it, so Home isn't drawn again as it scrolls.
+@MainActor
+final class HeaderSlide: ObservableObject {
+    @Published private(set) var shift: CGFloat = 0
+    var height: CGFloat = 0
+    private var last: CGFloat?
+
+    nonisolated init() {}
+
+    /// The feed has scrolled to `offset` points from its top.
+    func scrolled(to offset: CGFloat) {
+        defer { last = offset }
+        if offset <= 0 {
+            if shift != -offset { shift = -offset }
+            return
+        }
+        guard let last else { return }
+        let next = min(max(min(shift, 0) - (offset - last), -height), 0)
+        if next != shift { shift = next }
+    }
+}
+
+/// Home's header, moved by how far it has slid away.
+private struct SlidingHeader<Content: View>: View {
+    @ObservedObject var slide: HeaderSlide
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        content().offset(y: slide.shift)
     }
 }
 
