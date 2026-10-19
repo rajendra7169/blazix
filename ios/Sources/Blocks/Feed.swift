@@ -157,16 +157,19 @@ struct ShortsStrip: View {
 /// The margin at each side of a page.
 let Gutter: CGFloat = 20
 
-/// A short video standing upright, its title over the bottom of the picture.
+/// A short video standing upright, its title over the bottom of the picture; with `fill`, it takes the width it is given.
 struct ShortTile: View {
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
     let video: VideoData
+    var fill = false
 
     var body: some View {
         Button { open(.shorts(video.id)) } label: {
             Thumbnail(url: video.picture, radius: Corners.small)
-                .frame(width: 140, height: 140 * 16 / 9)
+                .frame(width: fill ? nil : 140, height: fill ? nil : 140 * 16 / 9)
+                .frame(maxWidth: fill ? .infinity : nil)
+                .aspectRatio(9 / 16, contentMode: .fit)
                 .overlay(alignment: .bottomLeading) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(video.title).font(TextStyle.label).foregroundStyle(colors.onScrim).lineLimit(2)
