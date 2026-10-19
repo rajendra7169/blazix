@@ -65,6 +65,8 @@ final class PlaybackModel: NSObject, ObservableObject {
     @Published private(set) var live = false
     /// True while the app is in the background with the picture hidden, so only the sound plays.
     @Published private(set) var backgrounded = false
+    /// True while the system's floating window shows the picture, which always shows it whole.
+    @Published private(set) var inPictureInPicture = false
 
     // AVPlayer decodes H.264 video and AAC audio everywhere; the other codecs
     // the service offers come as WebM, which it cannot open.
@@ -1169,6 +1171,14 @@ struct VideoSurface: UIViewRepresentable {
 }
 
 extension PlaybackModel: AVPictureInPictureControllerDelegate {
+    nonisolated func pictureInPictureControllerWillStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        Task { @MainActor in self.inPictureInPicture = true }
+    }
+
+    nonisolated func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        Task { @MainActor in self.inPictureInPicture = false }
+    }
+
     nonisolated func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error) {
         let error = error as NSError
         Diagnostics.shared.problem(area: "playback", text: "picture-in-picture couldn't start: \(error.domain) \(error.code) \(error.localizedDescription)")

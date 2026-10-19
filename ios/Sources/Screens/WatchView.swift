@@ -575,13 +575,29 @@ struct PlayerBox: View {
     /// When the last tap landed, and the single tap waiting to see whether a second one follows.
     @State private var lastTap: Date?
     @State private var singleTap: Task<Void, Never>?
-    /// In full screen, two fingers spread fill the screen with the picture, cropping its edges; pinched, it fits again.
+    /// In full screen, two fingers spread fill the screen with the picture, cropping its edges, then zoom on into
+    /// it, up to `zoomMost` times, moved about with two fingers; pinched, it comes back to fill, then fits again.
     @State private var zoomed = false
+    @State private var zoom: CGFloat = 1
+    /// Where the zoomed picture is moved to, as a share of its width and height, so it stays right at any size.
+    @State private var shift: CGSize = .zero
+    /// How far the pinch has spread since it last changed step, and its last reading, for the change since.
+    @State private var spread: CGFloat = 1
+    @State private var lastMagnification: CGFloat?
+    /// Where the fingers were at the last move of a pinch, for moving the zoomed picture about.
+    @State private var panLast: CGPoint?
+    /// A drag that was part of a pinch, so what is left of it isn't taken for a swipe.
+    @State private var pinchedInDrag = false
+    /// The zoom said briefly at the top, and a count that changes each time so it shows again.
+    @State private var zoomSaid: (words: String, count: Int)?
     /// True while two fingers pinch the picture, so the pinch isn't also taken for a swipe or a hold.
     @GestureState private var pinching = false
 
     var body: some View {
         let mine = playback.id == id
+        let inWindow = playback.local.inPictureInPicture
+        // The zoom shows only in full screen: never in the small player or the system's floating window.
+        let zooming = fullscreen && zoomed && zoom > 1 && !bare && !inWindow
         ZStack {
             Color.black
             if let tv = playback.onTv {
@@ -589,7 +605,10 @@ struct PlayerBox: View {
                 PlayingThere(tv: tv, id: playback.id, small: bare)
             } else {
                 // Always the same picture, so it never goes black as the player changes form.
-                VideoSurface(player: playback.player, fill: fill || (fullscreen && zoomed), main: true)
+                VideoSurface(player: playback.player, fill: fill || (fullscreen && zoomed && !inWindow), main: true)
+                    .scaleEffect(zooming ? zoom : 1)
+                    .offset(x: zooming ? shift.width * width : 0, y: zooming ? shift.height * height : 0)
+                    .clipped()
             }
             if bare {
                 if !mine || playback.loading { ProgressView().tint(colors.accent) }
@@ -661,11 +680,21 @@ struct PlayerBox: View {
             if !now {
                 showMore = false
                 showChapters = false
+                letGoOfZoom()
+            }
+        }
+        // The system's floating window always shows the whole picture.
+        .onChange(of: inWindow) { _, now in if now { letGoOfZoom() } }
+        .onChange(of: pinching) { _, now in
+            if !now {
+                lastMagnification = nil
+                spread = 1
+                panLast = nil
             }
         }
         .overlay(alignment: .top) {
-            if let level {
-                Text("\(level.kind) \(Int(level.value * 100))%")
+            if let words = level.map({ "\($0.kind) \(Int($0.value * 100))%" }) ?? zoomSaid?.words {
+                Text(words)
                     .font(TextStyle.label)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16)
@@ -673,6 +702,11 @@ struct PlayerBox: View {
                     .background(Color.black.opacity(0.6), in: Capsule())
                     .padding(.top, 24)
             }
+        }
+        .task(id: zoomSaid?.count ?? 0) {
+            guard zoomSaid != nil else { return }
+            try? await Task.sleep(for: .milliseconds(Self.zoomSaidMs))
+            if !Task.isCancelled { zoomSaid = nil }
         }
         .background(GeometryReader { geometry in
             Color.clear
@@ -766,7 +800,8 @@ struct PlayerBox: View {
         }
     }
 
-    /// In full screen: two fingers spread fill the screen with the picture, and pinched fit it again.
+    /// In full screen: two fingers spread fill the screen with the picture, then zoom on into it; pinched,
+    /// it comes back to fill, then fits again.
     private var pinch: some Gesture {
         MagnifyGesture()
             .updating($pinching) { _, now, _ in now = true }
@@ -774,9 +809,72 @@ struct PlayerBox: View {
                 // A pinch is not a swipe: whatever a finger started to change stops.
                 swipe = nil
                 level = nil
-                if value.magnification > pinchToFill { zoomed = true }
-                if value.magnification < 1 / pinchToFill { zoomed = false }
+                let change = value.magnification / (lastMagnification ?? 1)
+                lastMagnification = value.magnification
+                pinched(by: change)
             }
+            .onEnded { _ in
+                lastMagnification = nil
+                spread = 1
+                panLast = nil
+            }
+    }
+
+    /// One step of a pinch, `change` times bigger than the last.
+    private func pinched(by change: CGFloat) {
+        if !zoomed {
+            // Fitted, a spread fills the screen.
+            spread *= change
+            if spread > pinchToFill {
+                zoomed = true
+                spread = 1
+                say("Zoomed to fill")
+            }
+        } else if zoom <= 1 && change < 1 {
+            // Filled and not zoomed in, a pinch fits it again.
+            spread *= change
+            if spread < 1 / pinchToFill {
+                zoomed = false
+                spread = 1
+                shift = .zero
+                say("Original")
+            }
+        } else {
+            // Filled, it zooms on into the picture, which two fingers move about.
+            spread = 1
+            zoom = min(max(zoom * change, 1), Self.zoomMost)
+            shift = kept(shift)
+            say(zoom <= 1.01 ? "Zoomed to fill" : String(format: "%.1f×", Double(zoom)))
+        }
+    }
+
+    /// Moves the zoomed picture with the fingers of a pinch, now at `point`.
+    private func movePicture(to point: CGPoint) {
+        defer { panLast = point }
+        guard zoomed, zoom > 1, let last = panLast else { return }
+        let dx = point.x - last.x
+        let dy = point.y - last.y
+        // A finger landing or lifting makes the point jump; that isn't a move.
+        guard abs(dx) < 48, abs(dy) < 48 else { return }
+        shift = kept(CGSize(width: shift.width + dx / max(width, 1), height: shift.height + dy / max(height, 1)))
+    }
+
+    /// `moved` kept within the zoomed picture, so its edges never come inside the screen.
+    private func kept(_ moved: CGSize) -> CGSize {
+        let room = (zoom - 1) / 2
+        return CGSize(width: min(max(moved.width, -room), room), height: min(max(moved.height, -room), room))
+    }
+
+    private func say(_ words: String) {
+        zoomSaid = (words, (zoomSaid?.count ?? 0) + 1)
+    }
+
+    private func letGoOfZoom() {
+        zoomed = false
+        zoom = 1
+        shift = .zero
+        spread = 1
+        panLast = nil
     }
 
     /// In full screen, as in the service's app, a swipe down leaves full screen and a swipe up shows more
@@ -784,7 +882,13 @@ struct PlayerBox: View {
     private var adjusting: some Gesture {
         DragGesture(minimumDistance: 12)
             .onChanged { drag in
-                guard !pinching else { return }
+                // With two fingers down it moves the zoomed picture, and what is left of it after is no swipe.
+                if pinching {
+                    pinchedInDrag = true
+                    movePicture(to: drag.location)
+                    return
+                }
+                guard !pinchedInDrag else { return }
                 if swipe == nil {
                     let x = drag.startLocation.x
                     let kind = x < width * Self.edge ? "Brightness" : (x > width * (1 - Self.edge) ? "Volume" : "middle")
@@ -800,7 +904,8 @@ struct PlayerBox: View {
                 level = (swipe.kind, value)
             }
             .onEnded { drag in
-                if swipe?.kind == "middle" {
+                defer { pinchedInDrag = false }
+                if swipe?.kind == "middle" && !pinchedInDrag {
                     let pulled = drag.translation.height
                     if pulled > Self.swipeDistance {
                         // Down closes more videos first, then leaves full screen.
@@ -820,6 +925,9 @@ struct PlayerBox: View {
 
     /// How much of each side of the full-screen picture sets the brightness or the volume.
     private static let edge: CGFloat = 0.2
+    /// How far into the filled picture two fingers can zoom, and how long the zoom shows in words.
+    private static let zoomMost: CGFloat = 4
+    private static let zoomSaidMs = 900
     /// How far a finger must travel up or down the middle of the full-screen picture to count as a swipe.
     private static let swipeDistance: CGFloat = 64
 
