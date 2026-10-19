@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.StackedThumbnail
 import com.blazify.video.ui.blocks.ShortsGrid
 import com.blazify.video.ui.frame.rememberConnected
 import com.blazify.video.ui.blocks.offScreen
@@ -557,7 +558,7 @@ private fun MyPlaylistRow(playlist: MyPlaylist, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Thumbnail(playlist.picture, Modifier.width(120.dp).aspectRatio(16f / 9f), shape = BlazixShapes.small, corner = playlist.videos.size.toString())
+        StackedThumbnail(playlist.picture, Modifier.width(120.dp), count = playlist.videos.size.toString())
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(playlist.name, style = Blazix.type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(videosText(playlist.videos.size), style = Blazix.type.caption)

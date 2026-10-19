@@ -1,5 +1,14 @@
 package com.blazify.video.ui.blocks
 
+import com.blazify.video.ui.icons.BlazixIcons
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -69,6 +78,48 @@ fun Thumbnail(
         overlay()
     }
 }
+
+/**
+ * A playlist's, album's or mix's picture the way the service's apps show one: two thinner layers peek out
+ * above it, like more cards stacked behind, and a corner label with a list mark and how many it holds.
+ * [modifier] sets the width; the layers take a little room above the picture.
+ */
+@Composable
+fun StackedThumbnail(url: String?, modifier: Modifier = Modifier, aspect: Float = 16f / 9f, count: String? = null, shape: Shape = BlazixShapes.small) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        StackLayer(url, 0.84f, 0.55f)
+        Spacer(Modifier.height(2.dp))
+        StackLayer(url, 0.92f, 0.3f)
+        Spacer(Modifier.height(2.dp))
+        Thumbnail(url, Modifier.fillMaxWidth().aspectRatio(aspect), shape = shape) {
+            count?.let { ListLabel(it, Modifier.align(Alignment.BottomEnd).padding(8.dp)) }
+        }
+    }
+}
+
+/** One of the layers behind a stacked picture: a thin strip of the same picture, [shade] darker. */
+@Composable
+private fun StackLayer(url: String?, width: Float, shade: Float) {
+    Box(Modifier.fillMaxWidth(width).height(STACK_LAYER).clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)).background(Blazix.colors.surface)) {
+        AsyncImage(url, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = shade)))
+    }
+}
+
+/** How many a list holds, with a list mark, over its picture. */
+@Composable
+private fun ListLabel(text: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier.background(Blazix.colors.scrim, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(BlazixIcons.Queue, null, tint = Blazix.colors.onScrim, modifier = Modifier.size(14.dp))
+        Text(text, color = Blazix.colors.onScrim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = Blazix.type.sansFamily)
+    }
+}
+
+private val STACK_LAYER = 4.dp
 
 /** A small dark label over a picture, such as a duration or "4K". */
 @Composable

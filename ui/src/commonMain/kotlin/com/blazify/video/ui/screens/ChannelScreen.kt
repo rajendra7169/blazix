@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.StackedThumbnail
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -416,7 +417,7 @@ private fun ShelfCard(item: Item, onClick: () -> Unit) {
             Text(item.metaLine(withChannel = false), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         is Item.Playlist -> Column(Modifier.width(SHELF_CARD).then(tap), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Thumbnail(item.thumbnails.firstOrNull()?.url, Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = BlazixShapes.small, corner = item.sizeText)
+            StackedThumbnail(item.thumbnails.firstOrNull()?.url, Modifier.fillMaxWidth(), count = item.sizeText)
             Text(item.title, style = Blazix.type.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text("View full playlist", style = Blazix.type.caption, maxLines = 1)
         }

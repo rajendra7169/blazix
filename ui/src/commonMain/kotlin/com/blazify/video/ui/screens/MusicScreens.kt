@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.StackedThumbnail
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -324,12 +325,17 @@ internal fun MusicTile(card: MusicCard, onClick: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(6.dp),
         horizontalAlignment = if (round) Alignment.CenterHorizontally else Alignment.Start,
     ) {
-        AsyncImage(
-            card.picture,
-            null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.size(TILE).clip(if (round) CircleShape else BlazixShapes.small).background(Blazix.colors.surface),
-        )
+        // Albums and playlists stand stacked, as lists of songs do in the service's apps.
+        if (card.kind == MusicKind.Album || card.kind == MusicKind.Playlist) {
+            StackedThumbnail(card.picture, Modifier.width(TILE), aspect = 1f)
+        } else {
+            AsyncImage(
+                card.picture,
+                null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(TILE).clip(if (round) CircleShape else BlazixShapes.small).background(Blazix.colors.surface),
+            )
+        }
         Text(card.title, style = Blazix.type.label, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (round) TextAlign.Center else TextAlign.Start)
         card.subtitle?.let { Text(it, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }

@@ -189,15 +189,11 @@ fun PlaylistRow(playlist: Item.Playlist, onClick: () -> Unit, modifier: Modifier
             .clickable(interactionSource = press, indication = null, onClick = onClick),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Thumbnail(
-            playlist.thumbnails.firstOrNull()?.url,
-            Modifier.width(160.dp).aspectRatio(16f / 9f),
-            shape = BlazixShapes.small,
-            corner = playlist.sizeText,
-        )
+        StackedThumbnail(playlist.thumbnails.firstOrNull()?.url, Modifier.width(160.dp), count = playlist.sizeText)
         Column(Modifier.padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(playlist.title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(playlist.channelName, "Playlist").joinToString(" · "), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Some lists name no channel but say "Playlist" in its place, which isn't said twice.
+            Text(listOfNotNull(playlist.channelName, "Playlist").distinct().joinToString(" · "), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
