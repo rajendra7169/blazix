@@ -118,6 +118,7 @@ fun SettingsScreen(navigator: Navigator) {
                     ToggleRow("Pick up where you left off", "Start videos you didn't finish from where you stopped", prefs.resume, { on -> update { it.copy(resume = on) } }, icon = BlazixIcons.Later)
                     ToggleRow("Original audio", "Play videos in the language they were made in, not a dubbed version", prefs.originalAudio, { on -> update { it.copy(originalAudio = on) } }, icon = BlazixIcons.Globe)
                     ToggleRow("Even volume", "Quieten videos mastered louder than the rest", prefs.evenVolume, { on -> update { it.copy(evenVolume = on) } }, icon = BlazixIcons.Volume)
+                    ToggleRow("Save battery when low", "Below 20%, or with the battery saver on, and not charging: videos play at 480p at most", prefs.saveBattery, { on -> update { it.copy(saveBattery = on) } }, icon = BlazixIcons.Bolt)
                     ValueRow(BlazixIcons.Bolt, "Hold to speed up", speedText(prefs.holdSpeed)) {
                         picker = Picker("Hold to speed up", listOf(1.5f, 2f, 2.5f, 3f, 4f).map { Choice(it, speedText(it), null) }, prefs.holdSpeed) { s -> update { it.copy(holdSpeed = s) } }
                     }

@@ -35,9 +35,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.blazify.video.ui.blocks.IconButton
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -49,12 +48,14 @@ import com.blazify.video.core.browse.Chapter
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.Page
 import com.blazify.video.core.browse.Votes
+import com.blazify.video.core.browse.chaptersIn
 import com.blazify.video.core.browse.compactCount
 import com.blazify.video.core.library.SavedChannel
 import com.blazify.video.core.library.SavedVideo
 import com.blazify.video.ui.blocks.ActionPill
 import com.blazify.video.ui.blocks.ChoiceCard
 import com.blazify.video.ui.blocks.DownloadSheet
+import com.blazify.video.ui.blocks.IconButton
 import com.blazify.video.ui.blocks.Initial
 import com.blazify.video.ui.blocks.Load
 import com.blazify.video.ui.blocks.SaveSheet
@@ -83,8 +84,8 @@ import com.blazify.video.ui.play.CommentList
 import com.blazify.video.ui.play.CommentRow
 import com.blazify.video.ui.play.CommentsSheet
 import com.blazify.video.ui.play.DescriptionSheet
-import com.blazify.video.ui.play.TranscriptSheet
 import com.blazify.video.ui.play.PlayerSheet
+import com.blazify.video.ui.play.TranscriptSheet
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 import kotlinx.coroutines.launch
@@ -136,6 +137,19 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
     LaunchedEffect(sheet.next?.id) { sheet.next?.let { lookAhead(services, it.id.value, fetchStart = true) } }
     val comments = remember(loaded?.commentsKey) { loaded?.commentsKey?.let { CommentList(services.engine.comments, it) } }
     LaunchedEffect(comments) { comments?.start() }
+    // A video with no chapters of its own gets the ones people wrote out: in its description,
+    // else in one of the top comments, as viewers often list the moments of long videos.
+    var written by remember(id) { mutableStateOf<Pair<List<Chapter>, String>?>(null) }
+    LaunchedEffect(loaded, comments?.items) {
+        val page = loaded ?: return@LaunchedEffect
+        if (page.chapters.isNotEmpty() || written != null) return@LaunchedEffect
+        val lengthMs = (video.lengthSeconds ?: 0) * 1000
+        val found = chaptersIn(page.description, lengthMs)?.let { it to "From the description" }
+            ?: comments?.items?.take(WRITTEN_FROM_COMMENTS)?.firstNotNullOfOrNull { chaptersIn(it.text, lengthMs) }?.let { it to "From a viewer's comment" }
+            ?: return@LaunchedEffect
+        written = found
+        sheet.chapters = found.first
+    }
     // Signed in, the account's own like and subscription come with the page; the device's library follows them.
     LaunchedEffect(loaded) {
         val owner = loaded?.channel ?: return@LaunchedEffect
@@ -257,8 +271,8 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
                 }
             }
         }
-        loaded?.chapters?.takeIf { it.isNotEmpty() }?.let { chapters ->
-            item("chapters") { ChaptersRow(chapters) { services.playback.seekTo(it.startMs) } }
+        (loaded?.chapters?.takeIf { it.isNotEmpty() }?.let { it to null } ?: written)?.let { (chapters, from) ->
+            item("chapters") { ChaptersRow(chapters, from) { services.playback.seekTo(it.startMs) } }
         }
         if (comments != null) {
             item("comments") {
@@ -399,11 +413,15 @@ private fun CommentsTeaser(list: CommentList, onOpen: () -> Unit) {
 
 /** The video's chapters, sideways, each with its picture, name and start; a tap jumps there. */
 @Composable
-private fun ChaptersRow(chapters: List<Chapter>, onPick: (Chapter) -> Unit) {
+private fun ChaptersRow(chapters: List<Chapter>, from: String?, onPick: (Chapter) -> Unit) {
     val state by services.playback.state.collectAsState()
     val current = chapters.lastOrNull { it.startMs <= state.positionMs }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Chapters", style = Blazix.type.title)
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Chapters", style = Blazix.type.title)
+            // Chapters people wrote out say where they came from.
+            from?.let { Text(it, style = Blazix.type.caption) }
+        }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(chapters, key = { it.startMs }) { chapter ->
                 val now = chapter == current
@@ -416,7 +434,16 @@ private fun ChaptersRow(chapters: List<Chapter>, onPick: (Chapter) -> Unit) {
                         .padding(bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Thumbnail(chapter.picture, Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = BlazixShapes.small, corner = durationText(chapter.startMs / 1000))
+                    if (chapter.picture != null) {
+                        Thumbnail(chapter.picture, Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = BlazixShapes.small, corner = durationText(chapter.startMs / 1000))
+                    } else {
+                        // A chapter written out by hand has no picture: its time stands in its place.
+                        Text(
+                            durationText(chapter.startMs / 1000),
+                            style = Blazix.type.label.copy(color = Blazix.colors.accent),
+                            modifier = Modifier.padding(start = 8.dp, top = 10.dp),
+                        )
+                    }
                     Text(
                         chapter.title,
                         style = Blazix.type.label.copy(color = if (now) Blazix.colors.accent else Blazix.colors.text),
@@ -429,6 +456,9 @@ private fun ChaptersRow(chapters: List<Chapter>, onPick: (Chapter) -> Unit) {
         }
     }
 }
+
+/** How many of the top comments are read for chapters written out by viewers. */
+private const val WRITTEN_FROM_COMMENTS = 20
 
 /** Shares partway in are offered from this far on. */
 private const val SHARE_FROM_MS = 10_000L

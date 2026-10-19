@@ -94,6 +94,8 @@ data class Preferences(
     val captionLanguage: String? = null,
     /** A notification when a channel followed on this device puts out a video, where the platform can. */
     val uploadAlerts: Boolean = false,
+    /** With the battery low or the battery saver on, and not charging, videos play at 480p at most. */
+    val saveBattery: Boolean = true,
 )
 
 /** Keeps the person's settings, shared by every platform. */

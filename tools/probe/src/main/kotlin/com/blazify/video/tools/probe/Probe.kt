@@ -73,6 +73,7 @@ fun main(args: Array<String>) = runBlocking {
     if (args.firstOrNull() == "storyboard") return@runBlocking storyboard(args.getOrNull(1).orEmpty())
     if (args.firstOrNull() == "through") return@runBlocking through(args.getOrNull(1).orEmpty(), args.getOrNull(2).orEmpty())
     if (args.firstOrNull() == "hls") return@runBlocking hls(args.getOrNull(1).orEmpty())
+    if (args.firstOrNull() == "written") return@runBlocking written(args.drop(1).joinToString(" "))
     val id = args.firstOrNull()?.let(VideoId::fromLink) ?: run {
         System.err.println("Give a video link or id.")
         exitProcess(2)
@@ -379,6 +380,22 @@ private suspend fun comments(id: String) {
     first.next?.let { println("next page: ${engine.comments.page(it)?.comments?.size}") }
     println("votes: ${engine.community.votes(id)}")
     println("sponsor parts: ${engine.community.segments(id, listOf("sponsor", "selfpromo", "intro", "outro"))}")
+    engine.close()
+}
+
+/** Searches long videos for [words] and shows which have chapters written out in the description or a top comment. */
+private suspend fun written(words: String) {
+    val engine = Engine()
+    val found = engine.search.first(words, SearchOptions(length = VideoLength.OverTwenty))?.items.orEmpty().filterIsInstance<Item.Video>().take(8)
+    for (video in found) {
+        val page = engine.videoPage(video.id.value) ?: continue
+        val lengthMs = (video.lengthSeconds ?: 0) * 1000
+        val fromDescription = com.blazify.video.core.browse.chaptersIn(page.description, lengthMs)
+        val comments = page.commentsKey?.let { engine.comments.page(it) }?.comments.orEmpty()
+        val fromComment = comments.take(20).firstNotNullOfOrNull { com.blazify.video.core.browse.chaptersIn(it.text, lengthMs) }
+        println("${video.id} own ${page.chapters.size} · description ${fromDescription?.size ?: 0} · comment ${fromComment?.size ?: 0} · ${video.title.take(50)}")
+        if (page.chapters.isEmpty()) (fromDescription ?: fromComment)?.take(3)?.forEach { println("    ${it.startMs / 1000}s ${it.title.take(40)}") }
+    }
     engine.close()
 }
 

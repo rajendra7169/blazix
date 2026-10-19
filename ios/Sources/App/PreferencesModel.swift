@@ -57,7 +57,8 @@ extension Preferences {
         shortsAutoAdvance: Bool? = nil,
         holdSpeed: Float? = nil,
         captionLanguage: String?? = nil,
-        uploadAlerts: Bool? = nil
+        uploadAlerts: Bool? = nil,
+        saveBattery: Bool? = nil
     ) -> Preferences {
         doCopy(
             autoplay: autoplay ?? self.autoplay,
@@ -88,7 +89,8 @@ extension Preferences {
             shortsAutoAdvance: shortsAutoAdvance ?? self.shortsAutoAdvance,
             holdSpeed: holdSpeed ?? self.holdSpeed,
             captionLanguage: captionLanguage ?? self.captionLanguage,
-            uploadAlerts: uploadAlerts ?? self.uploadAlerts
+            uploadAlerts: uploadAlerts ?? self.uploadAlerts,
+            saveBattery: saveBattery ?? self.saveBattery
         )
     }
 }
