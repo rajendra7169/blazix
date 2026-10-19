@@ -28,11 +28,14 @@ struct Thumbnail: View {
     /// The video whose watched part shows under the picture, read from the library by the small part
     /// that draws it, so a card isn't drawn again each time the library notes where a video is.
     var watchedId: String? = nil
+    /// The longer side it is drawn at, in points, so a small picture is decoded small: a row's is a
+    /// seventh of the pixels of a full-width card's.
+    var points: CGFloat = 430
 
     var body: some View {
         // A still placeholder while the picture loads: a quickly scrolled feed has many at
         // once, and a moving sheen on each costs frames for little.
-        RemotePicture(url: url, points: 430, placeholder: colors.surface)
+        RemotePicture(url: url, points: points, placeholder: colors.surface)
         .overlay(alignment: .bottomTrailing) {
             if watchedId == nil, let corner { PictureLabel(corner).padding(.trailing, 8).padding(.bottom, progress == nil ? 8 : 12) }
         }
@@ -251,7 +254,7 @@ struct VideoRow: View {
     var body: some View {
         Button { if !menuOpen { action() } } label: {
             HStack(alignment: .top, spacing: 12) {
-                Thumbnail(url: video.picture, corner: video.corner, radius: Corners.small, watchedId: video.id)
+                Thumbnail(url: video.picture, corner: video.corner, radius: Corners.small, watchedId: video.id, points: 160)
                     .frame(width: 160, height: 90)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(video.title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text).lineLimit(2)
@@ -296,7 +299,7 @@ struct CompactVideoRow: View {
                     }
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Thumbnail(url: video.picture, corner: video.corner, radius: Corners.small, watchedId: video.id)
+                    Thumbnail(url: video.picture, corner: video.corner, radius: Corners.small, watchedId: video.id, points: 96)
                         .frame(width: 96, height: 54)
                 }
                 .contentShape(Rectangle())
@@ -319,7 +322,8 @@ struct VideoTile: View {
     var body: some View {
         Button { if !menuOpen { action() } } label: {
             VStack(alignment: .leading, spacing: 6) {
-                Thumbnail(url: video.picture, corner: video.corner, radius: Corners.small, watchedId: video.id)
+                // Half the screen's width, two to a row.
+                Thumbnail(url: video.picture, corner: video.corner, radius: Corners.small, watchedId: video.id, points: 220)
                     .aspectRatio(16 / 9, contentMode: .fit)
                 Text(video.title).font(Typeface.sans(13, weight: 600)).foregroundStyle(colors.text).lineLimit(2)
                 Text(video.meta).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)

@@ -125,7 +125,8 @@ struct ChapterPeek: View {
                                     Thumbnail(
                                         url: chapter.picture.flatMap { URL(string: $0) } ?? video.picture,
                                         corner: durationText(chapter.startMs / 1000),
-                                        radius: Corners.small
+                                        radius: Corners.small,
+                                        points: 150
                                     )
                                     .frame(width: 150, height: 150 * 9 / 16)
                                     Text(chapter.title)
@@ -174,7 +175,7 @@ struct ChapterStrip: View {
                     .overlay(alignment: .leading) {
                         HStack(spacing: 6) {
                             ForEach(Array(chapters.prefix(Self.most).enumerated()), id: \.offset) { _, chapter in
-                                Thumbnail(url: chapter.picture.flatMap { URL(string: $0) } ?? fallback, radius: 4)
+                                Thumbnail(url: chapter.picture.flatMap { URL(string: $0) } ?? fallback, radius: 4, points: Self.pictureWidth)
                                     .frame(width: Self.pictureWidth, height: Self.pictureWidth * 9 / 16)
                                     .overlay {
                                         if let current, current.startMs == chapter.startMs {

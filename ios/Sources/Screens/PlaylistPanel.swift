@@ -335,7 +335,7 @@ private struct ListVideoRow<Grip: Gesture>: View {
                 .accessibilityLabel("Drag to move")
                 .accessibilityAction(named: "Move up") { onMoveUp?() }
                 .accessibilityAction(named: "Move down") { onMoveDown?() }
-            Thumbnail(url: video.picture, corner: playing ? nil : video.corner, radius: Corners.small)
+            Thumbnail(url: video.picture, corner: playing ? nil : video.corner, radius: Corners.small, points: 150)
                 .frame(width: 150, height: 150 * 9 / 16)
                 .overlay(alignment: .bottomTrailing) {
                     if playing {

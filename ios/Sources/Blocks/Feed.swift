@@ -423,7 +423,8 @@ struct ContinueRail: View {
                                     url: URL(string: saved.picture ?? "https://i.ytimg.com/vi/\(saved.id)/hqdefault.jpg"),
                                     corner: saved.lengthSeconds.map { durationText($0.int64Value) },
                                     progress: saved.progress?.doubleValue,
-                                    radius: Corners.small
+                                    radius: Corners.small,
+                                    points: 220
                                 )
                                 .frame(width: 220, height: 220 * 9 / 16)
                                 Text(saved.title).font(TextStyle.label).foregroundStyle(colors.text).lineLimit(2)
