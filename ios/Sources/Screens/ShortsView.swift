@@ -163,6 +163,7 @@ struct ShortPage: View {
     @EnvironmentObject private var downloads: DownloadsModel
     @EnvironmentObject private var prefs: PreferencesModel
     @EnvironmentObject private var playback: PlaybackModel
+    @EnvironmentObject private var sheet: PlayerSheetModel
     @EnvironmentObject private var library: LibraryModel
     @Environment(\.colors) private var colors
     let id: String
@@ -183,8 +184,9 @@ struct ShortPage: View {
             .clipped()
             // The video over it, already showing its first picture when it was got ready ahead; until
             // the player has a picture its layer is clear, so swiping never shows a black screen.
-            // The short playing is also the picture the system's floating window takes over when the app is left.
-            if let holder = playback.holder(of: id) {
+            // The short playing is also the picture the system's floating window takes over when the app is left,
+            // unless it was opened in the usual player, which shows it then.
+            if let holder = playback.holder(of: id), sheet.video?.id != id {
                 VideoSurface(player: holder, fill: true, main: active && holder === playback.player)
             }
             if mine, let problem = playback.problem {
@@ -222,6 +224,8 @@ struct ShortPage: View {
                                 downloads.downloads.add(id: id, title: playback.title ?? "", channelName: playback.channelName, picture: picture?.absoluteString, lengthSeconds: Int64(playback.duration), isShort: true, maxHeight: best, audioOnly: false)
                             }
                         }
+                        // The short in the usual player, to seek in it, slow it down or read its captions; it carries on from where it is.
+                        sideButton(.fullscreen, "Watch in the full player", under: "Player") { watchInPlayer() }
                     }
                 }
                 .padding(EdgeInsets(top: 48, leading: 16, bottom: 20, trailing: 12))
@@ -253,6 +257,16 @@ struct ShortPage: View {
     }
 
     private var picture: URL? { URL(string: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg") }
+
+    /// Opens the short in the usual player, as a video rather than a short, carrying on from where it is.
+    private func watchInPlayer() {
+        let playing = playback.id == id
+        let title = (playing ? playback.title : nil) ?? page?.title ?? ""
+        let channel = (playing ? playback.channelName : nil) ?? page?.channel?.name
+        // Its length is noted from the player once it plays there.
+        let video = SavedVideo(id: id, title: title, channelName: channel, channelId: page?.channel?.id, lengthSeconds: nil, picture: picture?.absoluteString, isShort: false, positionSeconds: 0, at: 0)
+        sheet.open(video.toItem().map(VideoData.init) ?? VideoData(id: id, title: title, channel: channel, meta: "", picture: picture, corner: nil, badge: nil))
+    }
 
     /// The comments come from the short's own page, opened the first time they are asked for.
     private func openComments() async {
