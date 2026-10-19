@@ -156,6 +156,7 @@ struct VideoCard: View {
     @Environment(\.models) private var models
     @Environment(\.preview) private var preview
     @Environment(\.chapterPeek) private var chapterPeek
+    @Environment(\.open) private var open
     let video: VideoData
     var why: String?
     var edgeToEdge = false
@@ -187,8 +188,7 @@ struct VideoCard: View {
                 // right up to the dots, so most titles fit on one line.
                 HStack(alignment: .top, spacing: 0) {
                     if video.channel != nil {
-                        Initial(name: video.channel, picture: video.item?.channelPicture.flatMap { URL(string: $0) }).frame(width: 36, height: 36)
-                            .padding(.trailing, 10)
+                        channelPicture.padding(.trailing, 10)
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Text(video.title).font(TextStyle.title).foregroundStyle(colors.text).lineLimit(2)
@@ -213,6 +213,23 @@ struct VideoCard: View {
         }
         .buttonStyle(PressStyle(pressed: 0.98, onPress: { findStreams(video, models) }))
         .holdsMenu(for: video, open: $menuOpen)
+    }
+
+    /// The channel's picture, which opens the channel, as in the service's app, rather than playing the
+    /// video. Inside the card's button, its own tap goes first.
+    @ViewBuilder private var channelPicture: some View {
+        let picture = Initial(name: video.channel, picture: video.item?.channelPicture.flatMap { URL(string: $0) }).frame(width: 36, height: 36)
+        if let channelId = video.item?.channelId {
+            picture
+                .contentShape(Circle())
+                .highPriorityGesture(TapGesture().onEnded { open(.channel(id: channelId, name: video.channel)) })
+                .accessibilityElement()
+                .accessibilityLabel("Open \(video.channel ?? "the channel")")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { open(.channel(id: channelId, name: video.channel)) }
+        } else {
+            picture
+        }
     }
 }
 

@@ -52,7 +52,7 @@ struct FullscreenControls: View {
             Color.black.opacity(0.38)
             HStack(spacing: 40) {
                 if !minimal, let previous = actions.onPrevious { RoundButton(.previous, label: "Previous", size: 52, action: previous) }
-                if !loading { RoundButton(playing ? .pause : .play, label: playing ? "Pause" : "Play", size: 72, action: onToggle) }
+                PlayOrWait(loading: loading, playing: playing, size: 72, action: onToggle)
                 if !minimal, let next = actions.onNext { RoundButton(.next, label: "Next video", size: 52, action: next) }
             }
             VStack(spacing: 0) {

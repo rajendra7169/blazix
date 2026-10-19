@@ -128,6 +128,46 @@ struct SheetHeader: View {
     }
 }
 
+/// A turning ring in the accent colour, the same spinner as on Android, in place of the system's spokes.
+struct Spinner: View {
+    @Environment(\.colors) private var colors
+    var size: CGFloat = 40
+    var line: CGFloat = 3
+
+    var body: some View {
+        TimelineView(.animation) { context in
+            let turn = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.turnSeconds) / Self.turnSeconds
+            Circle()
+                .trim(from: 0, to: 0.72)
+                .stroke(colors.accent, style: StrokeStyle(lineWidth: line, lineCap: .round))
+                .rotationEffect(.degrees(turn * 360))
+        }
+        .frame(width: size, height: size)
+        .accessibilityLabel("Loading")
+    }
+
+    private static let turnSeconds = 0.9
+}
+
+/// The round play button, or while the video loads, the same circle with the spinner turning inside it,
+/// so the buttons beside it stay where they are and nothing is drawn over them.
+struct PlayOrWait: View {
+    let loading: Bool
+    let playing: Bool
+    var size: CGFloat
+    let action: () -> Void
+
+    var body: some View {
+        if loading {
+            Spinner(size: size * 0.5, line: 3)
+                .frame(width: size, height: size)
+                .background(Color.black.opacity(0.45), in: Circle())
+        } else {
+            RoundButton(playing ? .pause : .play, label: playing ? "Pause" : "Play", size: size, action: action)
+        }
+    }
+}
+
 /// A round control on the picture: a white icon on a dark circle.
 struct RoundButton: View {
     let glyph: Glyph
