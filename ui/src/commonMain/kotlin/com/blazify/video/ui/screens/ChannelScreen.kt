@@ -122,12 +122,19 @@ private val SORTED_TABS = setOf(ChannelTabKind.Videos, ChannelTabKind.Shorts, Ch
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ChannelScreen(id: String, name: String?, navigator: Navigator) {
+fun ChannelScreen(id: String, name: String?, navigator: Navigator, startTab: ChannelTabKind? = null) {
     val layout = Blazix.appearance.cards
     val services = services
     val page = rememberLoad("page", id) { services.engine.channels.get(id) }
     val loaded = (page.state as? Load.Ready)?.value
     var tab by rememberKept("tab") { mutableStateOf<ChannelTab?>(null) }
+    // Opened for one tab, such as from a short video's maker, the page starts on it once it has loaded.
+    var started by rememberKept("started") { mutableStateOf(startTab == null) }
+    LaunchedEffect(loaded) {
+        if (started || loaded == null) return@LaunchedEffect
+        started = true
+        loaded.tabs.firstOrNull { it.kind == startTab }?.let { tab = it }
+    }
     var query by rememberKept("query") { mutableStateOf<String?>(null) }
     var searching by rememberKept("searching") { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }

@@ -135,7 +135,7 @@ fun ItemMenu(video: Item.Video, navigator: Navigator, onClose: () -> Unit) {
 }
 
 @Composable
-private fun MenuRow(icon: ImageVector, title: String, onClick: () -> Unit) {
+internal fun MenuRow(icon: ImageVector, title: String, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,

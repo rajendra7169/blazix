@@ -62,7 +62,9 @@ import com.blazify.video.ui.screens.PlaylistScreen
 import com.blazify.video.ui.screens.SavedScreen
 import com.blazify.video.ui.screens.SettingsScreen
 import com.blazify.video.ui.screens.ShelfScreen
+import com.blazify.video.ui.screens.SavedSoundsScreen
 import com.blazify.video.ui.screens.ShortsScreen
+import com.blazify.video.ui.screens.SoundScreen
 import com.blazify.video.ui.screens.SignInScreen
 import com.blazify.video.ui.screens.TopicScreen
 import com.blazify.video.ui.theme.Blazix
@@ -213,8 +215,10 @@ private fun Route(screen: Screen, navigator: Navigator, devTools: (@Composable (
             Tab.Library -> LibraryScreen(navigator, devTools)
         }
         is Screen.Watch -> Unit
-        is Screen.Shorts -> ShortsScreen(screen.startId, navigator)
-        is Screen.Channel -> ChannelScreen(screen.id, screen.name, navigator)
+        is Screen.Shorts -> ShortsScreen(screen.startId, navigator, screen.fixed)
+        is Screen.Channel -> ChannelScreen(screen.id, screen.name, navigator, screen.startTab)
+        is Screen.Sound -> SoundScreen(screen, navigator)
+        Screen.SavedSounds -> SavedSoundsScreen(navigator)
         is Screen.Playlist -> PlaylistScreen(screen.id, screen.title, navigator)
         is Screen.TopicPage -> TopicScreen(screen.topic, navigator)
         is Screen.Shelf -> ShelfScreen(screen.reason, screen.title, screen.items, navigator)

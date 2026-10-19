@@ -145,6 +145,12 @@ fun LibraryScreen(navigator: Navigator, devTools: (@Composable () -> Unit)?) {
                 SavedList.entries.forEach { each ->
                     PlaceRow(icon(each), each.title, countOf(library, each), { navigator.open(Screen.Saved(each)) })
                 }
+                PlaceRow(
+                    BlazixIcons.Music,
+                    "Saved sounds",
+                    library.sounds.size.let { if (it == 0) "Sounds from short videos" else if (it == 1) "1 sound" else "$it sounds" },
+                    { navigator.open(Screen.SavedSounds) },
+                )
                 PlaceRow(BlazixIcons.Timer, "Fill my time", "A queue that fits the minutes you have", { filling = true })
                 PlaceRow(
                     BlazixIcons.Star,

@@ -1,5 +1,24 @@
 package com.blazify.video.ui.screens
 
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import com.blazify.video.core.browse.ChannelTabKind
+import com.blazify.video.core.browse.ShortDetails
+import com.blazify.video.core.library.SavedChannel
+import com.blazify.video.ui.blocks.DownloadSheet
+import com.blazify.video.ui.blocks.MenuRow
+import com.blazify.video.ui.blocks.SaveSheet
+import com.blazify.video.ui.frame.Screen
 import androidx.compose.material3.Icon
 import androidx.compose.ui.text.style.TextAlign
 import com.blazify.video.ui.frame.Tab
@@ -213,7 +232,7 @@ fun ShortsAheadLoader(navigator: Navigator) {
  * loops; the ones beside it wait as pictures. Shown on black in every theme.
  */
 @Composable
-fun ShortsScreen(startId: String?, navigator: Navigator) {
+fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = null) {
     val services = services
     val playback = services.playback.onThisDevice
     // Opened from the tab, each visit starts somewhere new, on the shorts got ready ahead when there are some;
@@ -221,9 +240,11 @@ fun ShortsScreen(startId: String?, navigator: Navigator) {
     val visit = if (startId == null) navigator.shortsVisits else 0
     val online = rememberConnected()
     val downloads = rememberDownloads()
-    val queue = rememberKept("queue", startId, visit) {
+    val queue = rememberKept("queue", startId, visit, fixed) {
         val library = services.library.current
         when {
+            // Opened from a sound's page, only the short videos made with it, from the one tapped.
+            fixed != null -> ShortsQueue(services.engine, startId, emptyList(), library, fixed = fixed)
             startId == null && !services.connected.value ->
                 ShortsQueue(services.engine, null, emptyList(), library, fixed = downloads.filter { it.isDone && it.isShort }.map { it.id }.shuffled())
             startId == null -> ShortsAhead.queue?.takeIf { it.ids.isNotEmpty() }?.also { ShortsAhead.queue = null }
@@ -233,7 +254,15 @@ fun ShortsScreen(startId: String?, navigator: Navigator) {
     }
     val offline = remember(queue) { !online }
     LaunchedEffect(queue) { queue.start() }
-    val pager = rememberPagerState { queue.ids.size }
+    // Where the person was in the queue, and how far into each short, kept for coming back from a channel or a sound.
+    val at = rememberKept("at", queue) { intArrayOf(0) }
+    val resumeAt = rememberKept("resume", queue) { mutableMapOf<String, Long>() }
+    val pager = rememberPagerState(initialPage = at[0]) { queue.ids.size }
+    LaunchedEffect(pager.settledPage) { at[0] = pager.settledPage }
+    // Sound off stays off from one short to the next, as in the service's app, until turned back on.
+    var muted by rememberKept("muted") { mutableStateOf(false) }
+    var menuFor by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     // The short video swiped to plays as the finger lifts, while it slides in, not once it has come to rest.
     val dragged by pager.interactionSource.collectIsDraggedAsState()
     val showing = if (dragged) pager.settledPage else pager.targetPage
@@ -244,9 +273,9 @@ fun ShortsScreen(startId: String?, navigator: Navigator) {
         val id = active ?: return@LaunchedEffect
         // Short videos take the one player, so the video in the mini player gives way, as it does in the service's own app.
         if (navigator.player.video != null) navigator.player.close()
-        playback.load(id, 0, loop = !services.preferences.current.shortsAutoAdvance)
+        playback.load(id, (resumeAt.remove(id) ?: 0) / 1000, loop = !services.preferences.current.shortsAutoAdvance)
         navigator.shortPlaying = id
-        playback.setMuted(false)
+        playback.setMuted(muted)
         playback.setSpeed(1f)
         // The next ones are found, and the very next fetched, while this one plays, so a swipe starts at once.
         getReady(queue.ids, id)
@@ -276,6 +305,7 @@ fun ShortsScreen(startId: String?, navigator: Navigator) {
     }
     DisposableEffect(Unit) {
         onDispose {
+            playback.state.value.let { now -> if (now.id in queue.ids && now.positionMs > 0) resumeAt[now.id!!] = now.positionMs }
             if (playback.state.value.id in queue.ids) playback.pause()
             playback.ready(null)
             if (navigator.shortPlaying in queue.ids) navigator.shortPlaying = null
@@ -307,7 +337,30 @@ fun ShortsScreen(startId: String?, navigator: Navigator) {
             }
             else -> ShortsSkeleton()
         }
-        if (startId != null && !inWindow) RoundButton(BlazixIcons.Back, "Back", Modifier.padding(12.dp), 40) { navigator.back() }
+        if (!inWindow) {
+            // Back when opened from somewhere, and on the right sound, search and more, as in the service's app.
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (startId != null) TopIcon(BlazixIcons.Back, "Back") { navigator.back() }
+                Spacer(Modifier.weight(1f))
+                if (queue.ids.isNotEmpty()) {
+                    TopIcon(if (muted) BlazixIcons.VolumeOff else BlazixIcons.Volume, if (muted) "Sound on" else "Sound off") {
+                        muted = !muted
+                        playback.setMuted(muted)
+                    }
+                }
+                val hiddenTabs = Blazix.appearance.hiddenTabs
+                TopIcon(BlazixIcons.Search, "Search") {
+                    if (Tab.Explore.name in hiddenTabs) navigator.open(Screen.Root(Tab.Explore)) else navigator.select(Tab.Explore)
+                }
+                if (active != null) TopIcon(BlazixIcons.DotsUpright, "More") { menuFor = active }
+            }
+        }
+    }
+    menuFor?.let { id ->
+        ShortMenu(id, navigator, onFewer = {
+            // Fewer like it: on to the next short at once.
+            scope.launch { if (pager.currentPage + 1 < queue.ids.size) pager.animateScrollToPage(pager.currentPage + 1) }
+        }, onClose = { menuFor = null })
     }
 }
 
@@ -315,13 +368,19 @@ fun ShortsScreen(startId: String?, navigator: Navigator) {
 private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator: Navigator) {
     val services = services
     val library = rememberLibrary()
+    val scope = rememberCoroutineScope()
     val state by playback.state.collectAsState()
     val mine = state.takeIf { it.id == id } ?: PlayerState(id = id, loading = true)
     var noted by remember { mutableStateOf(false) }
     var showComments by remember { mutableStateOf(false) }
+    // Tapping the title opens it in full with the description; tapping again, or anywhere, closes it.
+    var open by remember(id) { mutableStateOf(false) }
     // The short's page: how many liked it and commented, and the way to its comments. The ones
     // beside it are read too, so the counts are there before a swipe.
     val page by produceState<VideoPage?>(null, id) { value = offScreen { services.engine.videoPage(id) } }
+    // Who made it, with their picture, and its sound, as the service shows them over the short.
+    val details by produceState<ShortDetails?>(null, id) { value = offScreen { services.engine.shorts.details(id) } }
+    val kept = rememberDownloads().firstOrNull { it.id == id }
     val comments = remember(page?.commentsKey) { page?.commentsKey?.let { CommentList(services.engine.comments, it) } }
     if (showComments) comments?.let { list -> CommentsSheet(list, onClose = { showComments = false }) }
     LaunchedEffect(active, mine.title) {
@@ -333,11 +392,24 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
             }
         }
     }
+    val title = details?.title ?: page?.title ?: mine.title
+    val channelName = mine.channelName ?: page?.channel?.name ?: kept?.channelName
+    val channelId = details?.channelId ?: page?.channel?.id ?: kept?.channelId
+    val channelPicture = details?.channelPicture ?: kept?.channelPictureFile ?: kept?.channelPicture
+    val sound = details?.sound
+    fun openChannel() {
+        channelId?.let { navigator.open(Screen.Channel(it, channelName, ChannelTabKind.Shorts)) }
+    }
+    fun openSound() {
+        sound?.let { navigator.open(Screen.Sound(it.pageKey, it.title, it.picture, id)) }
+    }
 
     Box(
         Modifier
             .fillMaxSize()
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { if (active) playback.toggle() },
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                if (open) open = false else if (active) playback.toggle()
+            },
     ) {
         // The video, already showing its first picture when it was got ready ahead; its own upright
         // picture until then, so swiping never shows a black screen.
@@ -348,40 +420,90 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
                 Text(mine.problem, style = Blazix.type.body.copy(color = WHITE))
                 PrimaryButton("Try again", onClick = playback::retry)
             }
-        } else if (active && !mine.loading && !mine.playing) {
+        } else if (active && !mine.loading && !mine.playing && !open) {
             RoundButton(BlazixIcons.Play, "Play", Modifier.align(Alignment.Center), 64) { playback.toggle() }
         }
 
-        // The words at the bottom, over a soft shade so they read on any picture.
+        // The words at the bottom, over a soft shade so they read on any picture; darker while the title is open.
         Box(
             Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
-                .padding(start = 16.dp, top = 48.dp, end = 84.dp, bottom = 20.dp),
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = if (open) 0.85f else 0.6f))))
+                .padding(start = 12.dp, top = 48.dp, end = SIDE_ROOM, bottom = 20.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                (mine.channelName ?: page?.channel?.name)?.let { Text(it, style = Blazix.type.label.copy(color = WHITE, shadow = SHADE), maxLines = 1) }
-                (mine.title ?: page?.title)?.let { Text(it, style = Blazix.type.body.copy(color = WHITE, shadow = SHADE), maxLines = 3, overflow = TextOverflow.Ellipsis) }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val toChannel = Modifier.clickable(enabled = channelId != null, interactionSource = remember { MutableInteractionSource() }, indication = null) { openChannel() }
+                    Thumbnail(channelPicture, Modifier.size(32.dp).then(toChannel), shape = CircleShape)
+                    (details?.handle ?: channelName)?.let { name ->
+                        Text(name, style = Blazix.type.label.copy(color = WHITE, shadow = SHADE), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).then(toChannel))
+                    }
+                    channelId?.let { channel ->
+                        val following = library.isSubscribed(channel)
+                        Text(
+                            if (following) "Subscribed" else "Subscribe",
+                            style = Blazix.type.label.copy(color = if (following) WHITE else Color.Black, fontSize = 13.sp),
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(BlazixShapes.pill)
+                                .background(if (following) WHITE.copy(alpha = 0.22f) else WHITE)
+                                .clickable {
+                                    services.library.toggleSubscription(SavedChannel(channel, channelName ?: details?.handle.orEmpty(), channelPicture))
+                                    if (services.engine.signedIn) scope.launch { if (following) services.engine.actions.unsubscribe(channel) else services.engine.actions.subscribe(channel) }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+                title?.let { words ->
+                    val toggle = Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { open = !open }
+                    if (open) {
+                        Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()).then(toggle), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(words, style = Blazix.type.body.copy(color = WHITE, shadow = SHADE))
+                            listOfNotNull(page?.viewsText, page?.relativeDateText).joinToString(" · ").takeIf { it.isNotEmpty() }?.let {
+                                Text(it, style = Blazix.type.caption.copy(color = WHITE.copy(alpha = 0.75f)))
+                            }
+                            page?.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = Blazix.type.caption.copy(color = WHITE.copy(alpha = 0.9f))) }
+                        }
+                    } else {
+                        Text(words, style = Blazix.type.body.copy(color = WHITE, shadow = SHADE), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = toggle)
+                    }
+                }
+                sound?.let { heard ->
+                    Row(
+                        Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { openSound() },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(BlazixIcons.Music, null, tint = WHITE, modifier = Modifier.size(14.dp))
+                        Text(heard.title, style = Blazix.type.caption.copy(color = WHITE, shadow = SHADE), maxLines = 1, modifier = Modifier.basicMarquee())
+                    }
+                }
             }
         }
 
         Column(
-            Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val saved = SavedVideo(id, mine.title ?: page?.title.orEmpty(), mine.channelName ?: page?.channel?.name, isShort = true, picture = picture(id))
+            val saved = SavedVideo(id, title.orEmpty(), channelName, isShort = true, picture = picture(id))
             val liked = library.isLiked(id)
-            ShortAction(if (liked) BlazixIcons.HeartFilled else BlazixIcons.Heart, if (liked) "Liked" else "Like", page?.likesText ?: "Like") {
+            var disliked by remember(id) { mutableStateOf(false) }
+            ShortAction(if (liked) BlazixIcons.ThumbUpFilled else BlazixIcons.ThumbUp, if (liked) "Liked" else "Like", page?.likesText ?: "Like") {
+                val now = !liked
                 services.library.toggleLike(saved)
+                if (now) disliked = false
+                if (services.engine.signedIn) scope.launch { if (now) services.engine.actions.like(id) else services.engine.actions.unrate(id) }
+            }
+            ShortAction(if (disliked) BlazixIcons.ThumbDownFilled else BlazixIcons.ThumbDown, if (disliked) "Disliked" else "Dislike", "Dislike") {
+                disliked = !disliked
+                if (disliked && liked) services.library.toggleLike(saved)
+                if (services.engine.signedIn) scope.launch { if (disliked) services.engine.actions.dislike(id) else services.engine.actions.unrate(id) }
             }
             ShortAction(BlazixIcons.Comment, "Comments", page?.commentsText ?: "Comments") { showComments = true }
             ShortAction(BlazixIcons.Share, "Share", "Share") { services.share("https://youtube.com/shorts/$id") }
-            val later = library.isInWatchLater(id)
-            ShortAction(if (later) BlazixIcons.Check else BlazixIcons.Later, "Watch later", if (later) "Saved" else "Save") {
-                services.library.toggleWatchLater(saved)
-            }
             services.downloads?.let { downloads ->
                 val (label, lit) = downloadLabel(id)
                 ShortAction(if (lit) BlazixIcons.Check else BlazixIcons.Offline, label, label) {
@@ -391,16 +513,17 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
                     }
                 }
             }
-            // The short in the usual player, to seek in it, slow it down or read its captions; it carries on from where it is.
-            ShortAction(BlazixIcons.Fullscreen, "Watch in the full player", "Player") {
-                VideoId.of(id)?.let { video ->
-                    navigator.player.open(
-                        Item.Video(
-                            video, saved.title, saved.channelName, page?.channel?.id, mine.durationMs.takeIf { it > 0 }?.div(1000), null, null,
-                            listOf(Image(picture(id), null, null)), isLive = false, isShort = false, badges = emptyList(),
-                        ),
-                    )
-                }
+            // The sound's picture, as the service's app has it at the foot of the column, opening the sound.
+            sound?.let { heard ->
+                Thumbnail(
+                    heard.picture ?: channelPicture,
+                    Modifier
+                        .padding(top = 4.dp)
+                        .size(38.dp)
+                        .border(2.dp, WHITE, SOUND_SHAPE)
+                        .clickable { openSound() },
+                    shape = SOUND_SHAPE,
+                )
             }
         }
 
@@ -413,12 +536,93 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
     }
 }
 
-/** One of the buttons down the side of a short video, with its count or name under it. */
+/** One of the buttons down the side of a short video: a plain white icon with its count or name under it. */
 @Composable
 private fun ShortAction(icon: ImageVector, label: String, under: String, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        RoundButton(icon, label, Modifier, 48, onClick)
+    Column(
+        Modifier.width(SIDE_ROOM - 8.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        ShadedIcon(icon, label, 30)
         Text(under, style = Blazix.type.label.copy(color = WHITE, fontSize = 12.sp, shadow = SHADE), maxLines = 1)
+    }
+}
+
+/** A white icon with a faint shadow under it, so it reads on a light picture without a background. */
+@Composable
+private fun ShadedIcon(icon: ImageVector, label: String?, size: Int) {
+    Box {
+        Icon(icon, null, tint = Color.Black.copy(alpha = 0.35f), modifier = Modifier.size(size.dp).offset(0.6.dp, 1.dp))
+        Icon(icon, label, tint = WHITE, modifier = Modifier.size(size.dp))
+    }
+}
+
+/** A plain icon button over short videos, at the top: back, sound on or off, search and more. */
+@Composable
+private fun TopIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        ShadedIcon(icon, label, 26)
+    }
+}
+
+/**
+ * More for the short video playing, as the service's app has under its dots: saving it, watching it
+ * in the full player, downloading it, and fewer like it.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ShortMenu(id: String, navigator: Navigator, onFewer: () -> Unit, onClose: () -> Unit) {
+    val services = services
+    val library = rememberLibrary()
+    val state by services.playback.onThisDevice.state.collectAsState()
+    val page by produceState<VideoPage?>(null, id) { value = offScreen { services.engine.videoPage(id) } }
+    val details by produceState<ShortDetails?>(null, id) { value = offScreen { services.engine.shorts.details(id) } }
+    val title = details?.title ?: page?.title ?: state.title?.takeIf { state.id == id }.orEmpty()
+    val channelName = page?.channel?.name ?: state.channelName?.takeIf { state.id == id }
+    val channelId = details?.channelId ?: page?.channel?.id
+    val video = VideoId.of(id)?.let { video ->
+        Item.Video(
+            video, title, channelName, channelId, state.durationMs.takeIf { state.id == id && it > 0 }?.div(1000), null, null,
+            listOf(Image(picture(id), null, null)), isLive = false, isShort = true, badges = emptyList(),
+        )
+    } ?: return onClose()
+    val saved = SavedVideo(id, title, channelName, isShort = true, picture = picture(id))
+    var saving by remember { mutableStateOf(false) }
+    var downloading by remember { mutableStateOf(false) }
+    if (saving) return SaveSheet(saved, onDismiss = onClose)
+    if (downloading) return DownloadSheet(video, onClose = onClose)
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
+            if (title.isNotEmpty()) Text(title, style = Blazix.type.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+            MenuRow(BlazixIcons.Save, "Save to a playlist") { saving = true }
+            val later = library.isInWatchLater(id)
+            MenuRow(if (later) BlazixIcons.Check else BlazixIcons.Later, if (later) "Remove from Watch later" else "Save to Watch later") {
+                services.library.toggleWatchLater(saved)
+                onClose()
+            }
+            if (services.downloads != null && rememberDownloads().none { it.id == id }) MenuRow(BlazixIcons.Offline, "Download") { downloading = true }
+            // The short in the usual player, to seek in it, slow it down or read its captions; it carries on from where it is.
+            MenuRow(BlazixIcons.Fullscreen, "Watch in the full player") {
+                navigator.player.open(video.copy(isShort = false))
+                onClose()
+            }
+            MenuRow(BlazixIcons.Close, "Not interested") {
+                services.library.notInterested(id)
+                onFewer()
+                onClose()
+            }
+            channelId?.let { channel ->
+                MenuRow(BlazixIcons.Close, "Don't recommend this channel") {
+                    services.library.dontRecommend(channel)
+                    onFewer()
+                    onClose()
+                }
+            }
+        }
     }
 }
 
@@ -463,6 +667,11 @@ private fun ShortsSkeleton() {
 
 /** A soft shadow under white words, so they read over bright pictures too. */
 private val SHADE = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 6f)
+
+/** The room kept down the right for the column of buttons. */
+private val SIDE_ROOM = 72.dp
+
+private val SOUND_SHAPE = RoundedCornerShape(8.dp)
 
 private fun picture(id: String) = "https://i.ytimg.com/vi/$id/hqdefault.jpg"
 

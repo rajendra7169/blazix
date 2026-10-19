@@ -65,6 +65,7 @@ object BlazixIcons {
 
     // For settings, customisation and music.
     val Volume = line("M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10")
+    val VolumeOff = line("M4 9.5h3.5L12 5.5v13l-4.5-4H4zM16 9.5l5 5M21 9.5l-5 5")
     val Speed = line("M5 18a8.5 8.5 0 1 1 14 0M12 14l3.5-5")
     val Timer = line("M12 21a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM12 10v3.5l2 1.5M9.5 3h5M18.5 6.5l1.5-1.5")
     val Eye = line("M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z")
@@ -104,6 +105,7 @@ object BlazixIcons {
     val Plus = line("M12 5v14M5 12h14")
     val Edit = line("M15.5 4.5l4 4L9 19l-5 1 1-5z")
     val Dots = line("M5 12h.01M12 12h.01M19 12h.01")
+    val DotsUpright = line("M12 5h.01M12 12h.01M12 19h.01")
 
     private fun line(path: String, filled: String? = null, strokeless: Boolean = false): ImageVector =
         ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)

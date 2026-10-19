@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.blazify.video.core.browse.ChannelTabKind
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.Link
 import com.blazify.video.core.browse.Topic
@@ -27,10 +28,17 @@ sealed interface Screen {
     /** A video with its player. The item is kept so its title and picture show before the page loads. */
     data class Watch(val video: Item.Video) : Screen
 
-    /** Short videos one at a time, starting at [startId]. */
-    data class Shorts(val startId: String) : Screen
+    /** Short videos one at a time, starting at [startId]; only those of [fixed] when it is given, such as a sound's. */
+    data class Shorts(val startId: String, val fixed: List<String>? = null) : Screen
 
-    data class Channel(val id: String, val name: String?) : Screen
+    /** A channel's page, on its tab of [startTab] kind when given, such as its short videos. */
+    data class Channel(val id: String, val name: String?, val startTab: ChannelTabKind? = null) : Screen
+
+    /** A sound of short videos, with every short made with it; [fromShort] is where it was found. */
+    data class Sound(val key: String, val title: String, val picture: String?, val fromShort: String) : Screen
+
+    /** The sounds the person saved. */
+    data object SavedSounds : Screen
 
     data class Playlist(val id: String, val title: String?) : Screen
 
