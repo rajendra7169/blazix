@@ -60,8 +60,6 @@ struct AppFrame: View {
     @Environment(\.appearance) private var appearance
     @Environment(\.scenePhase) private var phase
     @State private var tab: AppTab = .home
-    /// When the account's library was last read, so moving between tabs reads it again only now and then.
-    @State private var accountSyncedAt: Date?
     @State private var stacks: [AppTab: [Route]] = [:]
     @State private var barHeight: CGFloat = 68
     @StateObject private var turner = ScreenTurner()
@@ -132,11 +130,8 @@ struct AppFrame: View {
         .onAppear { SystemWatch.firstScreen() }
         .onChange(of: tab) { _, now in
             Diagnostics.shared.info(area: "screen", text: "\(now.title) tab")
-            // Signed in, the account's library joins the phone's again on moving between tabs every few
-            // minutes, so what was watched on another device shows here too.
-            guard Services.engine.signedIn, Date().timeIntervalSince(accountSyncedAt ?? .distantPast) >= Self.accountSyncSeconds else { return }
-            accountSyncedAt = Date()
-            Task { _ = try? await Services.engine.syncAccount(library: library.store) }
+            // Signed in, what was watched on another device shows here soon after, as on Android.
+            AccountSync.shared.look(library.store)
         }
         .onChange(of: phase) { _, now in
             models.page?.leftApp(now == .background)
@@ -145,6 +140,8 @@ struct AppFrame: View {
             if now == .active { cast.appActive(true) } else if now == .background { cast.appActive(false) }
             // Noted, so the app stopping in the background isn't taken for a crash.
             if now == .background { Diagnostics.shared.left() } else if now == .active { Diagnostics.shared.back() }
+            // Back in front, the account's history is looked at again.
+            if now == .active { AccountSync.shared.look(library.store) }
         }
         .task { cast.appActive(true) }
         // The next visit to Shorts is got ready while the person is elsewhere, a few seconds after the app
@@ -160,13 +157,8 @@ struct AppFrame: View {
         .task { models.playback?.onRestore = { [sheet] in sheet.expand() } }
         // The list of TVs and speakers, over the whole app, whichever cast button opened it.
         .sheet(isPresented: $cast.chooserOpen) { CastSheet() }
-        .task {
-            // Signed in, the account's library joins the phone's once each time the app opens.
-            if Services.engine.signedIn {
-                accountSyncedAt = Date()
-                _ = try? await Services.engine.syncAccount(library: library.store)
-            }
-        }
+        // Signed in, the account's whole library joins the phone's as the app opens.
+        .task { AccountSync.shared.look(library.store) }
         .task { await countWatchTime() }
         .confirmDialog(
             "Time for a break?",
@@ -206,9 +198,6 @@ struct AppFrame: View {
             }
         }
     }
-
-    /// How often, at most, the account's library is read again on moving between tabs.
-    private static let accountSyncSeconds: Double = 120
 
     /// Videos open in the player over everything; everything else opens on top of the tab.
     private func open(_ route: Route, in tab: AppTab) {

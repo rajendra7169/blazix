@@ -63,3 +63,32 @@ final class LibraryModel: ObservableObject {
 
     deinit { watching?.close() }
 }
+
+/// Brings the signed-in account's library to the phone's, as Android does: the whole of it as the app
+/// opens and at most every ten minutes after; in between, only its history, one light request, whenever
+/// the app comes back to the front, a tab changes or History opens, at most every 20 seconds, so a
+/// video watched on another device shows in History and Continue watching within moments.
+@MainActor
+final class AccountSync {
+    static let shared = AccountSync()
+
+    private var wholeAt: Date?
+    private var historyAt: Date?
+
+    func look(_ library: LibraryStore) {
+        guard Services.engine.signedIn else { return }
+        let now = Date()
+        if now.timeIntervalSince(wholeAt ?? .distantPast) >= Self.wholeSeconds {
+            wholeAt = now
+            historyAt = now
+            Task { _ = try? await Services.engine.syncAccount(library: library) }
+            return
+        }
+        guard now.timeIntervalSince(historyAt ?? .distantPast) >= Self.historySeconds else { return }
+        historyAt = now
+        Task { _ = try? await Services.engine.syncHistory(library: library) }
+    }
+
+    private static let wholeSeconds: Double = 10 * 60
+    private static let historySeconds: Double = 20
+}
