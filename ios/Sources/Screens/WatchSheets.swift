@@ -530,7 +530,7 @@ struct DownloadSheet: View {
 /// repeat, the sleep timer, autoplay and stats for nerds, laid out as on Android: rows that open their
 /// choices in place, with a way back.
 struct PlayerSettingsSheet: View {
-    @EnvironmentObject private var playback: PlaybackModel
+    @EnvironmentObject private var playback: PagePlayer
     @EnvironmentObject private var sheet: PlayerSheetModel
     @EnvironmentObject private var prefs: PreferencesModel
     @EnvironmentObject private var library: LibraryModel

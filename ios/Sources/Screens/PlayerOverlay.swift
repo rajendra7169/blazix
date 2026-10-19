@@ -13,7 +13,7 @@ let miniRoom: CGFloat = miniHeight + 12
 /// swiping down comes back.
 struct PlayerOverlay: View {
     @EnvironmentObject private var sheet: PlayerSheetModel
-    @EnvironmentObject private var playback: PlaybackModel
+    @EnvironmentObject private var playback: PagePlayer
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var prefs: PreferencesModel
     @Environment(\.colors) private var colors
@@ -54,6 +54,11 @@ struct PlayerOverlay: View {
                     )
                 }
                 .onDisappear { playback.setSkips(next: nil, previous: nil) }
+                // A TV keeps its own queue, so it plays on with the phone locked or away.
+                .task(id: sheet.queue.map(\.id)) { playback.setQueue(sheet.queue.map(\.id)) }
+                // On a TV, what plays may move on by itself, through the TV's queue, its own autoplay or its
+                // remote: the player follows it there.
+                .task(id: "\(playback.id ?? "")|\(playback.castTo ?? "")") { await follow() }
                 // The song coming next is fetched ahead, whatever form the player is in, so songs follow without a gap.
                 .task(id: sheet.next?.id) {
                     guard video.isSong, let coming = sheet.next?.id else { return }
@@ -360,6 +365,7 @@ struct PlayerOverlay: View {
         let asked = sheet.startAt
         sheet.startAt = nil
         let start = asked ?? (prefs.resume ? (before.map { $0.isUnfinished ? Double(Self.resumeAt($0)) : 0 } ?? 0) : 0)
+        playback.about(video.id, title: video.title, channel: video.channel)
         playback.load(video.id, start: start)
         playback.setMuted(false)
         playback.setSpeed(prefs.speed)
@@ -367,6 +373,21 @@ struct PlayerOverlay: View {
         segments = prefs.skipSponsors
             ? (((try? await Services.engine.community.segments(videoId: video.id, categories: prefs.sponsorCategories)) ?? nil) ?? [])
             : []
+    }
+
+    /// Opens the video the TV moved on to, from the queue or Up next when it is there, or else from its page.
+    private func follow() async {
+        guard playback.castTo != nil, let there = playback.id, let open = sheet.video, there != open.id else { return }
+        if let known = (sheet.queue + sheet.upNext).first(where: { $0.id == there }) {
+            return sheet.follow(known)
+        }
+        guard let page = (try? await Services.engine.videoPage(id: there)) ?? nil, !Task.isCancelled, playback.id == there else { return }
+        let item = ItemVideo(
+            id: page.id, title: page.title, channelName: page.channel?.name, channelId: page.channel?.id, lengthSeconds: nil,
+            viewsText: page.viewsText, publishedText: page.relativeDateText, thumbnails: [], isLive: false, isShort: false, badges: [],
+            channelPicture: page.channel?.thumbnails.last?.url
+        )
+        sheet.follow(VideoData(item))
     }
 
     /// Notes where the person is every few seconds, and skips the marked parts once each.
@@ -469,7 +490,7 @@ struct PlayerOverlay: View {
 
     /// Partway in, Previous starts the video again; at its start it goes back to the one before,
     /// or, with none before, starts this one again. Always there, as people expect it to be.
-    private static func goBack(_ playback: PlaybackModel, _ sheet: PlayerSheetModel) {
+    private static func goBack(_ playback: PagePlayer, _ sheet: PlayerSheetModel) {
         if playback.position > 3 || !sheet.hasPrevious { playback.seek(to: 0) } else { sheet.previous() }
     }
 

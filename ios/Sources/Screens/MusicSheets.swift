@@ -154,7 +154,7 @@ private struct MinutesSlider: View {
 struct MusicMenuSheet: View {
     private enum Step { case menu, save, download }
 
-    @EnvironmentObject private var playback: PlaybackModel
+    @EnvironmentObject private var playback: PagePlayer
     @EnvironmentObject private var sheet: PlayerSheetModel
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open

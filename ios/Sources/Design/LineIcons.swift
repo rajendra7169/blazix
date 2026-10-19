@@ -84,6 +84,8 @@ struct Glyph: Hashable {
     static let equalizer = Glyph(stroke: "M6 4v5M6 13v7M4 11h4M12 4v9M12 17v3M10 15h4M18 4v3M18 11v9M16 9h4", fill: nil)
     static let touch = Glyph(stroke: "M9 11V5a1.5 1.5 0 0 1 3 0v6M12 10.5a1.5 1.5 0 0 1 3 0V12M15 11.5a1.5 1.5 0 0 1 3 0v3a6.5 6.5 0 0 1-6.5 6.5H11a6 6 0 0 1-4.9-2.5l-1.6-3a1.5 1.5 0 0 1 2.4-1.8L9 16", fill: nil)
     static let cast = Glyph(stroke: "M3 16a5 5 0 0 1 5 5M3 12a9 9 0 0 1 9 9M3 8V6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-5M3.5 20.5h.01", fill: nil)
+    static let tv = Glyph(stroke: "M3 6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM8 21h8", fill: nil)
+    static let speaker = Glyph(stroke: "M6 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2zM9 14a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 6.5h.01", fill: nil)
     static let star = Glyph(stroke: "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z", fill: nil)
     static let starFilled = Glyph(stroke: nil, fill: "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z")
     static let shield = Glyph(stroke: "M12 3l7.5 3v5.5c0 4.5-3.2 8.3-7.5 9.5-4.3-1.2-7.5-5-7.5-9.5V6z", fill: nil)

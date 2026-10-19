@@ -64,7 +64,7 @@ extension OpenAction {
 extension View {
     /// Times tapped in the text jump the video there, with `close` putting the sheet
     /// away so it shows; links to the service open here, and any other in the browser.
-    func followsLinks(playback: PlaybackModel, open: OpenAction, sheet: PlayerSheetModel, close: @escaping () -> Void) -> some View {
+    func followsLinks(playback: PagePlayer, open: OpenAction, sheet: PlayerSheetModel, close: @escaping () -> Void) -> some View {
         environment(\.openURL, OpenURLAction { url in
             if url.scheme == "blazix-time", let ms = Double(url.absoluteString.dropFirst("blazix-time:".count)) {
                 close()

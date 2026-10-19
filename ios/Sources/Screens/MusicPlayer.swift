@@ -9,7 +9,7 @@ import SwiftUI
 /// plays on underneath for the sound, the mini player and picture in picture.
 struct MusicPlayerPage<Pull: Gesture>: View {
     @EnvironmentObject private var sheet: PlayerSheetModel
-    @EnvironmentObject private var playback: PlaybackModel
+    @EnvironmentObject private var playback: PagePlayer
     @EnvironmentObject private var library: LibraryModel
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
@@ -189,13 +189,13 @@ struct MusicPlayerPage<Pull: Gesture>: View {
                 }
             }
             Spacer().frame(height: 18)
-            // The same four keys as Blazify's player: what plays next, sending the sound elsewhere,
+            // The same four keys as Blazify's player: what plays next, playing on a TV or speaker,
             // the sleep timer, and the words.
             HStack(spacing: 0) {
                 Spacer(minLength: 0)
                 LabelButton(glyph: .queue, label: "Up next") { queueOpen = true }
                 Spacer(minLength: 0)
-                CastLabelButton()
+                LabelButton(glyph: .cast, label: "Cast") { CastModel.shared.choose() }
                 Spacer(minLength: 0)
                 LabelButton(glyph: .moon, label: sheet.sleep.atEnd ? "End of song" : sheet.sleep.minutes.map { "\($0) min" } ?? "Sleep") { sleeping = true }
                 Spacer(minLength: 0)
@@ -259,38 +259,6 @@ private struct LabelButton: View {
         .buttonStyle(PressStyle())
         .disabled(!enabled)
     }
-}
-
-/// Cast, with its word under it: the system's own choice of where the sound plays, such as AirPlay
-/// speakers and TVs. The system's picker lies over the label, unseen, and takes the tap.
-private struct CastLabelButton: View {
-    @Environment(\.colors) private var colors
-
-    var body: some View {
-        VStack(spacing: 4) {
-            LineIcon(.cast, size: 22)
-            Text("Cast").font(TextStyle.caption)
-        }
-        .foregroundStyle(colors.text)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 6)
-        .overlay { RoutePicker() }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Cast")
-        .accessibilityAddTraits(.isButton)
-    }
-}
-
-/// The system's AirPlay picker with its own icon hidden, to lie over a label of the app's.
-private struct RoutePicker: UIViewRepresentable {
-    func makeUIView(context: Context) -> AVRoutePickerView {
-        let picker = AVRoutePickerView()
-        picker.tintColor = .clear
-        picker.activeTintColor = .clear
-        return picker
-    }
-
-    func updateUIView(_ view: AVRoutePickerView, context: Context) {}
 }
 
 /// Lines light up a moment early, so the eye is there as the word is sung.

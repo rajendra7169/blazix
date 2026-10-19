@@ -447,19 +447,22 @@ extension LibraryState {
     }
 }
 
-/// What can be done with a video without opening it, from a long press: play it
-/// next, save it, download it, share it, or say it isn't wanted, which leaves it,
+/// What can be done with a video without opening it, from a long press or its three dots: play it
+/// next, save it, download it or delete its download, go to its channel, share it, or say it isn't wanted, which leaves it,
 /// or its whole channel, out of feeds on this phone.
 struct ItemMenuSheet: View {
     private enum Step { case menu, save, download }
 
     @EnvironmentObject private var sheet: PlayerSheetModel
     @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var downloads: DownloadsModel
     @Environment(\.colors) private var colors
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.open) private var open
     let video: VideoData
     let onShare: () -> Void
     @State private var step = Step.menu
+    @State private var deleting = false
 
     var body: some View {
         switch step {
@@ -484,7 +487,18 @@ struct ItemMenuSheet: View {
                 }
                 if video.item != nil {
                     row(.save, "Save") { step = .save }
+                }
+                // A video on the phone, or on its way, is deleted here instead of downloaded again.
+                if let kept {
+                    row(.trash, kept.isDone ? "Delete from this device" : "Cancel download") { deleting = true }
+                } else if video.item != nil {
                     row(.offline, "Download") { step = .download }
+                }
+                if let channel = video.item?.channelId {
+                    row(.person, "Go to \(video.channel ?? "the channel")") {
+                        dismiss()
+                        open(.channel(id: channel, name: video.channel))
+                    }
                 }
                 row(.share, "Share", action: onShare)
                 row(.close, "Not interested") {
@@ -505,8 +519,20 @@ struct ItemMenuSheet: View {
             .presentationDetents([.medium])
             .presentationBackground(colors.surface)
             .presentationDragIndicator(.visible)
+            .confirmDialog(
+                kept?.isDone == false ? "Cancel this download?" : "Delete this download?",
+                isPresented: $deleting,
+                message: "\"\(video.title)\" goes from this device. You can download it again any time.",
+                confirm: "Delete"
+            ) {
+                if let kept { downloads.downloads.remove(id: kept.id) }
+                dismiss()
+            }
         }
     }
+
+    /// The video's download, done or under way, when there is one.
+    private var kept: DownloadItem? { downloads.items.first { $0.id == video.id } }
 
     private func row(_ glyph: Glyph, _ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {

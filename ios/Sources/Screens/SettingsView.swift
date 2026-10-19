@@ -97,6 +97,7 @@ struct SettingsView: View {
                     }
                     SectionHeader(title: "Feeds").padding(.top, 8).id("feeds")
                     CardGroup {
+                        toggle(.history, "Continue watching on Home", "Show the videos you didn't finish at the top of Home. They're always in Library", current.homeContinueWatching) { on in prefs.update { $0.with(homeContinueWatching: on) } }
                         toggle(.shorts, "Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only", current.shortsInFeeds) { on in prefs.update { $0.with(shortsInFeeds: on) } }
                         toggle(.eye, "Previews", "Play a video silently in the feed when it stops scrolling", current.previews) { on in prefs.update { $0.with(previews: on) } }
                         toggle(.signal, "Previews on mobile data", "Off saves data", current.previewsOnMobile) { on in prefs.update { $0.with(previewsOnMobile: on) } }
@@ -332,6 +333,7 @@ struct SettingsView: View {
             SettingEntry("playing", "Double tap jumps"),
             SettingEntry("playing", "When you leave the app", words: "background picture in picture popup"),
             SettingEntry("playing", "Mini player"),
+            SettingEntry("feeds", "Continue watching on Home", "Show the videos you didn't finish at the top of Home. They're always in Library"),
             SettingEntry("feeds", "Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only"),
             SettingEntry("feeds", "Previews", "Play a video silently in the feed when it stops scrolling"),
             SettingEntry("feeds", "Previews on mobile data", "Off saves data"),

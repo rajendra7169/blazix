@@ -260,23 +260,43 @@ struct SavedListView: View {
     }
 }
 
-/// Offline: videos downloaded to watch without a connection. They stay inside
-/// Blazix and play at the quality chosen when downloading.
+/// Offline: videos downloaded to watch without a connection, the person's own and the ones
+/// Offline picks keeps ready, in the same cards as Home's feed, each with its menu to delete it.
+/// The heading's settings button sets how many videos are kept ready and at what quality.
+/// They stay inside Blazix.
 struct OfflineView: View {
     @EnvironmentObject private var downloads: DownloadsModel
     @EnvironmentObject private var prefs: PreferencesModel
+    @ObservedObject private var network = NetworkState.shared
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
     @State private var removing: DownloadItem?
+    @State private var settings = false
     /// Opened from the Library, with the Offline tab out of the bar: it has a way back in place of the tab's title.
     var opened = false
 
     var body: some View {
+        // Everything ready, newest first; the person's own downloads still coming, with their progress.
+        let ready = downloads.items.filter { $0.isDone }.sorted { $0.at > $1.at }
         VStack(spacing: 0) {
-            if opened { ScreenHeader("Offline") }
-            list
+            if opened {
+                ScreenHeader("Offline") {
+                    IconButton(.settings, label: "Offline settings") { settings = true }
+                }
+            }
+            list(ready)
         }
         .background(colors.ground)
+        // Downloads made before channels were kept get their channel's picture once, while online.
+        .task(id: "\(network.online)|\(ready.count)") {
+            guard network.online else { return }
+            for item in ready.filter({ $0.channelPicture == nil }).prefix(Self.channelsFilled) {
+                guard let channel = ((try? await Services.engine.videoPage(id: item.id)) ?? nil)?.channel else { continue }
+                if Task.isCancelled { return }
+                downloads.downloads.describeChannel(id: item.id, channelId: channel.id, picture: channel.thumbnails.last?.url)
+            }
+        }
+        .sheet(isPresented: $settings) { OfflineSettingsSheet() }
         .confirmDialog(
             "Remove this download?",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
@@ -288,73 +308,42 @@ struct OfflineView: View {
         }
     }
 
-    private var list: some View {
-        // The person's own downloads, and apart from them the ones Offline picks made.
-        let ready = downloads.items.filter { $0.isDone && !$0.picked }
-        let picked = downloads.items.filter { $0.isDone && $0.picked }
+    private func list(_ ready: [DownloadItem]) -> some View {
         let waiting = downloads.items.filter { !$0.isDone && !$0.picked }
-        let picking = downloads.items.filter { !$0.isDone && $0.picked }
+        let picking = downloads.items.filter { !$0.isDone && $0.picked }.count
         let current = prefs.current
+        let size = sizeText(downloads.items.reduce(Int64(0)) { $0 + (downloads.live[$1.id] ?? $1.bytesDone) })
+        let coming = picking > 0 && current.offlinePicks ? " · \(picking) more on the way" : ""
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
-                if !opened {
-                    Text("Offline").font(TextStyle.display).foregroundStyle(colors.text).padding(.top, 12).riseIn(0)
-                }
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("On this phone").font(TextStyle.title).foregroundStyle(colors.text)
-                        Text("\(videosText(ready.count + picked.count)) · \(sizeText(downloads.items.reduce(Int64(0)) { $0 + (downloads.live[$1.id] ?? $1.bytesDone) }))")
-                            .font(TextStyle.caption).foregroundStyle(colors.muted)
+                VStack(alignment: .leading, spacing: 2) {
+                    if !opened {
+                        HStack {
+                            Text("Offline").font(TextStyle.display).foregroundStyle(colors.text)
+                            Spacer(minLength: 0)
+                            IconButton(.settings, label: "Offline settings") { settings = true }
+                        }
                     }
-                    Spacer()
-                    Text("Inside Blazix").font(TextStyle.label).foregroundStyle(colors.accent)
+                    Text("\(videosText(ready.count)) · \(size)\(coming)").font(TextStyle.caption).foregroundStyle(colors.muted)
                 }
-                .padding(16)
-                .background(colors.surface, in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
-                .riseIn(1)
+                .padding(.top, opened ? 4 : 12)
+                .riseIn(0)
                 if !waiting.isEmpty {
                     SectionHeader(title: "Downloading")
                     ForEach(waiting, id: \.id) { item in downloadRow(item) }
                 }
-                // Offline picks: videos picked for the person, ready with no connection; or the way to turn them on.
-                if !current.offlinePicks {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Never be without something to watch").font(TextStyle.title).foregroundStyle(colors.text)
-                        Text("Offline picks downloads videos picked for you that you haven't watched yet, on Wi-Fi, so there's always something ready on a bus, a train or when the network drops. Watched ones make room for new ones.")
-                            .font(TextStyle.caption)
-                            .foregroundStyle(colors.muted)
-                        PrimaryButton(label: "Turn on Offline picks") {
-                            prefs.update { $0.with(offlinePicks: true) }
-                            OfflinePicksWork.turn(on: true)
-                        }
-                        .padding(.top, 4)
-                    }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(colors.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
-                } else {
-                    SectionHeader(title: "Picked for you", action: "Refresh") { Task { await OfflinePicksWork.refresh() } }
-                        .padding(.top, 4)
-                    Text("\(current.offlinePicksCount) videos you haven't watched, at \(current.offlinePicksHeight)p\(current.offlinePicksWifiOnly ? ", on Wi-Fi" : ""). Watched ones make room for new ones.")
-                        .font(TextStyle.caption)
-                        .foregroundStyle(colors.muted)
-                    ForEach(picking, id: \.id) { item in downloadRow(item, confirm: false) }
-                    // Shown the way Home shows its feed; a long press opens the menu, where Download takes one away.
-                    DeviceFeed(items: picked.compactMap { $0.toItem() })
-                    if picking.isEmpty && picked.isEmpty {
-                        Text("Picks download the next time the phone is on Wi-Fi.").font(TextStyle.caption).foregroundStyle(colors.muted)
-                    }
-                }
-                SectionHeader(title: "Ready to watch offline")
                 if ready.isEmpty {
                     EmptyStateView(
                         glyph: .offline,
                         title: "Nothing saved for offline yet",
-                        help: "Tap Download under any video or short video. It plays here with no internet, and it stays inside Blazix."
+                        help: current.offlinePicks
+                            ? "Videos picked for you download the next time the phone is on Wi-Fi. Tap Download under any video to keep one too."
+                            : "Tap Download under any video, or turn on Offline picks with the settings button, to always have something ready with no internet."
                     )
                     .riseIn(2)
                 } else {
-                    // The same cards as Home's feed, so what is saved feels like the rest of the app.
+                    // The same cards as Home's feed, so what is saved feels like the rest of the app; each has
+                    // its three dots, where it can be deleted.
                     DeviceFeed(items: ready.compactMap { $0.toItem() })
                 }
             }
@@ -363,8 +352,11 @@ struct OfflineView: View {
         }
     }
 
-    /// A download under way, with its progress, pause or carry on, and cancel; a pick is let go at once, the person's own is asked about first.
-    private func downloadRow(_ item: DownloadItem, confirm: Bool = true) -> some View {
+    /// How many old downloads get their channel's picture filled in each time Offline opens online.
+    private static let channelsFilled = 20
+
+    /// A download under way, with its progress, pause or carry on, and cancel, which is asked about first.
+    private func downloadRow(_ item: DownloadItem) -> some View {
         let done = downloads.live[item.id] ?? item.bytesDone
         let fraction = item.bytesTotal > 0 ? min(max(Double(done) / Double(item.bytesTotal), 0), 1) : 0
         let state: String
@@ -393,9 +385,87 @@ struct OfflineView: View {
                 if running { downloads.downloads.pause(id: item.id) } else { downloads.downloads.resume(id: item.id) }
             }
             IconButton(.close, label: "Cancel", tint: colors.muted) {
-                if confirm { removing = item } else { downloads.downloads.remove(id: item.id) }
+                removing = item
             }
         }
+    }
+}
+
+/// What Offline keeps ready by itself: Offline picks on or off, how many videos, at what quality,
+/// and whether only on Wi-Fi, with a way to pick again now.
+private struct OfflineSettingsSheet: View {
+    @EnvironmentObject private var prefs: PreferencesModel
+    @Environment(\.colors) private var colors
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let current = prefs.current
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Saved for offline").font(TextStyle.heading).foregroundStyle(colors.text)
+                ToggleRow(
+                    title: "Offline picks",
+                    help: "Videos picked for you that you haven't watched, downloaded ahead so there's always something to watch with no connection",
+                    isOn: Binding(get: { current.offlinePicks }, set: { on in
+                        prefs.update { $0.with(offlinePicks: on) }
+                        OfflinePicksWork.turn(on: on)
+                    }),
+                    glyph: .sparkle
+                )
+                .padding(.horizontal, -14)
+                if current.offlinePicks {
+                    Text("How many videos").font(TextStyle.label).foregroundStyle(colors.text)
+                    chips([5, 10, 20, 30], chosen: Int(current.offlinePicksCount), label: { "\($0)" }) { n in
+                        prefs.update { $0.with(offlinePicksCount: Int32(n)) }
+                        Task { await OfflinePicksWork.refresh() }
+                    }
+                    Text("Quality").font(TextStyle.label).foregroundStyle(colors.text)
+                    chips([360, 480, 720, 1080], chosen: Int(current.offlinePicksHeight), label: { "\($0)p" }) { h in
+                        prefs.update { $0.with(offlinePicksHeight: Int32(h)) }
+                    }
+                    Text("About \(sizeText(Int64(current.offlinePicksCount) * Self.bytesPerPick(Int(current.offlinePicksHeight)))) for \(current.offlinePicksCount) videos")
+                        .font(TextStyle.caption)
+                        .foregroundStyle(colors.muted)
+                    ToggleRow(
+                        title: "Only on Wi-Fi",
+                        help: "Off lets them download on mobile data too",
+                        isOn: Binding(get: { current.offlinePicksWifiOnly }, set: { on in
+                            prefs.update { $0.with(offlinePicksWifiOnly: on) }
+                            PickGate.shared.set(wifiOnly: on)
+                            Services.downloads.nudge()
+                        }),
+                        glyph: .wifi
+                    )
+                    .padding(.horizontal, -14)
+                    PrimaryButton(label: "Pick new videos now") {
+                        Task { await OfflinePicksWork.refresh() }
+                        dismiss()
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 24)
+            .padding(.bottom, 24)
+        }
+        .background(colors.surface)
+        .presentationDetents([.medium, .large])
+        .presentationBackground(colors.surface)
+        .presentationDragIndicator(.visible)
+    }
+
+    /// A row of chips to pick one of `values`, the chosen one lit.
+    private func chips(_ values: [Int], chosen: Int, label: @escaping (Int) -> String, onPick: @escaping (Int) -> Void) -> some View {
+        HStack(spacing: 8) {
+            ForEach(values, id: \.self) { value in
+                Chip(label: label(value), selected: value == chosen) { onPick(value) }
+            }
+        }
+    }
+
+    /// Roughly how big one pick of about ten minutes is at `height`.
+    private static func bytesPerPick(_ height: Int) -> Int64 {
+        let mb: Int64 = height <= 360 ? 60 : height <= 480 ? 100 : height <= 720 ? 200 : 380
+        return mb << 20
     }
 }
 
@@ -549,7 +619,7 @@ private struct PlaylistSortSheet: View {
 /// its video at that second, can be shared as a link to it, or forgotten.
 struct MomentsView: View {
     @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var playback: PlaybackModel
+    @EnvironmentObject private var playback: PagePlayer
     @EnvironmentObject private var sheet: PlayerSheetModel
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open

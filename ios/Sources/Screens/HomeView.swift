@@ -130,7 +130,7 @@ struct HomeView: View {
                 }
                 .riseIn(1)
 
-                if topic == nil && !subscriptions && !library.state.unfinished.isEmpty {
+                if topic == nil && !subscriptions && prefs.current.homeContinueWatching && !library.state.unfinished.isEmpty {
                     ContinueRail(videos: Array(library.state.unfinished.prefix(12))).riseIn(2)
                 }
 
@@ -168,6 +168,13 @@ struct HomeView: View {
         }
         .scrollPosition(id: $middle, anchor: .center)
         .environment(\.preview, preview)
+        // A video with chapters shows them under its card, as the service's app does in its feed.
+        .environment(\.chapterPeek, { [sheet, open] video in
+            AnyView(ChapterPeek(video: video) { chapter in
+                sheet.startAt = Double(chapter.startMs / 1000)
+                open(.watch(video))
+            })
+        })
         .refreshable {
             if own || local {
                 round += 1
