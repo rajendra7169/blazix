@@ -88,16 +88,19 @@ struct FeedView: View {
     }
 }
 
-/// Videos on the phone in the person's card layout, as Home shows its feed, with nothing left out,
-/// since they are the person's own. A long press opens the menu, where Download takes one away.
+/// Videos on the phone in the person's card layout, as Home shows its feed, without what the person
+/// hid. The rows go straight into the list around them, each with its id, so Home knows which one is
+/// in the middle for its preview. Each has its menu, where a download is deleted.
 struct DeviceFeed: View {
     @Environment(\.appearance) private var appearance
+    @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var prefs: PreferencesModel
     let items: [any Item]
 
     var body: some View {
-        let layout = appearance.cards
-        LazyVStack(alignment: .leading, spacing: layout == CardLayout.large ? 22 : 14) {
-            ForEach(feedRows(items, layout: layout)) { row in FeedRowView(row: row) }
+        let rules = prefs.current.feedRules()
+        ForEach(feedRows(items.filter { !library.hides($0, rules: rules, hideWatched: prefs.current.hideWatched) }, layout: appearance.cards)) { row in
+            FeedRowView(row: row).id(row.id)
         }
     }
 }
@@ -286,7 +289,7 @@ struct ShelvesView: View {
             )
             .padding(.top, 8)
             .id("h:\(index)")
-            ForEach(feedRows(Array(shelf.items.filter { !library.hides($0, rules: rules, hideWatched: prefs.current.hideWatched) }.prefix(shown)), layout: appearance.cards)) { row in
+            ForEach(feedRows(Array(shelf.items.prefix(shown)).filter { !library.hides($0, rules: rules, hideWatched: prefs.current.hideWatched) }, layout: appearance.cards)) { row in
                 FeedRowView(row: row).id(index == 0 || !row.id.hasPrefix("v:") ? row.id : "\(row.id)#\(index)")
             }
         }
