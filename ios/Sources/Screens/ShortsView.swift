@@ -379,6 +379,10 @@ struct ShortPage: View {
     /// The title open in full with the description.
     @State private var titleOpen = false
     @State private var disliked = false
+    /// Held down, the short plays faster until let go, as in the service's app.
+    @State private var hurried = false
+    /// A hold just ended, so the lifting finger isn't taken for a tap.
+    @State private var heldJustNow = false
 
     var body: some View {
         let mine = active && playback.id == id
@@ -428,9 +432,36 @@ struct ShortPage: View {
                 }
             }
         }
+        .overlay(alignment: .top) {
+            if hurried {
+                Text("\(speedText(prefs.current.holdSpeed))  ▸▸")
+                    .font(TextStyle.label)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(Color.black.opacity(0.55), in: Capsule())
+                    .padding(.top, 64)
+                    .transition(.opacity)
+            }
+        }
         .contentShape(Rectangle())
+        // Held down, it plays faster until let go; a swipe still moves to the next short.
+        .onLongPressGesture(minimumDuration: 0.5, maximumDistance: 10, perform: {
+            guard mine, !titleOpen else { return }
+            playback.setSpeed(prefs.current.holdSpeed)
+            withAnimation(.easeOut(duration: 0.15)) { hurried = true }
+        }, onPressingChanged: { pressing in
+            guard !pressing, hurried else { return }
+            playback.setSpeed(1)
+            withAnimation(.easeOut(duration: 0.15)) { hurried = false }
+            heldJustNow = true
+        })
         // A tap on the page closes the title when it is open, or else plays or pauses.
         .onTapGesture {
+            if heldJustNow {
+                heldJustNow = false
+                return
+            }
             if titleOpen { withAnimation(.easeOut(duration: 0.2)) { titleOpen = false } } else if mine { playback.toggle() }
         }
         // The ones beside it are read too, so the counts are there before a swipe.
@@ -532,7 +563,7 @@ struct ShortPage: View {
     private var actions: some View {
         VStack(spacing: 10) {
             let liked = library.state.isLiked(id: id)
-            ShortAction(glyph: liked ? .thumbUpFilled : .thumbUp, label: liked ? "Liked" : "Like", under: page?.likesText ?? "Like") {
+            ShortAction(glyph: liked ? .heartFilled : .heart, label: liked ? "Liked" : "Like", under: page?.likesText ?? "Like", lit: liked) {
                 let now = !liked
                 library.store.toggleLike(video: saved)
                 if now { disliked = false }
@@ -620,12 +651,14 @@ private struct ShortAction: View {
     let glyph: Glyph
     let label: String
     let under: String
+    /// Lit as a short the person loves: the heart turns red.
+    var lit = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             VStack(spacing: 2) {
-                ShadedIcon(glyph: glyph, size: 30)
+                ShadedIcon(glyph: glyph, size: 30, tint: lit ? lovedRed : .white)
                 Text(under)
                     .font(Typeface.sans(12, weight: 600))
                     .foregroundStyle(.white)
@@ -645,14 +678,18 @@ private struct ShortAction: View {
 struct ShadedIcon: View {
     let glyph: Glyph
     let size: CGFloat
+    var tint: Color = .white
 
     var body: some View {
         ZStack {
             LineIcon(glyph, size: size).foregroundStyle(Color.black.opacity(0.35)).offset(x: 0.6, y: 1)
-            LineIcon(glyph, size: size).foregroundStyle(.white)
+            LineIcon(glyph, size: size).foregroundStyle(tint)
         }
     }
 }
+
+/// The heart of a short the person loves.
+private let lovedRed = Color(hex: 0xFF3B5C)
 
 /// A plain icon button over short videos, at the top: back, sound on or off, search and more.
 struct TopIcon: View {
