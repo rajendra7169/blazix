@@ -130,7 +130,7 @@ struct HomeView: View {
                 }
                 .riseIn(1)
 
-                if topic == nil && !subscriptions && !library.state.unfinished.isEmpty {
+                if topic == nil && !subscriptions && prefs.current.homeContinueWatching && !library.state.unfinished.isEmpty {
                     ContinueRail(videos: Array(library.state.unfinished.prefix(12))).riseIn(2)
                 }
 
