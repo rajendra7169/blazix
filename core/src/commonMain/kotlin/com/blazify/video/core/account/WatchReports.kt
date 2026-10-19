@@ -36,7 +36,7 @@ class WatchReports internal constructor(
     private var session: Session? = null
 
     private class Session(val id: String) {
-        val cpn = newCpn()
+        val cpn = freshCpn()
         @Volatile var playbackUrl: String? = null
         @Volatile var watchtimeUrl: String? = null
         var asked = false
@@ -142,7 +142,7 @@ class WatchReports internal constructor(
         const val CPN_LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"
 
         /** The id the service's players give each viewing. */
-        fun newCpn(): String = (1..16).map { CPN_LETTERS[Random.nextInt(CPN_LETTERS.length)] }.joinToString("")
+        fun freshCpn(): String = (1..16).map { CPN_LETTERS[Random.nextInt(CPN_LETTERS.length)] }.joinToString("")
 
         fun seconds(ms: Long): String = "${ms / 1000}.${(ms % 1000).toString().padStart(3, '0')}"
     }
