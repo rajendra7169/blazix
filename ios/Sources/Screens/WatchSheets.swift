@@ -10,6 +10,8 @@ final class CommentListModel: ObservableObject {
     /// Loading until the first page has come, so the view that starts it always shows something.
     @Published private(set) var loading = true
     @Published private(set) var failed = false
+    /// The key to write a comment here, when the person is signed in.
+    @Published private(set) var writeKey: String?
     private var first: String
     private var next: String?
     private var started = false
@@ -41,6 +43,11 @@ final class CommentListModel: ObservableObject {
 
     func retry() async { await load(next ?? first) }
 
+    /// Shows what the person just wrote at the top, as the service's app does.
+    func addMine(_ comment: Comment) {
+        items = [comment] + items
+    }
+
     private func load(_ key: String) async {
         loading = true
         failed = false
@@ -51,6 +58,7 @@ final class CommentListModel: ObservableObject {
         }
         if let count = page.countText { countText = count }
         if !page.orders.isEmpty { orders = page.orders }
+        if let key = page.writeKey { writeKey = key }
         let known = Set(items.map { $0.id })
         items += page.comments.filter { !known.contains($0.id) }
         next = page.next
@@ -122,7 +130,7 @@ struct CommentsSheet: View {
 }
 
 /// The comments themselves: their count, the orders the service offers (Top and Newest), a field to
-/// find comments by their words, and the list, read page after page as it scrolls. In a sheet over
+/// find comments by their words, a box to write one when signed in, and the list, read page after page as it scrolls. In a sheet over
 /// short videos; on a video's page, in the page under the video, with a cross that puts them away.
 struct CommentsBody: View {
     @EnvironmentObject private var prefs: PreferencesModel
@@ -178,6 +186,9 @@ struct CommentsBody: View {
             .frame(height: 40)
             .background(colors.raised, in: Capsule())
             .padding(.horizontal, 20)
+            WriteBox(list: list)
+                .padding(.horizontal, 20)
+                .padding(.top, 10)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
                     ForEach(shown, id: \.id) { comment in CommentRowView(comment: comment) }
@@ -204,11 +215,16 @@ struct CommentsBody: View {
     }
 }
 
-/// One comment: who wrote it and when, the words, its likes, and its replies, which open in place.
+/// One comment: who wrote it and when, the words, its likes, its replies, which open in place, and,
+/// signed in, Reply to answer it.
 struct CommentRowView: View {
+    @EnvironmentObject private var account: AccountModel
     @Environment(\.colors) private var colors
     let comment: Comment
     @State private var open = false
+    @State private var replying = false
+    /// Replies the person posted here, shown under the comment before the service lists them.
+    @State private var sentReplies: [Comment] = []
     @State private var whole = false
     @State private var replies: CommentListModel?
     /// True for a moment after the words were copied, while "Copied" shows under them.
@@ -259,7 +275,24 @@ struct CommentRowView: View {
                         .font(TextStyle.label)
                         .foregroundStyle(colors.accent)
                     }
+                    if comment.replyKey != nil {
+                        Button("Reply") { replying.toggle() }
+                            .font(TextStyle.label)
+                            .foregroundStyle(colors.muted)
+                    }
                 }
+                if replying, let key = comment.replyKey {
+                    WriteField(hint: "Add a reply…", picture: account.account?.picture) { text in
+                        let posted = ((try? await Services.engine.comments.reply(replyKey: key, text: text))?.boolValue) ?? false
+                        if posted {
+                            replying = false
+                            sentReplies.append(mineComment(account.account, text))
+                        }
+                        return posted
+                    }
+                    .padding(.top, 8)
+                }
+                ForEach(sentReplies, id: \.id) { reply in CommentRowView(comment: reply).padding(.top, 8) }
                 if open, let thread = replies {
                     RepliesView(list: thread).padding(.top, 8)
                 }
@@ -269,6 +302,84 @@ struct CommentRowView: View {
             guard copied else { return }
             try? await Task.sleep(for: .seconds(1.5))
             if !Task.isCancelled { copied = false }
+        }
+    }
+}
+
+/// Where the signed-in person writes a comment, with the picture of their account, as the service's
+/// app has it over the comments; for someone not signed in, the way to sign in.
+private struct WriteBox: View {
+    @EnvironmentObject private var account: AccountModel
+    @Environment(\.colors) private var colors
+    @ObservedObject var list: CommentListModel
+    @State private var problem: String?
+
+    var body: some View {
+        if account.account == nil {
+            Text("Sign in under Library, Account, to write comments.")
+                .font(TextStyle.caption)
+                .foregroundStyle(colors.muted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else if let key = list.writeKey {
+            VStack(alignment: .leading, spacing: 4) {
+                WriteField(hint: "Add a comment…", picture: account.account?.picture) { text in
+                    let posted = ((try? await Services.engine.comments.write(writeKey: key, text: text))?.boolValue) ?? false
+                    if posted { list.addMine(mineComment(account.account, text)) }
+                    problem = posted ? nil : "Your comment couldn't be posted. Try again."
+                    return posted
+                }
+                if let problem {
+                    Text(problem).font(TextStyle.caption).foregroundStyle(colors.accent)
+                }
+            }
+        }
+    }
+}
+
+/// A comment the person just posted, shown before the service lists it.
+@MainActor private func mineComment(_ account: Account?, _ text: String) -> Comment {
+    Comment(
+        id: "mine-\(UUID().uuidString)", author: account?.handle ?? account?.name ?? "You", authorPicture: account?.picture,
+        authorChannelId: nil, text: text, published: "Just now", likes: nil, replies: nil, repliesKey: nil,
+        byCreator: false, verified: false, pinned: nil, hearted: false, replyKey: nil
+    )
+}
+
+/// A field to write in, with the person's picture and a send arrow that shows while there are words.
+/// `onSend` posts the words and says whether they went up; then the field empties.
+private struct WriteField: View {
+    @Environment(\.colors) private var colors
+    let hint: String
+    let picture: String?
+    let onSend: (String) async -> Bool
+    @State private var text = ""
+    @State private var sending = false
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Avatarish(name: "You", picture: picture, size: 30)
+            TextField("", text: $text, prompt: Text(hint).foregroundStyle(colors.faint), axis: .vertical)
+                .lineLimit(1...5)
+                .font(TextStyle.body)
+                .foregroundStyle(colors.text)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(colors.raised, in: RoundedRectangle(cornerRadius: Corners.small, style: .continuous))
+            if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if sending {
+                    ProgressView().tint(colors.accent).frame(width: 44, height: 44)
+                } else {
+                    IconButton(.forward, label: "Post", tint: colors.accent) {
+                        sending = true
+                        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        Task { @MainActor in
+                            let posted = await onSend(words)
+                            sending = false
+                            if posted { text = "" }
+                        }
+                    }
+                }
+            }
         }
     }
 }
