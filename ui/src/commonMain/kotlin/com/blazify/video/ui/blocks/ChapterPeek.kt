@@ -1,5 +1,7 @@
 package com.blazify.video.ui.blocks
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -71,19 +73,7 @@ fun ChapterPeek(video: Item.Video, onChapter: (Chapter) -> Unit) {
     val list = chapters?.takeIf { it.size >= 2 } ?: return
     var open by remember(id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // One row: a small picture of the first chapter, its name and how many there are, opening the rest.
-        Row(
-            Modifier.fillMaxWidth().clip(BlazixShapes.small).background(Blazix.colors.surface).clickable { open = !open }.padding(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Thumbnail(list.first().picture ?: video.picture, Modifier.width(PREVIEW_WIDTH).aspectRatio(16f / 9f), shape = BlazixShapes.small)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(list.first().title, style = Blazix.type.label.copy(color = Blazix.colors.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${list.size} chapters", style = Blazix.type.caption, maxLines = 1)
-            }
-            Icon(BlazixIcons.Down, if (open) "Hide chapters" else "Show chapters", tint = Blazix.colors.muted, modifier = Modifier.size(20.dp).rotate(if (open) 180f else 0f))
-        }
+        ChapterStrip(list, video.picture, open, onToggle = { open = !open })
         AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(end = Gutter)) {
                 itemsIndexed(list, key = { index, _ -> index }) { _, chapter ->
@@ -97,8 +87,33 @@ fun ChapterPeek(video: Item.Video, onChapter: (Chapter) -> Unit) {
     }
 }
 
-/** How wide the first chapter's picture is in the row. */
-private val PREVIEW_WIDTH = 72.dp
+/**
+ * The row the service's app puts under a video with chapters: how many there are, then their small
+ * pictures side by side, as many as fit, and the arrow that opens all of them. [current], the chapter
+ * playing on the video's page, is ringed.
+ */
+@Composable
+fun ChapterStrip(chapters: List<Chapter>, fallback: String?, open: Boolean, onToggle: () -> Unit, current: Chapter? = null) {
+    val accent = Blazix.colors.accent
+    Row(
+        Modifier.fillMaxWidth().clip(STRIP_SHAPE).background(Blazix.colors.surface).clickable(onClick = onToggle).padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("${chapters.size} chapters", style = Blazix.type.label.copy(color = Blazix.colors.text), maxLines = 1)
+        LazyRow(Modifier.weight(1f), userScrollEnabled = false, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            itemsIndexed(chapters, key = { index, _ -> index }) { _, chapter ->
+                val ring = if (chapter == current) Modifier.border(2.dp, accent, STRIP_PICTURE_SHAPE) else Modifier
+                Thumbnail(chapter.picture ?: fallback, Modifier.width(STRIP_PICTURE).aspectRatio(16f / 9f).then(ring), shape = STRIP_PICTURE_SHAPE)
+            }
+        }
+        Icon(BlazixIcons.Down, if (open) "Hide chapters" else "Show chapters", tint = Blazix.colors.muted, modifier = Modifier.size(22.dp).rotate(if (open) 180f else 0f))
+    }
+}
+
+private val STRIP_SHAPE = RoundedCornerShape(14.dp)
+private val STRIP_PICTURE_SHAPE = RoundedCornerShape(4.dp)
+private val STRIP_PICTURE = 46.dp
 
 /** Videos shorter than this rarely have chapters, so their pages aren't read for them. */
 private const val MIN_SECONDS = 240L

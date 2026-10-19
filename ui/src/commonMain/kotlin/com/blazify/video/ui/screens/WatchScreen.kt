@@ -1,5 +1,7 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.picture
+import com.blazify.video.ui.blocks.ChapterStrip
 import androidx.compose.ui.layout.layout
 import com.blazify.video.ui.blocks.feed
 import com.blazify.video.ui.blocks.Chip
@@ -308,7 +310,7 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
             }
         }
         (loaded?.chapters?.takeIf { it.isNotEmpty() }?.let { it to null } ?: written)?.let { (chapters, from) ->
-            item("chapters") { ChaptersRow(chapters, from) { services.playback.seekTo(it.startMs) } }
+            item("chapters") { ChaptersRow(chapters, from, video.picture) { services.playback.seekTo(it.startMs) } }
         }
         if (comments != null) {
             item("comments") {
@@ -496,37 +498,15 @@ private fun CommentsTeaser(list: CommentList, onOpen: () -> Unit) {
 
 /** The video's chapters, sideways, each with its picture, name and start; a tap jumps there. */
 @Composable
-private fun ChaptersRow(chapters: List<Chapter>, from: String?, onPick: (Chapter) -> Unit) {
+private fun ChaptersRow(chapters: List<Chapter>, from: String?, picture: String?, onPick: (Chapter) -> Unit) {
     val state by services.playback.state.collectAsState()
     val current = chapters.lastOrNull { it.startMs <= state.positionMs }
     var open by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // One small row, as the service's app has it: the chapter playing now, which opens into all of them.
-        val shown = current ?: chapters.first()
-        Row(
-            Modifier.fillMaxWidth().clip(BlazixShapes.small).background(Blazix.colors.surface).clickable { open = !open }.padding(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (shown.picture != null) {
-                Thumbnail(shown.picture, Modifier.width(72.dp).aspectRatio(16f / 9f), shape = BlazixShapes.small)
-            } else {
-                Box(Modifier.width(72.dp).aspectRatio(16f / 9f).clip(BlazixShapes.small).background(Blazix.colors.raised), contentAlignment = Alignment.Center) {
-                    Text(durationText(shown.startMs / 1000), style = Blazix.type.label.copy(color = Blazix.colors.accent))
-                }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(shown.title, style = Blazix.type.label.copy(color = Blazix.colors.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                // Chapters people wrote out say where they came from.
-                Text(
-                    listOfNotNull("Chapter ${chapters.indexOf(shown) + 1} of ${chapters.size}", from).joinToString(" · "),
-                    style = Blazix.type.caption,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Icon(BlazixIcons.Down, if (open) "Hide chapters" else "Show chapters", tint = Blazix.colors.muted, modifier = Modifier.size(20.dp).rotate(if (open) 180f else 0f))
-        }
+        // The row the service's app has: how many there are and their pictures side by side, the one playing
+        // ringed; it opens into all of them. Chapters people wrote out say where they came from.
+        ChapterStrip(chapters, picture, open, onToggle = { open = !open }, current = current)
+        if (!open) from?.let { Text(it, style = Blazix.type.caption) }
         if (open) LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(chapters, key = { it.startMs }) { chapter ->
                 val now = chapter == current

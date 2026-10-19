@@ -1,5 +1,8 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.LocalChapterPeek
+import com.blazify.video.ui.blocks.ChapterPeek
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -254,6 +257,14 @@ private fun Results(query: String, options: SearchOptions, onOptions: (SearchOpt
         more = { services.engine.search.more(it) },
     )
     val list = rememberKept("results-list", query, options) { LazyListState() }
+    // Results with chapters show them under their card, as Home does and the service's app does in search.
+    val peek: @Composable (Item.Video) -> Unit = { video ->
+        ChapterPeek(video) { chapter ->
+            navigator.player.startAt = chapter.startMs / 1000
+            navigator.open(video)
+        }
+    }
+    CompositionLocalProvider(LocalChapterPeek provides peek) {
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item("filters") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -267,6 +278,7 @@ private fun Results(query: String, options: SearchOptions, onOptions: (SearchOpt
         pagedFeed(results, layout, navigator::open, keyPrefix = "result:", withShorts = options.kind != SearchFilter.All || prefs.shortsInFeeds) {
             EmptyState(BlazixIcons.Search, "Nothing found", "Try other words, fewer of them, or fewer filters.")
         }
+    }
     }
     if (narrowing) FiltersSheet(options, onApply = { onOptions(it) }, onClose = { narrowing = false })
 }
