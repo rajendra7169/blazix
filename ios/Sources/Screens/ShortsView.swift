@@ -389,6 +389,8 @@ struct ShortPage: View {
     @State private var hurried = false
     /// A hold just ended, so the lifting finger isn't taken for a tap.
     @State private var heldJustNow = false
+    /// The hearts double taps left, each rising from where its finger was.
+    @State private var hearts: [HeartTap] = []
 
     var body: some View {
         let mine = active && playback.id == id
@@ -450,6 +452,14 @@ struct ShortPage: View {
                     .transition(.opacity)
             }
         }
+        .overlay {
+            ZStack {
+                ForEach(hearts) { heart in
+                    HeartBurst(heart: heart) { hearts.removeAll { $0.id == heart.id } }
+                }
+            }
+            .allowsHitTesting(false)
+        }
         .contentShape(Rectangle())
         // Held down, it plays faster until let go; a swipe still moves to the next short.
         .onLongPressGesture(minimumDuration: 0.5, maximumDistance: 10, perform: {
@@ -462,6 +472,13 @@ struct ShortPage: View {
             withAnimation(.easeOut(duration: 0.15)) { hurried = false }
             heldJustNow = true
         })
+        // Tapped twice, it is liked, never unliked, with a heart rising where the finger was, as in the
+        // service's app. Set before the single tap, so a single tap waits to see it isn't a double one.
+        .onTapGesture(count: 2, coordinateSpace: .local) { at in
+            guard active, !titleOpen else { return }
+            likeIt()
+            hearts.append(HeartTap(at: at, tilt: Double.random(in: -15...15)))
+        }
         // A tap on the page closes the title when it is open, or else plays or pauses.
         .onTapGesture {
             if heldJustNow {
@@ -562,6 +579,14 @@ struct ShortPage: View {
                 .buttonStyle(PressStyle())
             }
         }
+    }
+
+    /// Likes the short, here and on the account when signed in; a short already liked stays liked.
+    private func likeIt() {
+        guard !library.state.isLiked(id: id) else { return }
+        library.store.toggleLike(video: saved)
+        disliked = false
+        if Services.engine.signedIn { Task { _ = try? await Services.engine.actions.like(videoId: id) } }
     }
 
     // MARK: The buttons down the right
@@ -696,6 +721,42 @@ struct ShadedIcon: View {
 
 /// The heart of a short the person loves.
 private let lovedRed = Color(hex: 0xFF3B5C)
+
+/// A double tap on a short: where on it, and how far its heart leans.
+private struct HeartTap: Identifiable {
+    let id = UUID()
+    let at: CGPoint
+    let tilt: Double
+}
+
+/// The heart a double tap leaves: it pops up where the finger was, past its size and back, then rises a
+/// little and fades.
+private struct HeartBurst: View {
+    let heart: HeartTap
+    let done: () -> Void
+    @State private var scale: CGFloat = 0.5
+    @State private var opacity: Double = 1
+    @State private var rise: CGFloat = 0
+
+    var body: some View {
+        LineIcon(.heartFilled, size: 96)
+            .foregroundStyle(lovedRed)
+            .scaleEffect(scale)
+            .rotationEffect(.degrees(heart.tilt))
+            .opacity(opacity)
+            .offset(y: rise)
+            .position(heart.at)
+            .task {
+                withAnimation(.spring(response: 0.22, dampingFraction: 0.45)) { scale = 1 }
+                withAnimation(.easeIn(duration: 0.45).delay(0.35)) {
+                    opacity = 0
+                    rise = -40
+                }
+                try? await Task.sleep(for: .milliseconds(850))
+                done()
+            }
+    }
+}
 
 /// A plain icon button over short videos, at the top: back, sound on or off, search and more.
 struct TopIcon: View {
