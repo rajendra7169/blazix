@@ -59,6 +59,8 @@ class StreamResolverTest {
         val wholeFiles: Boolean = true,
         /** Answers for requests made as the second visitor, when the first one is distrusted. */
         val secondVisitorAnswers: Map<String, String>? = null,
+        /** Checks past the start get no answer at all, as on a connection that drops them. */
+        val halfwayUnreachable: Boolean = false,
     ) {
         val timestampsSent = mutableMapOf<String, Boolean>()
         val visitorsSent = mutableMapOf<String, String?>()
@@ -95,6 +97,7 @@ class StreamResolverTest {
             request.url.host == "media.example" -> {
                 service.mediaRequests += request.url.toString()
                 val fromStart = request.headers[HttpHeaders.Range]!!.startsWith("bytes=0-")
+                if (!fromStart && service.halfwayUnreachable) throw kotlinx.io.IOException("no answer")
                 if (fromStart || service.wholeFiles) respond("ab", HttpStatusCode.PartialContent) else respondError(HttpStatusCode.Forbidden)
             }
             else -> respondError(HttpStatusCode.NotFound)
@@ -193,6 +196,23 @@ class StreamResolverTest {
         assertEquals("https://media.example/video?n=cba", (choice.video.link as StreamLink.Plain).url)
         assertEquals("https://media.example/audio?n=cba&sig=zyx", (choice.audio.link as StreamLink.Plain).url)
         assertTrue(service.mediaRequests.all { "n=cba" in it }, "only solved links reach the media server")
+    }
+
+    @Test
+    fun aPlayerOfTheStreamStartsWithoutCheckingFiles() = test {
+        val withStream = playable.replace("\"streamingData\":{", "\"streamingData\":{\"hlsManifestUrl\":\"https://media.example/all.m3u8\",")
+        val service = Service(mapOf("FIRST" to withStream), wholeFiles = false)
+        val result = assertIs<Resolution.Playable>(resolver(service, listOf(door("first"))).resolve(id, PlaybackWish(), streamFirst = true))
+        assertEquals("https://media.example/all.m3u8", result.info.hlsManifestUrl)
+        assertTrue(service.mediaRequests.isEmpty(), "no link was checked")
+    }
+
+    @Test
+    fun aHalfwayCheckThatCantGetThroughIsNoRefusal() = test {
+        val service = Service(mapOf("FIRST" to playable), wholeFiles = false, halfwayUnreachable = true)
+        val result = assertIs<Resolution.Playable>(resolver(service, listOf(door("first"), door("second"))).resolve(id, PlaybackWish()))
+        assertTrue(result.wholeFile)
+        assertEquals("first", result.door.key)
     }
 
     @Test

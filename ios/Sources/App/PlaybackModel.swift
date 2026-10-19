@@ -214,7 +214,9 @@ final class PlaybackModel: NSObject, ObservableObject {
         if let search = searches[id] { return search }
         let wish = wishNow()
         let search = Task { @MainActor [engine] () -> (any Resolution)? in
-            let resolution = try? await engine.resolve(link: id, wish: wish, audioOnly: false)
+            // The iPhone plays the single stream a door gives, so a door with one is taken without checking its
+            // files' links, which on a slow connection could hold a video up for a minute.
+            let resolution = try? await engine.resolveStreaming(link: id, wish: wish)
             self.searches[id] = nil
             if let playable = resolution as? ResolutionPlayable { self.found[id] = (playable, Date()) }
             return resolution ?? nil

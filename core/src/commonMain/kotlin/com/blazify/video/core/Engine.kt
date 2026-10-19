@@ -168,6 +168,13 @@ class Engine internal constructor(private val http: Http, private val account: A
         return CastAudio(link, audio.mimeType.substringBefore(';').trim())
     }
 
+    /**
+     * Finds [link]'s streams for a player that plays the single stream a door gives, as the iPhone's does:
+     * a door with one is taken at once, without checking its files' links.
+     */
+    suspend fun resolveStreaming(link: String, wish: PlaybackWish): Resolution? =
+        VideoId.fromLink(link)?.let { resolver.resolve(it, wish, audioOnly = false, streamFirst = true) }
+
     fun close() {
         runner.close()
         http.close()

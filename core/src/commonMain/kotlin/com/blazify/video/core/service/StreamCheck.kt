@@ -1,6 +1,7 @@
 package com.blazify.video.core.service
 
 import com.blazify.video.core.net.Http
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
@@ -16,6 +17,10 @@ import kotlinx.coroutines.CancellationException
  */
 class StreamCheck(private val http: Http) {
 
+    private companion object {
+        const val CHECK_MS = 6_000L
+    }
+
     sealed interface Outcome {
         data object Works : Outcome
 
@@ -28,6 +33,8 @@ class StreamCheck(private val http: Http) {
         val response = http.client.get(url) {
             header(HttpHeaders.Range, "bytes=$fromByte-${fromByte + 1}")
             header(HttpHeaders.UserAgent, userAgent)
+            // Two bytes come back at once or not at all: a check doesn't hold up the video for long.
+            timeout { requestTimeoutMillis = CHECK_MS }
         }
         if (response.status.isSuccess()) Outcome.Works else Outcome.Refused(response.status.value)
     } catch (e: CancellationException) {

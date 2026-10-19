@@ -68,18 +68,22 @@ class StreamResolver(
     private val doors: () -> List<ClientProfile> = { ClientProfiles.defaults.profiles },
 ) {
 
-    suspend fun resolve(id: VideoId, wish: PlaybackWish, audioOnly: Boolean = false): Resolution {
-        val first = resolveOnce(id, wish, audioOnly)
+    /**
+     * With [streamFirst], for a player that plays the single stream a door gives (as the iPhone's does), a
+     * door with one is taken at once, without checking the links of its files, which that player doesn't use.
+     */
+    suspend fun resolve(id: VideoId, wish: PlaybackWish, audioOnly: Boolean = false, streamFirst: Boolean = false): Resolution {
+        val first = resolveOnce(id, wish, audioOnly, streamFirst)
         if (first is Resolution.Live || (first is Resolution.Playable && first.wholeFile)) return first
         // A visitor id the service has started to distrust gets every door the
         // bot check. A fresh one usually doesn't, so it is worth one more round.
         if (first.attempts.none { BOT_CHECK in it.outcome }) return first
         visitor.forget()
-        val second = resolveOnce(id, wish, audioOnly)
+        val second = resolveOnce(id, wish, audioOnly, streamFirst)
         return if (second is Resolution.Playable || second is Resolution.Live || first !is Resolution.Playable) second else first
     }
 
-    private suspend fun resolveOnce(id: VideoId, wish: PlaybackWish, audioOnly: Boolean): Resolution {
+    private suspend fun resolveOnce(id: VideoId, wish: PlaybackWish, audioOnly: Boolean, streamFirst: Boolean): Resolution {
         val attempts = mutableListOf<DoorAttempt>()
         val refusals = mutableListOf<String>()
         var answered = 0
@@ -146,6 +150,9 @@ class StreamResolver(
                 attempts += DoorAttempt(door.key, "no links that fit")
                 continue
             }
+            if (streamFirst && !audioOnly && !door.needsPlayerScript && info.hlsManifestUrl != null) {
+                return Resolution.Playable(info, picked, door, door.userAgent, wholeFile = true, attempts.toList())
+            }
             val choice = if (door.needsPlayerScript) {
                 val playerScript = script
                 if (playerScript == null || !challenges.canSolve(playerScript)) {
@@ -168,7 +175,9 @@ class StreamResolver(
                 val halves = links.map { stream ->
                     async {
                         val half = (stream.sizeBytes ?: 0) / 2
-                        half == 0L || check.check(stream.plainUrl(), door.userAgent, fromByte = half) == StreamCheck.Outcome.Works
+                        // Only a refusal says the links stop partway; a check that couldn't get through on a slow
+                        // connection says nothing, and walking on to the other doors for it costs far more.
+                        half == 0L || check.check(stream.plainUrl(), door.userAgent, fromByte = half) !is StreamCheck.Outcome.Refused
                     }
                 }
                 starts.awaitAll().all { it } to halves.awaitAll().all { it }
