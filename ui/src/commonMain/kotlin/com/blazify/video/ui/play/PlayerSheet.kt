@@ -10,6 +10,7 @@ import com.blazify.video.core.browse.Chapter
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.music.Song
 import com.blazify.video.core.music.isSong
+import com.blazify.video.core.net.Diagnostics
 import com.blazify.video.ui.frame.Entry
 import com.blazify.video.ui.frame.Screen
 
@@ -223,6 +224,7 @@ class PlayerSheet {
 
     fun open(video: Item.Video) {
         if (video.id != this.video?.id) {
+            Diagnostics.info("screen", "opened ${if (video.isSong) "song" else "video"} ${video.id.value}")
             this.video?.let { playing -> before = (before.filter { it.id != playing.id } + playing).takeLast(HISTORY_KEPT) }
             // Videos and songs never share a queue, as in the service's own apps: a video starts with the
             // songs left from an album taken out, so a video is followed by videos, and a song by songs.
@@ -254,11 +256,13 @@ class PlayerSheet {
     }
 
     fun minimize() {
+        if (expanded) Diagnostics.info("screen", "player made small")
         fullscreen = false
         expanded = false
     }
 
     fun close() {
+        if (video != null) Diagnostics.info("screen", "player closed")
         fullscreen = false
         expanded = false
         video = null

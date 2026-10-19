@@ -12,3 +12,6 @@
 # Optional logging the network library looks for.
 -dontwarn org.slf4j.**
 -dontwarn java.lang.management.**
+
+# The problem report names the screens opened, by their class names.
+-keepnames class com.blazify.video.ui.frame.Screen$*

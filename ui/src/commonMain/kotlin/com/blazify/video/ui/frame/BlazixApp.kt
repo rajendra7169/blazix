@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import com.blazify.video.core.net.Diagnostics
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -105,6 +106,16 @@ fun BlazixApp(
         var menu by remember { mutableStateOf<Item.Video?>(null) }
         // Signed in, the account's library joins the device's once each time the app opens.
         LaunchedEffect(services) { if (services.engine.signedIn) services.engine.syncAccount(services.library) }
+        // The connection coming and going goes in the problem report, so a failure can be read against it.
+        LaunchedEffect(services) {
+            var before: Boolean? = null
+            services.connected.collect { now ->
+                if (before != null && now != before) {
+                    Diagnostics.info("network", if (now) "connection back (${if (services.meteredNetwork()) "mobile data or metered" else "Wi-Fi or unmetered"})" else "connection lost")
+                }
+                before = now
+            }
+        }
         val density = LocalDensity.current
         var barHeight by remember { mutableStateOf(0.dp) }
         // A short video in the window is its own screen, without the tabs; anything else is the player's.

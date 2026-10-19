@@ -14,6 +14,7 @@ import com.blazify.video.core.music.Mood
 import com.blazify.video.core.music.MusicCard
 import com.blazify.video.core.music.MusicKind
 import com.blazify.video.core.music.asSong
+import com.blazify.video.core.net.Diagnostics
 import com.blazify.video.ui.play.PlayerSheet
 
 /** The five places the bottom bar leads to. */
@@ -132,10 +133,12 @@ class Navigator(start: Tab = Tab.Home) {
             stacks = stacks + (tab to stacks.getValue(tab).take(1))
         }
         if (tab == Tab.Shorts && this.tab != Tab.Shorts) shortsVisits++
+        if (tab != this.tab) Diagnostics.info("screen", "${tab.name} tab")
         this.tab = tab
     }
 
     fun open(screen: Screen) {
+        Diagnostics.info("screen", "opened ${screen::class.simpleName}")
         stacks = stacks + (tab to stacks.getValue(tab) + Entry(screen))
     }
 

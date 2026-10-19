@@ -1,15 +1,17 @@
 package com.blazify.video
 
-import android.os.Build
-import com.blazify.video.core.net.Diagnostics
 import android.app.Application
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import com.blazify.video.core.Engine
 import com.blazify.video.core.account.AccountStore
 import com.blazify.video.core.library.LibraryStore
 import com.blazify.video.core.look.AppearanceStore
+import com.blazify.video.core.net.Diagnostics
 import com.blazify.video.core.settings.DataUsageStore
 import com.blazify.video.core.settings.PreferencesStore
 import com.blazify.video.core.video.PlaybackWish
@@ -80,6 +82,8 @@ class BlazixApplication : Application() {
         super.onCreate()
         // Everything that goes wrong is noted from here on, for Settings, Report a problem.
         Diagnostics.keepIn(filesDir.path, "Blazix ${versionName()} on Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}")
+        val main = Handler(Looper.getMainLooper())
+        Diagnostics.watchFreezes { main.post(it) }
         // Downloads keep going with the app closed, with their progress in a notification.
         DownloadService.follow(this)
         // The look for new videos is made sure of, as stopping the app from the system's settings cancels it.
@@ -87,6 +91,13 @@ class BlazixApplication : Application() {
             if (preferences.current.uploadAlerts) UploadAlerts.schedule(this@BlazixApplication, true)
             if (preferences.current.offlinePicks) OfflinePicksWork.schedule(this@BlazixApplication, true, again = false)
         }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Only when the system is about to end apps for memory, not the usual trim on leaving the screen.
+        @Suppress("DEPRECATION")
+        if (level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_COMPLETE) Diagnostics.warn("app", "the phone is short of memory (level $level)")
     }
 
     /** This build's version name, for the problem report. */
