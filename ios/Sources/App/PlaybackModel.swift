@@ -678,7 +678,7 @@ final class PlaybackModel: NSObject, ObservableObject {
             guard let (data, _) = try? await URLSession.shared.data(from: address) else { return }
             let decoded = await Task.detached(priority: .utility) { Self.decodeArtwork(data) }.value
             guard let image = decoded, artwork?.id == id else { return }
-            artwork = (id, MPMediaItemArtwork(boundsSize: image.size) { _ in image })
+            artwork = (id, Self.artwork(of: image))
             if self.id == id { updateNowPlaying() }
         }
     }
@@ -689,6 +689,12 @@ final class PlaybackModel: NSObject, ObservableObject {
         let pictures = nowPlaying.flatMap { "\($0.info.id)" == id ? $0.info.thumbnails : nil } ?? []
         let largest = pictures.max { ($0.width?.intValue ?? 0) * ($0.height?.intValue ?? 0) < ($1.width?.intValue ?? 0) * ($1.height?.intValue ?? 0) }
         return URL(string: largest?.url ?? downloads?.state(id: id)?.picture ?? "https://i.ytimg.com/vi/\(id)/hqdefault.jpg")
+    }
+
+    /// The lock screen's picture. The system asks for it from a thread of its own, so it is made away
+    /// from the main thread's rules.
+    nonisolated private static func artwork(of image: UIImage) -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: image.size) { _ in image }
     }
 
     /// Decodes the lock screen's picture at no more than 600 pixels across.
