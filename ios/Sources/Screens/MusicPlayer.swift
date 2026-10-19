@@ -41,7 +41,7 @@ struct MusicPlayerPage<Pull: Gesture>: View {
                 let side = min(box.size.width, box.size.height)
                 ZStack {
                     if showWords, let lyrics {
-                        LyricsView(lyrics: lyrics, positionMs: Int64(position * 1000)) { ms in playback.seek(to: Double(ms) / 1000) }
+                        LyricsView(lyrics: lyrics, positionMs: Int64(position * 1000), durationMs: Int64(duration * 1000)) { ms in playback.seek(to: Double(ms) / 1000) }
                             .transition(.opacity)
                     } else {
                         // Decoded at one size whatever the room, so a first pass with no room yet can't leave it blurred.
@@ -297,17 +297,23 @@ private struct RoutePicker: UIViewRepresentable {
 private let leadMs: Int64 = 300
 
 /// The words of the song. Timed lines light up as they are sung and keep the one being
-/// sung in view; a tap on a line jumps the song there. Untimed words scroll as they are.
+/// sung in view; a tap on a line jumps the song there. Words with no times are spread over
+/// the song and follow it by estimate; with no length to spread them over, they scroll as they are.
 private struct LyricsView: View {
     @Environment(\.colors) private var colors
     let lyrics: Lyrics
     /// Where the song is, in milliseconds.
     let positionMs: Int64
+    /// How long the song is, in milliseconds; 0 when not known.
+    let durationMs: Int64
     let onSeek: (Int64) -> Void
 
     var body: some View {
-        if lyrics.synced {
-            synced
+        // Words with no times follow the song too: their lines are spread over it, from just after
+        // the start to just before the end, so they light up and scroll along by themselves.
+        let lines = lyrics.synced ? lyrics.lines.map { TimedLine(atMs: $0.atMs, text: $0.text) } : spreadOver(lyrics.text ?? "", durationMs)
+        if !lines.isEmpty && (lyrics.synced || durationMs > 0) {
+            timed(lines)
         } else {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -325,8 +331,7 @@ private struct LyricsView: View {
         }
     }
 
-    private var synced: some View {
-        let lines = lyrics.lines
+    private func timed(_ lines: [TimedLine]) -> some View {
         let now = lines.lastIndex { $0.atMs <= positionMs + leadMs } ?? 0
         return ScrollViewReader { reader in
             ScrollView(showsIndicators: false) {
@@ -346,7 +351,10 @@ private struct LyricsView: View {
                         .id(index)
                     }
                     if let from = lyrics.source {
-                        Text("Words from \(from)").font(TextStyle.caption).foregroundStyle(colors.muted).padding(.top, 16)
+                        Text(lyrics.synced ? "Words from \(from)" : "Words from \(from), following the song by estimate")
+                            .font(TextStyle.caption)
+                            .foregroundStyle(colors.muted)
+                            .padding(.top, 16)
                     }
                 }
                 .padding(.vertical, 24)
@@ -361,6 +369,32 @@ private struct LyricsView: View {
         }
     }
 }
+
+/// One line of a song's words and when it is sung, in milliseconds.
+private struct TimedLine {
+    let atMs: Int64
+    let text: String
+}
+
+/// Untimed `text` as lines spread evenly over a song of `durationMs`, from a little after its start to
+/// a little before its end, blank lines taking no time; empty when the length isn't known.
+private func spreadOver(_ text: String, _ durationMs: Int64) -> [TimedLine] {
+    var lines = text.split(omittingEmptySubsequences: false, whereSeparator: { $0.isNewline }).map { $0.trimmingCharacters(in: .whitespaces) }
+    while lines.first?.isEmpty == true { lines.removeFirst() }
+    while lines.last?.isEmpty == true { lines.removeLast() }
+    let sung = lines.filter { !$0.isEmpty }.count
+    guard durationMs > 0, sung > 0 else { return [] }
+    let step = Double(durationMs) * (spreadTo - spreadFrom) / Double(sung)
+    var at = Double(durationMs) * spreadFrom
+    return lines.map { line in
+        defer { if !line.isEmpty { at += step } }
+        return TimedLine(atMs: Int64(at), text: line)
+    }
+}
+
+/// Where untimed words start and end, as shares of the song: most songs open and close with music.
+private let spreadFrom = 0.06
+private let spreadTo = 0.94
 
 /// What plays next: the songs asked for, then the radio; a tap plays one now.
 private struct UpNextSheet: View {
