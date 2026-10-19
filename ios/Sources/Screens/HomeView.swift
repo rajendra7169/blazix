@@ -38,6 +38,9 @@ struct HomeView: View {
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
     @Environment(\.search) private var search
+    @Environment(\.tabShowing) private var showing
+    /// Whether Home is in front now, read again when the feed has stood still, before a preview takes the player.
+    @State private var front = ScreenFront()
     /// The player and its sheet, without observing them: Home was drawn again many times a second while
     /// a video played, and on every drag of the small player. What Home needs of them is followed below.
     @Environment(\.models) private var models
@@ -174,7 +177,19 @@ struct HomeView: View {
         .task(id: key) { await load() }
         // Looked at again when the player closes or the preview settings change, not only on a scroll.
         .onChange(of: "\(playerIdle)|\(prefs.current.previews)|\(prefs.current.previewsOnMobile)") { _, _ in middle.restart() }
-        .onAppear { middle.settled = { id in choosePreview(id) } }
+        .onAppear {
+            front.set(onScreen: true)
+            middle.settled = { id in choosePreview(id) }
+        }
+        // Out of sight, under another tab or a screen opened over it, Home previews nothing.
+        .onDisappear {
+            front.set(onScreen: false)
+            middle.restart()
+        }
+        .onChange(of: showing, initial: true) { _, now in
+            front.set(tabShowing: now)
+            if !now { middle.restart() }
+        }
         .onChange(of: preview) { _, id in showPreview(id) }
         // Back online, Home loads afresh and says so for a moment.
         .onChange(of: network.online) { _, online in
@@ -305,7 +320,7 @@ struct HomeView: View {
     /// while it scrolls, `middle` is nil and nothing previews.
     private func choosePreview(_ middle: String?) {
         let metered = models.playback?.meteredNetwork ?? true
-        let allowed = prefs.current.previews && (prefs.current.previewsOnMobile || !metered) && models.sheet?.video == nil
+        let allowed = front.inFront && prefs.current.previews && (prefs.current.previewsOnMobile || !metered) && models.sheet?.video == nil
         var chosen: String?
         if allowed, let middle, middle.hasPrefix("v:") {
             chosen = middle.dropFirst(2).split(separator: "#").first.map(String.init)
@@ -316,6 +331,8 @@ struct HomeView: View {
     private func showPreview(_ id: String?) {
         guard let playback = models.playback else { return }
         if let id {
+            // Looked at again here: a preview never takes the player from a video opened meanwhile, or off Home.
+            guard front.inFront, models.sheet?.video == nil else { return }
             playback.load(id)
             playback.setMuted(true)
         } else if models.sheet?.video == nil && playback.muted && playback.id != nil {

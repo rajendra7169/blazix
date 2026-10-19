@@ -203,6 +203,34 @@ private struct ShowingKey: EnvironmentKey {
     static let defaultValue = true
 }
 
+/// Whether a screen is in front now: its tab showing and the screen itself on show, not covered by
+/// another pushed over it. Kept in a lasting object, so a start that waited on the network reads it
+/// afresh once the wait is over, where a view's own values may be those of when it began. `visit` goes
+/// up each time the screen goes out of sight, so a start begun before is known to be stale.
+@MainActor
+final class ScreenFront {
+    private(set) var tabShowing = false
+    private(set) var onScreen = false
+    private(set) var visit = 0
+
+    nonisolated init() {}
+
+    var inFront: Bool { tabShowing && onScreen }
+
+    func set(tabShowing now: Bool) {
+        if tabShowing && !now { visit &+= 1 }
+        tabShowing = now
+    }
+
+    func set(onScreen now: Bool) {
+        if onScreen && !now { visit &+= 1 }
+        onScreen = now
+    }
+
+    /// True when a start begun at `visit` may still take the player.
+    func stillHere(since visit: Int) -> Bool { inFront && self.visit == visit }
+}
+
 /// The app's lasting models, for code that acts on them but draws nothing from them: reading them from
 /// here doesn't draw a view again each time they change, as observing them does, many times a second
 /// while a video plays.
