@@ -266,7 +266,10 @@ private struct FollowedFeed: View {
             switch videos {
             case .loading: FeedSkeleton()
             case .failed:
-                if library.state.subscriptions.isEmpty {
+                if let only, !library.state.subscriptions.contains(where: { only.contains($0.id) }) {
+                    // A group picked with no channels in it yet says how to fill it.
+                    EmptyStateView(glyph: .rows, title: "No channels in this group yet", help: "Add some from Groups on your Subscriptions list in the Library.")
+                } else if library.state.subscriptions.isEmpty {
                     EmptyStateView(glyph: .bell, title: "No channels followed yet", help: "Tap Subscribe on a channel and its new videos come here.")
                 } else {
                     ProblemView { attempt += 1 }

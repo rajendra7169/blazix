@@ -59,6 +59,7 @@ final class CommentListModel: ObservableObject {
 
 /// The comments, folded: how many, and the first one, opening the whole list on a tap.
 struct CommentsTeaser: View {
+    @EnvironmentObject private var prefs: PreferencesModel
     @Environment(\.colors) private var colors
     @ObservedObject var list: CommentListModel
     let onOpen: () -> Void
@@ -72,7 +73,8 @@ struct CommentsTeaser: View {
                         Text(count.components(separatedBy: " ").first ?? count).font(TextStyle.caption).foregroundStyle(colors.muted)
                     }
                 }
-                if let first = list.items.first {
+                // The first comment with no blocked word in it.
+                if let first = list.items.first(where: { !$0.hasBlockedWord(prefs.current.blockedWords) }) {
                     HStack(spacing: 10) {
                         Avatarish(name: first.author, picture: first.authorPicture, size: 24)
                         Text(first.text).font(TextStyle.caption).foregroundStyle(colors.text).lineLimit(2).multilineTextAlignment(.leading)
@@ -107,6 +109,7 @@ struct Avatarish: View {
 
 /// A video's comments in a sheet: their count, an order to pick, and replies that open in place.
 struct CommentsSheet: View {
+    @EnvironmentObject private var prefs: PreferencesModel
     @Environment(\.colors) private var colors
     @ObservedObject var list: CommentListModel
     @State private var order: String?
@@ -136,7 +139,8 @@ struct CommentsSheet: View {
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
-                    ForEach(list.items, id: \.id) { comment in CommentRowView(comment: comment) }
+                    // Comments with a blocked word are left out, as videos with one are from feeds.
+                    ForEach(list.items.filter { !$0.hasBlockedWord(prefs.current.blockedWords) }, id: \.id) { comment in CommentRowView(comment: comment) }
                     Group {
                         if list.failed {
                             ProblemView { Task { await list.retry() } }
@@ -228,14 +232,25 @@ struct CommentRowView: View {
     }
 }
 
+extension Comment {
+    /// True when the comment's words or its author's name hold one of `words`, as blocked words in Settings.
+    func hasBlockedWord(_ words: [String]) -> Bool {
+        words.contains { word in
+            !word.trimmingCharacters(in: .whitespaces).isEmpty
+                && (text.localizedCaseInsensitiveContains(word) || author.localizedCaseInsensitiveContains(word))
+        }
+    }
+}
+
 /// The replies under one comment, a page at a time.
 struct RepliesView: View {
+    @EnvironmentObject private var prefs: PreferencesModel
     @Environment(\.colors) private var colors
     @ObservedObject var list: CommentListModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            ForEach(list.items, id: \.id) { reply in CommentRowView(comment: reply) }
+            ForEach(list.items.filter { !$0.hasBlockedWord(prefs.current.blockedWords) }, id: \.id) { reply in CommentRowView(comment: reply) }
             if list.loading { ProgressView().tint(colors.accent) }
             if list.hasMore && !list.loading {
                 Button("More replies") { Task { await list.more() } }

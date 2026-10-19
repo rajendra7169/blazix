@@ -114,7 +114,7 @@ struct SettingsView: View {
                         if hidden > 0 {
                             ValueRow(glyph: .eye, title: "Hidden from feeds", value: "\(hidden)", help: "Videos marked not interesting, channels not to recommend") { unhiding = true }
                         }
-                        ValueRow(glyph: .block, title: "Blocked words", value: current.blockedWords.isEmpty ? "None" : current.blockedWords.joined(separator: ", ")) { blocking = true }
+                        ValueRow(glyph: .block, title: "Blocked words", value: current.blockedWords.isEmpty ? "None" : current.blockedWords.joined(separator: ", "), help: "Videos, channels and comments with them are left out") { blocking = true }
                     }
                     SectionHeader(title: "Help from the community").padding(.top, 8).id("community")
                     CardGroup {
@@ -325,7 +325,7 @@ struct SettingsView: View {
         if library.state.hiddenVideos.count + library.state.hiddenChannels.count > 0 {
             all.append(SettingEntry("feeds", "Hidden from feeds", "Videos marked not interesting, channels not to recommend"))
         }
-        all.append(SettingEntry("feeds", "Blocked words"))
+        all.append(SettingEntry("feeds", "Blocked words", "Videos, channels and comments with them are left out"))
         all.append(SettingEntry("community", "Skip sponsors", "Jump over parts that other viewers marked", words: "sponsorblock ads adverts"))
         if current.skipSponsors { all.append(SettingEntry("community", "What to skip")) }
         all += [
@@ -465,7 +465,7 @@ private struct BlockedWordsSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Blocked words").font(TextStyle.heading).foregroundStyle(colors.text)
-                Text("Videos, channels and playlists with these in their name never show. Tap one to take it away.")
+                Text("Videos, channels and playlists with these in their name never show, nor comments with them. Tap one to take it away.")
                     .font(TextStyle.caption)
                     .foregroundStyle(colors.muted)
                 HStack(spacing: 0) {
