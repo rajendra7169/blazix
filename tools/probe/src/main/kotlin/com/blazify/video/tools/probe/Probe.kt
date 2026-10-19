@@ -53,9 +53,10 @@ import kotlin.system.exitProcess
  * count and the marked sponsor parts. With `live` it takes a video that is live
  * now and shows which doors hand out its live stream. With `cast <TV code> [id]` it links the TV
  * showing the code, plays the video there and pauses, seeks and sets the loudness, printing what
- * the TV says.
+ * the TV says. With `formats <door> <link>` it lists every format that door gives, with its codec.
  */
 fun main(args: Array<String>) = runBlocking {
+    if (args.firstOrNull() == "formats") return@runBlocking formats(args.getOrNull(1).orEmpty(), args.getOrNull(2).orEmpty())
     if (args.firstOrNull() == "cast") return@runBlocking cast(args.getOrNull(1).orEmpty(), args.getOrNull(2) ?: "aqz-KE-bpKQ")
     if (args.firstOrNull() == "search") return@runBlocking search(args.drop(1).filterNot { it.startsWith("--") }.joinToString(" "), args.toList())
     if (args.firstOrNull() == "page") return@runBlocking page(args.getOrNull(1).orEmpty())
@@ -492,4 +493,16 @@ private suspend fun cast(code: String, id: String) {
     casting.disconnect(stopPlaying = false)
     kotlinx.coroutines.delay(1_000)
     exitProcess(0)
+}
+
+private suspend fun formats(doorKey: String, link: String) {
+    val id = VideoId.fromLink(link) ?: return println("Give a door and a video link or id.")
+    val http = Http()
+    val door = ClientProfiles.defaults.profiles.firstOrNull { it.key == doorKey } ?: return println("No door $doorKey.")
+    val visitor = Visitor(http).id()
+    val info = (PlayerService(http).fetch(id, door, visitorData = visitor) as? PlayerResult.Answered)?.info ?: return println("No answer.")
+    info.streams.sortedWith(compareBy({ it.kind }, { -(it.height ?: 0) })).forEach {
+        println("${it.itag}\t${it.kind}\t${it.height ?: ""}\t${it.codecs.joinToString()}\t${it.mimeType.substringBefore(';')}")
+    }
+    http.close()
 }
