@@ -5,10 +5,10 @@ import com.blazify.video.core.account.AccountInfo
 import com.blazify.video.core.account.AccountStore
 import com.blazify.video.core.account.Accounts
 import com.blazify.video.core.browse.CaptionService
-import com.blazify.video.core.download.Downloads
 import com.blazify.video.core.browse.Channels
 import com.blazify.video.core.browse.Comments
 import com.blazify.video.core.browse.Community
+import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.Playlists
 import com.blazify.video.core.browse.Search
 import com.blazify.video.core.browse.ShortsFeed
@@ -16,8 +16,11 @@ import com.blazify.video.core.browse.Suggestions
 import com.blazify.video.core.browse.Topics
 import com.blazify.video.core.browse.VideoPage
 import com.blazify.video.core.browse.VideoPages
+import com.blazify.video.core.download.Downloads
+import com.blazify.video.core.download.OfflinePicks
 import com.blazify.video.core.home.HomeFeed
 import com.blazify.video.core.home.SubscriptionFeed
+import com.blazify.video.core.library.LibraryState
 import com.blazify.video.core.library.LibraryStore
 import com.blazify.video.core.music.Music
 import com.blazify.video.core.music.MusicApi
@@ -35,6 +38,8 @@ import com.blazify.video.core.video.PlaybackWish
 import com.russhwolf.settings.Settings
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 /**
  * The one object an app needs. It sets the engine up once, shares its
@@ -93,6 +98,20 @@ class Engine internal constructor(private val http: Http, private val account: A
     fun downloads(folder: String, wish: () -> PlaybackWish): Downloads =
         Downloads(Settings(), folder, http, { id, asked, audioOnly -> resolve(id, asked, audioOnly) }, wish, ::nowMillis)
 
+    /**
+     * Videos picked for the person, best first, for Offline picks to download: the newest uploads
+     * of the channels they follow, their own feed when signed in, and what Home builds from what
+     * they watch, taken in turn. A place that doesn't answer is passed over.
+     */
+    suspend fun offlineCandidates(library: LibraryState): List<Item.Video> = coroutineScope {
+        val followed = async {
+            runCatching { subscriptionFeed.latest(library.subscriptions.shuffled().take(FOLLOWED_FOR_PICKS), shorts = false) }.getOrDefault(emptyList())
+        }
+        val own = async { runCatching { home.recommended()?.items.orEmpty().filterIsInstance<Item.Video>() }.getOrDefault(emptyList()) }
+        val built = async { runCatching { home.build(library).flatMap { it.items }.filterIsInstance<Item.Video>() }.getOrDefault(emptyList()) }
+        OfflinePicks.inTurn(followed.await(), own.await(), built.await())
+    }
+
     /** Whether someone is signed in right now. */
     val signedIn: Boolean get() = account?.current != null
 
@@ -135,3 +154,6 @@ class Engine internal constructor(private val http: Http, private val account: A
 
 @OptIn(ExperimentalTime::class)
 private fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()
+
+/** How many followed channels are read for Offline picks each time. */
+private const val FOLLOWED_FOR_PICKS = 30

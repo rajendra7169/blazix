@@ -3,6 +3,7 @@ package com.blazify.video.core.download
 import com.blazify.video.core.VideoId
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.net.Http
+import com.blazify.video.core.net.Trouble
 import com.blazify.video.core.service.Resolution
 import com.blazify.video.core.service.streams
 import com.blazify.video.core.settings.Kept
@@ -62,6 +63,8 @@ data class DownloadItem(
     /** Why it stopped, in words for the person. */
     val problem: String? = null,
     val at: Long = 0,
+    /** Picked by Offline picks rather than asked for, so it can be let go once watched. */
+    val picked: Boolean = false,
 ) {
     /** From 0 to 1, or 0 while the size isn't known. */
     val progress: Float get() = if (bytesTotal > 0) (bytesDone.toFloat() / bytesTotal).coerceIn(0f, 1f) else 0f
@@ -130,9 +133,36 @@ class Downloads internal constructor(
     /** The same, from what is known about a video without its item, as for a short video. */
     fun add(id: String, title: String, channelName: String?, picture: String?, lengthSeconds: Long, isShort: Boolean, maxHeight: Int, audioOnly: Boolean) {
         val existing = current.firstOrNull { it.id == id }
+        // Asked for by the person, a picked video becomes theirs to keep.
+        if (existing?.picked == true) edit(id) { it.copy(picked = false) }
         if (existing != null && existing.state != DownloadState.Failed) return resume(id)
         val item = DownloadItem(id, title, channelName, picture, lengthSeconds, isShort, maxHeight, audioOnly, at = now())
         kept.change { list -> listOf(item) + list.filter { it.id != id } }
+        wake.trySend(Unit)
+    }
+
+    /** Downloads [video] for Offline picks, no taller than [maxHeight], unless it is already here. */
+    fun addPick(video: Item.Video, maxHeight: Int) {
+        if (current.any { it.id == video.id.value }) return
+        val item = DownloadItem(
+            video.id.value, video.title, video.channelName, video.thumbnails.firstOrNull()?.url, video.lengthSeconds ?: 0,
+            video.isShort, maxHeight, audioOnly = false, at = now(), picked = true,
+        )
+        kept.change { list -> list + item }
+        wake.trySend(Unit)
+    }
+
+    /** The downloads Offline picks made. */
+    val picks: List<DownloadItem> get() = current.filter { it.picked }
+
+    /**
+     * Whether a download may fetch now, such as Offline picks only on Wi-Fi; one that may not waits,
+     * keeping what it has, until [nudge] is called when that changes.
+     */
+    var mayFetch: (DownloadItem) -> Boolean = { true }
+
+    /** Looks again for downloads to carry on, as when the phone joins Wi-Fi. */
+    fun nudge() {
         wake.trySend(Unit)
     }
 
@@ -178,7 +208,9 @@ class Downloads internal constructor(
 
     private suspend fun work() {
         while (true) {
-            val next = current.lastOrNull { it.state == DownloadState.Queued }
+            // The person's own downloads go first, then picked ones, each as soon as it may fetch.
+            val next = current.lastOrNull { it.state == DownloadState.Queued && !it.picked && mayFetch(it) }
+                ?: current.lastOrNull { it.state == DownloadState.Queued && mayFetch(it) }
             if (next == null) {
                 wake.receive()
                 continue
@@ -219,6 +251,7 @@ class Downloads internal constructor(
                     choice = find(item) ?: return fail(item.id, "This video can't be downloaded right now.")
                     streams = streamsOf(choice.choice)
                 } else {
+                    Trouble.note("download ${item.id}: its links stopped answering partway, through ${choice.door.key}")
                     return fail(item.id, "The download stopped. Try again.")
                 }
             }
@@ -231,10 +264,17 @@ class Downloads internal constructor(
         } catch (e: CancellationException) {
             // Paused or removed; what is on disk stays for picking up later.
             throw e
+        } catch (e: WaitingToFetch) {
+            edit(item.id) { it.copy(state = DownloadState.Queued) }
+            live.value = live.value - item.id
         } catch (e: Exception) {
+            Trouble.note("download ${item.id}: ${e::class.simpleName}: ${e.message?.take(120)}")
             fail(item.id, "The download stopped. Try again.")
         }
     }
+
+    /** Stops a download that may not fetch now, to carry on later from where it is. */
+    private class WaitingToFetch : Exception()
 
     /**
      * What [id] can be downloaded as on this device: each picture height it really comes in,
@@ -265,6 +305,8 @@ class Downloads internal constructor(
         var at = sizeOf(file)
         if (size != null && at >= size) return true
         while (size == null || at < size) {
+            // A download that may not fetch now, such as a picked one off Wi-Fi, waits with what it has.
+            current.firstOrNull { it.id == id }?.let { item -> if (!mayFetch(item)) throw WaitingToFetch() }
             val end = size?.let { minOf(at + PIECE_BYTES, it) - 1 }
             val response = http.client.get(url) {
                 header(HttpHeaders.UserAgent, userAgent)

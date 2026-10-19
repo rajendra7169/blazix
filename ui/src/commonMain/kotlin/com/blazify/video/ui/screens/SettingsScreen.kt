@@ -224,6 +224,33 @@ fun SettingsScreen(navigator: Navigator) {
                         }
                     }
                     ToggleRow("Download on mobile data", "Off waits for Wi-Fi", prefs.downloadOnMobile, { on -> update { it.copy(downloadOnMobile = on) } }, icon = BlazixIcons.Signal)
+                    services.offlinePicks?.let { picks ->
+                        ToggleRow(
+                            "Offline picks",
+                            "Videos picked for you that you haven't watched, downloaded ahead so there's always something to watch with no connection",
+                            prefs.offlinePicks,
+                            { on ->
+                                update { it.copy(offlinePicks = on) }
+                                picks(on)
+                            },
+                            icon = BlazixIcons.Sparkle,
+                        )
+                        if (prefs.offlinePicks) {
+                            ValueRow(BlazixIcons.Rows, "How many picks", "${prefs.offlinePicksCount} videos") {
+                                picker = Picker("How many picks", PICK_COUNTS, prefs.offlinePicksCount) { n ->
+                                    update { it.copy(offlinePicksCount = n) }
+                                    services.refreshPicks?.invoke()
+                                }
+                            }
+                            ValueRow(BlazixIcons.Quality, "Picks quality", "${prefs.offlinePicksHeight}p") {
+                                picker = Picker("Picks quality", PICK_HEIGHTS, prefs.offlinePicksHeight) { h -> update { it.copy(offlinePicksHeight = h) } }
+                            }
+                            ToggleRow("Picks only on Wi-Fi", "Off lets them download on mobile data too", prefs.offlinePicksWifiOnly, { on ->
+                                update { it.copy(offlinePicksWifiOnly = on) }
+                                picks(true)
+                            }, icon = BlazixIcons.Wifi)
+                        }
+                    }
                 }
             }
             item("privacy") { SectionHeader("Privacy", Modifier.padding(top = 8.dp)) }
@@ -349,6 +376,20 @@ private fun ValueRow(icon: ImageVector, title: String, value: String?, help: Str
         value?.let { Text(it, style = Blazix.type.label.copy(color = Blazix.colors.accent), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp)) }
     }
 }
+
+/** How many Offline picks to keep ready, and the heights to download them at, with what each costs. */
+private val PICK_COUNTS = listOf(
+    Choice(5, "5 videos", "About 0.5 GB at 480p"),
+    Choice(10, "10 videos", "About 1 GB at 480p"),
+    Choice(20, "20 videos", "About 2 GB at 480p"),
+    Choice(30, "30 videos", "About 3 GB at 480p"),
+)
+private val PICK_HEIGHTS = listOf(
+    Choice(360, "360p", "The smallest, for small screens and little room"),
+    Choice(480, "480p", "Clear on a phone, a good balance"),
+    Choice(720, "720p", "HD, twice the room"),
+    Choice(1080, "1080p", "Full HD, the most room"),
+)
 
 /** Monthly mobile data budgets, in megabytes. */
 private val BUDGETS = listOf(
@@ -613,6 +654,7 @@ private val SETTINGS = listOf(
     SettingEntry("community", "What to skip", "", ""),
     SettingEntry("community", "Dislike counts", "Show how many disliked a video, as other viewers estimate it", ""),
     SettingEntry("downloads", "Download quality", "", ""),
+    SettingEntry("downloads", "Offline picks", "Videos picked for you that you haven't watched, downloaded ahead so there's always something to watch with no connection", "smart auto downloads offline cache train bus"),
     SettingEntry("downloads", "Download on mobile data", "Off waits for Wi-Fi", ""),
     SettingEntry("privacy", "Incognito", "Nothing you watch or search is kept, and no places are saved, until you turn it off", "private secret"),
     SettingEntry("privacy", "Pause history", "Don't keep what you watch while this is on", ""),

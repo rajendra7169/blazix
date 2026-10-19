@@ -49,6 +49,10 @@ class Services(
     val allowPopup: () -> Unit = {},
     /** True on a network that may cost money, such as mobile data. */
     val meteredNetwork: () -> Boolean = { false },
+    /** Starts or stops Offline picks keeping themselves fresh, starting with a refresh now; null where the platform can't. */
+    val offlinePicks: ((on: Boolean) -> Unit)? = null,
+    /** Lets go of watched picks and picks new ones now. */
+    val refreshPicks: (() -> Unit)? = null,
     /** Opens the system's choice of where the sound plays: speakers, headphones or a TV; null where there is none. */
     val outputPicker: (() -> Unit)? = null,
     /** What videos fetched over mobile data this month, where the platform counts it, for the data budget. */
