@@ -21,12 +21,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -79,6 +79,7 @@ import com.blazify.video.core.browse.UploadedWithin
 import com.blazify.video.core.browse.VideoLength
 import com.blazify.video.core.browse.toggling
 import com.blazify.video.ui.blocks.Chip
+import com.blazify.video.ui.blocks.CompactVideoRow
 import com.blazify.video.ui.blocks.EmptyState
 import com.blazify.video.ui.blocks.IconButton
 import com.blazify.video.ui.blocks.Load
@@ -384,7 +385,7 @@ private fun Browse(recent: List<String>, onPick: (String) -> Unit, navigator: Na
             is Load.Ready -> {
                 item("picks-title") { SectionHeader("You may like", Modifier.padding(top = 8.dp)) }
                 items(state.value, key = { "pick:${it.id.value}" }) { video ->
-                    VideoRow(video, { navigator.open(video) }, Modifier.animateItem())
+                    CompactVideoRow(video, { navigator.open(video) }, Modifier.animateItem())
                 }
             }
             // Nothing to pick from right now: the topics and searches are still here.

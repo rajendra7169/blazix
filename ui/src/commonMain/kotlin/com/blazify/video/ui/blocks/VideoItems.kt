@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.look.CardLayout
+import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.play.LocalPreview
 import com.blazify.video.ui.play.PreviewLayer
 import com.blazify.video.ui.theme.Blazix
@@ -100,6 +101,42 @@ fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifi
             video.channelName?.let { Text(it, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             Text(video.metaLine(withChannel = false), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+/**
+ * A video in a short list, as the service's own app lists its notifications: the channel's
+ * round picture on the left, the title and the channel, views and age beside it, a small
+ * picture of the video on the right, and its menu.
+ */
+@Composable
+fun CompactVideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val press = rememberPress()
+    val menu = LocalItemMenu.current
+    Row(
+        modifier
+            .fillMaxWidth()
+            .pressScale(press, 0.98f)
+            .combinedClickable(interactionSource = press, indication = null, onClick = onClick, onLongClick = menu?.let { open -> { open(video) } }),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(40.dp)) {
+            Initial(video.channelName ?: video.title, Modifier.size(40.dp))
+            AsyncImage(video.channelPicture, null, Modifier.size(40.dp).clip(CircleShape))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(video.title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(video.metaLine(), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Thumbnail(
+            video.picture,
+            Modifier.width(112.dp).aspectRatio(16f / 9f),
+            shape = BlazixShapes.small,
+            corner = video.cornerLabel(),
+            progress = watchedPart(video.id.value),
+        )
+        menu?.let { open -> IconButton(BlazixIcons.Dots, "More for this video", { open(video) }, tint = Blazix.colors.muted) }
     }
 }
 
