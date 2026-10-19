@@ -4,6 +4,7 @@ import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.Page
 import com.blazify.video.core.browse.Playlists
 import com.blazify.video.core.browse.collectItems
+import com.blazify.video.core.net.Diagnostics
 import com.blazify.video.core.service.WebApi
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
@@ -76,11 +77,17 @@ class AccountActions internal constructor(private val api: WebApi, private val p
     private suspend fun browse(id: String): Page? = api.call("browse") { put("browseId", id) }?.let { collectItems(it) }
 
     private suspend fun rate(endpoint: String, videoId: String): Boolean =
-        api.call(endpoint) { putJsonObject("target") { put("videoId", videoId) } } != null
+        noted(endpoint, api.call(endpoint) { putJsonObject("target") { put("videoId", videoId) } } != null)
 
     private suspend fun subscription(endpoint: String, channelId: String, params: String): Boolean =
-        api.call(endpoint) {
+        noted(endpoint, api.call(endpoint) {
             putJsonArray("channelIds") { add(channelId) }
             put("params", params)
-        } != null
+        } != null)
+
+    /** Notes an action on the account that didn't go through, for the problem report. */
+    private fun noted(endpoint: String, done: Boolean): Boolean {
+        if (!done) Diagnostics.warn("account", "$endpoint didn't go through")
+        return done
+    }
 }

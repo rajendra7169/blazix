@@ -6,17 +6,21 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.readString
 import kotlinx.io.writeString
+import kotlin.time.TimeSource
 
 /**
  * Everything that went wrong in the app, small or large, noted as it happens and kept on the device
@@ -76,9 +80,48 @@ object Diagnostics {
     fun problem(area: String, text: String) = add(area, Level.Problem, text)
 
     /** Notes that the app went to the background, so a stop after this isn't taken for a crash. */
-    fun left() = add(AREA_APP, Level.Info, LEFT)
+    fun left() {
+        inFront = false
+        turns++
+        add(AREA_APP, Level.Info, LEFT)
+    }
 
-    fun back() = add(AREA_APP, Level.Info, "came back to the front")
+    fun back() {
+        inFront = true
+        turns++
+        add(AREA_APP, Level.Info, "came back to the front")
+    }
+
+    /** Whether the app is in front, and how many times it went and came back, so a pause in the background isn't taken for a freeze. */
+    private var inFront = true
+    private var turns = 0
+
+    /**
+     * Notes each time the screen stops answering touches for a while: [onMain] runs what it is given on
+     * the thread that draws the screen. A freeze still going on is noted at once, so one that ends the
+     * app is in the next report too. Called once as the app starts.
+     */
+    fun watchFreezes(onMain: (() -> Unit) -> Unit) {
+        if (watching) return
+        watching = true
+        scope.launch {
+            while (true) {
+                delay(FREEZE_CHECK_MS)
+                if (!inFront) continue
+                val turn = turns
+                val asked = TimeSource.Monotonic.markNow()
+                val answered = CompletableDeferred<Unit>()
+                onMain { answered.complete(Unit) }
+                val quick = withTimeoutOrNull(FREEZE_MS) { answered.await() }
+                if (quick == null && turn == turns) add(AREA_SCREEN, Level.Warning, "the screen has not answered for ${FREEZE_MS / 1000} s")
+                answered.await()
+                val ms = asked.elapsedNow().inWholeMilliseconds
+                if (ms >= STUCK_MS && turn == turns) add(AREA_SCREEN, if (ms >= FROZEN_MS) Level.Problem else Level.Warning, "the screen froze for $ms ms")
+            }
+        }
+    }
+
+    private var watching = false
 
     /**
      * Notes a crash at once, written straight to the file before the app goes, for the platform's
@@ -180,6 +223,11 @@ object Diagnostics {
     private const val SLOW_MS = 4_000L
     private const val AREA_APP = "app"
     private const val AREA_NETWORK = "network"
+    private const val AREA_SCREEN = "screen"
+    private const val FREEZE_CHECK_MS = 1_000L
+    private const val STUCK_MS = 700L
+    private const val FREEZE_MS = 2_000L
+    private const val FROZEN_MS = 5_000L
     private const val STARTED = "started"
     private const val LEFT = "went to the background"
     private const val CRASHED = "CRASHED:"

@@ -2,8 +2,8 @@ package com.blazify.video.core.download
 
 import com.blazify.video.core.VideoId
 import com.blazify.video.core.browse.Item
+import com.blazify.video.core.net.Diagnostics
 import com.blazify.video.core.net.Http
-import com.blazify.video.core.net.Trouble
 import com.blazify.video.core.service.Resolution
 import com.blazify.video.core.service.streams
 import com.blazify.video.core.settings.Kept
@@ -38,6 +38,7 @@ import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlin.time.TimeSource
 
 enum class DownloadState { Queued, Downloading, Paused, Done, Failed }
 
@@ -250,6 +251,7 @@ class Downloads internal constructor(
     }
 
     private suspend fun download(item: DownloadItem) {
+        val began = TimeSource.Monotonic.markNow()
         edit(item.id) { it.copy(state = DownloadState.Downloading, problem = null) }
         try {
             var choice = find(item) ?: return fail(item.id, "This video can't be downloaded right now.")
@@ -277,8 +279,7 @@ class Downloads internal constructor(
                     choice = find(item) ?: return fail(item.id, "This video can't be downloaded right now.")
                     streams = streamsOf(choice.choice)
                 } else {
-                    Trouble.note("download ${item.id}: its links stopped answering partway, through ${choice.door.key}")
-                    return fail(item.id, "The download stopped. Try again.")
+                    return fail(item.id, "The download stopped. Try again.", "its links stopped answering partway, through ${choice.door.key}")
                 }
             }
             val audioIndex = streams.indexOfFirst { it.kind == StreamKind.AUDIO }.takeIf { it >= 0 } ?: 0
@@ -287,6 +288,7 @@ class Downloads internal constructor(
                 it.copy(state = DownloadState.Done, videoFile = videoFile, audioFile = files[audioIndex], bytesDone = it.bytesTotal.takeIf { t -> t > 0 } ?: it.bytesDone)
             }
             live.value = live.value - item.id
+            Diagnostics.info("downloads", "${item.id} done, ${(total shr 20)} MB in ${began.elapsedNow().inWholeSeconds} s through ${choice.door.key}")
             keepPictures(item.id)
         } catch (e: CancellationException) {
             // Paused or removed; what is on disk stays for picking up later.
@@ -295,8 +297,7 @@ class Downloads internal constructor(
             edit(item.id) { it.copy(state = DownloadState.Queued) }
             live.value = live.value - item.id
         } catch (e: Exception) {
-            Trouble.note("download ${item.id}: ${e::class.simpleName}: ${e.message?.take(120)}")
-            fail(item.id, "The download stopped. Try again.")
+            fail(item.id, "The download stopped. Try again.", "${e::class.simpleName}: ${e.message?.take(120)}")
         }
     }
 
@@ -396,7 +397,9 @@ class Downloads internal constructor(
 
     private fun fileFor(id: String, stream: Stream) = "$folder/$id.${stream.itag}.${stream.container}"
 
-    private fun fail(id: String, problem: String) {
+    /** Marks [id] as failed with [problem] to show the person, noting [why] for the problem report. */
+    private fun fail(id: String, problem: String, why: String = problem) {
+        Diagnostics.problem("downloads", "$id failed: $why")
         edit(id) { it.copy(state = DownloadState.Failed, problem = problem) }
     }
 
