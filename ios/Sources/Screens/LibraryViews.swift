@@ -309,11 +309,10 @@ struct OfflineView: View {
     }
 
     private func list(_ ready: [DownloadItem]) -> some View {
-        let waiting = downloads.items.filter { !$0.isDone && !$0.picked }
-        let picking = downloads.items.filter { !$0.isDone && $0.picked }.count
+        // Everything still coming shows with its progress, the picks too, so it's clear what is on its way.
+        let waiting = downloads.items.filter { !$0.isDone }
         let current = prefs.current
         let size = sizeText(downloads.items.reduce(Int64(0)) { $0 + (downloads.live[$1.id] ?? $1.bytesDone) })
-        let coming = picking > 0 && current.offlinePicks ? " · \(picking) more on the way" : ""
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -324,7 +323,7 @@ struct OfflineView: View {
                             IconButton(.settings, label: "Offline settings") { settings = true }
                         }
                     }
-                    Text("\(videosText(ready.count)) · \(size)\(coming)").font(TextStyle.caption).foregroundStyle(colors.muted)
+                    Text("\(videosText(ready.count)) · \(size)").font(TextStyle.caption).foregroundStyle(colors.muted)
                 }
                 .padding(.top, opened ? 4 : 12)
                 .riseIn(0)
@@ -368,7 +367,7 @@ struct OfflineView: View {
         let state: String
         switch item.state {
         case DownloadState.downloading: state = "\(Int(fraction * 100))% · \(sizeText(done)) of \(sizeText(item.bytesTotal))"
-        case DownloadState.queued: state = "Waiting its turn"
+        case DownloadState.queued: state = item.picked ? "Waits for Wi-Fi or its turn" : "Waiting its turn"
         case DownloadState.paused: state = "Paused at \(Int(fraction * 100))%"
         default: state = item.problem ?? "The download stopped"
         }
@@ -385,7 +384,7 @@ struct OfflineView: View {
                     }
                 }
                 .frame(height: 4)
-                Text(state).font(TextStyle.caption).foregroundStyle(colors.muted)
+                Text(item.picked ? "Picked for you · \(state)" : state).font(TextStyle.caption).foregroundStyle(colors.muted)
             }
             IconButton(running ? .pause : .play, label: running ? "Pause" : "Carry on") {
                 if running { downloads.downloads.pause(id: item.id) } else { downloads.downloads.resume(id: item.id) }

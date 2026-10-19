@@ -373,8 +373,8 @@ fun OfflineScreen(navigator: Navigator) {
     val layout = Blazix.appearance.cards
     // Everything ready, newest first; the person's own downloads still coming, with their progress.
     val ready = items.filter { it.isDone }.sortedByDescending { it.at }
-    val waiting = items.filter { !it.isDone && !it.picked }
-    val picking = items.count { !it.isDone && it.picked }
+    // Everything still coming shows with its progress, the picks too, so it's clear what is on its way.
+    val waiting = items.filter { !it.isDone }
     val online = rememberConnected()
 
     // Downloads made before channels were kept get their channel's picture once, while online.
@@ -394,8 +394,7 @@ fun OfflineScreen(navigator: Navigator) {
                     IconButton(BlazixIcons.Settings, "Offline settings", { settings = true })
                 }
                 val size = sizeText(items.sumOf { live[it.id] ?: it.bytesDone })
-                val coming = if (picking > 0 && prefs.offlinePicks) " · ${picking} more on the way" else ""
-                Text("${videosText(ready.size)} · $size$coming", style = Blazix.type.caption)
+                Text("${videosText(ready.size)} · $size", style = Blazix.type.caption)
             }
         }
         if (waiting.isNotEmpty()) {
@@ -521,12 +520,12 @@ private fun DownloadRow(item: DownloadItem, done: Long, onPause: () -> Unit, onR
             }
             val state = when (item.state) {
                 DownloadState.Downloading -> "${(fraction * 100).toInt()}% · ${sizeText(done)} of ${sizeText(item.bytesTotal)}"
-                DownloadState.Queued -> "Waiting its turn"
+                DownloadState.Queued -> if (item.picked) "Waits for Wi-Fi or its turn" else "Waiting its turn"
                 DownloadState.Paused -> "Paused at ${(fraction * 100).toInt()}%"
                 DownloadState.Failed -> item.problem ?: "The download stopped"
                 DownloadState.Done -> "Downloaded"
             }
-            Text(state, style = Blazix.type.caption)
+            Text(if (item.picked) "Picked for you · $state" else state, style = Blazix.type.caption)
         }
         if (item.state == DownloadState.Downloading || item.state == DownloadState.Queued) {
             IconButton(BlazixIcons.Pause, "Pause", onPause)
