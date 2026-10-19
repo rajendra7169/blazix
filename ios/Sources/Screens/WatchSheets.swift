@@ -452,6 +452,7 @@ struct PlayerSettingsSheet: View {
     @EnvironmentObject private var playback: PlaybackModel
     @EnvironmentObject private var sheet: PlayerSheetModel
     @EnvironmentObject private var prefs: PreferencesModel
+    @EnvironmentObject private var library: LibraryModel
     @Environment(\.colors) private var colors
     @Environment(\.dismiss) private var dismiss
 
@@ -459,6 +460,9 @@ struct PlayerSettingsSheet: View {
     @State private var page: Page = .main
     /// The video's own caption tracks, written ones first, for choosing a language.
     @State private var tracks: [CaptionTrack] = []
+    /// Whether a moment's note is being written, and the second being marked, in milliseconds.
+    @State private var marking = false
+    @State private var markingAt: Int64 = 0
 
     private let speeds: [Float] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4]
     private let timers: [SleepTimer] = [.off, SleepTimer(minutes: 15), SleepTimer(minutes: 30), SleepTimer(minutes: 45), SleepTimer(minutes: 60), SleepTimer(minutes: nil, atEnd: true)]
@@ -481,6 +485,12 @@ struct PlayerSettingsSheet: View {
                         playback.setLooping(on)
                     }))
                     choiceRow("Sleep timer", sheet.sleep.label) { page = .sleep }
+                    if !playback.live && playback.duration > 0 {
+                        choiceRow("Mark this moment", clock(Int64(playback.position * 1000))) {
+                            markingAt = Int64(playback.position * 1000)
+                            marking = true
+                        }
+                    }
                     if !playback.live && playback.duration > 0 {
                         choiceRow("Loop a part", loopText) { page = .loop }
                     }
@@ -602,6 +612,16 @@ struct PlayerSettingsSheet: View {
             guard let id = playback.id else { return tracks = [] }
             let found = (try? await Services.engine.captions.tracks(id: id)) ?? []
             if !Task.isCancelled { tracks = found }
+        }
+        .nameDialog("Moment at \(clock(markingAt))", isPresented: $marking, initial: "", confirm: "Save", hint: "A note, if you like") { note in
+            if let id = playback.id {
+                library.store.mark(moment: Moment(
+                    videoId: id, title: playback.title ?? "", channelName: playback.channelName,
+                    picture: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg", atMs: markingAt,
+                    note: note.trimmingCharacters(in: .whitespacesAndNewlines), at: 0
+                ))
+            }
+            dismiss()
         }
     }
 

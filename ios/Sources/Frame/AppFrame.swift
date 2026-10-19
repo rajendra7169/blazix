@@ -212,6 +212,7 @@ private struct RouteView: View {
         case .musicMood(let mood): MusicMoodView(mood: mood)
         case .musicMore(let browseId, let title): MusicMoreView(browseId: browseId, title: title)
         case .offline: OfflineView(opened: true)
+        case .moments: MomentsView()
         }
     }
 }

@@ -173,7 +173,7 @@ struct PlayerOverlay: View {
             }
             // The video: the same one in every form.
             PlayerBox(
-                id: video.id, actions: actions, fullscreen: whole, segments: segments + loopSegment, seekSeconds: Int(prefs.current.seekSeconds),
+                id: video.id, actions: actions, fullscreen: whole, segments: segments + loopSegment + momentSegments(video.id), seekSeconds: Int(prefs.current.seekSeconds),
                 caption: caption, chapters: sheet.chapters, replays: sheet.replays, mostReplayed: sheet.mostReplayed,
                 bare: small, fill: small, storyboard: storyboard
             )
@@ -407,6 +407,11 @@ struct PlayerOverlay: View {
         loopJumpedAt = Date()
         playback.seek(to: Double(from) / 1000)
         if sheet.loopSpeedsUp && playback.speed < 1 { playback.setSpeed(min(playback.speed + Self.loopSpeedStep, 1)) }
+    }
+
+    /// The moments marked in this video, as small dots over the seek bar.
+    private func momentSegments(_ id: String) -> [Segment] {
+        library.state.momentsOf(id: id).map { Segment(startMs: $0.atMs, endMs: $0.atMs, category: momentPart) }
     }
 
     /// The practice loop, drawn on the seek bar as a band from its start to its end, or a mark at its start.

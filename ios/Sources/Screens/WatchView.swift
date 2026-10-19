@@ -816,7 +816,13 @@ struct SeekBar: View {
                 ForEach(Array(segments.enumerated()), id: \.offset) { _, part in
                     let start = duration > 0 ? min(max(Double(part.startMs) / 1000 / duration, 0), 1) : 0
                     let end = duration > 0 ? min(max(Double(part.endMs) / 1000 / duration, 0), 1) : 0
-                    if part.category == loopPart {
+                    if part.category == momentPart {
+                        // A marked moment: a small dot standing over the bar.
+                        Circle()
+                            .fill(ink)
+                            .frame(width: 5, height: 5)
+                            .offset(x: width * start - 2.5, y: -(thick / 2 + 5))
+                    } else if part.category == loopPart {
                         // A part looped for practice: a band over the bar, from its start to its end, or a mark at its start.
                         Rectangle()
                             .fill(colors.accent.opacity(0.45))
@@ -887,8 +893,9 @@ struct SeekBar: View {
     }
 }
 
-/// The category a practice loop goes by among the parts drawn on the seek bar.
+/// The categories a practice loop and a marked moment go by among the parts drawn on the seek bar.
 let loopPart = "practice-loop"
+let momentPart = "moment"
 
 /// The size of a seek-bar picture, and how far above the bar's foot it stands.
 private let previewWidth: CGFloat = 160

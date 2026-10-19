@@ -49,6 +49,7 @@ struct LibraryView: View {
                     ForEach(SavedKind.allCases, id: \.self) { kind in
                         PlaceRow(glyph: savedGlyph(kind), title: kind.rawValue, detail: countText(state, kind)) { open(.saved(kind)) }
                     }
+                    PlaceRow(glyph: .star, title: "Moments", detail: state.moments.isEmpty ? "Seconds you mark in videos, with notes" : "\(state.moments.count) marked") { open(.moments) }
                     // With the Offline tab taken out of the bar, downloads open from here.
                     if appearance.hiddenTabs.contains(AppTab.offline.name) {
                         PlaceRow(glyph: .offline, title: "Downloads", detail: "Videos kept to watch with no connection") { open(.offline) }
@@ -409,5 +410,79 @@ struct MyPlaylistView: View {
             library.store.deletePlaylist(id: id)
             dismiss()
         }
+    }
+}
+
+/// Moments: the seconds of videos the person marked, with their notes, newest first. Each opens
+/// its video at that second, can be shared as a link to it, or forgotten.
+struct MomentsView: View {
+    @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var playback: PlaybackModel
+    @EnvironmentObject private var sheet: PlayerSheetModel
+    @Environment(\.colors) private var colors
+    @Environment(\.open) private var open
+
+    var body: some View {
+        let moments = library.state.moments
+        VStack(spacing: 0) {
+            ScreenHeader("Moments")
+            if moments.isEmpty {
+                EmptyStateView(
+                    glyph: .star,
+                    title: "No moments yet",
+                    help: "While a video plays, open its settings and pick Mark this moment. The second you marked, with your note, waits here and on the video's seek bar."
+                )
+                .frame(maxHeight: .infinity, alignment: .top)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 14) {
+                        ForEach(moments, id: \.key) { moment in row(moment) }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
+                }
+            }
+        }
+        .background(colors.ground)
+    }
+
+    private func row(_ moment: Moment) -> some View {
+        let time = durationText(moment.atMs / 1000)
+        return HStack(alignment: .center, spacing: 12) {
+            Button { play(moment) } label: {
+                HStack(alignment: .center, spacing: 12) {
+                    Thumbnail(url: moment.picture.flatMap { URL(string: $0) }, corner: time, radius: Corners.small)
+                        .frame(width: 132, height: 74)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(moment.note.trimmingCharacters(in: .whitespaces).isEmpty ? "At \(time)" : moment.note)
+                            .font(TextStyle.title)
+                            .foregroundStyle(colors.text)
+                            .lineLimit(3)
+                        Text(moment.title).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(2)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle(pressed: 0.98))
+            VStack(spacing: 0) {
+                IconButton(.share, label: "Share this moment") { openShareSheet(for: moment.link) }
+                IconButton(.trash, label: "Forget this moment", tint: colors.muted) { library.store.forgetMoment(key: moment.key) }
+            }
+        }
+    }
+
+    /// Plays the moment's video from its second: the one open now jumps there, another opens there.
+    private func play(_ moment: Moment) {
+        let seconds = Double(moment.atMs / 1000)
+        if sheet.video?.id == moment.videoId {
+            playback.seek(to: seconds)
+            sheet.expand()
+            return
+        }
+        sheet.startAt = seconds
+        let saved = SavedVideo(id: moment.videoId, title: moment.title, channelName: moment.channelName, channelId: nil, lengthSeconds: nil, picture: moment.picture, isShort: false, positionSeconds: 0, at: 0)
+        open(.watch(saved.toItem().map(VideoData.init) ?? VideoData(id: moment.videoId, title: moment.title, channel: moment.channelName, meta: "", picture: moment.picture.flatMap { URL(string: $0) }, corner: nil, badge: nil)))
     }
 }

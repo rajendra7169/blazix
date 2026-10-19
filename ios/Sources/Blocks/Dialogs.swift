@@ -14,10 +14,10 @@ extension View {
         })
     }
 
-    /// Asks for a name, such as a new playlist's.
-    func nameDialog(_ title: String, isPresented: Binding<Bool>, initial: String, confirm: String, onDone: @escaping (String) -> Void) -> some View {
+    /// Asks for a name, such as a new playlist's, or a few words, such as a moment's note.
+    func nameDialog(_ title: String, isPresented: Binding<Bool>, initial: String, confirm: String, hint: String = "Name", onDone: @escaping (String) -> Void) -> some View {
         modifier(DialogBridge(isPresented: isPresented) { close in
-            NameCard(title: title, initial: initial, confirm: confirm, onDone: { name in
+            NameCard(title: title, initial: initial, confirm: confirm, hint: hint, onDone: { name in
                 close()
                 onDone(name)
             }, onCancel: close)
@@ -129,6 +129,7 @@ private struct NameCard: View {
     let title: String
     let initial: String
     let confirm: String
+    let hint: String
     let onDone: (String) -> Void
     let onCancel: () -> Void
     @State private var text = ""
@@ -137,7 +138,7 @@ private struct NameCard: View {
     var body: some View {
         DialogCard {
             Text(title).font(TextStyle.heading).foregroundStyle(colors.text)
-            TextField("Name", text: $text)
+            TextField(hint, text: $text)
                 .font(TextStyle.body)
                 .foregroundStyle(colors.text)
                 .tint(colors.accent)
