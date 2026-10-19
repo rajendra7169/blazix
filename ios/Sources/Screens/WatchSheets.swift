@@ -665,7 +665,7 @@ struct PlayerSettingsSheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 switch page {
                 case .main:
-                    choiceRow("Quality", playback.quality.map { playback.qualityPicked ? "\($0)p" : "Auto · \($0)p" } ?? "Auto") { page = .quality }
+                    choiceRow("Quality", playback.qualityPicked ? (playback.quality.map { "\($0)p" } ?? "…") : "Auto · \(playback.quality.map { "\($0)p" } ?? "…")") { page = .quality }
                     choiceRow("Speed", speedText(playback.speed)) { page = .speed }
                     choiceRow("Captions", !sheet.captions ? "Off" : tracks.first { $0.languageCode == language }?.name ?? "On") { page = .captions }
                     // Dubbed videos come with their sound in more than one language.
@@ -797,7 +797,7 @@ struct PlayerSettingsSheet: View {
             .padding(.vertical, 12)
         }
         .background(colors.surface)
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationBackground(colors.surface)
         .presentationDragIndicator(.visible)
         .task(id: playback.id) {
