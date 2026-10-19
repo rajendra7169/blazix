@@ -202,12 +202,7 @@ private struct ResultsView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         // Results with chapters show them under their card, as Home does and the service's app does in search.
-        .environment(\.chapterPeek, { [sheet, open] video in
-            AnyView(ChapterPeek(video: video) { chapter in
-                sheet.startAt = Double(chapter.startMs / 1000)
-                open(.watch(video))
-            })
-        })
+        .environment(\.chapterPeek, true)
         .sheet(isPresented: $narrowing) { FiltersSheet(options: options) { options = $0 } }
     }
 }

@@ -214,12 +214,7 @@ struct HomeView: View {
         .scrollPosition(id: $middle, anchor: .center)
         .environment(\.preview, preview)
         // A video with chapters shows them under its card, as the service's app does in its feed.
-        .environment(\.chapterPeek, { [sheet, open] video in
-            AnyView(ChapterPeek(video: video) { chapter in
-                sheet.startAt = Double(chapter.startMs / 1000)
-                open(.watch(video))
-            })
-        })
+        .environment(\.chapterPeek, true)
         .refreshable {
             if own || local {
                 reload()

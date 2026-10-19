@@ -155,6 +155,19 @@ private struct ShowingKey: EnvironmentKey {
     static let defaultValue = true
 }
 
+/// The app's lasting models, for code that acts on them but draws nothing from them: reading them from
+/// here doesn't draw a view again each time they change, as observing them does, many times a second
+/// while a video plays.
+struct AppModels {
+    var sheet: PlayerSheetModel?
+    var playback: PlaybackModel?
+    var page: PagePlayer?
+}
+
+private struct AppModelsKey: EnvironmentKey {
+    static let defaultValue = AppModels()
+}
+
 extension EnvironmentValues {
     var search: SearchAction {
         get { self[SearchKey.self] }
@@ -164,6 +177,12 @@ extension EnvironmentValues {
     var open: OpenAction {
         get { self[OpenKey.self] }
         set { self[OpenKey.self] = newValue }
+    }
+
+    /// The app's models, without observing them.
+    var models: AppModels {
+        get { self[AppModelsKey.self] }
+        set { self[AppModelsKey.self] = newValue }
     }
 
     /// False while the tab a screen is in is hidden behind another tab.

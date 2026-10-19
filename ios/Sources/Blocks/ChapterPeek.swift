@@ -1,13 +1,14 @@
 import BlazixCore
 import SwiftUI
 
-/// Chapters already looked up, by video id; an empty list for a video that has none. Only a couple
-/// of pages are read at a time, so a long feed doesn't crowd the connection.
+/// Chapters already looked up, by video id; an empty list for a video that has none. One page is read
+/// at a time, so the feed's pictures always have the connection first. Nothing here is observed: each
+/// card keeps its own chapters, so one arriving doesn't draw every card on the screen again.
 @MainActor
-final class ChapterCache: ObservableObject {
+final class ChapterCache {
     static let shared = ChapterCache()
 
-    @Published private(set) var known: [String: [Chapter]] = [:]
+    private(set) var known: [String: [Chapter]] = [:]
     private var reading = 0
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
@@ -40,19 +41,16 @@ final class ChapterCache: ObservableObject {
         }
     }
 
-    private static let atOnce = 2
+    private static let atOnce = 1
 }
 
-/// Shows each video's chapters under its card, as Home does; nil elsewhere.
-typealias ChapterPeekView = (VideoData) -> AnyView
-
 private struct ChapterPeekKey: EnvironmentKey {
-    static let defaultValue: ChapterPeekView? = nil
+    static let defaultValue = false
 }
 
 extension EnvironmentValues {
-    /// Set where a feed shows each video's chapters under its card, as Home does.
-    var chapterPeek: ChapterPeekView? {
+    /// True where a feed shows each video's chapters under its card, as Home and search results do.
+    var chapterPeek: Bool {
         get { self[ChapterPeekKey.self] }
         set { self[ChapterPeekKey.self] = newValue }
     }
@@ -62,15 +60,24 @@ extension EnvironmentValues {
 /// which opens into the chapters' pictures side by side, each with its name.
 /// A chapter tapped plays the video from there. Nothing shows for a video without chapters.
 struct ChapterPeek: View {
-    @ObservedObject private var cache = ChapterCache.shared
     @Environment(\.colors) private var colors
+    @Environment(\.open) private var open
+    @Environment(\.models) private var models
     let video: VideoData
-    let onChapter: (Chapter) -> Void
-    @State private var open = false
+    @State private var list: [Chapter]
+    /// The video `list` belongs to, so a card given another video looks again.
+    @State private var listFor: String?
+    @State private var unrolled = false
+
+    init(video: VideoData) {
+        self.video = video
+        let known = ChapterCache.shared.known[video.id]
+        _list = State(initialValue: known ?? [])
+        _listFor = State(initialValue: known == nil ? nil : video.id)
+    }
 
     var body: some View {
         if let item = video.item, !item.isShort, !item.isLive, (item.lengthSeconds?.int64Value ?? 0) >= Self.minSeconds {
-            let list = cache.known[video.id] ?? []
             Group {
                 if list.count >= 2 {
                     peek(list)
@@ -78,22 +85,42 @@ struct ChapterPeek: View {
                     Color.clear.frame(height: 0)
                 }
             }
-            .task(id: video.id) { _ = await cache.chapters(of: video.id) }
+            .task(id: video.id) {
+                guard listFor != video.id else { return }
+                if let known = ChapterCache.shared.known[video.id] {
+                    list = known
+                    listFor = video.id
+                    return
+                }
+                if !list.isEmpty { list = [] }
+                // Only a card that stays on screen is looked into: one flung past is gone before this ends,
+                // so a fast scroll reads no pages at all and the pictures load first.
+                try? await Task.sleep(for: .milliseconds(Self.settleMs))
+                guard !Task.isCancelled, let found = await ChapterCache.shared.chapters(of: video.id), !Task.isCancelled else { return }
+                listFor = video.id
+                if found.count >= 2 { list = found }
+            }
         }
+    }
+
+    /// A chapter tapped plays the video from there.
+    private func play(_ chapter: Chapter) {
+        models.sheet?.startAt = Double(chapter.startMs / 1000)
+        open(.watch(video))
     }
 
     private func peek(_ list: [Chapter]) -> some View {
         // No spacing of its own: the unrolled chapters bring their gap with them, so none is left when they roll up.
         VStack(alignment: .leading, spacing: 0) {
-            ChapterStrip(chapters: list, fallback: video.picture, open: open) {
-                withAnimation(.easeInOut(duration: 0.22)) { open.toggle() }
+            ChapterStrip(chapters: list, fallback: video.picture, open: unrolled) {
+                withAnimation(.easeInOut(duration: 0.22)) { unrolled.toggle() }
             }
             // The chapters unroll down from the strip, and roll back up into it.
-            Unroll(open: open) {
+            Unroll(open: unrolled) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 10) {
                         ForEach(Array(list.enumerated()), id: \.offset) { _, chapter in
-                            Button { onChapter(chapter) } label: {
+                            Button { play(chapter) } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Thumbnail(
                                         url: chapter.picture.flatMap { URL(string: $0) } ?? video.picture,
@@ -120,6 +147,8 @@ struct ChapterPeek: View {
 
     /// Videos shorter than this rarely have chapters, so their pages aren't read for them.
     private static let minSeconds: Int64 = 240
+    /// How long a card stays on screen before its chapters are looked for.
+    private static let settleMs = 600
 }
 
 /// The row the service's app puts under a video with chapters: how many there are, then their small

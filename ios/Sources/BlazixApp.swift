@@ -34,6 +34,7 @@ struct BlazixApp: App {
                 .environmentObject(prefs)
                 .environmentObject(downloads)
                 .environmentObject(sheet)
+                .environment(\.models, AppModels(sheet: sheet, playback: playback, page: page))
                 .task {
                     playback.downloads = downloads.downloads
                     playback.preferences = prefs.store
