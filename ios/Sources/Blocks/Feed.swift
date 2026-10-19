@@ -177,9 +177,11 @@ struct ShortsStrip: View {
 struct FeedShortsGrid: View {
     @Environment(\.colors) private var colors
     let videos: [VideoData]
+    /// How many show; Offline shows every downloaded one.
+    var limit = gridShorts
 
     var body: some View {
-        let shown = Array(videos.prefix(gridShorts))
+        let shown = Array(videos.prefix(limit))
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 LineIcon(.shorts, size: 20).foregroundStyle(colors.accent)
@@ -212,9 +214,10 @@ struct ShortTile: View {
     @Environment(\.open) private var open
     let video: VideoData
     var fill = false
+    @State private var menuOpen = false
 
     var body: some View {
-        Button { open(.shorts(video.id)) } label: {
+        Button { if !menuOpen { open(.shorts(video.id)) } } label: {
             Thumbnail(url: video.picture, radius: Corners.small)
                 .frame(width: fill ? nil : 140, height: fill ? nil : 140 * 16 / 9)
                 .frame(maxWidth: fill ? .infinity : nil)
@@ -232,8 +235,13 @@ struct ShortTile: View {
                     .background(LinearGradient(colors: [.clear, colors.scrim], startPoint: .top, endPoint: .bottom))
                     .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: Corners.small, bottomTrailingRadius: Corners.small))
                 }
+                // Its menu, as on every video, where a downloaded one is deleted.
+                .overlay(alignment: .topTrailing) {
+                    MenuDots(open: $menuOpen, tint: .white, area: 32, size: 18).padding(4)
+                }
         }
         .buttonStyle(PressStyle())
+        .holdsMenu(for: video, open: $menuOpen)
     }
 }
 

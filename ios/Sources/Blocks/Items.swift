@@ -135,11 +135,15 @@ struct VideoCard: View {
 struct MenuDots: View {
     @Environment(\.colors) private var colors
     @Binding var open: Bool
+    /// The dots' colour; the muted ink when nil, white over a short video's picture.
+    var tint: Color?
+    var area: CGFloat = 44
+    var size: CGFloat = 20
 
     var body: some View {
-        LineIcon(.dots, size: 20)
-            .foregroundStyle(colors.muted)
-            .frame(width: 44, height: 44)
+        LineIcon(.dots, size: size)
+            .foregroundStyle(tint ?? colors.muted)
+            .frame(width: area, height: area)
             .contentShape(Rectangle())
             .highPriorityGesture(TapGesture().onEnded { open = true })
             .accessibilityElement()

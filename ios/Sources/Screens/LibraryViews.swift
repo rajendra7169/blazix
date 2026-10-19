@@ -300,7 +300,7 @@ struct OfflineView: View {
         .confirmDialog(
             "Remove this download?",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-            message: removing.map { "\"\($0.title)\" goes from this phone. You can download it again any time." } ?? "",
+            message: removing.map { "\"\($0.title)\" goes from this device. You can download it again any time." } ?? "",
             confirm: "Remove"
         ) {
             if let item = removing { downloads.downloads.remove(id: item.id) }
@@ -343,8 +343,14 @@ struct OfflineView: View {
                     .riseIn(2)
                 } else {
                     // The same cards as Home's feed, so what is saved feels like the rest of the app; each has
-                    // its three dots, where it can be deleted.
-                    DeviceFeed(items: ready.compactMap { $0.toItem() })
+                    // its three dots, where it can be deleted. Short videos stand two in a row after them, as
+                    // Home shows them, every one of them.
+                    let saved = ready.compactMap { $0.toItem() }
+                    let shorts = saved.filter { $0.isShort }
+                    DeviceFeed(items: saved.filter { !$0.isShort })
+                    if !shorts.isEmpty {
+                        FeedShortsGrid(videos: shorts.map(VideoData.init), limit: .max)
+                    }
                 }
             }
             .padding(.horizontal, 20)
