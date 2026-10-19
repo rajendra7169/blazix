@@ -1,5 +1,6 @@
 package com.blazify.video.ui.blocks
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -157,13 +158,13 @@ fun ShortsStrip(videos: List<Item.Video>, onOpen: (Item) -> Unit, modifier: Modi
 
 /** Short videos two to a row, three rows deep, as the service's own app shows them among other videos. */
 @Composable
-fun ShortsGrid(videos: List<Item.Video>, onOpen: (Item) -> Unit, modifier: Modifier = Modifier) {
+fun ShortsGrid(videos: List<Item.Video>, onOpen: (Item) -> Unit, modifier: Modifier = Modifier, limit: Int = GRID_SHORTS) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(BlazixIcons.Shorts, null, tint = Blazix.colors.accent, modifier = Modifier.size(20.dp))
             Text("Shorts", style = Blazix.type.title)
         }
-        videos.take(GRID_SHORTS).chunked(2).forEach { pair ->
+        videos.take(limit).chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 pair.forEach { video -> ShortTile(video, { onOpen(video) }, Modifier.weight(1f), fill = true) }
                 if (pair.size == 1) Box(Modifier.weight(1f))
@@ -180,15 +181,22 @@ private const val GRID_SHORTS_MIN = 4
 @Composable
 fun ShortTile(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifier, fill: Boolean = false) {
     val press = rememberPress()
+    val menu = LocalItemMenu.current
     Thumbnail(
         video.picture,
         modifier
             .then(if (fill) Modifier.fillMaxWidth() else Modifier.width(140.dp))
             .aspectRatio(9f / 16f)
             .pressScale(press, 0.96f)
-            .clickable(interactionSource = press, indication = null, onClick = onClick),
+            .combinedClickable(interactionSource = press, indication = null, onClick = onClick, onLongClick = menu?.let { open -> { open(video) } }),
         shape = BlazixShapes.small,
     ) {
+        // Its menu, as on every video, where a downloaded one is deleted.
+        menu?.let { open ->
+            Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(32.dp).clip(BlazixShapes.pill).clickable { open(video) }, contentAlignment = Alignment.Center) {
+                Icon(BlazixIcons.Dots, "More for this video", tint = Color.White, modifier = Modifier.size(18.dp))
+            }
+        }
         Box(
             Modifier
                 .align(Alignment.BottomStart)

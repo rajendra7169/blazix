@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.ShortsGrid
 import com.blazify.video.ui.frame.rememberConnected
 import com.blazify.video.ui.blocks.offScreen
 import com.blazify.video.ui.blocks.ToggleRow
@@ -419,7 +420,11 @@ fun OfflineScreen(navigator: Navigator) {
         } else {
             // The same cards as Home's feed, so what is saved feels like the rest of the app; each has
             // its three dots, where it can be deleted.
-            feed(ready.mapNotNull { it.toItem() }, layout, navigator::open, keyPrefix = "ready:")
+            val saved = ready.mapNotNull { it.toItem() }
+            // Short videos stand two in a row, as Home shows them; the rest in Home's cards.
+            val shorts = saved.filter { it.isShort }
+            feed(saved.filterNot { it.isShort }, layout, navigator::open, keyPrefix = "ready:", withShorts = false)
+            if (shorts.isNotEmpty()) item("ready-shorts") { ShortsGrid(shorts, navigator::open, limit = Int.MAX_VALUE) }
         }
     }
     if (settings) OfflineSettingsSheet(onClose = { settings = false })
