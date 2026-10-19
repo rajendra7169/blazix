@@ -91,6 +91,8 @@ data class Appearance(
     val tabLabels: TabLabels = TabLabels.Always,
     val captionSize: CaptionSize = CaptionSize.Standard,
     val captionLook: CaptionLook = CaptionLook.Box,
+    /** The tabs taken out of the bottom bar, by name, such as "Shorts"; Home and the Library always stay. */
+    val hiddenTabs: List<String> = emptyList(),
 ) {
 
     companion object {

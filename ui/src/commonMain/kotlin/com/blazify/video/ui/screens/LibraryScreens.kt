@@ -1,9 +1,6 @@
 package com.blazify.video.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.material3.Icon
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +20,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -33,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,6 +63,7 @@ import com.blazify.video.ui.blocks.videosText
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.SavedList
 import com.blazify.video.ui.frame.Screen
+import com.blazify.video.ui.frame.Tab
 import com.blazify.video.ui.frame.localDay
 import com.blazify.video.ui.frame.rememberAccount
 import com.blazify.video.ui.frame.rememberDownloads
@@ -92,6 +93,8 @@ fun LibraryScreen(navigator: Navigator, devTools: (@Composable () -> Unit)?) {
             naming = false
         }, onDismiss = { naming = false })
     }
+    var filling by remember { mutableStateOf(false) }
+    if (filling) FillTimeSheet(onPlay = { videos -> navigator.player.playAll(videos) }, onClose = { filling = false })
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item("title") { Text("Library", style = Blazix.type.display, modifier = Modifier.padding(top = 12.dp).riseIn(0)) }
         if (library.unfinished.isNotEmpty()) {
@@ -123,6 +126,17 @@ fun LibraryScreen(navigator: Navigator, devTools: (@Composable () -> Unit)?) {
             Group(Modifier.riseIn(3)) {
                 SavedList.entries.forEach { each ->
                     PlaceRow(icon(each), each.title, countOf(library, each), { navigator.open(Screen.Saved(each)) })
+                }
+                PlaceRow(BlazixIcons.Timer, "Fill my time", "A queue that fits the minutes you have", { filling = true })
+                PlaceRow(
+                    BlazixIcons.Star,
+                    "Moments",
+                    if (library.moments.isEmpty()) "Seconds you mark in videos, with notes" else "${library.moments.size} marked",
+                    { navigator.open(Screen.Moments) },
+                )
+                // With the Offline tab taken out of the bar, downloads open from here.
+                if (Tab.Offline.name in Blazix.appearance.hiddenTabs) {
+                    PlaceRow(BlazixIcons.Offline, "Downloads", "Videos kept to watch with no connection", { navigator.open(Screen.Root(Tab.Offline)) })
                 }
             }
         }

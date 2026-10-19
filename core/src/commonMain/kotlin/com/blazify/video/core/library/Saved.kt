@@ -105,3 +105,23 @@ data class SavedPlaylist(
             SavedPlaylist(page.id, page.title, page.ownerName, page.cover.firstOrNull()?.url, page.sizeText)
     }
 }
+
+/** A second of a video the person marked, with a note of their own if they wrote one. */
+@Serializable
+data class Moment(
+    val videoId: String,
+    val title: String,
+    val channelName: String? = null,
+    val picture: String? = null,
+    /** Where in the video, in milliseconds. */
+    val atMs: Long,
+    val note: String = "",
+    /** When it was marked, in milliseconds since 1970. */
+    val at: Long = 0,
+) {
+    /** Which moment this is: its video and its second. */
+    val key: String get() = "$videoId@${atMs / 1000}"
+
+    /** A link that opens the video at this moment, to share. */
+    val link: String get() = "https://youtu.be/$videoId?t=${atMs / 1000}"
+}

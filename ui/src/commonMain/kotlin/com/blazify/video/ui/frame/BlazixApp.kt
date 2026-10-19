@@ -48,11 +48,12 @@ import com.blazify.video.ui.screens.ChannelScreen
 import com.blazify.video.ui.screens.ExploreScreen
 import com.blazify.video.ui.screens.HomeScreen
 import com.blazify.video.ui.screens.LibraryScreen
-import com.blazify.video.ui.screens.MusicMoreScreen
-import com.blazify.video.ui.screens.MusicMoodScreen
-import com.blazify.video.ui.screens.MusicPlaylistScreen
-import com.blazify.video.ui.screens.MusicArtistScreen
+import com.blazify.video.ui.screens.MomentsScreen
 import com.blazify.video.ui.screens.MusicAlbumScreen
+import com.blazify.video.ui.screens.MusicArtistScreen
+import com.blazify.video.ui.screens.MusicMoodScreen
+import com.blazify.video.ui.screens.MusicMoreScreen
+import com.blazify.video.ui.screens.MusicPlaylistScreen
 import com.blazify.video.ui.screens.MusicScreen
 import com.blazify.video.ui.screens.MyPlaylistScreen
 import com.blazify.video.ui.screens.OfflineScreen
@@ -130,6 +131,11 @@ fun BlazixApp(
                 if (!shortInWindow) {
                     // Room for the mini player bar, so it never covers the end of a list. The floating one needs none.
                     if (navigator.player.video != null && prefs.miniPlayer == MiniPlayer.Docked) Spacer(Modifier.height(MiniRoom))
+                    // A tab taken out of the bar while open gives way to Home.
+                    val hiddenTabs = Blazix.appearance.hiddenTabs
+                    LaunchedEffect(hiddenTabs) {
+                        if (navigator.tab.name in hiddenTabs && navigator.tab !in ALWAYS_SHOWN) navigator.select(Tab.Home)
+                    }
                     BottomBar(
                         selected = navigator.tab,
                         onSelect = navigator::select,
@@ -207,6 +213,7 @@ private fun Route(screen: Screen, navigator: Navigator, devTools: (@Composable (
         Screen.BuildingBlocks -> BuildingBlocks()
         Screen.LookAndFeel -> LookAndFeel(services.appearance, services.wallpaperAvailable, onBack = { navigator.back() })
         Screen.Music -> MusicScreen(navigator)
+        Screen.Moments -> MomentsScreen(navigator)
         is Screen.MusicAlbum -> MusicAlbumScreen(screen.id, screen.title, navigator)
         is Screen.MusicArtist -> MusicArtistScreen(screen.id, screen.name, navigator)
         is Screen.MusicPlaylist -> MusicPlaylistScreen(screen.id, screen.title, navigator)

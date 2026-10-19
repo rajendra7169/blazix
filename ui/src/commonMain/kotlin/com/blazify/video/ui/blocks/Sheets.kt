@@ -47,7 +47,7 @@ import com.blazify.video.ui.theme.BlazixShapes
 
 /** Asks for a name, such as a new playlist's. */
 @Composable
-fun NameDialog(title: String, initial: String, confirm: String, onDone: (String) -> Unit, onDismiss: () -> Unit) {
+fun NameDialog(title: String, initial: String, confirm: String, onDone: (String) -> Unit, onDismiss: () -> Unit, hint: String = "Name") {
     var text by remember { mutableStateOf(initial) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -71,7 +71,7 @@ fun NameDialog(title: String, initial: String, confirm: String, onDone: (String)
                         Modifier.fillMaxWidth().height(48.dp).clip(BlazixShapes.small).background(Blazix.colors.raised).padding(horizontal = 14.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {
-                        if (text.isEmpty()) Text("Name", style = Blazix.type.body.copy(color = Blazix.colors.faint))
+                        if (text.isEmpty()) Text(hint, style = Blazix.type.body.copy(color = Blazix.colors.faint))
                         field()
                     }
                 },

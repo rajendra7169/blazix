@@ -290,6 +290,19 @@ private fun LayoutChoices(store: AppearanceStore) {
         ChoiceCards(options, appearance.cards, { layout -> store.update { it.copy(cards = layout) } })
         Heading("Names in the bottom bar")
         ChoiceCards(labels, appearance.tabLabels, { shown -> store.update { it.copy(tabLabels = shown) } })
+        Heading("Tabs in the bottom bar")
+        Text("Home and the Library always stay.", style = Blazix.type.caption)
+        Column(Modifier.fillMaxWidth().clip(BlazixShapes.card).background(Blazix.colors.surface)) {
+            listOf(
+                Triple(Tab.Shorts, "Shorts", "Short videos in a feed of their own; they still show in Home"),
+                Triple(Tab.Explore, "Explore", "Topics, music and what you may like"),
+                Triple(Tab.Offline, "Offline", "Your downloads; they also open from the Library"),
+            ).forEach { (tab, title, help) ->
+                ToggleRow(title, help, tab.name !in appearance.hiddenTabs, { shown ->
+                    store.update { it.copy(hiddenTabs = if (shown) it.hiddenTabs - tab.name else (it.hiddenTabs + tab.name).distinct()) }
+                })
+            }
+        }
     }
 }
 

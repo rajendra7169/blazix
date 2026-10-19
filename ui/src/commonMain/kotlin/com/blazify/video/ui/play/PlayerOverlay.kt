@@ -45,7 +45,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -55,6 +54,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -64,14 +64,15 @@ import com.blazify.video.core.browse.CaptionLine
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.Segment
 import com.blazify.video.core.browse.SkipKind
-import com.blazify.video.core.video.Storyboard
-import com.blazify.video.core.music.isSong
 import com.blazify.video.core.library.SavedVideo
+import com.blazify.video.core.music.isSong
 import com.blazify.video.core.settings.MiniPlayer
+import com.blazify.video.core.video.Storyboard
 import com.blazify.video.ui.blocks.IconButton
 import com.blazify.video.ui.blocks.offScreen
 import com.blazify.video.ui.frame.LocalEntry
 import com.blazify.video.ui.frame.Navigator
+import com.blazify.video.ui.frame.rememberLibrary
 import com.blazify.video.ui.frame.rememberPreferences
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
@@ -232,6 +233,8 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         }
     }
     val loopPart = sheet.loopFromMs?.let { from -> Segment(from, sheet.loopToMs ?: from, LOOP_PART) }
+    // The moments marked in this video, as small dots over the seek bar.
+    val moments = rememberLibrary().momentsOf(id).map { Segment(it.atMs, it.atMs, MOMENT_PART) }
 
     // Captions, read once per video while they are on.
     val language = sheet.captionLanguage ?: prefs.captionLanguage ?: Locale.current.language
@@ -274,7 +277,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         Stage(navigator, bottomInset, mine, prefs.miniPlayer == MiniPlayer.Floating, pictureInPicture, modifier, onMore = { settings = true }) { videoModifier, bare, fill ->
             PlayerBox(
                 mine, playback, videoModifier, actions,
-                fullscreen = sheet.fullscreen, segments = segments + listOfNotNull(loopPart), seekSeconds = prefs.seekSeconds, caption = caption,
+                fullscreen = sheet.fullscreen, segments = segments + listOfNotNull(loopPart) + moments, seekSeconds = prefs.seekSeconds, caption = caption,
                 chapters = sheet.chapters, upNext = upNext, replays = sheet.replays, mostReplayedMs = sheet.mostReplayedMs,
                 bare = bare, fill = fill, holdSpeed = prefs.holdSpeed, storyboard = storyboard,
             )
