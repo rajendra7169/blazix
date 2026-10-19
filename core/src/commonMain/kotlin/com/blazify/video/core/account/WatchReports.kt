@@ -79,6 +79,7 @@ class WatchReports internal constructor(
 
     /** Finds where the service wants this viewing reported, then reports its start. */
     private suspend fun start(session: Session) {
+        Diagnostics.info("account", "${session.id}: finding where to report watching")
         val answer = api.call("player") {
             put("videoId", session.id)
             put("contentCheckOk", true)
@@ -124,7 +125,11 @@ class WatchReports internal constructor(
                 header(HttpHeaders.Referrer, "${PlayerService.ORIGIN}/watch?v=${session.id}")
                 authorization(signedIn, PlayerService.ORIGIN, now() / 1000)?.let { header(HttpHeaders.Authorization, it) }
             }
-            if (!answer.status.isSuccess()) Diagnostics.warn("account", "${session.id}: watching wasn't recorded (${answer.status.value})")
+            if (!answer.status.isSuccess()) {
+                Diagnostics.warn("account", "${session.id}: watching wasn't recorded (${answer.status.value})")
+            } else {
+                Diagnostics.info("account", "${session.id}: told the account ${if ("watchtime" in base) "where it is" else "it started"} (${answer.status.value})")
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

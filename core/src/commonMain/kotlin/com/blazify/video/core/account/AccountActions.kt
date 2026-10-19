@@ -155,9 +155,12 @@ private val WATCHED_SHAPES = listOf("videoRenderer", "lockupViewModel", "compact
  * the names of the parts it was made of (never their words), so a new layout can be read.
  */
 private fun noteHistory(answer: JsonElement) {
-    val videos = collectItems(answer).items.count { it is Item.Video }
-    if (videos > 0) {
-        Diagnostics.info("account", "history page: $videos videos, ${readWatchedPercent(answer).size} with how far they were watched")
+    val found = collectItems(answer).items.filterIsInstance<Item.Video>()
+    if (found.isNotEmpty()) {
+        val watched = readWatchedPercent(answer)
+        // The newest few, by id, with how far in each is, to tell whether a viewing elsewhere came through.
+        val newest = found.take(NEWEST_NOTED).joinToString(", ") { video -> "${video.id.value} ${watched[video.id.value]?.let { "$it%" } ?: "-"} of ${video.lengthSeconds ?: "?"} s" }
+        Diagnostics.info("account", "history page: ${found.size} videos, ${watched.size} with how far they were watched; newest: $newest")
         return
     }
     val parts = LinkedHashSet<String>()
@@ -176,5 +179,6 @@ private fun noteHistory(answer: JsonElement) {
     Diagnostics.warn("account", "history page held no videos; its parts: ${parts.joinToString(", ")}")
 }
 
+private const val NEWEST_NOTED = 3
 private const val PART_DEPTH = 40
 private const val PART_COUNT = 60

@@ -161,6 +161,24 @@ fun ExploreScreen(navigator: Navigator) {
         if (services.preferences.current.keepsSearches) services.library.searched(trimmed)
     }
 
+    // The way out of searching, as in the service's app: while typing, the keyboard goes, and with
+    // nothing searched yet the screen before comes back; on results, back to Explore.
+    fun leave() {
+        when {
+            typing -> {
+                keyboard?.hide()
+                focus.clearFocus()
+                typing = false
+                if (query == null && text.isBlank()) navigator.back()
+            }
+            query != null -> {
+                query = null
+                text = ""
+            }
+            else -> navigator.back()
+        }
+    }
+    val searching = typing || query != null
     Column(Modifier.fillMaxSize()) {
         SearchField(
             text,
@@ -174,6 +192,7 @@ fun ExploreScreen(navigator: Navigator) {
             Modifier.padding(20.dp, 12.dp, 20.dp, 8.dp),
             onHeard = ::search,
             focus = field,
+            onBack = if (searching) ::leave else null,
         )
         val shown = query
         when {
@@ -194,6 +213,7 @@ private fun SearchField(
     modifier: Modifier = Modifier,
     onHeard: (String) -> Unit = {},
     focus: FocusRequester = remember { FocusRequester() },
+    onBack: (() -> Unit)? = null,
 ) {
     val colors = Blazix.colors
     val services = services
@@ -202,7 +222,13 @@ private fun SearchField(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(BlazixIcons.Search, null, tint = colors.muted, modifier = Modifier.size(20.dp))
+        if (onBack != null) {
+            Box(Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+                Icon(BlazixIcons.Back, "Back", tint = colors.text, modifier = Modifier.size(22.dp))
+            }
+        } else {
+            Icon(BlazixIcons.Search, null, tint = colors.muted, modifier = Modifier.size(20.dp))
+        }
         Box(Modifier.weight(1f)) {
             if (text.isEmpty()) Text("Search videos, channels, playlists", style = Blazix.type.body.copy(color = colors.faint))
             BasicTextField(

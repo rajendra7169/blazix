@@ -1,5 +1,17 @@
 package com.blazify.video.ui.screens
 
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import com.blazify.video.ui.blocks.FetchPicturesAhead
 import androidx.compose.foundation.clickable
 import kotlinx.coroutines.delay
@@ -181,30 +193,30 @@ fun HomeScreen(navigator: Navigator) {
             navigator.open(video)
         }
     }
+    // The header and the chips float over the feed, as in the service's app: scrolling down slides them
+    // away with the feed, any scroll up brings them straight back, and at the very top they always show.
+    val density = LocalDensity.current
+    var topHeight by remember { mutableIntStateOf(0) }
+    var topShift by remember { mutableFloatStateOf(0f) }
+    val quickReturn = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                topShift = (topShift + available.y).coerceIn(-topHeight.toFloat(), 0f)
+                return Offset.Zero
+            }
+        }
+    }
+    val atTop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 } }
+    LaunchedEffect(atTop) { if (atTop) topShift = 0f }
     CompositionLocalProvider(LocalChapterPeek provides peek) {
+    // Clipped, so the header sliding away goes under the status bar instead of over it.
+    Box(Modifier.fillMaxSize().clipToBounds().nestedScroll(quickReturn)) {
         LazyColumn(
             Modifier.fillMaxSize(),
             state = list,
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(start = 20.dp, top = with(density) { topHeight.toDp() } + 8.dp, end = 20.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            item("header") {
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp).riseIn(0), verticalAlignment = Alignment.CenterVertically) {
-                    Wordmark()
-                    // While incognito, Home says so, so it is never left on by mistake.
-                    if (rememberPreferences().incognito) {
-                        Text(
-                            "Incognito",
-                            style = Blazix.type.label.copy(color = Blazix.colors.accent),
-                            modifier = Modifier.padding(start = 10.dp).clip(BlazixShapes.pill).background(Blazix.colors.accent.copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    // Search lives in Explore; with Explore out of the bar, it opens here instead.
-                    IconButton(BlazixIcons.Search, "Search", { navigator.openSearch(Tab.Explore.name in hiddenTabs) })
-                    AvatarButton { navigator.open(Screen.Account) }
-                }
-            }
             if (backOnline && online) {
                 item("back-online") {
                     Row(
@@ -244,23 +256,6 @@ fun HomeScreen(navigator: Navigator) {
                 }
                 return@LazyColumn
             }
-            item("chips") {
-                LazyRow(Modifier.riseIn(1), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        Chip("All", topic == null && !subscriptions, {
-                            if (topic == null && !subscriptions) {
-                                if (own) round++ else shelves.retry()
-                            }
-                            topic = null
-                            subscriptions = false
-                        })
-                    }
-                    if (signedIn || followed.isNotEmpty()) {
-                        item { Chip("Subscriptions", subscriptions && topic == null, { topic = null; subscriptions = true }) }
-                    }
-                    items(Topic.entries) { each -> Chip(each.title, topic == each, { topic = each; subscriptions = false }) }
-                }
-            }
             if (topic == null && !subscriptions && prefs.homeContinueWatching && library.unfinished.isNotEmpty()) {
                 item("continue") {
                     ContinueRail(library.unfinished.take(12), { saved -> saved.toItem()?.let(navigator::open) }, Modifier.riseIn(2))
@@ -298,6 +293,48 @@ fun HomeScreen(navigator: Navigator) {
                 }
             }
         }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .onSizeChanged { topHeight = it.height }
+                .graphicsLayer { translationY = topShift }
+                .background(Blazix.colors.ground)
+                .padding(horizontal = 20.dp),
+        ) {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp).riseIn(0), verticalAlignment = Alignment.CenterVertically) {
+                Wordmark()
+                // While incognito, Home says so, so it is never left on by mistake.
+                if (rememberPreferences().incognito) {
+                    Text(
+                        "Incognito",
+                        style = Blazix.type.label.copy(color = Blazix.colors.accent),
+                        modifier = Modifier.padding(start = 10.dp).clip(BlazixShapes.pill).background(Blazix.colors.accent.copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                // Search lives in Explore; with Explore out of the bar, it opens here instead.
+                IconButton(BlazixIcons.Search, "Search", { navigator.openSearch(Tab.Explore.name in hiddenTabs) })
+                AvatarButton { navigator.open(Screen.Account) }
+            }
+            if (online && !unreachable) {
+                LazyRow(Modifier.padding(top = 12.dp, bottom = 10.dp).riseIn(1), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        Chip("All", topic == null && !subscriptions, {
+                            if (topic == null && !subscriptions) {
+                                if (own) round++ else shelves.retry()
+                            }
+                            topic = null
+                            subscriptions = false
+                        })
+                    }
+                    if (signedIn || followed.isNotEmpty()) {
+                        item { Chip("Subscriptions", subscriptions && topic == null, { topic = null; subscriptions = true }) }
+                    }
+                    items(Topic.entries) { each -> Chip(each.title, topic == each, { topic = each; subscriptions = false }) }
+                }
+            }
+        }
+    }
     }
     }
     }
