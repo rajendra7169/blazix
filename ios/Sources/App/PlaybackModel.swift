@@ -1147,6 +1147,8 @@ struct VideoSurface: UIViewRepresentable {
     func makeUIView(context: Context) -> PictureView {
         let view = PictureView()
         view.backgroundColor = .clear
+        // The picture takes no touches of its own, so every tap and swipe on it reaches the player's gestures.
+        view.isUserInteractionEnabled = false
         update(view)
         return view
     }

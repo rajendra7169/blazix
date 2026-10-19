@@ -579,6 +579,11 @@ struct PlayerBox: View {
     @State private var jump: (seconds: Int, count: Int) = (0, 0)
     /// While a finger holds the picture it plays at twice the speed; this is the speed to go back to.
     @State private var hurried: Float?
+    /// A hold just ended, so the lifting finger isn't taken for a tap.
+    @State private var heldJustNow = false
+    /// When the last tap landed, and the single tap waiting to see whether a second one follows.
+    @State private var lastTap: Date?
+    @State private var singleTap: Task<Void, Never>?
     /// In full screen, two fingers spread fill the screen with the picture, cropping its edges; pinched, it fits again.
     @State private var zoomed = false
     /// True while two fingers pinch the picture, so the pinch isn't also taken for a swipe or a hold.
@@ -691,40 +696,23 @@ struct PlayerBox: View {
         })
         .simultaneousGesture(fullscreen && !bare ? pinch : nil)
         .simultaneousGesture(fullscreen && !bare ? adjusting : nil)
-        // Holding the picture plays at twice the speed until it is let go.
-        .simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.45)
-                .sequenced(before: DragGesture(minimumDistance: 0))
-                .onChanged { value in
-                    guard case .second(true, _) = value, hurried == nil, mine, !playback.live, !pinching else { return }
-                    hurried = playback.speed
-                    playback.setSpeed(prefs.current.holdSpeed)
-                    withAnimation(.easeOut(duration: 0.2)) { controls = false }
-                }
-                .onEnded { _ in
-                    guard let before = hurried else { return }
-                    playback.setSpeed(before)
-                    hurried = nil
-                },
-            including: bare ? .subviews : .all
-        )
-        .gesture(
-            SpatialTapGesture(count: 2)
-                .onEnded { tap in skip(tap.location.x < width / 2 ? -seekSeconds : seekSeconds) }
-                // A tap closes an open panel first, then shows or hides the controls.
-                .exclusively(before: TapGesture().onEnded {
-                    withAnimation(.easeOut(duration: 0.2)) {
-                        if showMore {
-                            showMore = false
-                        } else if showChapters {
-                            showChapters = false
-                        } else {
-                            controls.toggle()
-                        }
-                    }
-                }),
-            including: bare ? .subviews : .all
-        )
+        // Holding the picture plays at twice the speed until it is let go. On the iPhone's newer systems a
+        // drag that starts at once, as a hold followed by a drag, takes every tap from the picture, so the
+        // hold is read on its own and only its letting go ends it.
+        .onLongPressGesture(minimumDuration: 0.45, maximumDistance: 10, perform: {
+            guard !bare, hurried == nil, playback.id == id, !playback.live, !pinching else { return }
+            hurried = playback.speed
+            playback.setSpeed(prefs.current.holdSpeed)
+            withAnimation(.easeOut(duration: 0.2)) { controls = false }
+        }, onPressingChanged: { pressing in
+            guard !pressing, let before = hurried else { return }
+            playback.setSpeed(before)
+            hurried = nil
+            heldJustNow = true
+        })
+        // One plain tap gesture, the kind every system answers: two taps close together jump back or on,
+        // one shows or hides the controls a moment later, once it is clear no second tap is coming.
+        .gesture(SpatialTapGesture().onEnded { tap in tapped(at: tap.location.x) }, including: bare ? .subviews : .all)
         .task(id: "\(controls)|\(playback.playing)") {
             guard controls && playback.playing else { return }
             try? await Task.sleep(for: .seconds(3))
@@ -843,6 +831,42 @@ struct PlayerBox: View {
     private static let edge: CGFloat = 0.2
     /// How far a finger must travel up or down the middle of the full-screen picture to count as a swipe.
     private static let swipeDistance: CGFloat = 64
+
+    /// A tap on the picture: the second of two quick taps jumps back or on, by the side it lands on; a
+    /// single one closes an open panel first, then shows or hides the controls.
+    private func tapped(at x: CGFloat) {
+        // The finger lifting after a hold isn't a tap.
+        if heldJustNow {
+            heldJustNow = false
+            return
+        }
+        if let last = lastTap, Date().timeIntervalSince(last) < Self.doubleTapGap {
+            singleTap?.cancel()
+            singleTap = nil
+            lastTap = Date()
+            skip(x < width / 2 ? -seekSeconds : seekSeconds)
+            return
+        }
+        lastTap = Date()
+        singleTap?.cancel()
+        singleTap = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(Self.doubleTapGap))
+            guard !Task.isCancelled else { return }
+            lastTap = nil
+            withAnimation(.easeOut(duration: 0.2)) {
+                if showMore {
+                    showMore = false
+                } else if showChapters {
+                    showChapters = false
+                } else {
+                    controls.toggle()
+                }
+            }
+        }
+    }
+
+    /// How close together two taps are to count as a double tap.
+    private static let doubleTapGap: Double = 0.28
 
     private func skip(_ seconds: Int) {
         guard playback.id == id, playback.duration > 0 else { return }
