@@ -170,6 +170,8 @@ struct ShortsView: View {
     /// How far into each short the person was when a channel or a sound was opened over them, to carry on from there.
     @State private var resumeAt: [String: Double] = [:]
     @State private var covered = false
+    /// Whether this screen is in front now, read again after every wait before it takes the player.
+    @State private var front = ScreenFront()
 
     /// Sound off, kept for the whole time the app is open.
     private static var mutedInSession = false
@@ -215,8 +217,10 @@ struct ShortsView: View {
                 VStack(spacing: 14) {
                     Text("Couldn't find short videos right now.").font(TextStyle.body).foregroundStyle(.white)
                     PrimaryButton(label: "Try again") {
+                        let visit = front.visit
                         Task {
                             await queue.start(interests: interests, library: library.state)
+                            guard stillHere(since: visit, "the retried start") else { return }
                             if current == nil { current = queue.ids.first }
                             play()
                         }
@@ -229,6 +233,7 @@ struct ShortsView: View {
             topBar
         }
         .toolbar(.hidden, for: .navigationBar)
+        .onChange(of: showing, initial: true) { _, now in front.set(tabShowing: now) }
         .task(id: showing) {
             guard showing else {
                 away = true
@@ -251,7 +256,11 @@ struct ShortsView: View {
                     queue.reset()
                 }
             }
+            // Finding the first short videos can take a while on mobile data; by then the person may be
+            // elsewhere, watching a video, so the start takes the player only if this is still in front.
+            let visit = front.visit
             await queue.start(interests: interests, library: library.state)
+            guard !Task.isCancelled, stillHere(since: visit, "the first short") else { return }
             if current == nil { current = queue.ids.first }
             play()
         }
@@ -264,6 +273,7 @@ struct ShortsView: View {
         // A channel or a sound opened over the short videos: where the short was is kept, and coming back
         // carries on from there, on the same short.
         .onDisappear {
+            front.set(onScreen: false)
             if showing, let id = playback.id, queue.ids.contains(id), playback.position > 0 {
                 resumeAt[id] = playback.position
                 covered = true
@@ -271,6 +281,7 @@ struct ShortsView: View {
             pauseMine()
         }
         .onAppear {
+            front.set(onScreen: true)
             guard covered else { return }
             covered = false
             play()
@@ -325,8 +336,21 @@ struct ShortsView: View {
     /// Start from what the person watches, likes and follows, else from short videos anyone might like.
     private var interests: [String] { ShortsQueue.interests(of: library.state) }
 
+    /// After a wait: whether what was started then may still take the player. Not when the person has left
+    /// the tab or this screen meanwhile; the start is dropped, and noted for the problem report.
+    private func stillHere(since visit: Int, _ what: String) -> Bool {
+        if front.stillHere(since: visit) { return true }
+        Diagnostics.shared.warn(area: "shorts", text: "\(what) was ready after the Shorts screen had gone out of sight, so it didn't take the player")
+        return false
+    }
+
     private func play() {
-        guard showing, let current else { return }
+        guard showing, front.inFront, let current else { return }
+        // A video open in the full player keeps it: short videos never close it from under the person.
+        if sheet.video != nil && sheet.expanded {
+            Diagnostics.shared.warn(area: "shorts", text: "short \(current) didn't start: a video is open in the player")
+            return
+        }
         // Short videos take the one player, so the video in the mini player gives way.
         if sheet.video != nil { sheet.close() }
         playback.load(current, start: resumeAt.removeValue(forKey: current) ?? 0, loop: !prefs.current.shortsAutoAdvance)

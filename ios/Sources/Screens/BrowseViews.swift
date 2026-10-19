@@ -8,6 +8,7 @@ struct PlaylistView: View {
     @EnvironmentObject private var library: LibraryModel
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
+    @Environment(\.tabShowing) private var showing
     let id: String
     let title: String?
     @State private var page: Loadable<PlaylistPage> = .loading
@@ -62,8 +63,9 @@ struct PlaylistView: View {
         PagedFeed(model: videos)
             .environment(\.videoTap, { video in playing(playlist, from: video) })
             // A mix plays as soon as it opens, as in the service's app, its page staying under the player.
-            .task(id: videos.items.count) {
-                guard !started, id.hasPrefix("RD"), videos.items.contains(where: { $0 is ItemVideo }) else { return }
+            .task(id: "\(videos.items.count)|\(showing)") {
+                // Only while its tab is in front: a mix whose page came while the person went elsewhere waits for them.
+                guard !started, showing, id.hasPrefix("RD"), videos.items.contains(where: { $0 is ItemVideo }) else { return }
                 started = true
                 playing(playlist)
             }

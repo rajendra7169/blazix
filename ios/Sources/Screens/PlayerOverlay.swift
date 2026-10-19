@@ -585,6 +585,8 @@ struct PlayerOverlay: View {
                     if Task.isCancelled { return }
                 }
                 countdown = nil
+                // The video that ended is still the one in the player: closed or changed meanwhile, nothing starts.
+                guard sheet.video?.id == video.id else { return }
                 sheet.advance()
             }
         }
