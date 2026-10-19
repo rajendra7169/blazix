@@ -670,6 +670,8 @@ final class PlaybackModel: NSObject, ObservableObject {
         guard id != nil, problem == nil else { return }
         let status = player.timeControlStatus
         playing = status == .playing
+        // Started: the player keeps as much ahead as it judges best from here on.
+        if playing, let item = player.currentItem, item.preferredForwardBufferDuration != 0 { item.preferredForwardBufferDuration = 0 }
         loading = resolving || status == .waitingToPlayAtSpecifiedRate
         let now = player.currentTime().seconds
         if now.isFinite { position = now }
@@ -891,6 +893,17 @@ final class PlaybackModel: NSObject, ObservableObject {
     /// The service sends video and audio as separate files, so they are laid
     /// side by side in one composition and played as one.
     private static func item(for choice: FormatChoice, userAgent: String) async throws -> AVPlayerItem? {
+        guard let item = try await streamItem(for: choice, userAgent: userAgent) else { return nil }
+        // It starts once a couple of seconds are in, as the Android player starts after one, instead of
+        // waiting for the player's own larger margin; once playing, the player sets the margin itself.
+        item.preferredForwardBufferDuration = Self.startBufferSeconds
+        return item
+    }
+
+    /// How much is fetched ahead before a video starts.
+    private static let startBufferSeconds: TimeInterval = 2
+
+    private static func streamItem(for choice: FormatChoice, userAgent: String) async throws -> AVPlayerItem? {
         let options: [String: Any] = [AVURLAssetHTTPUserAgentKey: userAgent]
         if let separate = choice as? FormatChoiceSeparate,
            let video = url(of: separate.video.link),
