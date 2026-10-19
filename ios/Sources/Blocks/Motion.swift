@@ -51,9 +51,11 @@ private struct Animates<Value: Equatable>: ViewModifier {
 /// with full motion; otherwise they simply respond.
 struct PressStyle: ButtonStyle {
     var pressed: CGFloat = 0.96
+    /// Told as a finger comes down, before the tap is known, as a video's card starts finding its streams.
+    var onPress: (() -> Void)? = nil
 
     func makeBody(configuration: Configuration) -> some View {
-        Pressable(label: configuration.label, isPressed: configuration.isPressed, pressed: pressed)
+        Pressable(label: configuration.label, isPressed: configuration.isPressed, pressed: pressed, onPress: onPress)
     }
 }
 
@@ -63,12 +65,14 @@ private struct Pressable<Label: View>: View {
     let label: Label
     let isPressed: Bool
     let pressed: CGFloat
+    let onPress: (() -> Void)?
 
     var body: some View {
         let moves = appearance.motion == MotionLevel.full
         label
             .scaleEffect(isPressed && moves ? pressed : 1)
             .animation(moves ? Motion.quick : nil, value: isPressed)
+            .onChange(of: isPressed) { _, now in if now { onPress?() } }
     }
 }
 

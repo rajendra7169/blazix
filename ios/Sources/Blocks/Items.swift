@@ -120,6 +120,7 @@ struct PictureLabel: View {
 /// feeds; the words keep the page's margin.
 struct VideoCard: View {
     @Environment(\.colors) private var colors
+    @Environment(\.models) private var models
     @EnvironmentObject private var library: LibraryModel
     @Environment(\.preview) private var preview
     @Environment(\.chapterPeek) private var chapterPeek
@@ -173,9 +174,18 @@ struct VideoCard: View {
             }
             .multilineTextAlignment(.leading)
         }
-        .buttonStyle(PressStyle(pressed: 0.98))
+        .buttonStyle(PressStyle(pressed: 0.98, onPress: { findStreams(video, models) }))
         .holdsMenu(for: video, open: $menuOpen)
     }
+}
+
+/// As a finger comes down on a video, its streams start being found, so by the time the finger lifts and
+/// the player opens, part of the wait is over. Only finding: nothing plays or downloads. Not for short
+/// videos, which open in Shorts, or for live ones.
+@MainActor
+func findStreams(_ video: VideoData, _ models: AppModels) {
+    let plain = video.item.map { !$0.isShort && !$0.isLive } ?? (video.corner != "LIVE")
+    if plain { models.playback?.prefetch(video.id) }
 }
 
 /// The three dots that open a video's menu, as a long press does. Inside a card's button, its own
@@ -204,6 +214,7 @@ struct MenuDots: View {
 /// A video in a list: picture on the left, words on the right.
 struct VideoRow: View {
     @Environment(\.colors) private var colors
+    @Environment(\.models) private var models
     @EnvironmentObject private var library: LibraryModel
     let video: VideoData
     var action: () -> Void = {}
@@ -227,7 +238,7 @@ struct VideoRow: View {
             }
             .multilineTextAlignment(.leading)
         }
-        .buttonStyle(PressStyle(pressed: 0.98))
+        .buttonStyle(PressStyle(pressed: 0.98, onPress: { findStreams(video, models) }))
         .holdsMenu(for: video, open: $menuOpen)
     }
 }
@@ -237,6 +248,7 @@ struct VideoRow: View {
 /// video on the right, and its menu.
 struct CompactVideoRow: View {
     @Environment(\.colors) private var colors
+    @Environment(\.models) private var models
     @EnvironmentObject private var library: LibraryModel
     let video: VideoData
     var action: () -> Void = {}
@@ -262,7 +274,7 @@ struct CompactVideoRow: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(PressStyle(pressed: 0.98))
+            .buttonStyle(PressStyle(pressed: 0.98, onPress: { findStreams(video, models) }))
             IconButton(.dots, label: "More for this video", tint: colors.muted) { menuOpen = true }
         }
         .holdsMenu(for: video, open: $menuOpen)
@@ -272,6 +284,7 @@ struct CompactVideoRow: View {
 /// A video in a grid: picture on top, two lines of title under it.
 struct VideoTile: View {
     @Environment(\.colors) private var colors
+    @Environment(\.models) private var models
     @EnvironmentObject private var library: LibraryModel
     let video: VideoData
     var action: () -> Void = {}
@@ -288,7 +301,7 @@ struct VideoTile: View {
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(PressStyle(pressed: 0.97))
+        .buttonStyle(PressStyle(pressed: 0.97, onPress: { findStreams(video, models) }))
         .holdsMenu(for: video, open: $menuOpen)
     }
 }
