@@ -144,3 +144,17 @@ data class ChannelGroup(
     /** When it was made or last changed, in milliseconds since 1970. */
     val at: Long = 0,
 )
+
+/**
+ * A sound of short videos the person saved: its name and picture to list it by, the key to its page,
+ * and the short video it was found on, to find the page again should the key stop working.
+ */
+@Serializable
+data class SavedSound(
+    val key: String,
+    val title: String,
+    val artist: String? = null,
+    val picture: String? = null,
+    val fromShort: String,
+    val at: Long = 0,
+)

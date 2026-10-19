@@ -33,7 +33,11 @@ data class LibraryState(
     val moments: List<Moment> = emptyList(),
     /** Groups of the channels followed, such as News or Music, for the subscriptions feed. */
     val groups: List<ChannelGroup> = emptyList(),
+    /** Sounds of short videos the person saved, newest first. */
+    val sounds: List<SavedSound> = emptyList(),
 ) {
+    fun isSoundSaved(key: String): Boolean = sounds.any { it.key == key }
+
     /** The moments marked in the video [id], in the order they come in it. */
     fun momentsOf(id: String): List<Moment> = moments.filter { it.videoId == id }.sortedBy { it.atMs }
 
@@ -294,6 +298,8 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
     fun toggleSubscription(channel: SavedChannel) =
         change { it.copy(subscriptions = toggled(it.subscriptions, channel.copy(at = now())) { saved -> saved.id }) }
 
+    fun toggleSound(sound: SavedSound) = change { it.copy(sounds = toggled(it.sounds, sound.copy(at = now())) { saved -> saved.key }) }
+
     fun togglePlaylist(playlist: SavedPlaylist) =
         change { it.copy(playlists = toggled(it.playlists, playlist.copy(at = now())) { saved -> saved.id }) }
 
@@ -340,6 +346,7 @@ internal fun joinedWith(mine: LibraryState, theirs: LibraryState): LibraryState 
         },
         moments = joined(mine.moments, theirs.moments, { it.key }, { it.at }),
         groups = (mine.groups + theirs.groups).groupBy { it.id }.values.map { copies -> copies.maxBy { it.at } },
+        sounds = joined(mine.sounds, theirs.sounds, { it.key }, { it.at }),
     )
 }
 
