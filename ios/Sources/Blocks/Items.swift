@@ -74,6 +74,7 @@ struct VideoCard: View {
     @Environment(\.colors) private var colors
     @EnvironmentObject private var library: LibraryModel
     @Environment(\.preview) private var preview
+    @Environment(\.chapterPeek) private var chapterPeek
     let video: VideoData
     var why: String?
     var edgeToEdge = false
@@ -81,6 +82,18 @@ struct VideoCard: View {
     @State private var menuOpen = false
 
     var body: some View {
+        // Home's chapters go under the card, with taps of their own.
+        if let peek = chapterPeek {
+            VStack(alignment: .leading, spacing: 8) {
+                card
+                peek(video)
+            }
+        } else {
+            card
+        }
+    }
+
+    private var card: some View {
         Button { if !menuOpen { action() } } label: {
             VStack(alignment: .leading, spacing: 10) {
                 Thumbnail(url: video.picture, corner: preview == video.id ? nil : video.corner, badge: video.badge,
