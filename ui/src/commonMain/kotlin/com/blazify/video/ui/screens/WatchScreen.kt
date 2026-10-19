@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import androidx.compose.ui.layout.layout
 import com.blazify.video.ui.blocks.feed
 import com.blazify.video.ui.blocks.Chip
 import androidx.compose.foundation.background
@@ -223,7 +224,7 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
     LazyColumn(
         Modifier.fillMaxSize(),
         state = list,
-        contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = PAGE_MARGIN, top = 12.dp, end = PAGE_MARGIN, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item("title") {
@@ -357,8 +358,20 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
                 }
             }
         }
-        item("next-chips") {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // The chips stay under the video as the list scrolls, as in the service's app, across the page's whole width.
+        stickyHeader("next-chips") {
+            LazyRow(
+                Modifier
+                    .layout { measurable, constraints ->
+                        val margin = PAGE_MARGIN.roundToPx()
+                        val wide = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + margin * 2, maxWidth = constraints.maxWidth + margin * 2))
+                        layout(constraints.maxWidth, wide.height) { wide.place(-margin, 0) }
+                    }
+                    .background(Blazix.colors.ground)
+                    .padding(vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = PAGE_MARGIN),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 items(chips, key = { it.name }) { each ->
                     Chip(each.label(loaded?.channel?.name), each == chip, { chip = each })
                 }
@@ -486,13 +499,35 @@ private fun CommentsTeaser(list: CommentList, onOpen: () -> Unit) {
 private fun ChaptersRow(chapters: List<Chapter>, from: String?, onPick: (Chapter) -> Unit) {
     val state by services.playback.state.collectAsState()
     val current = chapters.lastOrNull { it.startMs <= state.positionMs }
+    var open by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Chapters", style = Blazix.type.title)
-            // Chapters people wrote out say where they came from.
-            from?.let { Text(it, style = Blazix.type.caption) }
+        // One small row, as the service's app has it: the chapter playing now, which opens into all of them.
+        val shown = current ?: chapters.first()
+        Row(
+            Modifier.fillMaxWidth().clip(BlazixShapes.small).background(Blazix.colors.surface).clickable { open = !open }.padding(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (shown.picture != null) {
+                Thumbnail(shown.picture, Modifier.width(72.dp).aspectRatio(16f / 9f), shape = BlazixShapes.small)
+            } else {
+                Box(Modifier.width(72.dp).aspectRatio(16f / 9f).clip(BlazixShapes.small).background(Blazix.colors.raised), contentAlignment = Alignment.Center) {
+                    Text(durationText(shown.startMs / 1000), style = Blazix.type.label.copy(color = Blazix.colors.accent))
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(shown.title, style = Blazix.type.label.copy(color = Blazix.colors.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Chapters people wrote out say where they came from.
+                Text(
+                    listOfNotNull("Chapter ${chapters.indexOf(shown) + 1} of ${chapters.size}", from).joinToString(" · "),
+                    style = Blazix.type.caption,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(BlazixIcons.Down, if (open) "Hide chapters" else "Show chapters", tint = Blazix.colors.muted, modifier = Modifier.size(20.dp).rotate(if (open) 180f else 0f))
         }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (open) LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(chapters, key = { it.startMs }) { chapter ->
                 val now = chapter == current
                 Column(
@@ -565,3 +600,6 @@ private fun isRecent(published: String): Boolean {
     val text = published.lowercase()
     return listOf("second", "minute", "hour", "day", "week").any { it in text } && "month" !in text && "year" !in text
 }
+
+/** The video page's side margin. */
+private val PAGE_MARGIN = 16.dp
