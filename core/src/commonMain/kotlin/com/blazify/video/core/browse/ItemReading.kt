@@ -167,7 +167,9 @@ private fun readShort(node: JsonObject): Item.Video? {
     val overlay = node.obj("overlayMetadata")
     return Item.Video(
         id = id,
-        title = overlay.obj("primaryText").text().orEmpty(),
+        // The slim tiles of a sound's page carry no title of their own, only the words read aloud for it.
+        title = overlay.obj("primaryText").text()
+            ?: node.str("accessibilityText")?.replace(SPOKEN_TAIL, "").orEmpty(),
         channelName = null,
         channelId = null,
         lengthSeconds = null,
@@ -179,6 +181,9 @@ private fun readShort(node: JsonObject): Item.Video? {
         badges = emptyList(),
     )
 }
+
+/** The end of a short's spoken words after its title: ", 6.5 million views - play Short". */
+private val SPOKEN_TAIL = Regex(""",[^,]*\bviews?\b[^,]*$""")
 
 private val VIEWS = Regex("""\b(views?|watching)\b""", RegexOption.IGNORE_CASE)
 

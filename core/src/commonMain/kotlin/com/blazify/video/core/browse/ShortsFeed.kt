@@ -1,5 +1,6 @@
 package com.blazify.video.core.browse
 
+import com.blazify.video.core.net.Recent
 import com.blazify.video.core.net.arr
 import com.blazify.video.core.net.obj
 import com.blazify.video.core.net.str
@@ -9,6 +10,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -19,7 +21,24 @@ data class ShortsPage(val ids: List<String>, val next: String?, val adverts: Int
  * The endless feed of short videos. The service builds it from one short
  * video to start at, then keeps handing out more after it.
  */
-class ShortsFeed(private val api: WebApi, private val search: Search) {
+class ShortsFeed(private val api: WebApi, private val search: Search, now: () -> Long = { 0 }) {
+
+    private val details = Recent<String, ShortDetails>(DETAILS_KEPT, KEEP_MS, now)
+
+    /** Who made the short video [id], its title and its sound, as the service shows them over it. */
+    suspend fun details(id: String): ShortDetails? = details.get(id) {
+        api.call("reel/reel_item_watch") {
+            putJsonObject("playerRequest") { put("videoId", id) }
+            put("params", ITEM_PARAMS)
+            put("disablePlayerResponse", true)
+        }?.let(::readShortDetails)
+    }
+
+    /** The page of a sound, from [ShortSound.pageKey]. */
+    suspend fun sound(key: String): SoundPage? = api.call("browse") { put("continuation", key) }?.let(::readSoundPage)
+
+    /** More short videos made with a sound, after its page's [Page.next] key [next]. */
+    suspend fun moreWithSound(next: String): Page? = api.call("browse") { put("continuation", next) }?.let(::collectItems)
 
     /** Short videos to show after [seed], the id of a short video. */
     suspend fun after(seed: String): ShortsPage? =
@@ -36,6 +55,11 @@ class ShortsFeed(private val api: WebApi, private val search: Search) {
             .filter { it.isShort }
             .map { it.id.value }
 }
+
+/** What the service's own page sends with a short video's details. */
+private const val ITEM_PARAMS = "CAUwAg%3D%3D"
+private const val DETAILS_KEPT = 40
+private const val KEEP_MS = 30 * 60_000L
 
 /**
  * What the service's own page sends to start a feed: a small message holding

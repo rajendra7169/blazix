@@ -72,7 +72,7 @@ class Engine internal constructor(private val http: Http, private val account: A
     val playlists = Playlists(web, ::nowMillis)
     val captions = CaptionService(http, players, scripts, visitor)
     val topics = Topics(web, ::nowMillis)
-    val shorts = ShortsFeed(web, search)
+    val shorts = ShortsFeed(web, search, ::nowMillis)
     val suggestions = Suggestions(http, country = feedCountry)
     val home = HomeFeed(videos, playlists, topics, web, signedIn = { account?.current != null })
 
