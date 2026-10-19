@@ -50,6 +50,13 @@ class DiagnosticsTest {
     }
 
     @Test
+    fun aLookupWithNothingForAVideoIsNoFailure() {
+        Diagnostics.request("sponsor.ajay.app/api/skipSegments", 404, 200)
+        assertEquals(emptyList(), Diagnostics.entries.value)
+        assertTrue("1 requests to the service, 0 failed, 0 slow" in Diagnostics.report(emptyMap()))
+    }
+
+    @Test
     fun aNoteStaysOnOneLineAndShort() {
         Diagnostics.warn("comments", "first line\nsecond line " + "x".repeat(2000))
         val text = Diagnostics.entries.value.single().text

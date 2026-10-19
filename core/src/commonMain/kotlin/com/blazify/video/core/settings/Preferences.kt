@@ -114,6 +114,8 @@ data class Preferences(
      */
     @SerialName("continueOnHome")
     val homeContinueWatching: Boolean = false,
+    /** Offline shows its videos in a list, small pictures beside their words, instead of Home's cards. */
+    val offlineList: Boolean = false,
 ) {
     /** Whether what is watched, and where it was left, is kept now. */
     val keepsHistory: Boolean get() = !pauseHistory && !incognito

@@ -136,7 +136,9 @@ object Diagnostics {
 
     /** Counts a request to the service, noting it when it failed or was slow. */
     internal fun request(where: String, status: Int?, ms: Long, problem: String? = null) {
-        val failed = problem != null || (status != null && status >= 400)
+        // The lookups that answer 404 for "nothing here", such as a video with no sponsor parts, haven't failed.
+        val nothingThere = status == 404 && NOTHING_THERE.any { where.startsWith(it) }
+        val failed = !nothingThere && (problem != null || (status != null && status >= 400))
         val slow = ms >= SLOW_MS
         requests.update { (all, bad, late) -> Triple(all + 1, bad + if (failed) 1 else 0, late + if (slow) 1 else 0) }
         when {
@@ -215,6 +217,9 @@ object Diagnostics {
 
     /** A time as "2026-10-19 19:41:05", in UTC, the same on every device. */
     private fun clock(ms: Long): String = kotlin.time.Instant.fromEpochMilliseconds(ms).toString().substringBefore('.').replace('T', ' ') + " UTC"
+
+    /** Services that answer 404 when they simply have nothing for a video. */
+    private val NOTHING_THERE = listOf("sponsor.ajay.app", "lrclib.net", "returnyoutubedislikeapi.com")
 
     private const val FILE_NAME = "diagnostics.log"
     private const val KEPT = 800
