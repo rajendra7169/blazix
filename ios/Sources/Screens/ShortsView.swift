@@ -182,7 +182,7 @@ struct ShortsView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Color.black
+            Color.black.ignoresSafeArea(edges: .top)
             if !queue.ids.isEmpty {
                 ScrollView(.vertical) {
                     LazyVStack(spacing: 0) {
@@ -196,6 +196,10 @@ struct ShortsView: View {
                 .scrollTargetBehavior(.paging)
                 .scrollPosition(id: $current)
                 .scrollIndicators(.hidden)
+                // One short fills the screen, up under the status bar, as in the service's app. Left inside the
+                // safe area, the list's top inset shifted every page down by the status bar's height, so the end of
+                // the short before showed above, and no short lined up to count as the current one.
+                .ignoresSafeArea(edges: .top)
             } else if queue.failed && offline {
                 VStack(spacing: 10) {
                     LineIcon(.offline, size: 32).foregroundStyle(colors.accent)
