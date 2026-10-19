@@ -33,12 +33,19 @@ class Topics(private val api: WebApi, private val now: () -> Long = { 0 }) {
     /** The shelves on [topic]'s page, or null when the service gave no answer. */
     suspend fun get(topic: Topic): List<Shelf>? {
         lock.withLock { kept[topic]?.takeIf { now() - it.first < KEEP_MS }?.let { return it.second } }
-        val shelves = api.call("browse") { put("browseId", topic.browseId) }?.let { answer ->
-            readShelves(selectedTab(answer) ?: answer.obj("contents"))
-        } ?: return null
-        lock.withLock { kept[topic] = now() to shelves }
+        // Signed in, the service may lay the page out in a way with no shelves to read; the page is
+        // public, so it is asked for again as anyone would see it.
+        val first = read(topic, anonymous = false)
+        val shelves = (if (first.isNullOrEmpty() && api.signedIn) read(topic, anonymous = true) else first) ?: return null
+        // An empty page isn't kept, so the next look asks again instead of showing nothing for minutes.
+        if (shelves.isNotEmpty()) lock.withLock { kept[topic] = now() to shelves }
         return shelves
     }
+
+    private suspend fun read(topic: Topic, anonymous: Boolean): List<Shelf>? =
+        api.call("browse", anonymous) { put("browseId", topic.browseId) }?.let { answer ->
+            readShelves(selectedTab(answer) ?: answer.obj("contents"))
+        }
 
     private companion object {
         const val KEEP_MS = 10 * 60 * 1000L

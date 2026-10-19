@@ -38,8 +38,14 @@ class WebApi(
     private val cookies: () -> String? = { null },
 ) {
 
-    /** The answer of [endpoint], such as `search`, or null when there was no usable answer. */
-    internal suspend fun call(endpoint: String, fields: JsonObjectBuilder.() -> Unit): JsonObject? {
+    /** Whether the person's sign-in goes with the requests. */
+    internal val signedIn: Boolean get() = cookies() != null
+
+    /**
+     * The answer of [endpoint], such as `search`, or null when there was no usable answer. [anonymous]
+     * leaves the person's sign-in out, for public pages whose signed-in answer has nothing to read.
+     */
+    internal suspend fun call(endpoint: String, anonymous: Boolean = false, fields: JsonObjectBuilder.() -> Unit): JsonObject? {
         val visitorId = visitor.id()
         val door = ClientProfiles.web
         val body = buildJsonObject {
@@ -62,7 +68,7 @@ class WebApi(
                 header("X-YouTube-Client-Name", door.clientNameId.toString())
                 header("X-YouTube-Client-Version", door.clientVersion)
                 visitorId?.let { header("X-Goog-Visitor-Id", it) }
-                cookies()?.let { signedIn ->
+                cookies()?.takeIf { !anonymous }?.let { signedIn ->
                     header(HttpHeaders.Cookie, signedIn)
                     authorization(signedIn, PlayerService.ORIGIN, nowSeconds())?.let { header(HttpHeaders.Authorization, it) }
                     header("X-Origin", PlayerService.ORIGIN)
