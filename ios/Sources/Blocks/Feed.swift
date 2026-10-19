@@ -10,7 +10,8 @@ enum FeedRow: Identifiable {
     case channel(ItemChannel)
     case playlist(ItemPlaylist)
     case two([VideoData])
-    case shorts([VideoData])
+    /// Short videos side by side: a strip to swipe through, or, with `grid`, two to a row, three rows deep.
+    case shorts([VideoData], grid: Bool)
 
     var id: String {
         switch self {
@@ -18,7 +19,7 @@ enum FeedRow: Identifiable {
         case .channel(let channel): "c:\(channel.id)"
         case .playlist(let playlist): "p:\(playlist.id)"
         case .two(let videos): "two:\(videos.first?.id ?? "")"
-        case .shorts(let videos): "shorts:\(videos.first?.id ?? "")"
+        case .shorts(let videos, _): "shorts:\(videos.first?.id ?? "")"
         }
     }
 }
@@ -34,7 +35,11 @@ func feedRows(_ items: [any Item], layout: CardLayout) -> [FeedRow] {
         grid = []
     }
     func endShorts() {
-        if !shorts.isEmpty { rows.append(.shorts(shorts)) }
+        // Shelves of short videos take turns between a grid, as in the service's own app, and a strip,
+        // chosen by the first video so a shelf keeps its look while the feed scrolls.
+        if let first = shorts.first {
+            rows.append(.shorts(shorts, grid: shorts.count >= gridShortsMin && first.id.utf16.reduce(0) { $0 + Int($1) } % 2 == 0))
+        }
         shorts = []
     }
 
@@ -125,8 +130,8 @@ struct FeedRowView: View {
                 }
                 if videos.count == 1 { Color.clear.frame(maxWidth: .infinity) }
             }
-        case .shorts(let videos):
-            ShortsStrip(videos: videos)
+        case .shorts(let videos, let grid):
+            if grid { FeedShortsGrid(videos: videos) } else { ShortsStrip(videos: videos) }
         }
     }
 }
@@ -153,6 +158,36 @@ struct ShortsStrip: View {
         }
     }
 }
+
+/// Short videos two to a row, three rows deep, as the service's own app shows them among other videos.
+struct FeedShortsGrid: View {
+    @Environment(\.colors) private var colors
+    let videos: [VideoData]
+
+    var body: some View {
+        let shown = Array(videos.prefix(gridShorts))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                LineIcon(.shorts, size: 20).foregroundStyle(colors.accent)
+                Text("Shorts").font(TextStyle.title).foregroundStyle(colors.text)
+            }
+            ForEach(Array(stride(from: 0, to: shown.count, by: 2)), id: \.self) { start in
+                HStack(alignment: .top, spacing: 10) {
+                    ShortTile(video: shown[start], fill: true)
+                    if start + 1 < shown.count {
+                        ShortTile(video: shown[start + 1], fill: true)
+                    } else {
+                        Color.clear.frame(maxWidth: .infinity)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// How many short videos a grid shows, and how many a shelf needs to be one.
+private let gridShorts = 6
+private let gridShortsMin = 4
 
 /// The margin at each side of a page.
 let Gutter: CGFloat = 20
