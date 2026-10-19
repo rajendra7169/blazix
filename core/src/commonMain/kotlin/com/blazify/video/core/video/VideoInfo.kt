@@ -44,9 +44,12 @@ data class Storyboard(
     /** How far apart the pictures are; 0 means spread evenly over the video. */
     val intervalMs: Long,
 ) {
+    /** How far apart two pictures are in a video [durationMs] long, in milliseconds. */
+    fun stepMs(durationMs: Long): Long = if (intervalMs > 0) intervalMs else (durationMs / count.coerceAtLeast(1)).coerceAtLeast(1)
+
     /** The picture for the moment [positionMs] of a video [durationMs] long: its sheet and its place on it. */
     fun frameAt(positionMs: Long, durationMs: Long): StoryboardFrame {
-        val step = if (intervalMs > 0) intervalMs else (durationMs / count.coerceAtLeast(1)).coerceAtLeast(1)
+        val step = stepMs(durationMs)
         val index = (positionMs / step).toInt().coerceIn(0, count - 1)
         val perSheet = (columns * rows).coerceAtLeast(1)
         val place = index % perSheet

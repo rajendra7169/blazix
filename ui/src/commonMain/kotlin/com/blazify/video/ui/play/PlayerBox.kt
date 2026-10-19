@@ -1,5 +1,7 @@
 package com.blazify.video.ui.play
 
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.foundation.gestures.detectDragGestures
 import com.blazify.video.ui.frame.LocalPictureInPicture
 import androidx.compose.ui.draw.clipToBounds
 import kotlin.math.roundToInt
@@ -578,6 +580,11 @@ fun SeekBar(
     storyboard: Storyboard? = null,
 ) {
     var dragging by remember { mutableStateOf<Float?>(null) }
+    // Slid up while dragging, the bar turns into a strip of the video's pictures, moved one picture at a
+    // time for a precise place, as in the service's app; let go, the video goes there.
+    var precise by remember { mutableStateOf(false) }
+    var lift by remember { mutableFloatStateOf(0f) }
+    var preciseMs by remember { mutableLongStateOf(0L) }
     // Over a picture the track is white; on a page, such as the music player's, it takes the text colour.
     val ink = if (onPage) Blazix.colors.text else WHITE
     val duration = state.durationMs.coerceAtLeast(1)
@@ -604,15 +611,39 @@ fun SeekBar(
             .pointerInput(duration) {
                 detectTapGestures { at -> onSeek((at.x / size.width * duration).toLong().coerceIn(0, duration)) }
             }
-            .pointerInput(duration) {
-                detectHorizontalDragGestures(
-                    onDragStart = { at -> dragging = (at.x / size.width).coerceIn(0f, 1f) },
-                    onHorizontalDrag = { change, _ -> dragging = (change.position.x / size.width).coerceIn(0f, 1f) },
+            .pointerInput(duration, storyboard) {
+                detectDragGestures(
+                    onDragStart = { at ->
+                        dragging = (at.x / size.width).coerceIn(0f, 1f)
+                        lift = 0f
+                        precise = false
+                    },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        lift += amount.y
+                        val board = storyboard
+                        if (!precise && board != null && lift < -PRECISE_LIFT.toPx()) {
+                            precise = true
+                            preciseMs = ((dragging ?: 0f) * duration).toLong()
+                        }
+                        if (precise && board != null) {
+                            // Sliding the strip left brings later pictures to the middle line, one picture per its width.
+                            val step = board.stepMs(duration)
+                            preciseMs = (preciseMs - amount.x / STRIP_FRAME_WIDTH.toPx() * step).toLong().coerceIn(0, duration)
+                            dragging = preciseMs.toFloat() / duration
+                        } else {
+                            dragging = (change.position.x / size.width).coerceIn(0f, 1f)
+                        }
+                    },
                     onDragEnd = {
                         dragging?.let { onSeek((it * duration).toLong()) }
                         dragging = null
+                        precise = false
                     },
-                    onDragCancel = { dragging = null },
+                    onDragCancel = {
+                        dragging = null
+                        precise = false
+                    },
                 )
             }
             .drawBehind {
@@ -687,9 +718,17 @@ fun SeekBar(
                 if (dot > 0f) drawCircle(accent, dot, Offset(played, size.height / 2))
             },
     )
+    if (precise && storyboard != null && state.durationMs > 0) {
+        FrameStrip(
+            storyboard,
+            duration,
+            preciseMs,
+            Modifier.align(Alignment.BottomStart).wrapContentSize(Alignment.BottomStart, unbounded = true).offset(y = -STRIP_LIFT).width(maxWidth),
+        )
+    }
     // While dragging, the picture of where the finger is rides above it, with its time.
     val held = dragging
-    if (held != null && storyboard != null && state.durationMs > 0) {
+    if (held != null && !precise && storyboard != null && state.durationMs > 0) {
         val at = (held * duration).toLong()
         val track = maxWidth - inset * 2
         val left = (inset + track * held - PREVIEW_WIDTH / 2).coerceIn(0.dp, (maxWidth - PREVIEW_WIDTH).coerceAtLeast(0.dp))
@@ -700,6 +739,50 @@ fun SeekBar(
             Modifier.align(Alignment.BottomStart).wrapContentSize(Alignment.BottomStart, unbounded = true).offset(x = left, y = -PREVIEW_LIFT),
         )
     }
+    }
+}
+
+/**
+ * The video's pictures side by side, the one at [atMs] under a line in the middle with its time over
+ * it, as the service's app shows them for a precise place.
+ */
+@Composable
+private fun FrameStrip(storyboard: Storyboard, durationMs: Long, atMs: Long, modifier: Modifier) {
+    val step = storyboard.stepMs(durationMs)
+    BoxWithConstraints(modifier.height(STRIP_FRAME_HEIGHT + 34.dp)) {
+        val middle = maxWidth / 2
+        val at = atMs.toFloat() / step
+        val first = (at - (middle / STRIP_FRAME_WIDTH) - 1).toInt().coerceAtLeast(0)
+        val last = (at + (middle / STRIP_FRAME_WIDTH) + 1).toInt().coerceAtMost(storyboard.count - 1)
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(STRIP_FRAME_HEIGHT).background(Color.Black.copy(alpha = 0.55f)))
+        for (index in first..last) {
+            val frame = storyboard.frameAt(index * step, durationMs)
+            val scale = STRIP_FRAME_WIDTH.value / frame.width
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .offset(x = middle + STRIP_FRAME_WIDTH * (index - at))
+                    .requiredSize(STRIP_FRAME_WIDTH, STRIP_FRAME_HEIGHT)
+                    .clipToBounds(),
+            ) {
+                AsyncImage(
+                    frame.url,
+                    null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier
+                        .wrapContentSize(Alignment.TopStart, unbounded = true)
+                        .offset(x = (-frame.x * scale).dp, y = (-frame.y * scale).dp)
+                        .requiredSize((frame.sheetWidth * scale).dp, (frame.sheetHeight * scale).dp),
+                )
+            }
+        }
+        // The line where the video will go, and its time.
+        Box(Modifier.align(Alignment.BottomCenter).width(2.dp).height(STRIP_FRAME_HEIGHT + 6.dp).background(WHITE))
+        Text(
+            durationText(atMs / 1000),
+            style = Blazix.type.label.copy(color = WHITE),
+            modifier = Modifier.align(Alignment.TopCenter).clip(BlazixShapes.pill).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 10.dp, vertical = 3.dp),
+        )
     }
 }
 
@@ -727,6 +810,12 @@ private fun StoryboardPreview(frame: StoryboardFrame, time: String, modifier: Mo
         )
     }
 }
+
+/** How far up the finger slides while dragging to turn the bar into the strip of pictures, and the strip's size. */
+private val PRECISE_LIFT = 40.dp
+private val STRIP_FRAME_WIDTH = 96.dp
+private val STRIP_FRAME_HEIGHT = 54.dp
+private val STRIP_LIFT = 26.dp
 
 private val PREVIEW_WIDTH = 160.dp
 private val PREVIEW_HEIGHT = 90.dp
