@@ -69,8 +69,10 @@ struct PlayerOverlay: View {
                     let found = (try? await Services.engine.captions.storyboard(id: video.id)) ?? nil
                     if !Task.isCancelled { storyboard = found }
                 }
-                .onChange(of: sheet.expanded) { _, now in
-                    withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { sheet.collapse = now ? 0 : 1 }
+                // Settles into the full page or the small player each time either is asked for, and as the
+                // player first shows, so a video opened always starts on its full page.
+                .onChange(of: sheet.settles, initial: true) { _, _ in
+                    withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { sheet.collapse = sheet.expanded ? 0 : 1 }
                 }
                 .onChange(of: playback.ended) { _, ended in if ended { atEnd(video) } else { stopCountdown() } }
                 .onChange(of: playback.position) { _, seconds in
