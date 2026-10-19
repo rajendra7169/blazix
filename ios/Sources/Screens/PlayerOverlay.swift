@@ -38,6 +38,10 @@ struct PlayerOverlay: View {
     @State private var noted: (id: String, seconds: Int64) = ("", -1)
     @State private var dragStart: CGFloat?
     @State private var pulled: CGFloat = 0
+    /// The drag under way is the seek bar's or sideways, so it doesn't pull the player.
+    @State private var dragIgnored = false
+    /// True while a pull is under way, set back by the system too when it is taken away.
+    @GestureState private var pulling = false
     @State private var toast: String?
     /// How far the floating window has been moved from where it rests.
     @State private var nudge: CGSize = .zero
@@ -159,6 +163,8 @@ struct PlayerOverlay: View {
         // Full screen reaches every edge, beside the Dynamic Island and under the home bar too, as the
         // service's app does, so the picture and its fill and zoom go edge to edge; the buttons keep clear.
         .ignoresSafeArea(edges: sheet.fullscreen ? .all : .top)
+        // A pull taken away, as by the system, leaves nothing set aside for the next one.
+        .onChange(of: pulling) { _, now in if !now { dragIgnored = false } }
         .statusBarHidden(sheet.fullscreen)
         .overlay(alignment: .bottom) {
             if let toast {
@@ -231,10 +237,11 @@ struct PlayerOverlay: View {
             .clipShape(RoundedRectangle(cornerRadius: whole ? 0 : lerp(0, floating ? 14 : 8, p), style: .continuous))
             .shadow(color: .black.opacity(floating && small ? 0.35 : 0), radius: 10, y: 4)
             .offset(x: spot.minX + shift.width, y: spot.minY + shift.height)
-            // Ahead of the picture's own taps, so a swipe on the open video is never lost: up goes full
-            // screen, down puts the player away, as on Android and in the service's app. A tap still
-            // reaches the picture, as the swipe needs the finger to move first.
-            .highPriorityGesture(drag(range: height * 0.6), including: whole || moving ? .subviews : .all)
+            // Alongside the picture's own gestures, so a swipe on the open video is never lost: up goes full
+            // screen, down puts the player away, as on Android and in the service's app. A tap still reaches
+            // the picture, as the swipe needs the finger to move first, and a drag on the seek bar scrubs:
+            // the swipe stands aside for it and for any mostly sideways movement.
+            .simultaneousGesture(drag(range: height * 0.6), including: whole || moving ? .subviews : .all)
             .gesture(floatDrag(floatRect, width: width, height: height, top: top), including: moving ? .all : .subviews)
             .simultaneousGesture(TapGesture().onEnded { sheet.expand() }, including: small ? .all : .subviews)
             // A song shows as a music player over its video, which plays on underneath for the sound,
@@ -387,13 +394,26 @@ struct PlayerOverlay: View {
     /// Follows the finger between the full page and the mini player; a swipe up on the open video goes full screen.
     private func drag(range: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 10)
+            .updating($pulling) { _, now, _ in now = true }
             .onChanged { drag in
+                if dragStart == nil {
+                    if dragIgnored { return }
+                    // A finger scrubbing the seek bar, or moving mostly sideways, isn't pulling the player.
+                    if SeekScrub.active || abs(drag.translation.width) > abs(drag.translation.height) {
+                        dragIgnored = true
+                        return
+                    }
+                }
                 let start = dragStart ?? sheet.collapse
                 if dragStart == nil { dragStart = start }
                 pulled = drag.translation.height
                 sheet.collapse = min(max(start + drag.translation.height / max(range, 1), 0), 1)
             }
             .onEnded { drag in
+                guard !dragIgnored, dragStart != nil else {
+                    dragIgnored = false
+                    return
+                }
                 let wasOpen = (dragStart ?? 1) < 0.02
                 dragStart = nil
                 let velocity = drag.predictedEndTranslation.height - drag.translation.height
