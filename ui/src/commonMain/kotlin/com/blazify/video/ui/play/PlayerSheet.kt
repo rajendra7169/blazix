@@ -161,7 +161,14 @@ class PlayerSheet {
     fun startSleep(timer: SleepTimer) {
         sleep = timer
         sleepStarts++
+        sleepEndsAtMs = timer.minutes?.let { nowMs() + it * 60_000L }
     }
+
+    /** When a timer of minutes runs out, in milliseconds since 1970; null for none. */
+    private var sleepEndsAtMs: Long? = null
+
+    /** How long the sleep timer has left, in milliseconds, while one of minutes runs. */
+    fun sleepLeftMs(): Long? = sleepEndsAtMs?.let { (it - nowMs()).coerceAtLeast(0) }
 
     /** The sleep timer has run out. */
     fun slept() {
@@ -253,3 +260,6 @@ class PlayerSheet {
 
 /** How many earlier videos Previous can go back through. */
 private const val HISTORY_KEPT = 50
+
+@OptIn(kotlin.time.ExperimentalTime::class)
+private fun nowMs(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()

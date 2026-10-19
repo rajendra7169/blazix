@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -102,9 +103,12 @@ import com.blazify.video.ui.frame.rememberLibrary
 import com.blazify.video.ui.frame.rememberPreferences
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
+import com.blazify.video.ui.resources.Res
+import com.blazify.video.ui.resources.blazify_logo
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.painterResource
 
 /**
  * Explore: one search field at the top. Before searching it shows the topic
@@ -529,8 +533,9 @@ private fun MusicDoor(modifier: Modifier = Modifier, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.size(48.dp).clip(CircleShape).background(colors.onAccent.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-            Icon(BlazixIcons.Music, null, tint = colors.onAccent, modifier = Modifier.size(26.dp))
+        // Blazify's mark: the music side comes from the same maker's music app.
+        Box(Modifier.size(52.dp).clip(CircleShape).background(Color.Black), contentAlignment = Alignment.Center) {
+            Image(painterResource(Res.drawable.blazify_logo), "Blazify", Modifier.size(44.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("Music", style = Blazix.type.heading.copy(color = colors.onAccent))

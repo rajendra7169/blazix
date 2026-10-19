@@ -58,8 +58,8 @@ import coil3.compose.AsyncImage
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.library.SavedVideo
 import com.blazify.video.core.look.SeekBarStyle
+import com.blazify.video.core.music.LyricLine
 import com.blazify.video.core.music.Lyrics
-import com.blazify.video.ui.blocks.LocalItemMenu
 import com.blazify.video.ui.blocks.durationText
 import com.blazify.video.ui.blocks.offScreen
 import com.blazify.video.ui.blocks.picture
@@ -86,6 +86,8 @@ internal fun MusicPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigat
     val library = rememberLibrary()
     var words by remember(video.id) { mutableStateOf(false) }
     var queue by remember { mutableStateOf(false) }
+    var sleeping by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
 
     val lyrics by produceState<Lyrics?>(null, video.id) {
         value = offScreen {
@@ -110,8 +112,7 @@ internal fun MusicPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigat
                 Text("PLAYING", style = Blazix.type.caption.copy(letterSpacing = 1.5.sp))
                 Text(video.publishedText ?: "Music", style = Blazix.type.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            val menu = LocalItemMenu.current
-            PageButton(BlazixIcons.Dots, "More") { menu?.invoke(video) ?: onMore() }
+            PageButton(BlazixIcons.Dots, "More") { menu = true }
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
             val side = minOf(maxWidth, maxHeight)
@@ -121,7 +122,7 @@ internal fun MusicPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigat
                 label = "art-or-words",
             ) { showWords ->
                 if (showWords) {
-                    LyricsView(lyrics!!, state.positionMs) { ms -> playback.seekTo(ms) }
+                    LyricsView(lyrics!!, state.positionMs, state.durationMs) { ms -> playback.seekTo(ms) }
                 } else {
                     AsyncImage(
                         video.picture,
@@ -187,13 +188,18 @@ internal fun MusicPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigat
             }
         }
         Spacer(Modifier.height(18.dp))
+        // The same four keys as Blazify's player: what plays next, sending the sound elsewhere,
+        // the sleep timer, and the words.
         Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             PageLabelButton(BlazixIcons.Queue, "Up next") { queue = true }
-            PageLabelButton(BlazixIcons.Lyrics, if (lyrics == null) "No words" else if (words) "Picture" else "Words", enabled = lyrics != null) { words = !words }
-            PageLabelButton(BlazixIcons.Moon, sheet.sleep.label.takeIf { it != "Off" } ?: "Sleep") { onMore() }
+            services.outputPicker?.let { pick -> PageLabelButton(BlazixIcons.Cast, "Cast") { pick() } }
+            PageLabelButton(BlazixIcons.Moon, if (sheet.sleep.atEnd) "End of song" else sheet.sleep.minutes?.let { "$it min" } ?: "Sleep") { sleeping = true }
+            PageLabelButton(BlazixIcons.Lyrics, if (lyrics == null) "No lyrics" else if (words) "Picture" else "Lyrics", enabled = lyrics != null) { words = !words }
         }
     }
     if (queue) QueueSheet(sheet, onClose = { queue = false })
+    if (sleeping) SleepTimerSheet(sheet, onClose = { sleeping = false })
+    if (menu) MusicMenuSheet(video, sheet, navigator, onSettings = onMore, onClose = { menu = false })
 }
 
 private val ART_SHAPE = RoundedCornerShape(20.dp)
@@ -224,14 +230,19 @@ private fun PageLabelButton(icon: ImageVector, label: String, enabled: Boolean =
  * as they are.
  */
 @Composable
-private fun LyricsView(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit) {
+private fun LyricsView(lyrics: Lyrics, positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit) {
     val colors = Blazix.colors
     val list = rememberLazyListState()
-    if (lyrics.synced) {
-        val now = lyrics.lines.indexOfLast { it.atMs <= positionMs + LEAD_MS }.coerceAtLeast(0)
+    // Words with no times follow the song too: their lines are spread over it, from just after
+    // the start to just before the end, so they light up and scroll along by themselves.
+    val lines = remember(lyrics, durationMs) {
+        if (lyrics.synced) lyrics.lines else spreadOver(lyrics.text.orEmpty(), durationMs)
+    }
+    if (lines.isNotEmpty() && (lyrics.synced || durationMs > 0)) {
+        val now = lines.indexOfLast { it.atMs <= positionMs + LEAD_MS }.coerceAtLeast(0)
         LaunchedEffect(now) { list.animateScrollToItem((now - 2).coerceAtLeast(0)) }
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            itemsIndexed(lyrics.lines) { index, line ->
+            itemsIndexed(lines) { index, line ->
                 val sung = index == now
                 Text(
                     line.text.ifBlank { "♪" },
@@ -243,7 +254,9 @@ private fun LyricsView(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit)
                     modifier = Modifier.fillMaxWidth().clip(BlazixShapes.small).clickable { onSeek(line.atMs) }.padding(vertical = 2.dp),
                 )
             }
-            lyrics.source?.let { from -> item { Text("Words from $from", style = Blazix.type.caption, modifier = Modifier.padding(top = 16.dp)) } }
+            lyrics.source?.let { from ->
+                item { Text(if (lyrics.synced) "Words from $from" else "Words from $from, following the song by estimate", style = Blazix.type.caption, modifier = Modifier.padding(top = 16.dp)) }
+            }
         }
     } else {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 24.dp)) {
@@ -254,6 +267,26 @@ private fun LyricsView(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit)
         }
     }
 }
+
+/**
+ * Untimed [text] as lines spread evenly over a song of [durationMs], from a little after its
+ * start to a little before its end, blank lines taking no time; empty when the length isn't known.
+ */
+private fun spreadOver(text: String, durationMs: Long): List<LyricLine> {
+    val lines = text.lines().map { it.trim() }.dropWhile { it.isEmpty() }.dropLastWhile { it.isEmpty() }
+    val sung = lines.count { it.isNotEmpty() }
+    if (durationMs <= 0 || sung == 0) return emptyList()
+    val start = durationMs * SPREAD_FROM
+    val step = durationMs * (SPREAD_TO - SPREAD_FROM) / sung
+    var at = start
+    return lines.map { line ->
+        LyricLine((at).toLong(), line).also { if (line.isNotEmpty()) at += step }
+    }
+}
+
+/** Where untimed words start and end, as shares of the song: most songs open and close with music. */
+private const val SPREAD_FROM = 0.06
+private const val SPREAD_TO = 0.94
 
 /** Lines light up a moment early, so the eye is there as the word is sung. */
 private const val LEAD_MS = 300L

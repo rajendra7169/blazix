@@ -49,6 +49,8 @@ class Services(
     val allowPopup: () -> Unit = {},
     /** True on a network that may cost money, such as mobile data. */
     val meteredNetwork: () -> Boolean = { false },
+    /** Opens the system's choice of where the sound plays: speakers, headphones or a TV; null where there is none. */
+    val outputPicker: (() -> Unit)? = null,
     /** What videos fetched over mobile data this month, where the platform counts it, for the data budget. */
     val dataUsage: DataUsageStore? = null,
     /** Downloads to watch offline, where the platform keeps them. */

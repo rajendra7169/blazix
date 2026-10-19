@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.media.AudioManager
+import android.media.MediaRouter2
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
@@ -153,6 +154,7 @@ class MainActivity : ComponentActivity() {
                             openFile = ::openFile,
                             saveFile = ::saveFile,
                             uploadAlerts = ::uploadAlerts,
+                            outputPicker = ::pickOutput,
                             meteredNetwork = { (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered },
                         )
                     }
@@ -497,6 +499,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private var picked: ((String?) -> Unit)? = null
+    /** The system's own panel of where the sound plays: this phone, headphones, speakers, or a TV where the system can. */
+    private fun pickOutput() {
+        if (Build.VERSION.SDK_INT >= 34 && MediaRouter2.getInstance(this).showSystemOutputSwitcher()) return
+        val panel = Intent("com.android.settings.panel.action.MEDIA_OUTPUT")
+            .putExtra("com.android.settings.panel.extra.PACKAGE_NAME", packageName)
+        runCatching { startActivity(panel) }.onFailure { runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } }
+    }
+
     /** Starts or stops the hourly look for new videos, asking first to show notifications where Android needs that. */
     private fun uploadAlerts(on: Boolean) {
         if (on && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
