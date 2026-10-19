@@ -11,6 +11,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         ScreenTurning.allowed
     }
+
+    /// New video alerts take the notifications' taps from the start, so one that opened the app opens its video.
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        NewVideoAlerts.shared.start()
+        return true
+    }
 }
 
 /// Turns the screen as the service's own app does. On a video's page it follows the

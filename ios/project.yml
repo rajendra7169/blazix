@@ -29,6 +29,10 @@ targets:
         CFBundleVersion: "1"
         UIBackgroundModes:
           - audio
+          # New video alerts look in the background, when the iPhone gives the app a moment.
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.blazify.video.new-videos
         NSMicrophoneUsageDescription: "Blazix listens only while you search by voice."
         NSSpeechRecognitionUsageDescription: "Blazix turns what you say into a search."
         UILaunchScreen: {}

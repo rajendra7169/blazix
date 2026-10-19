@@ -42,6 +42,7 @@ struct AppFrame: View {
     @State private var stacks: [AppTab: [Route]] = [:]
     @State private var barHeight: CGFloat = 68
     @StateObject private var turner = ScreenTurner()
+    @ObservedObject private var alerts = NewVideoAlerts.shared
 
     var body: some View {
         ZStack {
@@ -84,6 +85,12 @@ struct AppFrame: View {
             }
         }
         .onAppear { turner.attach(sheet) }
+        // A tapped new-video notification opens its video in the player.
+        .onChange(of: alerts.tapped?.id, initial: true) { _, _ in
+            guard let video = alerts.tapped else { return }
+            alerts.tapped = nil
+            sheet.open(video)
+        }
         .onChange(of: sheet.fullscreen) { _, now in turner.fullscreen(now) }
         .onChange(of: sheet.expanded) { _, _ in turner.turnScreen() }
         .onChange(of: sheet.video?.id) { _, _ in turner.turnScreen() }

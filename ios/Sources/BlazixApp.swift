@@ -30,6 +30,8 @@ struct BlazixApp: App {
                     _ = try? await Services.engine.warmUp()
                 }
         }
+        // The iPhone's turn, now and then in the background, to look for new videos from the channels followed.
+        .backgroundTask(.appRefresh(NewVideoAlerts.task)) { await NewVideoAlerts.refresh() }
     }
 }
 
