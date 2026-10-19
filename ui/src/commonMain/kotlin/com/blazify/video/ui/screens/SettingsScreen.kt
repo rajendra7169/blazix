@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,6 +25,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -35,6 +37,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +60,7 @@ import com.blazify.video.ui.blocks.Chip
 import com.blazify.video.ui.blocks.Choice
 import com.blazify.video.ui.blocks.ChoiceCards
 import com.blazify.video.ui.blocks.ConfirmDialog
+import com.blazify.video.ui.blocks.IconButton
 import com.blazify.video.ui.blocks.NameDialog
 import com.blazify.video.ui.blocks.PrimaryButton
 import com.blazify.video.ui.blocks.ScreenHeader
@@ -74,6 +78,7 @@ import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** A choice with several answers, picked in a sheet. */
@@ -97,11 +102,36 @@ fun SettingsScreen(navigator: Navigator) {
     var skipping by remember { mutableStateOf(false) }
     var unhiding by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
     fun update(change: (Preferences) -> Preferences) = services.preferences.update(change)
+    // A setting found by searching: the search clears, and the list goes to its section.
+    fun goTo(entry: SettingEntry) {
+        query = ""
+        scope.launch {
+            snapshotFlow { list.layoutInfo.visibleItemsInfo.none { (it.key as? String)?.startsWith("found:") == true } }.first { it }
+            list.animateScrollToItem(1 + 2 * SECTIONS.indexOf(entry.section))
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Settings", { navigator.back() })
         LazyColumn(Modifier.weight(1f), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item("search") { SearchSettings(query, { query = it }) }
+            if (query.isNotBlank()) {
+                val found = SETTINGS.filter { it.matches(query) }
+                if (found.isEmpty()) {
+                    item("found:none") { Text("No setting matches \u201c${query.trim()}\u201d.", style = Blazix.type.caption, modifier = Modifier.padding(4.dp)) }
+                }
+                items(found, key = { "found:" + it.section + ":" + it.title }) { entry ->
+                    Column(
+                        Modifier.fillMaxWidth().clip(BlazixShapes.card).background(Blazix.colors.surface).clickable { goTo(entry) }.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(entry.title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize))
+                        Text(listOf(SECTION_TITLES.getValue(entry.section), entry.help).filter { it.isNotBlank() }.joinToString(" · "), style = Blazix.type.caption, maxLines = 2)
+                    }
+                }
+            }
             item("playing") { SectionHeader("Playing") }
             item("playing-rows") {
                 Card {
@@ -502,3 +532,100 @@ internal fun problemReport(): String = buildString {
     appendLine()
     appendLine("What happened, in your words:")
 }
+
+/** One setting as search finds it: its section, its name, its help line and other words people may use for it. */
+private class SettingEntry(val section: String, val title: String, val help: String, val words: String) {
+    fun matches(query: String): Boolean {
+        val asked = query.trim().lowercase().split(' ').filter { it.isNotEmpty() }
+        val text = "$title $help $words".lowercase()
+        return asked.all { it in text }
+    }
+}
+
+/** The search field over the settings. */
+@Composable
+private fun SearchSettings(query: String, onQuery: (String) -> Unit) {
+    BasicTextField(
+        value = query,
+        onValueChange = onQuery,
+        singleLine = true,
+        textStyle = Blazix.type.body,
+        cursorBrush = SolidColor(Blazix.colors.accent),
+        modifier = Modifier.fillMaxWidth(),
+        decorationBox = { field ->
+            Row(
+                Modifier.fillMaxWidth().height(48.dp).clip(BlazixShapes.pill).background(Blazix.colors.surface).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(BlazixIcons.Search, null, tint = Blazix.colors.muted, modifier = Modifier.size(18.dp))
+                Box(Modifier.weight(1f)) {
+                    if (query.isEmpty()) Text("Search settings", style = Blazix.type.body.copy(color = Blazix.colors.faint))
+                    field()
+                }
+                if (query.isNotEmpty()) IconButton(BlazixIcons.Close, "Clear", { onQuery("") }, tint = Blazix.colors.muted)
+            }
+        },
+    )
+}
+
+/** The sections, in the order they come, each a header and then its rows. */
+private val SECTIONS = listOf("playing", "feeds", "community", "downloads", "privacy", "wellbeing", "data", "more")
+
+private val SECTION_TITLES = mapOf(
+    "playing" to "Playing",
+    "feeds" to "Feeds",
+    "community" to "Help from the community",
+    "downloads" to "Downloads",
+    "privacy" to "Privacy",
+    "wellbeing" to "Wellbeing",
+    "data" to "Your data",
+    "more" to "More",
+)
+
+/** Every setting, for search. */
+private val SETTINGS = listOf(
+    SettingEntry("playing", "Autoplay", "Play the next video when one ends", ""),
+    SettingEntry("playing", "Quality on Wi-Fi", "", ""),
+    SettingEntry("playing", "Quality on mobile data", "", ""),
+    SettingEntry("playing", "Mobile data budget", "", "data saver allowance limit"),
+    SettingEntry("playing", "Speed", "", ""),
+    SettingEntry("playing", "Captions", "Show captions when a video has them", "subtitles"),
+    SettingEntry("playing", "Pick up where you left off", "Start videos you didn't finish from where you stopped", ""),
+    SettingEntry("playing", "Original audio", "Play videos in the language they were made in, not a dubbed version", ""),
+    SettingEntry("playing", "Even volume", "Quieten videos mastered louder than the rest", ""),
+    SettingEntry("playing", "Save battery when low", "Below 20%, or with the battery saver on, and not charging: videos play at 480p at most", "power"),
+    SettingEntry("playing", "Hold to speed up", "", ""),
+    SettingEntry("playing", "Double tap jumps", "", ""),
+    SettingEntry("playing", "When you leave the app", "", "background picture in picture popup"),
+    SettingEntry("playing", "Mini player", "", ""),
+    SettingEntry("playing", "Allow the popup player", "", ""),
+    SettingEntry("feeds", "Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only", ""),
+    SettingEntry("feeds", "Previews", "Play a video silently in the feed when it stops scrolling", ""),
+    SettingEntry("feeds", "Previews on mobile data", "Off saves data", ""),
+    SettingEntry("feeds", "Hide members-only videos", "Leave out videos only a channel's paying members can watch", ""),
+    SettingEntry("feeds", "Hide watched videos", "Leave out videos you have already watched to the end", ""),
+    SettingEntry("feeds", "Short videos move on", "When a short video ends, the next one plays, instead of the same one again", ""),
+    SettingEntry("feeds", "New video alerts", "A notification when a channel you follow puts out a video, looked for about every hour", "notifications"),
+    SettingEntry("feeds", "Hidden from feeds", "Videos marked not interesting, channels not to recommend", ""),
+    SettingEntry("feeds", "Blocked words", "", ""),
+    SettingEntry("community", "Skip sponsors", "Jump over parts that other viewers marked", "sponsorblock ads adverts"),
+    SettingEntry("community", "What to skip", "", ""),
+    SettingEntry("community", "Dislike counts", "Show how many disliked a video, as other viewers estimate it", ""),
+    SettingEntry("downloads", "Download quality", "", ""),
+    SettingEntry("downloads", "Download on mobile data", "Off waits for Wi-Fi", ""),
+    SettingEntry("privacy", "Incognito", "Nothing you watch or search is kept, and no places are saved, until you turn it off", "private secret"),
+    SettingEntry("privacy", "Pause history", "Don't keep what you watch while this is on", ""),
+    SettingEntry("privacy", "Keep searches", "Remember what you search for, to find it again", ""),
+    SettingEntry("privacy", "Clear history", "", ""),
+    SettingEntry("privacy", "Clear searches", "", ""),
+    SettingEntry("wellbeing", "Remind me to take a break", "", "wellbeing screen time"),
+    SettingEntry("data", "Back up everything", "History, likes, follows, playlists, settings and look, in one file", ""),
+    SettingEntry("data", "Restore a backup", "Joined with what is here, so nothing is lost", ""),
+    SettingEntry("data", "Import subscriptions", "From another app, a feed reader, or the service's own data export", "takeout export"),
+    SettingEntry("data", "Follow channels by link", "Paste channel links or @handles", ""),
+    SettingEntry("more", "Look & feel", "Theme, colours, player, seek bar, layout and text", "theme dark light colour color accent captions tabs"),
+    SettingEntry("more", "Open video links here", "Let links from other apps play in Blazix", ""),
+    SettingEntry("more", "Account", "", ""),
+    SettingEntry("more", "Report a problem", "Share what went wrong lately; nothing is ever sent by itself", ""),
+)
