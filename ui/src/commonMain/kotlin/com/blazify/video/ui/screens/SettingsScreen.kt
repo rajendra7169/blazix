@@ -202,7 +202,7 @@ fun SettingsScreen(navigator: Navigator) {
                     if (hidden > 0) {
                         ValueRow(BlazixIcons.Eye, "Hidden from feeds", "$hidden", help = "Videos marked not interesting, channels not to recommend") { unhiding = true }
                     }
-                    ValueRow(BlazixIcons.Block, "Blocked words", if (prefs.blockedWords.isEmpty()) "None" else prefs.blockedWords.joinToString()) { blocking = true }
+                    ValueRow(BlazixIcons.Block, "Blocked words", if (prefs.blockedWords.isEmpty()) "None" else prefs.blockedWords.joinToString(), help = "Videos, channels and comments with them are left out") { blocking = true }
                 }
             }
             item("community") { SectionHeader("Help from the community", Modifier.padding(top = 8.dp)) }
@@ -402,7 +402,7 @@ private fun BlockedWordsSheet(words: List<String>, onChange: (List<String>) -> U
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Blocked words", style = Blazix.type.heading)
-            Text("Videos, channels and playlists with these in their name never show. Tap one to take it away.", style = Blazix.type.caption)
+            Text("Videos, channels and playlists with these in their name never show, nor comments with them. Tap one to take it away.", style = Blazix.type.caption)
             Row(
                 Modifier.fillMaxWidth().height(52.dp).clip(BlazixShapes.pill).background(colors.raised).padding(start = 16.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -608,7 +608,7 @@ private val SETTINGS = listOf(
     SettingEntry("feeds", "Short videos move on", "When a short video ends, the next one plays, instead of the same one again", ""),
     SettingEntry("feeds", "New video alerts", "A notification when a channel you follow puts out a video, looked for about every hour", "notifications"),
     SettingEntry("feeds", "Hidden from feeds", "Videos marked not interesting, channels not to recommend", ""),
-    SettingEntry("feeds", "Blocked words", "", ""),
+    SettingEntry("feeds", "Blocked words", "Videos, channels and comments with them are left out", ""),
     SettingEntry("community", "Skip sponsors", "Jump over parts that other viewers marked", "sponsorblock ads adverts"),
     SettingEntry("community", "What to skip", "", ""),
     SettingEntry("community", "Dislike counts", "Show how many disliked a video, as other viewers estimate it", ""),

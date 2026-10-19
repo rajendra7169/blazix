@@ -86,6 +86,7 @@ import com.blazify.video.ui.play.CommentsSheet
 import com.blazify.video.ui.play.DescriptionSheet
 import com.blazify.video.ui.play.PlayerSheet
 import com.blazify.video.ui.play.TranscriptSheet
+import com.blazify.video.ui.play.hasBlockedWord
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 import kotlinx.coroutines.launch
@@ -399,7 +400,7 @@ private fun CommentsTeaser(list: CommentList, onOpen: () -> Unit) {
             Text("Comments", style = Blazix.type.title)
             list.countText?.let { Text(it.substringBefore(' '), style = Blazix.type.caption) }
         }
-        list.items.firstOrNull()?.let { first ->
+        list.items.firstOrNull { !it.hasBlockedWord(rememberPreferences().blockedWords) }?.let { first ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(24.dp)) {
                     Initial(first.author.removePrefix("@"), Modifier.size(24.dp))

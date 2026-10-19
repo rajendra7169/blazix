@@ -131,6 +131,7 @@ class CommentList(private val comments: Comments, private var first: String) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CommentsSheet(list: CommentList, onClose: () -> Unit, onTime: (Long) -> Unit = {}, onLink: (String) -> Unit = {}) {
+    val blocked = rememberPreferences().blockedWords
     val scope = rememberCoroutineScope()
     var order by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(list) { list.start() }
@@ -155,7 +156,8 @@ fun CommentsSheet(list: CommentList, onClose: () -> Unit, onTime: (Long) -> Unit
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                items(list.items, key = { it.id }) { comment -> CommentRow(comment, onTime = onTime, onLink = onLink) }
+                // Comments with a blocked word are left out, as videos with one are from feeds.
+                items(list.items.filterNot { it.hasBlockedWord(blocked) }, key = { it.id }) { comment -> CommentRow(comment, onTime = onTime, onLink = onLink) }
                 item("footer") {
                     LaunchedEffect(list.items.size, list.hasMore) { if (list.hasMore && !list.failed) list.more() }
                     when {
@@ -243,7 +245,7 @@ fun CommentRow(comment: Comment, modifier: Modifier = Modifier, onTime: (Long) -
             if (open && thread != null) {
                 LaunchedEffect(thread) { thread.start() }
                 Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    thread.items.forEach { reply -> CommentRow(reply, onTime = onTime, onLink = onLink) }
+                    thread.items.filterNot { it.hasBlockedWord(rememberPreferences().blockedWords) }.forEach { reply -> CommentRow(reply, onTime = onTime, onLink = onLink) }
                     if (thread.loading) CommentSkeleton()
                     if (thread.hasMore && !thread.loading) {
                         val scope = rememberCoroutineScope()
@@ -353,3 +355,7 @@ fun TranscriptSheet(id: String, onClose: () -> Unit, onTime: (Long) -> Unit) {
         }
     }
 }
+
+/** True when the comment's words or its author's name hold one of [words], as blocked words in Settings. */
+internal fun Comment.hasBlockedWord(words: List<String>): Boolean =
+    words.any { word -> word.isNotBlank() && (text.contains(word, ignoreCase = true) || author.contains(word, ignoreCase = true)) }

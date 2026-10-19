@@ -192,7 +192,9 @@ fun HomeScreen(navigator: Navigator) {
             when (val state = latest.state) {
                 Load.Loading -> item("followed-loading") { FeedSkeleton() }
                 Load.Failed -> item("followed-failed") {
-                    if (followed.isEmpty()) {
+                    if (chosenGroup != null && followed.isEmpty()) {
+                        EmptyState(BlazixIcons.Rows, "No channels in this group yet", "Add some from Groups on your Subscriptions list in the Library.")
+                    } else if (followed.isEmpty()) {
                         EmptyState(BlazixIcons.Bell, "No channels followed yet", "Tap Subscribe on a channel and its new videos come here.")
                     } else {
                         ProblemState(onRetry = latest::retry)
