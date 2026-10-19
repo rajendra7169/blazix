@@ -53,7 +53,9 @@ struct RemotePicture: View {
     private func load() async {
         guard let url else { return }
         if await load(url) { return }
-        if let fallback { _ = await load(fallback) }
+        if let fallback, await load(fallback) { return }
+        // A picture that couldn't come is counted for the problem report; one scrolled away before it came isn't.
+        if !Task.isCancelled { PictureFailures.add() }
     }
 
     /// Shows the picture at `address`, from memory or the web; false when there is none there.

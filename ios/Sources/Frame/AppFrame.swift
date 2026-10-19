@@ -120,6 +120,8 @@ struct AppFrame: View {
         .onChange(of: sheet.fullscreen) { _, now in turner.fullscreen(now) }
         .onChange(of: sheet.expanded) { _, _ in turner.turnScreen() }
         .onChange(of: sheet.video?.id) { _, _ in turner.turnScreen() }
+        .onAppear { SystemWatch.firstScreen() }
+        .onChange(of: tab) { _, now in Diagnostics.shared.info(area: "screen", text: "\(now.title) tab") }
         .onChange(of: phase) { _, now in
             playback.leftApp(now == .background)
             turner.front(now == .active)
@@ -180,6 +182,7 @@ struct AppFrame: View {
         if case .watch(let video) = route {
             sheet.open(video)
         } else {
+            Diagnostics.shared.info(area: "screen", text: "opened \(route.screenName)")
             stacks[tab, default: []].append(route)
         }
     }

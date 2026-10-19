@@ -56,6 +56,8 @@ final class NewVideoAlerts: NSObject, ObservableObject, UNUserNotificationCenter
     static func refresh() async {
         shared.schedule()
         await shared.look()
+        // The iPhone ends the turn it gave by cancelling it.
+        if Task.isCancelled { Diagnostics.shared.warn(area: "app", text: "background time ran out while looking for new videos") }
     }
 
     /// Looks once and tells the person about what is new.

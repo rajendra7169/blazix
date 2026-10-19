@@ -22,6 +22,7 @@ final class AccountModel: ObservableObject {
 
     func signOut() {
         store.signOut()
+        Diagnostics.shared.info(area: "account", text: "signed out")
         // Forgets the sign-in page's cookies too, so the next sign-in starts fresh.
         WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {}
     }
@@ -51,6 +52,22 @@ struct SignInPage: UIViewRepresentable {
 
         init(onSignedIn: @escaping (String) -> Void) {
             self.onSignedIn = onSignedIn
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            noteFailure(error)
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            noteFailure(error)
+        }
+
+        /// The sign-in page couldn't load, for the problem report: only the error, never the address or the account.
+        private func noteFailure(_ error: Error) {
+            let error = error as NSError
+            // A page left for the next one, as the sign-in moves on, isn't a failure.
+            if error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled { return }
+            Diagnostics.shared.warn(area: "account", text: "the sign-in page couldn't load: \(error.domain) \(error.code)")
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

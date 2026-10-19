@@ -137,6 +137,7 @@ struct SignInView: View {
             } else {
                 SignInPage { cookies in
                     if account.store.signIn(cookies: cookies) {
+                        Diagnostics.shared.info(area: "account", text: "signed in")
                         Task {
                             _ = try? await Services.engine.describeAccount()
                             _ = try? await Services.engine.syncAccount(library: library.store)

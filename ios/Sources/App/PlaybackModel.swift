@@ -84,8 +84,13 @@ final class PlaybackModel: NSObject, ObservableObject {
         super.init()
         // The battery's level and charging are read for saving battery when low.
         UIDevice.current.isBatteryMonitoringEnabled = true
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-        try? AVAudioSession.sharedInstance().setActive(true)
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+            try AVAudioSession.sharedInstance().setActive(true)
+        } catch {
+            let error = error as NSError
+            Diagnostics.shared.problem(area: "playback", text: "the sound couldn't be set up: \(error.domain) \(error.code), \(error.localizedDescription)")
+        }
         watch(player)
         endWatcher = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime,
@@ -735,6 +740,10 @@ final class PlaybackModel: NSObject, ObservableObject {
     func leftApp(_ left: Bool) {
         let leave = preferences?.current.onLeave
         if left {
+            // Picture in picture was asked for but the system couldn't start it now.
+            if playing, leave == LeaveAction.pictureinpicture || leave == LeaveAction.popup, pip?.isPictureInPicturePossible != true {
+                Diagnostics.shared.warn(area: "playback", text: "picture-in-picture wasn't possible when the app was left")
+            }
             if leave == LeaveAction.pause {
                 pause()
             } else if leave == LeaveAction.background, playing {
@@ -1158,6 +1167,11 @@ struct VideoSurface: UIViewRepresentable {
 }
 
 extension PlaybackModel: AVPictureInPictureControllerDelegate {
+    nonisolated func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error) {
+        let error = error as NSError
+        Diagnostics.shared.problem(area: "playback", text: "picture-in-picture couldn't start: \(error.domain) \(error.code) \(error.localizedDescription)")
+    }
+
     /// Back from the system's floating window, the player opens full, as the window showed it.
     nonisolated func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
         Task { @MainActor in
