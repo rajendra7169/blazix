@@ -52,7 +52,8 @@ sealed interface FeedRow {
         override val key get() = "two:" + videos.first().key
     }
 
-    data class Shorts(val videos: List<Item.Video>) : FeedRow {
+    /** Short videos side by side: a strip to swipe through, or, with [grid], two to a row, three rows deep. */
+    data class Shorts(val videos: List<Item.Video>, val grid: Boolean = false) : FeedRow {
         override val key get() = "shorts:" + videos.first().key
     }
 }
@@ -69,7 +70,9 @@ fun feedRows(items: List<Item>, layout: CardLayout): List<FeedRow> {
     }
 
     fun endShorts() {
-        if (shorts.isNotEmpty()) rows += FeedRow.Shorts(shorts.toList())
+        // Shelves of short videos take turns between a grid, as in the service's own app, and a strip,
+        // chosen by the first video so a shelf keeps its look while the feed scrolls.
+        if (shorts.isNotEmpty()) rows += FeedRow.Shorts(shorts.toList(), grid = shorts.size >= GRID_SHORTS_MIN && shorts.first().id.value.hashCode() % 2 == 0)
         shorts.clear()
     }
 
@@ -114,7 +117,7 @@ fun FeedRowView(row: FeedRow, onOpen: (Item) -> Unit, modifier: Modifier = Modif
             row.videos.forEach { video -> VideoTile(video, { onOpen(video) }, Modifier.weight(1f)) }
             if (row.videos.size == 1) Box(Modifier.weight(1f))
         }
-        is FeedRow.Shorts -> ShortsStrip(row.videos, onOpen, modifier)
+        is FeedRow.Shorts -> if (row.grid) ShortsGrid(row.videos, onOpen, modifier) else ShortsStrip(row.videos, onOpen, modifier)
     }
 }
 
@@ -152,14 +155,35 @@ fun ShortsStrip(videos: List<Item.Video>, onOpen: (Item) -> Unit, modifier: Modi
     }
 }
 
-/** A short video standing upright, its title over the bottom of the picture. */
+/** Short videos two to a row, three rows deep, as the service's own app shows them among other videos. */
 @Composable
-fun ShortTile(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun ShortsGrid(videos: List<Item.Video>, onOpen: (Item) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(BlazixIcons.Shorts, null, tint = Blazix.colors.accent, modifier = Modifier.size(20.dp))
+            Text("Shorts", style = Blazix.type.title)
+        }
+        videos.take(GRID_SHORTS).chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { video -> ShortTile(video, { onOpen(video) }, Modifier.weight(1f), fill = true) }
+                if (pair.size == 1) Box(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** How many short videos a grid shows, and how many a shelf needs to be one. */
+private const val GRID_SHORTS = 6
+private const val GRID_SHORTS_MIN = 4
+
+/** A short video standing upright, its title over the bottom of the picture; [fill] takes the width it is given. */
+@Composable
+fun ShortTile(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifier, fill: Boolean = false) {
     val press = rememberPress()
     Thumbnail(
         video.picture,
         modifier
-            .width(140.dp)
+            .then(if (fill) Modifier.fillMaxWidth() else Modifier.width(140.dp))
             .aspectRatio(9f / 16f)
             .pressScale(press, 0.96f)
             .clickable(interactionSource = press, indication = null, onClick = onClick),
