@@ -87,7 +87,9 @@ struct ChannelView: View {
 
     private func load() async {
         page = .loading
+        let started = Date()
         page = ((try? await Services.engine.channels.get(id: id)) ?? nil).map { .ready($0) } ?? .failed
+        if case .failed = page { noteEmpty("page", since: started) }
     }
 
     /// The channel's link, by its handle when it has one.
@@ -369,6 +371,7 @@ private struct ChannelTabItems: View {
         let id = channel.id
         shorts = tab.kind == .shorts
         _model = StateObject(wrappedValue: PagedModel(
+            name: "content",
             first: {
                 if let sort { return (try? await Services.engine.channels.sorted(sort: sort)) ?? nil }
                 let opened = (try? await Services.engine.channels.open(id: id, tab: tab)) ?? nil
@@ -641,6 +644,7 @@ private struct ChannelSearchResults: View {
 
     init(channel: ChannelPage, query: String) {
         _model = StateObject(wrappedValue: PagedModel(
+            name: "channel search",
             first: { (try? await Services.engine.channels.search(channel: channel, query: query)) ?? nil },
             more: { next in (try? await Services.engine.channels.more(next: next)) ?? nil }
         ))

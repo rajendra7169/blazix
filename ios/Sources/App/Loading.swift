@@ -1,6 +1,20 @@
 import BlazixCore
 import SwiftUI
 
+/// Notes a screen's load that came back with nothing, for the problem report. Some loads answer nothing
+/// on purpose and at once; one that waited on the network first is a real failure.
+func noteEmpty(_ name: String, since started: Date) {
+    let ms = Int(Date().timeIntervalSince(started) * 1000)
+    if ms >= realLoadMs {
+        Diagnostics.shared.warn(area: "screen", text: "\(name) couldn't load (nothing after \(ms) ms)")
+    } else {
+        Diagnostics.shared.info(area: "screen", text: "\(name): nothing to show")
+    }
+}
+
+/// A load that took this long reached the network.
+private let realLoadMs = 300
+
 /// Where a load is: still going, done with a value, or failed.
 enum Loadable<Value> {
     case loading
@@ -25,10 +39,13 @@ final class PagedModel: ObservableObject {
     private var started = false
     private let first: () async -> Page?
     private let more: (String) async -> Page?
+    /// The screen's name for the list, for the problem report when it couldn't load.
+    private let name: String
 
     var hasMore: Bool { next != nil }
 
-    init(first: @escaping () async -> Page?, more: @escaping (String) async -> Page?) {
+    init(name: String = "list", first: @escaping () async -> Page?, more: @escaping (String) async -> Page?) {
+        self.name = name
         self.first = first
         self.more = more
     }
@@ -66,8 +83,10 @@ final class PagedModel: ObservableObject {
         loading = true
         failed = false
         defer { loading = false }
+        let started = Date()
         guard let page = await fetch() else {
             failed = true
+            noteEmpty(name, since: started)
             return
         }
         let known = Set(items.map { $0.key })

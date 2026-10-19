@@ -34,6 +34,7 @@ struct WatchPage: View {
     @State private var chip = NextChip.all
     @State private var chosen: [any Item]?
     @StateObject private var related = PagedModel(
+        name: "related",
         first: { nil },
         more: { next in (try? await Services.engine.videos.moreRelated(next: next)) ?? nil }
     )
@@ -438,8 +439,10 @@ struct WatchPage: View {
     private func loadPage() async {
         if let loaded = page.value, "\(loaded.id)" == video.id { return }
         page = .loading
+        let started = Date()
         guard let found = (try? await Services.engine.videoPage(id: video.id)) ?? nil else {
             page = .failed
+            noteEmpty("page", since: started)
             return
         }
         related.seed(found.related)

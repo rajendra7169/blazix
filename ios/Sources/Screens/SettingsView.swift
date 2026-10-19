@@ -35,6 +35,7 @@ struct SettingsView: View {
     @State private var picking: Picking?
     @State private var clearing: String?
     @State private var blocking = false
+    @State private var reporting = false
     /// What happened to the last backup, restore or import, said under Your data.
     @State private var note: String?
     @State private var exporting = false
@@ -188,8 +189,8 @@ struct SettingsView: View {
                         open(.lookAndFeel)
                     }
                         ValueRow(glyph: .person, title: "Account", value: nil) { open(.account) }
-                        ValueRow(glyph: .info, title: "Report a problem", value: nil, help: "Share what went wrong lately; nothing is ever sent by itself") {
-                            openShareSheet(text: problemReport())
+                        ValueRow(glyph: .info, title: "Report a problem", value: nil, help: "Copy everything that went wrong in the app, to send when you want; nothing is ever sent by itself") {
+                            reporting = true
                         }
                     }
                 }
@@ -230,6 +231,7 @@ struct SettingsView: View {
             Task { note = await followFrom(text, library: library) }
         }
         .sheet(isPresented: $blocking) { BlockedWordsSheet() }
+        .sheet(isPresented: $reporting) { ReportSheet() }
         .sheet(isPresented: $skipping) { SkipSheet() }
         .sheet(isPresented: $unhiding) { HiddenSheet() }
         .confirmDialog(
@@ -366,7 +368,7 @@ struct SettingsView: View {
             SettingEntry("data", "Follow channels by link", "Paste channel links or @handles"),
             SettingEntry("more", "Look & feel", "Theme, colours, player, seek bar, layout and text", words: "theme dark light colour color accent captions tabs"),
             SettingEntry("more", "Account"),
-            SettingEntry("more", "Report a problem", "Share what went wrong lately; nothing is ever sent by itself"),
+            SettingEntry("more", "Report a problem", "Copy everything that went wrong in the app, to send when you want; nothing is ever sent by itself", words: "bug log diagnostics crash error copy"),
         ]
         return all
     }
@@ -677,20 +679,6 @@ private struct HiddenSheet: View {
             HeaderTextButton("Show again", action: show)
         }
     }
-}
-
-/// What went wrong lately, as words to share with whoever can help.
-@MainActor
-func problemReport() -> String {
-    let notes = Trouble.shared.recent
-    var report = "Blazix: a problem report\n\n"
-    report += notes.isEmpty ? "Nothing has gone wrong since the app opened.\n" : notes.map { "• \($0)\n" }.joined()
-    let steps = PlaybackModel.timeline
-    if !steps.isEmpty {
-        report += "\nThe last videos opened, step by step:\n" + steps.map { "\($0)\n" }.joined()
-    }
-    report += "\nWhat happened, in your words:\n"
-    return report
 }
 
 /// One setting as search finds it: its section, its name, its help line and other words people may use for it.
