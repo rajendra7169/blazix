@@ -384,6 +384,8 @@ fun OfflineScreen(navigator: Navigator) {
             val channel = offScreen { services.engine.videoPage(item.id) }?.channel ?: return@forEach
             downloads.describeChannel(item.id, channel.id, channel.thumbnails.lastOrNull()?.url)
         }
+        // Their pictures are kept on the phone too, so the cards show them with no connection.
+        downloads.keepAllPictures()
     }
 
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(16.dp)) {

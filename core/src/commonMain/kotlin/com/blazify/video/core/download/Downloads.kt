@@ -68,6 +68,9 @@ data class DownloadItem(
     val channelId: String? = null,
     /** The channel's small round picture, for the cards offline as online. */
     val channelPicture: String? = null,
+    /** The video's picture and its channel's, kept beside the files so they show with no connection. */
+    val pictureFile: String? = null,
+    val channelPictureFile: String? = null,
 ) {
     /** From 0 to 1, or 0 while the size isn't known. */
     val progress: Float get() = if (bytesTotal > 0) (bytesDone.toFloat() / bytesTotal).coerceIn(0f, 1f) else 0f
@@ -79,8 +82,8 @@ data class DownloadItem(
         Item.Video(
             id = videoId, title = title, channelName = channelName, channelId = channelId,
             lengthSeconds = lengthSeconds.takeIf { it > 0 }, viewsText = null, publishedText = null,
-            thumbnails = listOfNotNull(picture?.let { Image(it, null, null) }), isLive = false, isShort = isShort,
-            badges = emptyList(), channelPicture = channelPicture,
+            thumbnails = listOfNotNull((pictureFile?.let { "file://$it" } ?: picture)?.let { Image(it, null, null) }), isLive = false, isShort = isShort,
+            badges = emptyList(), channelPicture = channelPictureFile?.let { "file://$it" } ?: channelPicture,
         )
     }
 }
@@ -273,6 +276,7 @@ class Downloads internal constructor(
                 it.copy(state = DownloadState.Done, videoFile = videoFile, audioFile = files[audioIndex], bytesDone = it.bytesTotal.takeIf { t -> t > 0 } ?: it.bytesDone)
             }
             live.value = live.value - item.id
+            keepPictures(item.id)
         } catch (e: CancellationException) {
             // Paused or removed; what is on disk stays for picking up later.
             throw e
@@ -283,6 +287,38 @@ class Downloads internal constructor(
             Trouble.note("download ${item.id}: ${e::class.simpleName}: ${e.message?.take(120)}")
             fail(item.id, "The download stopped. Try again.")
         }
+    }
+
+    /**
+     * Keeps the pictures of the download [id], the video's and its channel's, beside its files, so its card
+     * shows them with no connection; a picture that can't be fetched now is tried again another time.
+     */
+    suspend fun keepPictures(id: String) {
+        val item = current.firstOrNull { it.id == id && it.isDone } ?: return
+        suspend fun save(url: String?, name: String): String? {
+            if (url == null) return null
+            val file = "$folder/$id.$name.jpg"
+            if (exists(file)) return file
+            val answer = try {
+                http.client.get(url)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return null
+            }
+            if (!answer.status.isSuccess()) return null
+            val bytes = answer.bodyAsBytes().takeIf { it.isNotEmpty() } ?: return null
+            SystemFileSystem.sink(Path(file)).buffered().use { it.write(bytes) }
+            return file
+        }
+        val picture = item.pictureFile?.takeIf(::exists) ?: save(item.picture ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg", "picture")
+        val channel = item.channelPictureFile?.takeIf(::exists) ?: save(item.channelPicture, "channel")
+        if (picture != item.pictureFile || channel != item.channelPictureFile) edit(id) { it.copy(pictureFile = picture, channelPictureFile = channel) }
+    }
+
+    /** Keeps the pictures of the downloads that don't have them yet, as ones made before pictures were kept. */
+    suspend fun keepAllPictures() {
+        current.filter { it.isDone && (it.pictureFile == null || (it.channelPicture != null && it.channelPictureFile == null)) }.forEach { keepPictures(it.id) }
     }
 
     /** Stops a download that may not fetch now, to carry on later from where it is. */
