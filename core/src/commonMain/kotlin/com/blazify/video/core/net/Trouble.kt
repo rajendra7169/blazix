@@ -19,5 +19,6 @@ object Trouble {
 
     internal fun note(what: String) {
         notes.update { (listOf(what) + it).take(KEEP) }
+        Diagnostics.warn("service", what)
     }
 }

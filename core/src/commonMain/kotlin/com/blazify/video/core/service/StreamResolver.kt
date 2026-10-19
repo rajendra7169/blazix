@@ -11,6 +11,8 @@ import com.blazify.video.core.video.VideoInfo
 import com.blazify.video.core.video.chooseFormats
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import com.blazify.video.core.net.Diagnostics
+import kotlin.time.TimeSource
 import kotlinx.coroutines.coroutineScope
 
 /** Why one door didn't give a playable stream, kept so failures can be explained. */
@@ -73,6 +75,24 @@ class StreamResolver(
      * door with one is taken at once, without checking the links of its files, which that player doesn't use.
      */
     suspend fun resolve(id: VideoId, wish: PlaybackWish, audioOnly: Boolean = false, streamFirst: Boolean = false): Resolution {
+        val started = TimeSource.Monotonic.markNow()
+        val found = resolveTwice(id, wish, audioOnly, streamFirst)
+        // How each video was found, for the problem report: which door, how long, and every door that didn't.
+        val ms = started.elapsedNow().inWholeMilliseconds
+        val tried = found.attempts.joinToString("; ") { "${it.door}: ${it.outcome}" }.ifEmpty { "first door" }
+        when (found) {
+            is Resolution.Playable -> Diagnostics.add(
+                if (ms > SLOW_FIND_MS || !found.wholeFile) Diagnostics.Level.Warning else Diagnostics.Level.Info,
+                "find ${id.value} in $ms ms through ${found.door.key}${if (found.wholeFile) "" else ", links stop partway"}${if (audioOnly) ", sound only" else ""}; before it: $tried",
+            )
+            is Resolution.Live -> Diagnostics.info("video", "find ${id.value} (live) in $ms ms through ${found.door.key}")
+            is Resolution.Refused -> Diagnostics.warn("video", "find ${id.value} refused in $ms ms: ${found.reason}; $tried")
+            is Resolution.NothingWorked -> Diagnostics.problem("video", "find ${id.value} failed in $ms ms: $tried")
+        }
+        return found
+    }
+
+    private suspend fun resolveTwice(id: VideoId, wish: PlaybackWish, audioOnly: Boolean, streamFirst: Boolean): Resolution {
         val first = resolveOnce(id, wish, audioOnly, streamFirst)
         if (first is Resolution.Live || (first is Resolution.Playable && first.wholeFile)) return first
         // A visitor id the service has started to distrust gets every door the
@@ -238,3 +258,12 @@ fun FormatChoice.streams(): List<Stream> = when (this) {
 }
 
 private fun Stream.plainUrl() = (link as StreamLink.Plain).url
+
+/** Finding a video longer than this is noted as slow. */
+private const val SLOW_FIND_MS = 3_000L
+
+private fun Diagnostics.add(level: Diagnostics.Level, text: String) = when (level) {
+    Diagnostics.Level.Info -> info("video", text)
+    Diagnostics.Level.Warning -> warn("video", text)
+    Diagnostics.Level.Problem -> problem("video", text)
+}

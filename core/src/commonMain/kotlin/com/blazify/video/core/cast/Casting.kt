@@ -1,5 +1,6 @@
 package com.blazify.video.core.cast
 
+import com.blazify.video.core.net.Diagnostics
 import com.blazify.video.core.net.Http
 import com.blazify.video.core.settings.Kept
 import com.russhwolf.settings.Settings
@@ -194,11 +195,13 @@ class Casting internal constructor(
         connecting = scope.launch {
             val made = reach(target, way.route)
             if (made == null || !made.open()) {
+                Diagnostics.warn("cast", "couldn't connect to ${target.name} (${way.route::class.simpleName}): ${cantReach(target)}")
                 made?.close(stopPlaying = false)
                 if (connectionNow.value?.target?.id == id) connectionNow.value = CastConnection(target, CastLink.Gone, CastState(), cantReach(target))
                 return@launch
             }
             remote = made
+            Diagnostics.info("cast", "connected to ${target.name} (${way.route::class.simpleName})")
             following = scope.launch {
                 val problems = (made as? SpeakerRemote)?.problem ?: MutableStateFlow(null)
                 combine(made.state, made.link, problems) { state, link, problem -> Triple(state, link, problem) }.collect { (state, link, problem) ->

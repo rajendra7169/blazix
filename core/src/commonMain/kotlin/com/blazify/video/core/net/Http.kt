@@ -2,7 +2,12 @@ package com.blazify.video.core.net
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.plugins.HttpSend
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.plugin
+import io.ktor.http.encodedPath
+import kotlin.time.TimeSource
+import kotlinx.coroutines.CancellationException
 import io.ktor.client.plugins.compression.ContentEncoding
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
@@ -51,10 +56,33 @@ class Http internal constructor(engine: HttpClientEngine) {
         }
     }
 
+    init {
+        // Every request is counted for the problem report, and one that fails or is slow is noted, by
+        // its host and path only: never its query, which can hold keys.
+        client.plugin(HttpSend).intercept { request ->
+            val started = TimeSource.Monotonic.markNow()
+            val where = request.url.host + request.url.encodedPath.take(PATH_NOTED)
+            // The TV link waits on purpose for minutes at a time; only its failures count.
+            val waits = request.url.encodedPath.endsWith("/bc/bind")
+            try {
+                val call = execute(request)
+                val ms = started.elapsedNow().inWholeMilliseconds
+                Diagnostics.request(where, call.response.status.value, if (waits) 0 else ms)
+                call
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Diagnostics.request(where, null, started.elapsedNow().inWholeMilliseconds, "${e::class.simpleName}: ${e.message?.take(160)}")
+                throw e
+            }
+        }
+    }
+
     fun close() = client.close()
 
     internal companion object {
         const val CONNECT_TIMEOUT_MS = 10_000L
         const val READ_TIMEOUT_MS = 20_000L
+        const val PATH_NOTED = 60
     }
 }
