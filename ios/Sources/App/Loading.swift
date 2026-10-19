@@ -81,10 +81,12 @@ final class PagedModel: ObservableObject {
 /// retry when a page fails.
 struct PagedFeed<Empty: View>: View {
     @ObservedObject var model: PagedModel
+    /// Whether short videos stay in among the others.
+    var withShorts = true
     @ViewBuilder var empty: () -> Empty
 
     var body: some View {
-        FeedView(items: model.items)
+        FeedView(items: withShorts ? model.items : model.items.filter { !(($0 as? ItemVideo)?.isShort ?? false) })
         Group {
             if model.failed {
                 ProblemView { Task { await model.retry() } }
@@ -104,8 +106,8 @@ struct PagedFeed<Empty: View>: View {
 }
 
 extension PagedFeed where Empty == EmptyView {
-    init(model: PagedModel) {
-        self.init(model: model) { EmptyView() }
+    init(model: PagedModel, withShorts: Bool = true) {
+        self.init(model: model, withShorts: withShorts) { EmptyView() }
     }
 }
 
@@ -137,7 +139,13 @@ struct FeedSkeleton: View {
                         ForEach(0..<2, id: \.self) { _ in
                             VStack(alignment: .leading, spacing: 8) {
                                 Shimmer().aspectRatio(16 / 9, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: Corners.small, style: .continuous))
-                                Shimmer().frame(height: 12).clipShape(Capsule())
+                                GeometryReader { box in
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        Shimmer().frame(width: box.size.width * 0.9, height: 12).clipShape(Capsule())
+                                        Shimmer().frame(width: box.size.width * 0.6, height: 12).clipShape(Capsule())
+                                    }
+                                }
+                                .frame(height: 30)
                             }
                         }
                     }

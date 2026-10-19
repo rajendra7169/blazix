@@ -10,7 +10,7 @@ struct AccountView: View {
     @Environment(\.open) private var open
     @Environment(\.dismiss) private var dismiss
     @State private var leaving = false
-    @State private var syncing = "Your subscriptions, liked videos, Watch later, history and playlists from YouTube join the ones on this phone. It happens each time the app opens."
+    @State private var syncing = "Your subscriptions, liked videos, Watch later, history and playlists from YouTube join the ones on this device. It happens each time the app opens."
     @State private var busy = false
 
     var body: some View {
@@ -32,7 +32,7 @@ struct AccountView: View {
                 .padding(.horizontal, 20)
                 .riseIn(1)
                 if account.account == nil {
-                    note("Everything works without an account", "Your history, likes, playlists and the channels you follow stay on this phone. Nothing is sent anywhere.")
+                    note("Everything works without an account", "Your history, likes, playlists and the channels you follow stay on this device. Nothing is sent anywhere.")
                         .riseIn(2)
                     note(
                         "Sign in for your own recommendations",
@@ -41,7 +41,7 @@ struct AccountView: View {
                     .riseIn(3)
                     PrimaryButton(label: "Sign in with Google") { open(.signIn) }.padding(.horizontal, 20).riseIn(4)
                 } else {
-                    note("Home shows your YouTube", "Your recommendations and the latest from your subscriptions come first on Home. The sign-in stays on this phone, and videos still play without it.")
+                    note("Home shows your YouTube", "Your recommendations and the latest from your subscriptions come first on Home. The sign-in stays on this device, and videos still play without it.")
                         .riseIn(2)
                     note("Your library comes along", syncing).riseIn(3)
                     HStack(spacing: 10) {
@@ -51,7 +51,7 @@ struct AccountView: View {
                             syncing = "Bringing your YouTube library over…"
                             Task {
                                 let done = (try? await Services.engine.syncAccount(library: library.store))?.boolValue ?? false
-                                syncing = done ? "Done. Your YouTube library is on this phone too." : "YouTube didn't answer. Try again in a moment."
+                                syncing = done ? "Done. Your YouTube library is on this device too." : "YouTube didn't answer. Try again in a moment."
                                 busy = false
                             }
                         }
@@ -69,7 +69,7 @@ struct AccountView: View {
                 _ = try? await Services.engine.describeAccount()
             }
         }
-        .confirmDialog("Sign out?", isPresented: $leaving, message: "Home goes back to what this phone knows. Your history, likes and playlists stay.", confirm: "Sign out") {
+        .confirmDialog("Sign out?", isPresented: $leaving, message: "Home goes back to what this device knows. Your history, likes and playlists stay.", confirm: "Sign out") {
             account.signOut()
         }
     }
@@ -129,8 +129,10 @@ struct SignInView: View {
             if failed {
                 VStack(spacing: 14) {
                     Text("The sign-in didn't finish. Try again.").font(TextStyle.body).foregroundStyle(colors.text)
+                        .multilineTextAlignment(.center)
                     PrimaryButton(label: "Try again") { failed = false }
                 }
+                .padding(32)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 SignInPage { cookies in

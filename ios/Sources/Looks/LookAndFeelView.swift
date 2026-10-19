@@ -10,8 +10,25 @@ struct LookAndFeelView: View {
     @Environment(\.colors) private var colors
     @Environment(\.appearance) private var appearance
     @EnvironmentObject private var prefs: PreferencesModel
-    /// Kept outside the screen, so the section stays open when a choice redraws everything.
-    @AppStorage("lookAndFeelPart") private var partName = HubPart.theme.rawValue
+    /// Kept outside the screen, so the section stays open when a choice redraws everything; it starts
+    /// at Theme each time the screen is opened, as on Android.
+    @AppStorage(Self.partKey) private var partName = HubPart.theme.rawValue
+    private static let partKey = "lookAndFeelPart"
+
+    /// Starts the screen at Theme: called as it is opened.
+    /// Which preview a section shows: the app, the player, the mini player or captions.
+    private static func previewKind(_ part: HubPart) -> String {
+        switch part {
+        case .player, .seekBar: "player"
+        case .miniPlayer: "mini"
+        case .captions: "captions"
+        default: "app"
+        }
+    }
+
+    static func opening() {
+        UserDefaults.standard.set(HubPart.theme.rawValue, forKey: partKey)
+    }
 
     var body: some View {
         let part = HubPart(rawValue: partName) ?? .theme
@@ -30,6 +47,9 @@ struct LookAndFeelView: View {
                         default: PhonePreview(mini: nil)
                         }
                     }
+                    // A different kind of preview cross-fades in, as on Android.
+                    .id(Self.previewKind(part))
+                    .transition(.opacity)
                     .frame(maxWidth: .infinity)
                     .riseIn(1)
                     ScrollView(.horizontal, showsIndicators: false) {

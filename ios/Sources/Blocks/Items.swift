@@ -84,7 +84,7 @@ struct VideoCard: View {
     var body: some View {
         // Home's chapters go under the card, with taps of their own.
         if let peek = chapterPeek {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
                 card
                 peek(video)
             }

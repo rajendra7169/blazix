@@ -70,7 +70,7 @@ struct SleepTimerSheet: View {
         .padding(EdgeInsets(top: 24, leading: 20, bottom: 24, trailing: 20))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(colors.surface)
-        .presentationDetents([.medium])
+        .presentationDetents([.large])
         .presentationBackground(colors.surface)
         .presentationDragIndicator(.visible)
         .onAppear { if let set = sheet.sleep.minutes { minutes = Double(set) } }
@@ -168,16 +168,20 @@ struct MusicMenuSheet: View {
     var body: some View {
         switch step {
         case .save:
-            if let item = video.item { SaveSheet(video: SavedVideo.Companion.shared.from(video: item)) }
+            if let item = whole { SaveSheet(video: SavedVideo.Companion.shared.from(video: item)) }
         case .download:
-            if let item = video.item { DownloadSheet(video: item) }
+            if let item = whole { DownloadSheet(video: item) }
         case .menu:
             menu
         }
     }
 
+    /// The engine's item for the song, or one made from what is shown, so Save and Download are always there.
+    private var whole: ItemVideo? {
+        video.item ?? SavedVideo(id: video.id, title: video.title, channelName: video.channel, channelId: nil, lengthSeconds: nil, picture: video.picture?.absoluteString, isShort: false, positionSeconds: 0, at: 0).toItem()
+    }
+
     private var menu: some View {
-        let mine = playback.id == video.id
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 14) {
@@ -192,10 +196,8 @@ struct MusicMenuSheet: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 8)
-                if video.item != nil {
-                    row(.save, "Save to a playlist") { step = .save }
-                    row(.offline, "Download") { step = .download }
-                }
+                row(.save, "Save to a playlist") { step = .save }
+                row(.offline, "Download") { step = .download }
                 if let artist = video.item?.channelId {
                     row(.person, "Go to the artist") {
                         let name = video.channel
@@ -235,7 +237,7 @@ struct MusicMenuSheet: View {
                 .padding(.trailing, 20)
                 .padding(.bottom, 8)
                 row(.settings, "More settings", help: "Quality, captions, stats and more") { then(onSettings) }
-                if mine && playback.duration > 0 {
+                if playback.duration > 0 {
                     Text("\(durationText(Int64(playback.position))) of \(durationText(Int64(playback.duration)))")
                         .font(TextStyle.caption)
                         .foregroundStyle(colors.muted)
@@ -247,7 +249,7 @@ struct MusicMenuSheet: View {
             .padding(.bottom, 16)
         }
         .background(colors.surface)
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationBackground(colors.surface)
         .presentationDragIndicator(.visible)
     }

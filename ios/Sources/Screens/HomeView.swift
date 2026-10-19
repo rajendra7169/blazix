@@ -185,7 +185,8 @@ struct HomeView: View {
         }
         .background(colors.ground)
         .task(id: key) { await load() }
-        .task(id: middle) { await choosePreview() }
+        // Looked at again when the player closes or the preview settings change, not only on a scroll.
+        .task(id: "\(middle ?? "")|\(sheet.video == nil)|\(prefs.current.previews)|\(prefs.current.previewsOnMobile)") { await choosePreview() }
         .onChange(of: preview) { _, id in showPreview(id) }
     }
 
@@ -306,7 +307,11 @@ private struct FollowedFeed: View {
     @State private var attempt = 0
 
     var body: some View {
-        Group {
+        // The rows go straight into Home's list, each with its id, so a large card in the middle previews.
+        if case .ready(let list) = videos {
+            DeviceFeed(items: prefs.current.shortsInFeeds ? list : list.filter { !$0.isShort })
+        }
+        VStack(alignment: .leading, spacing: 0) {
             switch videos {
             case .loading: FeedSkeleton()
             case .failed:
@@ -318,8 +323,9 @@ private struct FollowedFeed: View {
                 } else {
                     ProblemView { attempt += 1 }
                 }
-            case .ready(let list):
-                FeedView(items: prefs.current.shortsInFeeds ? list : list.filter { !$0.isShort })
+            case .ready:
+                // Something to hang the loading on, so a change of group loads again.
+                Color.clear.frame(height: 1)
             }
         }
         .task(id: "\(attempt)|\(only?.joined(separator: ",") ?? "all")") {

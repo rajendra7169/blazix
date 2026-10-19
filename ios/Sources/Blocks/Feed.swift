@@ -82,22 +82,30 @@ struct FeedView: View {
         let rows = feedRows(items.filter { !library.hides($0, rules: rules, hideWatched: prefs.current.hideWatched) }, layout: layout)
         LazyVStack(alignment: .leading, spacing: layout == CardLayout.large ? 22 : 14) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                FeedRowView(row: row).riseIn(min(startIndex + index, 6))
+                // Only the first rows rise in, so later ones and scrolling back don't replay it.
+                if startIndex + index < 6 {
+                    FeedRowView(row: row).riseIn(startIndex + index)
+                } else {
+                    FeedRowView(row: row)
+                }
             }
         }
     }
 }
 
-/// Videos on the phone in the person's card layout, as Home shows its feed, with nothing left out,
-/// since they are the person's own. A long press opens the menu, where Download takes one away.
+/// Videos on the phone in the person's card layout, as Home shows its feed, without what the person
+/// hid. The rows go straight into the list around them, each with its id, so Home knows which one is
+/// in the middle for its preview. Each has its menu, where a download is deleted.
 struct DeviceFeed: View {
     @Environment(\.appearance) private var appearance
+    @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var prefs: PreferencesModel
     let items: [any Item]
 
     var body: some View {
-        let layout = appearance.cards
-        LazyVStack(alignment: .leading, spacing: layout == CardLayout.large ? 22 : 14) {
-            ForEach(feedRows(items, layout: layout)) { row in FeedRowView(row: row) }
+        let rules = prefs.current.feedRules()
+        ForEach(feedRows(items.filter { !library.hides($0, rules: rules, hideWatched: prefs.current.hideWatched) }, layout: appearance.cards)) { row in
+            FeedRowView(row: row).id(row.id)
         }
     }
 }
@@ -225,8 +233,9 @@ struct ShortTile: View {
                 .overlay(alignment: .bottomLeading) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(video.title).font(TextStyle.label).foregroundStyle(colors.onScrim).lineLimit(2)
-                        if !video.meta.isEmpty {
-                            Text(video.meta).font(TextStyle.caption).foregroundStyle(colors.onScrim.opacity(0.8)).lineLimit(1)
+                        // Only how many watched it, as the service gives it, as on Android.
+                        if let views = video.item?.viewsText, !views.isEmpty {
+                            Text(views).font(TextStyle.caption).foregroundStyle(colors.onScrim.opacity(0.8)).lineLimit(1)
                         }
                     }
                     .multilineTextAlignment(.leading)
@@ -286,7 +295,7 @@ struct ShelvesView: View {
             )
             .padding(.top, 8)
             .id("h:\(index)")
-            ForEach(feedRows(Array(shelf.items.filter { !library.hides($0, rules: rules, hideWatched: prefs.current.hideWatched) }.prefix(shown)), layout: appearance.cards)) { row in
+            ForEach(feedRows(Array(shelf.items.prefix(shown)).filter { !library.hides($0, rules: rules, hideWatched: prefs.current.hideWatched) }, layout: appearance.cards)) { row in
                 FeedRowView(row: row).id(index == 0 || !row.id.hasPrefix("v:") ? row.id : "\(row.id)#\(index)")
             }
         }
@@ -475,9 +484,9 @@ struct ItemMenuSheet: View {
     var body: some View {
         switch step {
         case .save:
-            if let item = video.item { SaveSheet(video: SavedVideo.Companion.shared.from(video: item)) }
+            if let item = whole { SaveSheet(video: SavedVideo.Companion.shared.from(video: item)) }
         case .download:
-            if let item = video.item { DownloadSheet(video: item) }
+            if let item = whole { DownloadSheet(video: item) }
         case .menu:
             VStack(alignment: .leading, spacing: 0) {
                 Text(video.title).font(TextStyle.title).foregroundStyle(colors.text).lineLimit(2)
@@ -493,13 +502,11 @@ struct ItemMenuSheet: View {
                         dismiss()
                     }
                 }
-                if video.item != nil {
-                    row(.save, "Save") { step = .save }
-                }
+                row(.save, "Save") { step = .save }
                 // A video on the phone, or on its way, is deleted here instead of downloaded again.
                 if let kept {
                     row(.trash, kept.isDone ? "Delete from this device" : "Cancel download") { deleting = true }
-                } else if video.item != nil {
+                } else {
                     row(.offline, "Download") { step = .download }
                 }
                 if let channel = video.item?.channelId {
@@ -524,7 +531,7 @@ struct ItemMenuSheet: View {
             .padding(.top, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(colors.surface)
-            .presentationDetents([.medium])
+            .presentationDetents([.large])
             .presentationBackground(colors.surface)
             .presentationDragIndicator(.visible)
             .confirmDialog(
@@ -537,6 +544,11 @@ struct ItemMenuSheet: View {
                 dismiss()
             }
         }
+    }
+
+    /// The engine's item for the video, or one made from what the card shows, so Save and Download are always there.
+    private var whole: ItemVideo? {
+        video.item ?? SavedVideo(id: video.id, title: video.title, channelName: video.channel, channelId: nil, lengthSeconds: nil, picture: video.picture?.absoluteString, isShort: false, positionSeconds: 0, at: 0).toItem()
     }
 
     /// The video's download, done or under way, when there is one.

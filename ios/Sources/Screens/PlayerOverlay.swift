@@ -75,6 +75,8 @@ struct PlayerOverlay: View {
                     withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { sheet.collapse = sheet.expanded ? 0 : 1 }
                 }
                 .onChange(of: playback.ended) { _, ended in if ended { atEnd(video) } else { stopCountdown() } }
+                // Autoplay turned off while it counts down: the next video waits.
+                .onChange(of: prefs.current.autoplay) { _, on in if !on { stopCountdown() } }
                 .onChange(of: playback.position) { _, seconds in
                     tick(video, seconds)
                     practise(video, seconds)
@@ -126,7 +128,7 @@ struct PlayerOverlay: View {
         .ignoresSafeArea(edges: .top)
         .statusBarHidden(sheet.fullscreen)
         .overlay(alignment: .bottom) {
-            if let toast, !sheet.fullscreen {
+            if let toast {
                 Text(toast)
                     .font(TextStyle.label)
                     .foregroundStyle(colors.text)
@@ -167,7 +169,9 @@ struct PlayerOverlay: View {
                 colors.ground.opacity(Double(1 - p)).ignoresSafeArea()
                 // A song has the music player instead, laid over everything below.
                 if !video.isSong {
+                    // A page of its own for each video, so nothing of the one before stays on it.
                     WatchPage(video: video)
+                        .id(video.id)
                         .frame(width: width, height: max(0, height - open.maxY))
                         .offset(y: open.maxY + p * max(0, height - open.maxY) * 0.3)
                         .opacity(Double(max(0, 1 - p * 2)))
@@ -185,7 +189,7 @@ struct PlayerOverlay: View {
             PlayerBox(
                 id: video.id, actions: actions, fullscreen: whole, segments: segments + loopSegment + momentSegments(video.id), seekSeconds: Int(prefs.current.seekSeconds),
                 caption: caption, chapters: sheet.chapters, replays: sheet.replays, mostReplayed: sheet.mostReplayed,
-                bare: small, fill: small, storyboard: storyboard
+                bare: small, fill: small, storyboard: storyboard, hideControls: countdown != nil
             )
             .overlay { if !small { upNextCard(compact: !whole) } }
             .overlay { if moving { floatControls } }

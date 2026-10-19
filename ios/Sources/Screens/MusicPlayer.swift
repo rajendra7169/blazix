@@ -84,7 +84,8 @@ struct MusicPlayerPage<Pull: Gesture>: View {
                 title: video.title,
                 artist: video.channel ?? "",
                 album: item?.publishedText,
-                seconds: item?.lengthSeconds
+                // Its length, or else the player's for it, so the words match the song.
+                seconds: item?.lengthSeconds ?? (mine && playback.duration > 0 ? KotlinLong(value: Int64(playback.duration)) : nil)
             )) ?? nil
             if !Task.isCancelled { lyrics = found }
         }
@@ -152,7 +153,7 @@ struct MusicPlayerPage<Pull: Gesture>: View {
                 }
             }
             Spacer().frame(height: 10)
-            SeekBar(position: position, duration: duration, playing: playing, style: SeekBarStyle.bold, onPage: true) { seconds in
+            SeekBar(position: position, duration: duration, playing: playing, style: SeekBarStyle.bold, onPage: true, buffered: mine ? playback.buffered : 0) { seconds in
                 playback.seek(to: seconds)
             }
             HStack(spacing: 0) {
@@ -210,8 +211,9 @@ struct MusicPlayerPage<Pull: Gesture>: View {
 
     /// True while this song is the one the player has.
     private var mine: Bool { playback.id == video.id }
-    private var position: Double { mine ? playback.position : 0 }
-    private var duration: Double { mine ? playback.duration : 0 }
+    // The player's own times, as on Android, also in the moment it moves to this song.
+    private var position: Double { playback.position }
+    private var duration: Double { playback.duration }
     private var playing: Bool { mine && playback.playing }
 }
 

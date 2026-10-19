@@ -106,7 +106,7 @@ struct SettingsView: View {
                         toggle(.shorts, "Short videos move on", "When a short video ends, the next one plays, instead of the same one again", current.shortsAutoAdvance) { on in prefs.update { $0.with(shortsAutoAdvance: on) } }
                         // Only where the iPhone lets the app look in the background.
                         if NewVideoAlerts.possible {
-                            toggle(.bell, "New video alerts", "A notification when a channel you follow puts out a video, looked for about every hour when the iPhone allows", current.uploadAlerts) { on in
+                            toggle(.bell, "New video alerts", "A notification when a channel you follow puts out a video, looked for about every hour", current.uploadAlerts) { on in
                                 prefs.update { $0.with(uploadAlerts: on) }
                                 NewVideoAlerts.shared.turn(on: on)
                             }
@@ -128,7 +128,7 @@ struct SettingsView: View {
                     SectionHeader(title: "Downloads").padding(.top, 8).id("downloads")
                     CardGroup {
                         ValueRow(glyph: .quality, title: "Download quality", value: current.downloadQuality == Quality.automatic ? "Best available" : current.downloadQuality.label) {
-                            let choices = qualities.map { $0.value == Quality.automatic ? Choice(value: Quality.automatic, title: "Best available", help: "The highest quality this phone plays") : $0 }
+                            let choices = qualities.map { $0.value == Quality.automatic ? Choice(value: Quality.automatic, title: "Best available", help: "The highest quality this device plays") : $0 }
                             picking = Picking("Download quality", choices, current.downloadQuality) { q in prefs.update { $0.with(downloadQuality: q) } }
                         }
                         toggle(.signal, "Download on mobile data", "Off waits for Wi-Fi", current.downloadOnMobile) { on in prefs.update { $0.with(downloadOnMobile: on) } }
@@ -183,7 +183,10 @@ struct SettingsView: View {
                     }
                     SectionHeader(title: "More").padding(.top, 8).id("more")
                     CardGroup {
-                        ValueRow(glyph: .palette, title: "Look & feel", value: nil, help: "Theme, colours, player, seek bar, layout and text") { open(.lookAndFeel) }
+                        ValueRow(glyph: .palette, title: "Look & feel", value: nil, help: "Theme, colours, player, seek bar, layout and text") {
+                        LookAndFeelView.opening()
+                        open(.lookAndFeel)
+                    }
                         ValueRow(glyph: .person, title: "Account", value: nil) { open(.account) }
                         ValueRow(glyph: .info, title: "Report a problem", value: nil, help: "Share what went wrong lately; nothing is ever sent by itself") {
                             openShareSheet(text: problemReport())
@@ -322,7 +325,7 @@ struct SettingsView: View {
             SettingEntry("playing", "Autoplay", "Play the next video when one ends"),
             SettingEntry("playing", "Quality on Wi-Fi"),
             SettingEntry("playing", "Quality on mobile data"),
-            SettingEntry("playing", "Mobile data budget", "Quality steps down as the month's mobile data runs out", words: "data saver allowance limit"),
+            SettingEntry("playing", "Mobile data budget", "", words: "data saver allowance limit"),
             SettingEntry("playing", "Speed"),
             SettingEntry("playing", "Captions", "Show captions when a video has them", words: "subtitles"),
             SettingEntry("playing", "Pick up where you left off", "Start videos you didn't finish from where you stopped"),
@@ -341,20 +344,16 @@ struct SettingsView: View {
             SettingEntry("feeds", "Hide watched videos", "Leave out videos you have already watched to the end"),
             SettingEntry("feeds", "Short videos move on", "When a short video ends, the next one plays, instead of the same one again"),
         ]
-        if NewVideoAlerts.possible {
-            all.append(SettingEntry("feeds", "New video alerts", "A notification when a channel you follow puts out a video, looked for about every hour when the iPhone allows", words: "notifications"))
-        }
-        if library.state.hiddenVideos.count + library.state.hiddenChannels.count > 0 {
-            all.append(SettingEntry("feeds", "Hidden from feeds", "Videos marked not interesting, channels not to recommend"))
-        }
+        all.append(SettingEntry("feeds", "New video alerts", "A notification when a channel you follow puts out a video, looked for about every hour", words: "notifications"))
+        all.append(SettingEntry("feeds", "Hidden from feeds", "Videos marked not interesting, channels not to recommend"))
         all.append(SettingEntry("feeds", "Blocked words", "Videos, channels and comments with them are left out"))
         all.append(SettingEntry("community", "Skip sponsors", "Jump over parts that other viewers marked", words: "sponsorblock ads adverts"))
-        if current.skipSponsors { all.append(SettingEntry("community", "What to skip")) }
+        all.append(SettingEntry("community", "What to skip"))
         all += [
             SettingEntry("community", "Dislike counts", "Show how many disliked a video, as other viewers estimate it"),
             SettingEntry("downloads", "Download quality"),
-            SettingEntry("downloads", "Download on mobile data", "Off waits for Wi-Fi"),
             SettingEntry("downloads", "Offline picks", "Videos picked for you that you haven't watched, downloaded ahead so there's always something to watch with no connection", words: "smart auto downloads offline cache train bus"),
+            SettingEntry("downloads", "Download on mobile data", "Off waits for Wi-Fi"),
             SettingEntry("privacy", "Incognito", "Nothing you watch or search is kept, and no places are saved, until you turn it off", words: "private secret"),
             SettingEntry("privacy", "Pause history", "Don't keep what you watch while this is on"),
             SettingEntry("privacy", "Keep searches", "Remember what you search for, to find it again"),
@@ -406,7 +405,7 @@ struct SettingsView: View {
 }
 
 private let qualities: [Choice<Quality>] = [
-    Choice(value: Quality.automatic, title: "Auto", help: "The best this phone plays smoothly"),
+    Choice(value: Quality.automatic, title: "Auto", help: "The best this device plays smoothly"),
     Choice(value: Quality.p2160, title: "2160p", help: "4K"),
     Choice(value: Quality.p1440, title: "1440p", help: nil),
     Choice(value: Quality.p1080, title: "1080p", help: "Full HD"),
@@ -484,7 +483,7 @@ private struct PickerSheet: View {
             .padding(EdgeInsets(top: 28, leading: 20, bottom: 16, trailing: 20))
         }
         .background(colors.surface)
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationBackground(colors.surface)
         .presentationDragIndicator(.visible)
     }
@@ -530,7 +529,7 @@ private struct BlockedWordsSheet: View {
         }
         .background(colors.surface)
         .tint(colors.accent)
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationBackground(colors.surface)
         .presentationDragIndicator(.visible)
     }
@@ -622,7 +621,7 @@ private struct SkipSheet: View {
             .padding(EdgeInsets(top: 28, leading: 20, bottom: 16, trailing: 20))
         }
         .background(colors.surface)
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationBackground(colors.surface)
         .presentationDragIndicator(.visible)
     }
@@ -660,7 +659,7 @@ private struct HiddenSheet: View {
             .padding(EdgeInsets(top: 28, leading: 20, bottom: 16, trailing: 20))
         }
         .background(colors.surface)
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationBackground(colors.surface)
         .presentationDragIndicator(.visible)
         .task {

@@ -73,7 +73,7 @@ struct WatchPage: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityHint(sheet.queueOpen ? "Folds the queue" : "Opens the queue")
+                    .accessibilityHint(sheet.queueOpen ? "Fold the queue" : "Open the queue")
                     // Each one plays now on a tap, moves earlier or later, or is taken out.
                     if sheet.queueOpen {
                     ForEach(Array(sheet.queue.enumerated()), id: \.element.id) { index, queued in
@@ -104,23 +104,7 @@ struct WatchPage: View {
                         .labelsHidden()
                         .tint(colors.accent)
                 }
-                switch page {
-                case .loading: FeedSkeleton(count: 2)
-                case .failed: ProblemView { Task { await loadPage() } }
-                case .ready:
-                    nextChips
-                    if chip == .all {
-                        PagedFeed(model: related)
-                    } else if let shown = chosen {
-                        if shown.isEmpty {
-                            Text("Nothing here for this video.").font(TextStyle.caption).foregroundStyle(colors.muted)
-                        } else {
-                            FeedView(items: shown)
-                        }
-                    } else {
-                        Text("Finding videos…").font(TextStyle.caption).foregroundStyle(colors.muted)
-                    }
-                }
+                upNextList
             }
             .padding(EdgeInsets(top: 12, leading: 16, bottom: 32, trailing: 16))
         }
@@ -138,6 +122,14 @@ struct WatchPage: View {
         .background(colors.ground)
         .task(id: video.id) { await loadPage() }
         .onChange(of: video.id) { _, _ in chip = .all }
+        // Chapters a viewer wrote out may be in a comment read later: the first ones are looked at again as more come.
+        .background {
+            if let comments {
+                CountWatcher(list: comments) { items in
+                    if let found = page.value { findWrittenChapters(found, comments: items) }
+                }
+            }
+        }
         .task(id: "\(video.id)|\(chip)|\(relatedVideos.count)|\(channelId ?? "")") {
             chosen = nil
             let found = await videos(for: chip)
@@ -347,6 +339,27 @@ struct WatchPage: View {
     /// How many of the top comments are read for chapters written out by viewers.
     private static let writtenFromComments = 20
 
+    /// Up next: its chips, and the related videos or what the chip picked.
+    @ViewBuilder private var upNextList: some View {
+        // The chips show at once, while the page is still on its way, as on Android.
+        nextChips
+        if chip == .all {
+            switch page {
+            case .loading: FeedSkeleton(count: 2)
+            case .failed: ProblemView { Task { await loadPage() } }
+            case .ready: PagedFeed(model: related, withShorts: prefs.current.shortsInFeeds)
+            }
+        } else if let shown = chosen {
+            if shown.isEmpty {
+                Text("Nothing here for this video.").font(TextStyle.caption).foregroundStyle(colors.muted)
+            } else {
+                FeedView(items: withoutShortsIfAsked(shown))
+            }
+        } else {
+            Text("Finding videos…").font(TextStyle.caption).foregroundStyle(colors.muted)
+        }
+    }
+
     // MARK: Up next chips
 
     /// The related videos read so far, without this one.
@@ -374,6 +387,11 @@ struct WatchPage: View {
                 }
             }
         }
+    }
+
+    /// `items` without short videos when the settings keep them out of feeds.
+    private func withoutShortsIfAsked(_ items: [any Item]) -> [any Item] {
+        prefs.current.shortsInFeeds ? items : items.filter { !(($0 as? ItemVideo)?.isShort ?? false) }
     }
 
     /// The videos a chip shows; All shows the related list itself.
@@ -423,17 +441,8 @@ struct WatchPage: View {
         sheet.chapters = found.chapters
         sheet.replays = found.replays.map { $0.floatValue }
         sheet.mostReplayed = found.mostReplayedMs.map { Double($0.int64Value) / 1000 }
-        disliked = found.likeStatus == "DISLIKE"
-        findWrittenChapters(found, comments: [])
-        if let key = found.commentsKey {
-            let list = CommentListModel(first: key)
-            comments = list
-            await list.start()
-            findWrittenChapters(found, comments: list.items)
-        }
-        if prefs.current.dislikes {
-            votes = (try? await Services.engine.community.votes(videoId: video.id)) ?? nil
-        }
+        // A dislike made here stays; the account's own one is added to it.
+        if found.likeStatus == "DISLIKE" { disliked = true }
         // Signed in, the account's own like and subscription come with the page.
         if Services.engine.signedIn, let owner = found.channel {
             if found.subscribed && !library.state.isSubscribed(channelId: owner.id) {
@@ -442,6 +451,21 @@ struct WatchPage: View {
             if found.likeStatus == "LIKE" && !library.state.isLiked(id: video.id), let saved {
                 library.store.toggleLike(video: saved)
             }
+        }
+        // The votes come alongside the page, not after the comments.
+        if prefs.current.dislikes {
+            let id = video.id
+            Task { @MainActor in
+                let found = (try? await Services.engine.community.votes(videoId: id)) ?? nil
+                if video.id == id { votes = found }
+            }
+        }
+        findWrittenChapters(found, comments: [])
+        if let key = found.commentsKey {
+            let list = CommentListModel(first: key)
+            comments = list
+            await list.start()
+            findWrittenChapters(found, comments: list.items)
         }
     }
 }
@@ -468,6 +492,8 @@ struct RatingPill: View {
                 .padding(.trailing, 12)
                 .frame(height: 40)
             }
+            .accessibilityLabel(liked ? "Liked" : "Like")
+            .accessibilityValue(likes ?? "")
             Rectangle().fill(colors.line).frame(width: 1, height: 22)
             Button(action: onDislike) {
                 HStack(spacing: 6) {
@@ -479,6 +505,8 @@ struct RatingPill: View {
                 .padding(.trailing, 14)
                 .frame(height: 40)
             }
+            .accessibilityLabel(disliked ? "Disliked" : "Dislike")
+            .accessibilityValue(dislikes ?? "")
         }
         .buttonStyle(.plain)
         .background(colors.surface, in: Capsule())
@@ -521,6 +549,8 @@ struct PlayerBox: View {
     var fill = false
     /// The video's small pictures, shown over the seek bar while it is dragged.
     var storyboard: Storyboard?
+    /// While the next video's card counts down over the picture, the controls stay out of the way.
+    var hideControls = false
     @State private var controls = true
     @State private var width: CGFloat = 1
     @State private var height: CGFloat = 1
@@ -589,7 +619,7 @@ struct PlayerBox: View {
                     .padding(.horizontal, 32)
                     .transition(.opacity)
             }
-            if controls && !(mine && playback.problem != nil) {
+            if controls && !hideControls && !(mine && playback.problem != nil) {
                 PlayerControls(
                     position: mine ? playback.position : 0,
                     duration: mine ? playback.duration : 0,
@@ -603,6 +633,7 @@ struct PlayerBox: View {
                     replays: replays,
                     mostReplayed: mostReplayed,
                     storyboard: storyboard,
+                    buffered: mine ? playback.buffered : 0,
                     onToggle: { playback.toggle() },
                     onSeek: { playback.seek(to: $0) }
                 )
@@ -772,6 +803,8 @@ struct PlayerControls: View {
     var seekStyle: SeekBarStyle?
     /// The video's small pictures, shown over the seek bar while it is dragged.
     var storyboard: Storyboard? = nil
+    /// How far it has loaded, in seconds.
+    var buffered: Double = 0
     let onToggle: () -> Void
     let onSeek: (Double) -> Void
 
@@ -843,7 +876,7 @@ struct PlayerControls: View {
         if live {
             Spacer().frame(height: 12)
         } else {
-            SeekBar(position: position, duration: duration, segments: segments, chapters: chapters, replays: replays, playing: playing, style: seekStyle, storyboard: storyboard, onSeek: onSeek)
+            SeekBar(position: position, duration: duration, segments: segments, chapters: chapters, replays: replays, playing: playing, style: seekStyle, storyboard: storyboard, buffered: buffered, onSeek: onSeek)
         }
     }
 
@@ -920,6 +953,8 @@ struct SeekBar: View {
     var onPage = false
     /// The video's small pictures: while the bar is dragged, the one where the finger is rides above it.
     var storyboard: Storyboard? = nil
+    /// How far it has loaded, in seconds, drawn over the track.
+    var buffered: Double = 0
     let onSeek: (Double) -> Void
     @State private var dragging: Double?
 
@@ -943,6 +978,9 @@ struct SeekBar: View {
                         .offset(y: -(thick / 2 + 13))
                 }
                 Capsule().fill(ink.opacity(onPage ? 0.14 : 0.25)).frame(height: thick)
+                if duration > 0 && buffered > 0 {
+                    Capsule().fill(ink.opacity(onPage ? 0.24 : 0.45)).frame(width: width * min(max(buffered / duration, 0), 1), height: thick)
+                }
                 ForEach(Array(segments.enumerated()), id: \.offset) { _, part in
                     let start = duration > 0 ? min(max(Double(part.startMs) / 1000 / duration, 0), 1) : 0
                     let end = duration > 0 ? min(max(Double(part.endMs) / 1000 / duration, 0), 1) : 0
@@ -998,13 +1036,17 @@ struct SeekBar: View {
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
+            // A tap seeks there at once; a drag holds the bar and seeks where it is let go.
             .gesture(
-                DragGesture(minimumDistance: 0)
+                DragGesture(minimumDistance: 4)
                     .onChanged { drag in dragging = min(max(drag.location.x / max(width, 1), 0), 1) }
                     .onEnded { drag in
                         if duration > 0 { onSeek(min(max(drag.location.x / max(width, 1), 0), 1) * duration) }
                         dragging = nil
                     }
+                    .exclusively(before: SpatialTapGesture().onEnded { tap in
+                        if duration > 0 { onSeek(min(max(tap.location.x / max(width, 1), 0), 1) * duration) }
+                    })
             )
             // While dragging, the picture of where the finger is rides above it, with its time: standing
             // on the bar's foot, lifted clear of the finger, and kept inside the bar's ends.
@@ -1205,4 +1247,14 @@ private enum NextChip: CaseIterable {
 private func isRecent(_ published: String) -> Bool {
     let text = published.lowercased()
     return ["second", "minute", "hour", "day", "week"].contains { text.contains($0) } && !text.contains("month") && !text.contains("year")
+}
+
+/// Tells of every change in how many comments a list has read, for what looks through them.
+private struct CountWatcher: View {
+    @ObservedObject var list: CommentListModel
+    let onChange: ([Comment]) -> Void
+
+    var body: some View {
+        Color.clear.onChange(of: list.items.count) { _, _ in onChange(list.items) }
+    }
 }
