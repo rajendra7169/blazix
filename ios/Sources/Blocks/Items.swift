@@ -106,12 +106,33 @@ struct VideoCard: View {
                                 .padding(.top, 4)
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    MenuDots(open: $menuOpen).offset(x: 10, y: -10)
                 }
             }
             .multilineTextAlignment(.leading)
         }
         .buttonStyle(PressStyle(pressed: 0.98))
         .holdsMenu(for: video, open: $menuOpen)
+    }
+}
+
+/// The three dots that open a video's menu, as a long press does. Inside a card's button, its own
+/// tap goes first, so the card doesn't open too.
+struct MenuDots: View {
+    @Environment(\.colors) private var colors
+    @Binding var open: Bool
+
+    var body: some View {
+        LineIcon(.dots, size: 20)
+            .foregroundStyle(colors.muted)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+            .highPriorityGesture(TapGesture().onEnded { open = true })
+            .accessibilityElement()
+            .accessibilityLabel("More for this video")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { open = true }
     }
 }
 
@@ -136,7 +157,8 @@ struct VideoRow: View {
                     Text(video.meta).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
                 }
                 .padding(.top, 2)
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                MenuDots(open: $menuOpen).offset(x: 10, y: -10)
             }
             .multilineTextAlignment(.leading)
         }
