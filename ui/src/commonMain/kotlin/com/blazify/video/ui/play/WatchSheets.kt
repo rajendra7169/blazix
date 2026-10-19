@@ -1,5 +1,6 @@
 package com.blazify.video.ui.play
 
+import com.blazify.video.core.net.Diagnostics
 import com.blazify.video.ui.frame.rememberAccount
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -313,6 +314,7 @@ fun CommentRow(comment: Comment, modifier: Modifier = Modifier, onTime: (Long) -
                     WriteField("Add a reply…", account?.picture) { text, done ->
                         scope.launch {
                             val posted = offScreen { services.engine.comments.reply(replyKey, text) }
+                            if (!posted) Diagnostics.warn("comments", "a reply couldn't be posted")
                             if (posted) {
                                 replying = false
                                 sentReplies = sentReplies + mine(account?.name, account?.picture, account?.handle, text)
@@ -464,6 +466,7 @@ private fun WriteBox(list: CommentList, modifier: Modifier = Modifier) {
                 val posted = offScreen { services.engine.comments.write(key, text) }
                 if (posted) list.addMine(mine(account.name, account.picture, account.handle, text))
                 problem = if (posted) null else "Your comment couldn't be posted. Try again."
+                if (!posted) Diagnostics.warn("comments", "a comment couldn't be posted")
                 done(posted)
             }
         }

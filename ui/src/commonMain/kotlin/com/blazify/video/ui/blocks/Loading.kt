@@ -1,5 +1,7 @@
 package com.blazify.video.ui.blocks
 
+import kotlin.time.TimeSource
+import com.blazify.video.core.net.Diagnostics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -91,7 +93,8 @@ fun <T> rememberLoad(name: String, key: Any?, fetch: suspend () -> T?): Loader<T
     LaunchedEffect(loader, loader.attempt) {
         if (loader.finished == loader.attempt) return@LaunchedEffect
         loader.state = Load.Loading
-        loader.state = offScreen(fetch)?.let { Load.Ready(it) } ?: Load.Failed
+        val started = TimeSource.Monotonic.markNow()
+        loader.state = offScreen(fetch)?.let { Load.Ready(it) } ?: Load.Failed.also { noteEmpty(name, started.elapsedNow().inWholeMilliseconds) }
         loader.finished = loader.attempt
     }
     return loader
@@ -99,7 +102,7 @@ fun <T> rememberLoad(name: String, key: Any?, fetch: suspend () -> T?): Loader<T
 
 /** A list that loads one page at a time as the person scrolls. */
 @Stable
-class Paged internal constructor(private val first: suspend () -> Page?, private val more: suspend (String) -> Page?) {
+class Paged internal constructor(private val first: suspend () -> Page?, private val more: suspend (String) -> Page?, private val name: String = "list") {
     var items: List<Item> by mutableStateOf(emptyList())
         private set
     var loading by mutableStateOf(true)
@@ -137,10 +140,12 @@ class Paged internal constructor(private val first: suspend () -> Page?, private
     private suspend fun load(fetch: suspend () -> Page?) {
         loading = true
         failed = false
+        val started = TimeSource.Monotonic.markNow()
         try {
             val page = offScreen(fetch)
             if (page == null) {
                 failed = true
+                noteEmpty(name, started.elapsedNow().inWholeMilliseconds)
             } else {
                 val known = items.map { it.key }.toSet()
                 items = items + page.items.filter { it.key !in known }
@@ -155,7 +160,7 @@ class Paged internal constructor(private val first: suspend () -> Page?, private
 /** A paged list for [key], kept with the screen, starting at once. */
 @Composable
 fun rememberPaged(name: String, key: Any?, first: suspend () -> Page?, more: suspend (String) -> Page?): Paged {
-    val paged = rememberKept(name, key) { Paged(first, more) }
+    val paged = rememberKept(name, key) { Paged(first, more, name) }
     LaunchedEffect(paged) { paged.start() }
     return paged
 }
@@ -287,3 +292,16 @@ fun RowsSkeleton(rows: Int, modifier: Modifier = Modifier) {
         }
     }
 }
+
+/**
+ * Notes a screen's load that came back with nothing, for the problem report. Some loads answer nothing on
+ * purpose and at once, as Home's followed feed while another chip is chosen; one that waited on the
+ * network first is a real failure.
+ */
+private fun noteEmpty(name: String, ms: Long) {
+    if (ms >= REAL_LOAD_MS) Diagnostics.warn("screen", "$name couldn't load (nothing after $ms ms)")
+    else Diagnostics.info("screen", "$name: nothing to show")
+}
+
+/** A load that took this long reached the network. */
+private const val REAL_LOAD_MS = 300L

@@ -1,5 +1,9 @@
 package com.blazify.video.ui.screens
 
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboardManager
+import com.blazify.video.core.download.DownloadState
+import com.blazify.video.core.net.Diagnostics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -94,6 +98,7 @@ fun SettingsScreen(navigator: Navigator) {
     val prefs = rememberPreferences()
     val list = rememberKept("list") { LazyListState() }
     var picker by remember { mutableStateOf<Picker<*>?>(null) }
+    var reporting by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf<String?>(null) }
     var blocking by remember { mutableStateOf(false) }
     // What happened to the last backup, restore or import, said under Your data.
@@ -308,8 +313,8 @@ fun SettingsScreen(navigator: Navigator) {
                     ValueRow(BlazixIcons.Palette, "Look & feel", null, help = "Theme, colours, player, seek bar, layout and text") { navigator.open(Screen.LookAndFeel) }
                     services.linkSettings?.let { open -> ValueRow(BlazixIcons.Link, "Open video links here", null, help = "Let links from other apps play in Blazix", onClick = open) }
                     ValueRow(BlazixIcons.Person, "Account", null) { navigator.open(Screen.Account) }
-                    ValueRow(BlazixIcons.Info, "Report a problem", null, help = "Share what went wrong lately; nothing is ever sent by itself") {
-                        services.share(problemReport())
+                    ValueRow(BlazixIcons.Info, "Report a problem", null, help = "Copy everything that went wrong in the app, to send when you want; nothing is ever sent by itself") {
+                        reporting = true
                     }
                 }
             }
@@ -317,6 +322,7 @@ fun SettingsScreen(navigator: Navigator) {
     }
 
     picker?.let { open -> PickerSheet(open) { picker = null } }
+    if (reporting) ReportSheet { reporting = false }
     if (unhiding) HiddenSheet(onClose = { unhiding = false })
     if (skipping) SkipSheet(prefs.sponsorCategories, { kinds -> update { it.copy(sponsorCategories = kinds) } }, onClose = { skipping = false })
     if (pasting) {
@@ -566,13 +572,82 @@ private fun HiddenRow(picture: String?, name: String?, onShow: () -> Unit) {
 }
 
 /** What went wrong lately, as words to share with whoever can help. */
-internal fun problemReport(): String = buildString {
-    appendLine("Blazix: a problem report")
-    appendLine()
-    val notes = Trouble.recent
-    if (notes.isEmpty()) appendLine("Nothing has gone wrong since the app opened.") else notes.forEach { appendLine("• $it") }
-    appendLine()
-    appendLine("What happened, in your words:")
+/**
+ * The whole problem report: what the platform says about the device, what the app holds and how it is set,
+ * then everything noted, from Diagnostics. No cookies, account names, search words or blocked words.
+ */
+@Composable
+internal fun rememberProblemReport(): () -> String {
+    val services = services
+    return {
+        val prefs = services.preferences.current
+        val library = services.library.current
+        val downloads = services.downloads?.current.orEmpty()
+        val casting = services.casting
+        val about = LinkedHashMap<String, String>()
+        about.putAll(services.deviceAbout())
+        about["Connection now"] = when {
+            !services.connected.value -> "offline"
+            services.meteredNetwork() -> "mobile data or a metered network"
+            else -> "Wi-Fi or unmetered"
+        }
+        about["Signed in"] = if (services.account.current != null) "yes" else "no"
+        about["Settings"] = prefs.copy(blockedWords = List(prefs.blockedWords.size) { "…" }).toString().removePrefix("Preferences")
+        about["Look"] = services.appearance.current.toString().removePrefix("Appearance")
+        about["Library"] = "${library.history.size} watched, ${library.liked.size} liked, ${library.watchLater.size} watch later, " +
+            "${library.subscriptions.size} followed, ${library.playlists.size} saved playlists, ${library.myPlaylists.size} own playlists"
+        about["Downloads"] = "${downloads.count { it.isDone }} ready (${downloads.count { it.isDone && it.picked }} picked), " +
+            "${downloads.count { it.state == DownloadState.Failed }} failed, ${downloads.count { !it.isDone && it.state != DownloadState.Failed }} waiting, " +
+            sizeText(downloads.sumOf { it.bytesDone })
+        casting?.let { cast ->
+            about["Casting"] = "${cast.targets.value.size} TVs and speakers known, " +
+                (cast.connection.value?.let { "connected to ${it.target.name} (${it.link})" } ?: "not connected")
+        }
+        Diagnostics.report(about)
+    }
+}
+
+/**
+ * Report a problem: how much is noted, and the whole report to copy at once or share, or the notes to clear.
+ * Everything stays on the device until the person sends it themselves.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReportSheet(onClose: () -> Unit) {
+    val services = services
+    val report = rememberProblemReport()
+    val clipboard = LocalClipboardManager.current
+    val notes by Diagnostics.entries.collectAsState()
+    val problems = notes.count { it.level != Diagnostics.Level.Info }
+    var copied by remember { mutableStateOf(false) }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("Report a problem", style = Blazix.type.heading)
+            Text(
+                "Everything that goes wrong in the app is noted on this device: slow or failed requests, how each video started, " +
+                    "playback errors, screens that couldn't load, downloads, casting and crashes. ${notes.size} notes, $problems of them problems. " +
+                    "Nothing is ever sent by itself, and nothing private is in it.",
+                style = Blazix.type.caption,
+            )
+            PrimaryButton(if (copied) "Copied" else "Copy everything", {
+                clipboard.setText(AnnotatedString(report()))
+                copied = true
+            })
+            Text(
+                "Share the report",
+                style = Blazix.type.label.copy(color = Blazix.colors.accent),
+                modifier = Modifier.clip(BlazixShapes.pill).clickable { services.share(report()) }.padding(vertical = 6.dp),
+            )
+            Text(
+                "Clear the notes",
+                style = Blazix.type.label.copy(color = Blazix.colors.muted),
+                modifier = Modifier.clip(BlazixShapes.pill).clickable {
+                    Diagnostics.clear()
+                    copied = false
+                }.padding(vertical = 6.dp),
+            )
+        }
+    }
 }
 
 /** One setting as search finds it: its section, its name, its help line and other words people may use for it. */
@@ -671,5 +746,5 @@ private val SETTINGS = listOf(
     SettingEntry("more", "Look & feel", "Theme, colours, player, seek bar, layout and text", "theme dark light colour color accent captions tabs"),
     SettingEntry("more", "Open video links here", "Let links from other apps play in Blazix", ""),
     SettingEntry("more", "Account", "", ""),
-    SettingEntry("more", "Report a problem", "Share what went wrong lately; nothing is ever sent by itself", ""),
+    SettingEntry("more", "Report a problem", "Copy everything that went wrong in the app, to send when you want; nothing is ever sent by itself", "bug log diagnostics crash error copy"),
 )

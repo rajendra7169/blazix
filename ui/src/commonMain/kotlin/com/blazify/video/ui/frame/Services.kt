@@ -60,6 +60,8 @@ class Services(
     val refreshPicks: (() -> Unit)? = null,
     /** Playing to TVs and speakers, where the platform can find them; null where it can't. */
     val casting: Casting? = null,
+    /** What the platform says about the app and the device, for the problem report: version, model, system, screen, storage. */
+    val deviceAbout: () -> Map<String, String> = { emptyMap() },
     /** Looks again for TVs and speakers on the network, as when the cast list opens. */
     val searchCast: (() -> Unit)? = null,
     /** Opens the system's choice of where the sound plays: speakers, headphones or a TV; null where there is none. */
