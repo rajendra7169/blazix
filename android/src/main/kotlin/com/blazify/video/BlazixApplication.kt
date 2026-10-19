@@ -1,5 +1,7 @@
 package com.blazify.video
 
+import android.os.Build
+import com.blazify.video.core.net.Diagnostics
 import android.app.Application
 import android.net.ConnectivityManager
 import android.net.Network
@@ -76,6 +78,8 @@ class BlazixApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Everything that goes wrong is noted from here on, for Settings, Report a problem.
+        Diagnostics.keepIn(filesDir.path, "Blazix ${versionName()} on Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}")
         // Downloads keep going with the app closed, with their progress in a notification.
         DownloadService.follow(this)
         // The look for new videos is made sure of, as stopping the app from the system's settings cancels it.
@@ -84,6 +88,9 @@ class BlazixApplication : Application() {
             if (preferences.current.offlinePicks) OfflinePicksWork.schedule(this@BlazixApplication, true, again = false)
         }
     }
+
+    /** This build's version name, for the problem report. */
+    fun versionName(): String = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
 }
 
 /** The app's long-lived parts, from any Android component. */

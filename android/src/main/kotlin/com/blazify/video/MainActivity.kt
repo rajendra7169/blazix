@@ -1,5 +1,6 @@
 package com.blazify.video
 
+import com.blazify.video.core.net.Diagnostics
 import android.Manifest
 import android.app.PictureInPictureParams
 import android.content.ComponentName
@@ -164,6 +165,7 @@ class MainActivity : ComponentActivity() {
                             refreshPicks = { lifecycleScope.launch { OfflinePicksWork.refresh(this@MainActivity) } },
                             meteredNetwork = { (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered },
                             connected = app.connected,
+                            deviceAbout = ::deviceAbout,
                         )
                     }
                     // In the system's floating window only the video shows: the same one, so it never goes black.
@@ -313,6 +315,7 @@ class MainActivity : ComponentActivity() {
         playback.soundOnly(false)
         // TVs and speakers on the Wi-Fi are followed while the app is in front.
         app.castFinder.start()
+        Diagnostics.back()
         // Connecting to the playback service starts it, so playing carries on when the app is left.
         if (session == null) {
             session = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlaybackService::class.java))).buildAsync()
@@ -424,8 +427,25 @@ class MainActivity : ComponentActivity() {
         if (!isInPictureInPictureMode && lifecycle.currentState == Lifecycle.State.CREATED) playback.pause()
     }
 
+    /** The app and the device, for the problem report. */
+    private fun deviceAbout(): Map<String, String> {
+        val metrics = resources.displayMetrics
+        val stat = android.os.StatFs(filesDir.path)
+        val memory = android.app.ActivityManager.MemoryInfo().also { getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(it) }
+        return linkedMapOf(
+            "App" to "Blazix ${app.versionName()} (${packageName})",
+            "Device" to "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+            "Screen" to "${metrics.widthPixels}×${metrics.heightPixels} px at ${metrics.densityDpi} dpi",
+            "Storage free" to "${stat.availableBytes shr 20} MB",
+            "Memory" to "${memory.availMem shr 20} MB free of ${memory.totalMem shr 20} MB${if (memory.lowMemory) ", low" else ""}",
+            "Language and region" to "${java.util.Locale.getDefault()}",
+            "Video decoders" to deviceVideoCodecs().joinToString { it.name },
+        )
+    }
+
     override fun onStop() {
         app.castFinder.stop()
+        if (!isChangingConfigurations) Diagnostics.left()
         if (app.preferences.current.onLeave == LeaveAction.Pause && !isChangingConfigurations) playback.pause()
         // Left to keep playing the sound, with no window showing the picture: only the sound is fetched.
         if (app.preferences.current.onLeave == LeaveAction.Background && !isChangingConfigurations && !isInPictureInPictureMode) playback.soundOnly(true)

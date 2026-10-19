@@ -1,5 +1,6 @@
 package com.blazify.video
 
+import com.blazify.video.core.net.Diagnostics
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -163,6 +164,9 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     private var loading: Job? = null
     private var asked: Ask? = null
     private var askedAt = 0L
+
+    /** When playing stopped to wait for data partway through, for the problem report. */
+    private var stalledAt = 0L
     private var playing: Resolution.Playable? = null
     // The last video tried again after an error, and when, so a video that keeps failing is tried once.
     private var retriedId: String? = null
@@ -197,7 +201,11 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
             override fun onRenderedFirstFrame() {
                 if (made !== player) return
                 val asked = askedAt
-                if (asked > 0) Log.i(LOG_TAG, "first frame of ${current.value.id} after ${System.currentTimeMillis() - asked} ms")
+                if (asked > 0) {
+                    val ms = System.currentTimeMillis() - asked
+                    Log.i(LOG_TAG, "first frame of ${current.value.id} after $ms ms")
+                    if (ms > SLOW_START_MS) Diagnostics.warn("playback", "${current.value.id}: first picture after $ms ms") else Diagnostics.info("playback", "${current.value.id}: first picture after $ms ms")
+                }
                 askedAt = 0
             }
 
@@ -205,6 +213,13 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
                 if (made !== player) return
                 val asked = askedAt
                 if (playbackState == Player.STATE_READY && asked > 0) Log.i(LOG_TAG, "ready after ${System.currentTimeMillis() - asked} ms")
+                // A wait for data partway through, for the problem report when it is long enough to notice.
+                if (playbackState == Player.STATE_BUFFERING && asked == 0L && player.playWhenReady) stalledAt = System.currentTimeMillis()
+                if (playbackState == Player.STATE_READY && stalledAt > 0) {
+                    val ms = System.currentTimeMillis() - stalledAt
+                    if (ms > STALL_NOTED_MS) Diagnostics.warn("playback", "${current.value.id}: stopped to load for $ms ms at ${player.currentPosition / 1000} s")
+                    stalledAt = 0
+                }
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -218,12 +233,14 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
                     // What stood by can't be played: it is found again the usual way when its turn comes.
                     holders.standby?.takeIf { it.player === made }?.let { gone ->
                         Log.w(LOG_TAG, "getting ${gone.id} ready failed (${error.errorCodeName})")
+                        Diagnostics.info("playback", "getting ${gone.id} ready ahead failed: ${error.errorCodeName}")
                         found.remove(gone.id)
                         holders = Holders(holders.front, holders.frontId, null)
                     }
                     return
                 }
                 val ask = asked
+                Diagnostics.problem("playback", "${ask?.id ?: current.value.id}: ${error.errorCodeName} at ${player.currentPosition / 1000} s: ${error.cause?.message?.take(160) ?: error.message}")
                 ask?.let { found.remove(it.id) }
                 // A dropped connection or a link gone stale: the video is found again and carries on from
                 // the same moment, once, before the person is told.
@@ -923,6 +940,10 @@ private val IO_ERRORS = setOf(
 
 /** A video that failed again within this long after being tried again is left with its message. */
 private const val RETRY_GAP_MS = 30_000L
+
+/** A start slower than this, or a wait for data longer than that, is noted for the problem report. */
+private const val SLOW_START_MS = 5_000L
+private const val STALL_NOTED_MS = 1_000L
 
 private const val MEDIA_CONNECT_S = 8L
 private const val MEDIA_READ_S = 15L
