@@ -9,6 +9,8 @@ final class ShortsQueue: ObservableObject {
     private var next: String?
     private var busy = false
     private let startId: String?
+    /// A set list to swipe through and nothing more, such as the short videos downloaded, with no connection.
+    private var fixed: [String]?
 
     init(startId: String?) {
         self.startId = startId
@@ -19,10 +21,37 @@ final class ShortsQueue: ObservableObject {
         ids = []
         next = nil
         failed = false
+        fixed = nil
+    }
+
+    /// Swipes through `list` and nothing more, as the short videos downloaded with no connection.
+    func fix(_ list: [String]) {
+        reset()
+        fixed = list
+    }
+
+    /// Carries on from the short videos `other` found, as those got ready ahead of a visit.
+    func take(_ other: ShortsQueue) {
+        reset()
+        ids = other.ids
+        next = other.next
+    }
+
+    /// What to look for short videos about: what the person watches, likes and follows, then what anyone might like.
+    static func interests(of state: LibraryState) -> [String] {
+        var seen = Set<String>()
+        let names = (state.history.compactMap(\.channelName) + state.liked.compactMap(\.channelName) + state.subscriptions.map(\.name))
+            .filter { seen.insert($0).inserted }
+        return Array(names.shuffled().prefix(6)) + ["shorts", "funny shorts", "satisfying"]
     }
 
     func start(interests: [String], library: LibraryState) async {
         guard ids.isEmpty, !busy else { return }
+        if let fixed {
+            ids = fixed
+            failed = fixed.isEmpty
+            return
+        }
         busy = true
         failed = false
         defer { busy = false }
@@ -69,7 +98,7 @@ final class ShortsQueue: ObservableObject {
     private static let followedForSeeds = 6
 
     func more() async {
-        guard let key = next, !busy else { return }
+        guard fixed == nil, let key = next, !busy else { return }
         busy = true
         defer { busy = false }
         if let page = (try? await Services.engine.shorts.more(next: key)) ?? nil {
@@ -81,6 +110,35 @@ final class ShortsQueue: ObservableObject {
     }
 }
 
+/// The short videos got ready for the next visit to the Shorts tab, the first one's start already fetched.
+@MainActor
+final class ShortsAhead: ObservableObject {
+    static let shared = ShortsAhead()
+    @Published private(set) var queue: ShortsQueue?
+
+    /// Gets the next visit ready while the person is elsewhere: the first short is picked and its start
+    /// fetched, so the tab opens on a short that plays at once. On mobile data only its streams are found.
+    func getReady(library: LibraryState, playback: PlaybackModel) async {
+        guard queue == nil else { return }
+        let made = ShortsQueue(startId: nil)
+        await made.start(interests: ShortsQueue.interests(of: library), library: library)
+        guard queue == nil, let first = made.ids.first else { return }
+        queue = made
+        if playback.meteredNetwork { playback.prefetch(first) } else { playback.preload(first) }
+        if made.ids.count > 1 { playback.prefetch(made.ids[1]) }
+    }
+
+    /// The short videos got ready, for a visit to take; they are let go here.
+    func take() -> ShortsQueue? {
+        guard let ready = queue, !ready.ids.isEmpty else { return nil }
+        queue = nil
+        return ready
+    }
+
+    /// How long after the app opens, or a visit ends, the next visit's short videos are got ready.
+    static let delaySeconds: Double = 3
+}
+
 /// Short videos, one screen each, swiped upwards. The one showing plays and
 /// loops; the ones beside it wait as pictures. Black in every theme.
 struct ShortsView: View {
@@ -88,6 +146,7 @@ struct ShortsView: View {
     @EnvironmentObject private var playback: PlaybackModel
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var prefs: PreferencesModel
+    @EnvironmentObject private var downloads: DownloadsModel
     @Environment(\.tabShowing) private var showing
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colors) private var colors
@@ -96,6 +155,8 @@ struct ShortsView: View {
     @State private var current: String?
     /// The tab was left since its short videos started, so the next visit starts somewhere new.
     @State private var away = false
+    /// The visit began with no connection, so it shows the short videos downloaded.
+    @State private var offline = false
 
     init(startId: String?) {
         self.startId = startId
@@ -118,6 +179,17 @@ struct ShortsView: View {
                 .scrollTargetBehavior(.paging)
                 .scrollPosition(id: $current)
                 .scrollIndicators(.hidden)
+            } else if queue.failed && offline {
+                VStack(spacing: 10) {
+                    LineIcon(.offline, size: 32).foregroundStyle(colors.accent)
+                    Text("You're offline").font(TextStyle.title).foregroundStyle(.white)
+                    Text("Short videos you download show here, to watch with no connection.")
+                        .font(TextStyle.body)
+                        .foregroundStyle(.white.opacity(0.7))
+                        .multilineTextAlignment(.center)
+                }
+                .padding(32)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if queue.failed {
                 VStack(spacing: 14) {
                     Text("Couldn't find short videos right now.").font(TextStyle.body).foregroundStyle(.white)
@@ -144,11 +216,19 @@ struct ShortsView: View {
                 away = true
                 return pauseMine()
             }
-            // Opened from the tab, each visit starts somewhere new; opened from a short in a feed, that short.
-            if away && startId == nil {
+            // Opened from the tab, each visit starts somewhere new, on the shorts got ready ahead when there are
+            // some; opened from a short in a feed, that short. With no connection, the short videos downloaded.
+            if startId == nil && (away || queue.ids.isEmpty) {
                 away = false
-                queue.reset()
                 current = nil
+                offline = !NetworkState.shared.online
+                if offline {
+                    queue.fix(downloads.items.filter { $0.isDone && $0.isShort }.map(\.id).shuffled())
+                } else if let ready = ShortsAhead.shared.take() {
+                    queue.take(ready)
+                } else {
+                    queue.reset()
+                }
             }
             await queue.start(interests: interests, library: library.state)
             if current == nil { current = queue.ids.first }
@@ -180,13 +260,7 @@ struct ShortsView: View {
     }
 
     /// Start from what the person watches, likes and follows, else from short videos anyone might like.
-    private var interests: [String] {
-        let state = library.state
-        var seen = Set<String>()
-        let names = (state.history.compactMap(\.channelName) + state.liked.compactMap(\.channelName) + state.subscriptions.map(\.name))
-            .filter { seen.insert($0).inserted }
-        return Array(names.shuffled().prefix(6)) + ["shorts", "funny shorts", "satisfying"]
-    }
+    private var interests: [String] { ShortsQueue.interests(of: library.state) }
 
     private func play() {
         guard showing, let current else { return }

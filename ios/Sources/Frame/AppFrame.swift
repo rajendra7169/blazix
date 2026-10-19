@@ -63,6 +63,8 @@ struct AppFrame: View {
     @StateObject private var turner = ScreenTurner()
     @ObservedObject private var alerts = NewVideoAlerts.shared
     @ObservedObject private var cast = CastModel.shared
+    @ObservedObject private var shortsAhead = ShortsAhead.shared
+    @ObservedObject private var network = NetworkState.shared
 
     var body: some View {
         ZStack {
@@ -125,6 +127,14 @@ struct AppFrame: View {
             if now == .active { cast.appActive(true) } else if now == .background { cast.appActive(false) }
         }
         .task { cast.appActive(true) }
+        // The next visit to Shorts is got ready while the person is elsewhere, a few seconds after the app
+        // opens and after each visit, so the tab opens on a short that plays at once.
+        .task(id: "\(tab == .shorts)|\(network.online)|\(shortsAhead.queue == nil)") {
+            guard tab != .shorts, network.online, shortsAhead.queue == nil else { return }
+            try? await Task.sleep(for: .seconds(ShortsAhead.delaySeconds))
+            guard !Task.isCancelled else { return }
+            await shortsAhead.getReady(library: library.state, playback: playback.local)
+        }
         // Tapped back from the system's floating window, the player opens, as on Android.
         .task { playback.local.onRestore = { [sheet] in sheet.expand() } }
         // The list of TVs and speakers, over the whole app, whichever cast button opened it.
