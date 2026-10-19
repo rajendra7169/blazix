@@ -895,7 +895,10 @@ final class PlaybackModel: NSObject, ObservableObject {
         if let separate = choice as? FormatChoiceSeparate,
            let video = url(of: separate.video.link),
            let audio = url(of: separate.audio.link) {
-            return try await combine(video: AVURLAsset(url: video, options: options), audio: AVURLAsset(url: audio, options: options))
+            // The length the service gives: a separate sound file often says nothing exact of its own, and a
+            // guess from its size can be twice too long, which left black time after the video ended.
+            let known = [separate.video.durationMs?.int64Value, separate.audio.durationMs?.int64Value].compactMap { $0 }.filter { $0 > 0 }.min()
+            return try await combine(video: AVURLAsset(url: video, options: options), audio: AVURLAsset(url: audio, options: options), knownMs: known)
         }
         if let combined = choice as? FormatChoiceCombined, let link = url(of: combined.stream.link) {
             return AVPlayerItem(asset: AVURLAsset(url: link, options: options))
@@ -906,14 +909,26 @@ final class PlaybackModel: NSObject, ObservableObject {
         return nil
     }
 
-    private static func combine(video: AVURLAsset, audio: AVURLAsset) async throws -> AVPlayerItem {
+    private static func combine(video: AVURLAsset, audio: AVURLAsset, knownMs: Int64? = nil) async throws -> AVPlayerItem {
         let composition = AVMutableComposition()
-        let length = try await audio.load(.duration)
+        // Both files are opened at once rather than one after the other, so the video starts sooner.
+        async let pictureTracks = video.loadTracks(withMediaType: .video)
+        async let soundTracks = audio.loadTracks(withMediaType: .audio)
+        let picture = try await pictureTracks.first
+        let sound = try await soundTracks.first
+        // The shorter of the two files, or the length the service gave, so nothing plays on past the video.
+        let length: CMTime
+        if let knownMs {
+            length = CMTime(value: knownMs, timescale: 1000)
+        } else {
+            async let pictureLength = video.load(.duration)
+            async let soundLength = audio.load(.duration)
+            let both = try await [pictureLength, soundLength].filter { $0.isNumeric && $0.seconds > 0 }
+            length = both.min(by: { $0.seconds < $1.seconds }) ?? .zero
+        }
         let range = CMTimeRange(start: .zero, duration: length)
-        for (asset, type) in [(video, AVMediaType.video), (audio, AVMediaType.audio)] {
-            guard let source = try await asset.loadTracks(withMediaType: type).first,
-                  let target = composition.addMutableTrack(withMediaType: type, preferredTrackID: kCMPersistentTrackID_Invalid)
-            else { continue }
+        for (source, type) in [(picture, AVMediaType.video), (sound, AVMediaType.audio)] {
+            guard let source, let target = composition.addMutableTrack(withMediaType: type, preferredTrackID: kCMPersistentTrackID_Invalid) else { continue }
             try target.insertTimeRange(range, of: source, at: .zero)
         }
         return AVPlayerItem(asset: composition)
