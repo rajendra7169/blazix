@@ -264,6 +264,7 @@ struct SavedListView: View {
 /// Blazix and play at the quality chosen when downloading.
 struct OfflineView: View {
     @EnvironmentObject private var downloads: DownloadsModel
+    @EnvironmentObject private var prefs: PreferencesModel
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
     @State private var removing: DownloadItem?
@@ -288,8 +289,12 @@ struct OfflineView: View {
     }
 
     private var list: some View {
-        let ready = downloads.items.filter { $0.isDone }
-        let waiting = downloads.items.filter { !$0.isDone }
+        // The person's own downloads, and apart from them the ones Offline picks made.
+        let ready = downloads.items.filter { $0.isDone && !$0.picked }
+        let picked = downloads.items.filter { $0.isDone && $0.picked }
+        let waiting = downloads.items.filter { !$0.isDone && !$0.picked }
+        let picking = downloads.items.filter { !$0.isDone && $0.picked }
+        let current = prefs.current
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 if !opened {
@@ -298,7 +303,7 @@ struct OfflineView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("On this phone").font(TextStyle.title).foregroundStyle(colors.text)
-                        Text("\(videosText(ready.count)) · \(sizeText(downloads.items.reduce(Int64(0)) { $0 + (downloads.live[$1.id] ?? $1.bytesDone) }))")
+                        Text("\(videosText(ready.count + picked.count)) · \(sizeText(downloads.items.reduce(Int64(0)) { $0 + (downloads.live[$1.id] ?? $1.bytesDone) }))")
                             .font(TextStyle.caption).foregroundStyle(colors.muted)
                     }
                     Spacer()
@@ -311,6 +316,35 @@ struct OfflineView: View {
                     SectionHeader(title: "Downloading")
                     ForEach(waiting, id: \.id) { item in downloadRow(item) }
                 }
+                // Offline picks: videos picked for the person, ready with no connection; or the way to turn them on.
+                if !current.offlinePicks {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Never be without something to watch").font(TextStyle.title).foregroundStyle(colors.text)
+                        Text("Offline picks downloads videos picked for you that you haven't watched yet, on Wi-Fi, so there's always something ready on a bus, a train or when the network drops. Watched ones make room for new ones.")
+                            .font(TextStyle.caption)
+                            .foregroundStyle(colors.muted)
+                        PrimaryButton(label: "Turn on Offline picks") {
+                            prefs.update { $0.with(offlinePicks: true) }
+                            OfflinePicksWork.turn(on: true)
+                        }
+                        .padding(.top, 4)
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(colors.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
+                } else {
+                    SectionHeader(title: "Picked for you", action: "Refresh") { Task { await OfflinePicksWork.refresh() } }
+                        .padding(.top, 4)
+                    Text("\(current.offlinePicksCount) videos you haven't watched, at \(current.offlinePicksHeight)p\(current.offlinePicksWifiOnly ? ", on Wi-Fi" : ""). Watched ones make room for new ones.")
+                        .font(TextStyle.caption)
+                        .foregroundStyle(colors.muted)
+                    ForEach(picking, id: \.id) { item in downloadRow(item, confirm: false) }
+                    // Shown the way Home shows its feed; a long press opens the menu, where Download takes one away.
+                    DeviceFeed(items: picked.compactMap { $0.toItem() })
+                    if picking.isEmpty && picked.isEmpty {
+                        Text("Picks download the next time the phone is on Wi-Fi.").font(TextStyle.caption).foregroundStyle(colors.muted)
+                    }
+                }
                 SectionHeader(title: "Ready to watch offline")
                 if ready.isEmpty {
                     EmptyStateView(
@@ -320,20 +354,8 @@ struct OfflineView: View {
                     )
                     .riseIn(2)
                 } else {
-                    ForEach(ready, id: \.id) { item in
-                        HStack(alignment: .center, spacing: 8) {
-                            if let video = item.toItem() {
-                                VideoRow(video: VideoData(video)) {
-                                    if video.isShort { open(.shorts(item.id)) } else { open(.watch(VideoData(video))) }
-                                }
-                            }
-                            VStack(alignment: .trailing, spacing: 2) {
-                                Text(sizeText(item.bytesDone)).font(TextStyle.caption).foregroundStyle(colors.muted)
-                                Text(item.audioOnly ? "Sound" : (item.height > 0 ? "\(item.height)p" : "")).font(TextStyle.caption).foregroundStyle(colors.accent)
-                                IconButton(.close, label: "Remove download", tint: colors.muted) { removing = item }
-                            }
-                        }
-                    }
+                    // The same cards as Home's feed, so what is saved feels like the rest of the app.
+                    DeviceFeed(items: ready.compactMap { $0.toItem() })
                 }
             }
             .padding(.horizontal, 20)
@@ -341,7 +363,8 @@ struct OfflineView: View {
         }
     }
 
-    private func downloadRow(_ item: DownloadItem) -> some View {
+    /// A download under way, with its progress, pause or carry on, and cancel; a pick is let go at once, the person's own is asked about first.
+    private func downloadRow(_ item: DownloadItem, confirm: Bool = true) -> some View {
         let done = downloads.live[item.id] ?? item.bytesDone
         let fraction = item.bytesTotal > 0 ? min(max(Double(done) / Double(item.bytesTotal), 0), 1) : 0
         let state: String
@@ -369,7 +392,9 @@ struct OfflineView: View {
             IconButton(running ? .pause : .play, label: running ? "Pause" : "Carry on") {
                 if running { downloads.downloads.pause(id: item.id) } else { downloads.downloads.resume(id: item.id) }
             }
-            IconButton(.close, label: "Cancel", tint: colors.muted) { removing = item }
+            IconButton(.close, label: "Cancel", tint: colors.muted) {
+                if confirm { removing = item } else { downloads.downloads.remove(id: item.id) }
+            }
         }
     }
 }

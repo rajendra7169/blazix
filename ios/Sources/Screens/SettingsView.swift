@@ -131,6 +131,26 @@ struct SettingsView: View {
                             picking = Picking("Download quality", choices, current.downloadQuality) { q in prefs.update { $0.with(downloadQuality: q) } }
                         }
                         toggle(.signal, "Download on mobile data", "Off waits for Wi-Fi", current.downloadOnMobile) { on in prefs.update { $0.with(downloadOnMobile: on) } }
+                        toggle(.sparkle, "Offline picks", "Videos picked for you that you haven't watched, downloaded ahead so there's always something to watch with no connection", current.offlinePicks) { on in
+                            prefs.update { $0.with(offlinePicks: on) }
+                            OfflinePicksWork.turn(on: on)
+                        }
+                        if current.offlinePicks {
+                            ValueRow(glyph: .rows, title: "How many picks", value: "\(current.offlinePicksCount) videos") {
+                                picking = Picking("How many picks", pickCounts, current.offlinePicksCount) { n in
+                                    prefs.update { $0.with(offlinePicksCount: n) }
+                                    Task { await OfflinePicksWork.refresh() }
+                                }
+                            }
+                            ValueRow(glyph: .quality, title: "Picks quality", value: "\(current.offlinePicksHeight)p") {
+                                picking = Picking("Picks quality", pickHeights, current.offlinePicksHeight) { h in prefs.update { $0.with(offlinePicksHeight: h) } }
+                            }
+                            toggle(.wifi, "Picks only on Wi-Fi", "Off lets them download on mobile data too", current.offlinePicksWifiOnly) { on in
+                                prefs.update { $0.with(offlinePicksWifiOnly: on) }
+                                PickGate.shared.set(wifiOnly: on)
+                                Services.downloads.nudge()
+                            }
+                        }
                     }
                     SectionHeader(title: "Privacy").padding(.top, 8).id("privacy")
                     CardGroup {
@@ -332,6 +352,7 @@ struct SettingsView: View {
             SettingEntry("community", "Dislike counts", "Show how many disliked a video, as other viewers estimate it"),
             SettingEntry("downloads", "Download quality"),
             SettingEntry("downloads", "Download on mobile data", "Off waits for Wi-Fi"),
+            SettingEntry("downloads", "Offline picks", "Videos picked for you that you haven't watched, downloaded ahead so there's always something to watch with no connection", words: "smart auto downloads offline cache train bus"),
             SettingEntry("privacy", "Incognito", "Nothing you watch or search is kept, and no places are saved, until you turn it off", words: "private secret"),
             SettingEntry("privacy", "Pause history", "Don't keep what you watch while this is on"),
             SettingEntry("privacy", "Keep searches", "Remember what you search for, to find it again"),
@@ -348,6 +369,20 @@ struct SettingsView: View {
         ]
         return all
     }
+
+    /// How many Offline picks to keep ready, and the heights to download them at, with what each costs.
+    private let pickCounts = [
+        Choice(value: Int32(5), title: "5 videos", help: "About 0.5 GB at 480p"),
+        Choice(value: Int32(10), title: "10 videos", help: "About 1 GB at 480p"),
+        Choice(value: Int32(20), title: "20 videos", help: "About 2 GB at 480p"),
+        Choice(value: Int32(30), title: "30 videos", help: "About 3 GB at 480p"),
+    ]
+    private let pickHeights = [
+        Choice(value: Int32(360), title: "360p", help: "The smallest, for small screens and little room"),
+        Choice(value: Int32(480), title: "480p", help: "Clear on a phone, a good balance"),
+        Choice(value: Int32(720), title: "720p", help: "HD, twice the room"),
+        Choice(value: Int32(1080), title: "1080p", help: "Full HD, the most room"),
+    ]
 
     /// The month's mobile data budgets, in megabytes; 0 is none.
     private let budgets = [

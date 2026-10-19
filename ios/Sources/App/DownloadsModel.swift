@@ -13,12 +13,7 @@ final class DownloadsModel: ObservableObject {
     @Published private(set) var live: [String: Int64] = [:]
 
     init() {
-        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("downloads", isDirectory: true)
-        downloads = Services.engine.downloads(folder: folder.path) {
-            // AVPlayer plays H.264 video and AAC sound everywhere, so downloads are made of those.
-            PlaybackWish(maxHeight: nil, videoCodecs: [VideoCodec.h264], audioCodecs: [AudioCodec.aac], allowHdr: false, preferDrc: false, audioTrackId: nil, originalAudio: true, decodeLimits: [:])
-        }
+        downloads = Services.downloads
         items = downloads.current
         watching = downloads.watch { [weak self] next in
             Task { @MainActor in self?.items = next }

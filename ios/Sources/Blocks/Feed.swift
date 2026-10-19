@@ -88,6 +88,20 @@ struct FeedView: View {
     }
 }
 
+/// Videos on the phone in the person's card layout, as Home shows its feed, with nothing left out,
+/// since they are the person's own. A long press opens the menu, where Download takes one away.
+struct DeviceFeed: View {
+    @Environment(\.appearance) private var appearance
+    let items: [any Item]
+
+    var body: some View {
+        let layout = appearance.cards
+        LazyVStack(alignment: .leading, spacing: layout == CardLayout.large ? 22 : 14) {
+            ForEach(feedRows(items, layout: layout)) { row in FeedRowView(row: row) }
+        }
+    }
+}
+
 /// One feed row.
 struct FeedRowView: View {
     @Environment(\.appearance) private var appearance

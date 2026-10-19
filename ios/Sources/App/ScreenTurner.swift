@@ -15,6 +15,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// New video alerts take the notifications' taps from the start, so one that opened the app opens its video.
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         NewVideoAlerts.shared.start()
+        // Offline picks' background turn is registered as the app starts, as the iPhone asks; with picks on, they freshen.
+        OfflinePicksWork.register()
+        OfflinePicksWork.start()
         return true
     }
 }

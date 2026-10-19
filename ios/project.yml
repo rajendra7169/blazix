@@ -34,8 +34,11 @@ targets:
           - audio
           # New video alerts look in the background, when the iPhone gives the app a moment.
           - fetch
+          # Offline picks download in the longer turns the iPhone gives, often while it is idle.
+          - processing
         BGTaskSchedulerPermittedIdentifiers:
           - com.blazify.video.new-videos
+          - com.blazify.video.offline-picks
         NSMicrophoneUsageDescription: "Blazix listens only while you search by voice."
         NSSpeechRecognitionUsageDescription: "Blazix turns what you say into a search."
         UILaunchScreen: {}
