@@ -109,12 +109,26 @@ fun BlazixApp(
         var menu by remember { mutableStateOf<Item.Video?>(null) }
         // Signed in, the account's library joins the device's as the app opens, and again on moving
         // between tabs every few minutes, so what was watched on another device shows here too.
+        // The whole library as the app opens and every few minutes; its history alone, one light request,
+        // whenever the app comes back to the front, a tab changes or History opens, so what another device
+        // played shows here within moments.
         var synced by remember { mutableStateOf<TimeSource.Monotonic.ValueTimeMark?>(null) }
-        LaunchedEffect(services, navigator.tab) {
-            val last = synced
-            if (!services.engine.signedIn || (last != null && last.elapsedNow().inWholeMilliseconds < ACCOUNT_SYNC_MS)) return@LaunchedEffect
-            synced = TimeSource.Monotonic.markNow()
-            services.engine.syncAccount(services.library)
+        var historySynced by remember { mutableStateOf<TimeSource.Monotonic.ValueTimeMark?>(null) }
+        val cameBack by AppFront.cameBackTimes.collectAsState()
+        val onHistory = (navigator.current.screen as? Screen.Saved)?.list == SavedList.History
+        LaunchedEffect(services, navigator.tab, cameBack, onHistory) {
+            if (!services.engine.signedIn) return@LaunchedEffect
+            val whole = synced
+            if (whole == null || whole.elapsedNow().inWholeMilliseconds >= ACCOUNT_SYNC_MS) {
+                synced = TimeSource.Monotonic.markNow()
+                historySynced = synced
+                services.engine.syncAccount(services.library)
+                return@LaunchedEffect
+            }
+            val last = historySynced
+            if (last != null && last.elapsedNow().inWholeMilliseconds < HISTORY_SYNC_MS) return@LaunchedEffect
+            historySynced = TimeSource.Monotonic.markNow()
+            services.engine.syncHistory(services.library)
         }
         // What plays is told to the account as it plays, as the service's own players do, so its history
         // and where each video was left are the same on every device: never while history is paused,
@@ -221,8 +235,9 @@ private fun NoteProgress(services: Services, navigator: Navigator) {
 
 private const val NOTE_EVERY_SECONDS = 5
 
-/** How often, at most, the account's library is read again on moving between tabs. */
-private const val ACCOUNT_SYNC_MS = 2 * 60_000L
+/** How often, at most, the account's whole library is read again, and its history alone. */
+private const val ACCOUNT_SYNC_MS = 10 * 60_000L
+private const val HISTORY_SYNC_MS = 20_000L
 
 @Composable
 private fun Route(screen: Screen, navigator: Navigator, devTools: (@Composable () -> Unit)?) {

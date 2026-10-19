@@ -69,6 +69,22 @@ class AccountActions internal constructor(private val api: WebApi, private val p
         }
     } != null
 
+    /**
+     * Only what the person watched, with how far into each, for the frequent look at the account: one
+     * request, so what another device played shows here soon after. Null when the service didn't answer.
+     */
+    suspend fun history(): AccountLibrary? {
+        val answer = api.call("browse") { put("browseId", "FEhistory") } ?: return null
+        return AccountLibrary(
+            subscriptions = emptyList(),
+            liked = emptyList(),
+            watchLater = emptyList(),
+            history = collectItems(answer).items.filterIsInstance<Item.Video>(),
+            playlists = emptyList(),
+            watchedPercent = readWatchedPercent(answer),
+        )
+    }
+
     /** Everything the person keeps on the service, or null when the service didn't answer at all. */
     suspend fun library(): AccountLibrary? {
         val subscriptions = browse("FEchannels")

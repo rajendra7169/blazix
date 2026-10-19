@@ -1,5 +1,6 @@
 package com.blazify.video
 
+import com.blazify.video.ui.frame.AppFront
 import com.blazify.video.core.net.Diagnostics
 import android.Manifest
 import android.app.PictureInPictureParams
@@ -316,6 +317,7 @@ class MainActivity : ComponentActivity() {
         // TVs and speakers on the Wi-Fi are followed while the app is in front.
         app.castFinder.start()
         Diagnostics.back()
+        AppFront.cameBack()
         // Connecting to the playback service starts it, so playing carries on when the app is left.
         if (session == null) {
             session = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlaybackService::class.java))).buildAsync()
