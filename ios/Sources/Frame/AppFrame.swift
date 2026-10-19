@@ -130,6 +130,8 @@ struct AppFrame: View {
         .onAppear { SystemWatch.firstScreen() }
         .onChange(of: tab) { _, now in
             Diagnostics.shared.info(area: "screen", text: "\(now.title) tab")
+            // Leaving Explore any other way forgets where its search came from.
+            if now != .explore { SearchAsk.shared.cameFrom = nil }
             // Signed in, what was watched on another device shows here soon after, as on Android.
             AccountSync.shared.look(library.store)
         }
@@ -176,8 +178,15 @@ struct AppFrame: View {
         // Search lives in Explore; with Explore out of the bar, it opens as a screen instead.
         router.search = { from in
             SearchAsk.shared.ask()
-            if AppTab.shown(hiding: appearance.hiddenTabs).contains(.explore) { tab = .explore } else { open(.explore, in: from) }
+            if AppTab.shown(hiding: appearance.hiddenTabs).contains(.explore) {
+                // Explore's way back returns here.
+                if from != .explore { SearchAsk.shared.cameFrom = from }
+                tab = .explore
+            } else {
+                open(.explore, in: from)
+            }
         }
+        SearchAsk.shared.select = { tab = $0 }
     }
 
     /// Counts the time spent watching, by day, whatever is playing; silent previews don't
