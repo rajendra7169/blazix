@@ -144,6 +144,7 @@ struct SavedListView: View {
     let kind: SavedKind
     /// A long list can be searched, by title or channel.
     @State private var typed = ""
+    @State private var grouping = false
 
     var body: some View {
         let list = savedItems(library.state, kind)
@@ -152,6 +153,10 @@ struct SavedListView: View {
         let videos = kind == .history || kind == .liked || kind == .watchLater
         VStack(spacing: 0) {
             ScreenHeader(kind.rawValue) {
+                // The channels followed can be put in groups, which show as chips over the subscriptions.
+                if kind == .subscriptions && !list.isEmpty {
+                    HeaderTextButton("Groups") { grouping = true }
+                }
                 if kind == .history && !list.isEmpty {
                     HeaderTextButton("Clear") { library.store.clearHistory() }
                 }
@@ -194,6 +199,7 @@ struct SavedListView: View {
             .scrollDismissesKeyboard(.immediately)
         }
         .background(colors.ground)
+        .sheet(isPresented: $grouping) { ChannelGroupsSheet() }
     }
 
     private func remove(_ id: String) {
@@ -651,4 +657,86 @@ struct FillTimeSheet: View {
 
     /// 1500 seconds as "25 min", 59 as "1 min".
     private static func minutesText(_ seconds: Int64) -> String { "\(max((seconds + 59) / 60, 1)) min" }
+}
+
+/// The person's groups of followed channels, such as News or Music: made, named, filled and
+/// taken apart here. Each group becomes a chip over the subscriptions feed on Home.
+struct ChannelGroupsSheet: View {
+    @EnvironmentObject private var library: LibraryModel
+    @Environment(\.colors) private var colors
+    /// The group open now; nil shows the list of groups.
+    @State private var open: String?
+    @State private var naming = false
+    @State private var renaming = false
+    @State private var deleting = false
+
+    var body: some View {
+        let state = library.state
+        let group = state.groups.first { $0.id == open }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if let group {
+                    HStack(spacing: 8) {
+                        Text(group.name).font(TextStyle.heading).foregroundStyle(colors.text).frame(maxWidth: .infinity, alignment: .leading)
+                        HeaderTextButton("Done") { open = nil }
+                    }
+                    HStack(spacing: 8) {
+                        ActionPill(glyph: .edit, label: "Rename") { renaming = true }
+                        ActionPill(glyph: .trash, label: "Delete") { deleting = true }
+                    }
+                    Text("Pick the channels in this group.").font(TextStyle.caption).foregroundStyle(colors.muted)
+                    ForEach(state.subscriptions, id: \.id) { channel in
+                        let inside = group.channelIds.contains(channel.id)
+                        Button { library.store.toggleInGroup(id: group.id, channelId: channel.id) } label: {
+                            HStack(spacing: 12) {
+                                Initial(name: channel.name, picture: channel.picture.flatMap { URL(string: $0) })
+                                    .frame(width: 36, height: 36)
+                                Text(channel.name)
+                                    .font(TextStyle.body)
+                                    .foregroundStyle(colors.text)
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                // The whole row switches it; the switch only shows which way it is.
+                                Toggle("", isOn: .constant(inside))
+                                    .labelsHidden()
+                                    .toggleStyle(EmberToggleStyle())
+                                    .allowsHitTesting(false)
+                            }
+                            .padding(.vertical, 6)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(inside ? [.isSelected] : [])
+                    }
+                    if state.subscriptions.isEmpty {
+                        Text("Follow channels first, then put them in groups.").font(TextStyle.caption).foregroundStyle(colors.muted)
+                    }
+                } else {
+                    Text("Channel groups").font(TextStyle.heading).foregroundStyle(colors.text)
+                    Text("Group the channels you follow, such as News or Music. Each group becomes a chip over your subscriptions on Home.")
+                        .font(TextStyle.caption)
+                        .foregroundStyle(colors.muted)
+                    ForEach(state.groups, id: \.id) { each in
+                        PlaceRow(glyph: .rows, title: each.name, detail: "\(each.channelIds.count) \(each.channelIds.count == 1 ? "channel" : "channels")") { open = each.id }
+                    }
+                    ActionPill(glyph: .plus, label: "New group") { naming = true }
+                }
+            }
+            .padding(EdgeInsets(top: 24, leading: 20, bottom: 16, trailing: 20))
+        }
+        .background(colors.surface)
+        .presentationDetents([.large])
+        .presentationBackground(colors.surface)
+        .presentationDragIndicator(.visible)
+        .nameDialog("New group", isPresented: $naming, initial: "", confirm: "Create", hint: "Such as News or Music") { name in
+            open = library.store.createGroup(name: name)
+        }
+        .nameDialog("Rename group", isPresented: $renaming, initial: group?.name ?? "", confirm: "Save") { name in
+            if let group { library.store.renameGroup(id: group.id, name: name) }
+        }
+        .confirmDialog("Delete this group?", isPresented: $deleting, message: "The channels stay followed; only the group goes.", confirm: "Delete") {
+            if let group { library.store.deleteGroup(id: group.id) }
+            open = nil
+        }
+    }
 }
