@@ -277,13 +277,10 @@ struct ShortPage: View {
                 if active && (!mine || playback.loading) && playback.problem == nil {
                     RunningLine()
                 } else if mine && playback.duration > 0 {
-                    GeometryReader { geometry in
-                        ZStack(alignment: .leading) {
-                            Rectangle().fill(Color.white.opacity(0.25))
-                            Rectangle().fill(colors.accent).frame(width: geometry.size.width * min(max(playback.position / playback.duration, 0), 1))
-                        }
-                    }
-                    .frame(height: 3)
+                    // The phone's own player, which short videos always use.
+                    // Its touch area reaches up over the room under the words, so the page keeps its place.
+                    ShortSeekBar(position: playback.position, duration: playback.duration) { playback.seek(to: $0) }
+                        .padding(.top, -20)
                 }
             }
         }
@@ -369,6 +366,65 @@ private struct ShortsSkeleton: View {
             }
             .padding(EdgeInsets(top: 0, leading: 16, bottom: 28, trailing: 12))
             RunningLine()
+        }
+    }
+}
+
+/// How far a short video has played, along its foot, which can be tapped or dragged to go back or
+/// on: the line thickens while held, and the time shows above it.
+private struct ShortSeekBar: View {
+    @Environment(\.colors) private var colors
+    let position: Double
+    let duration: Double
+    let onSeek: (Double) -> Void
+    /// Where the finger holds it, from 0 to 1, while dragging.
+    @State private var dragging: Double?
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = max(geometry.size.width, 1)
+            let shown = dragging ?? min(max(position / duration, 0), 1)
+            let thick: CGFloat = dragging == nil ? 3 : 6
+            ZStack(alignment: .bottomLeading) {
+                Color.clear
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(Color.white.opacity(0.25))
+                    Rectangle().fill(colors.accent).frame(width: width * shown)
+                }
+                .frame(height: thick)
+            }
+            .overlay(alignment: .top) {
+                if let part = dragging {
+                    Text("\(durationText(Int64(part * duration))) / \(durationText(Int64(duration)))")
+                        .font(TextStyle.label)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
+                        .background(Color.black.opacity(0.55), in: Capsule())
+                        .offset(y: -34)
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 8)
+                    .onChanged { drag in dragging = min(max(drag.location.x / width, 0), 1) }
+                    .onEnded { drag in
+                        onSeek(min(max(drag.location.x / width, 0), 1) * duration)
+                        dragging = nil
+                    }
+                    .exclusively(before: SpatialTapGesture().onEnded { tap in onSeek(min(max(tap.location.x / width, 0), 1) * duration) })
+            )
+        }
+        .frame(height: 28)
+        .accessibilityElement()
+        .accessibilityLabel("Seek")
+        .accessibilityValue("\(durationText(Int64(position))) of \(durationText(Int64(duration)))")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: onSeek(min(position + 5, duration))
+            case .decrement: onSeek(max(position - 5, 0))
+            default: break
+            }
         }
     }
 }
