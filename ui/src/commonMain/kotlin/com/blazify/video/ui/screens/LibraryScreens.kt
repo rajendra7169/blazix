@@ -92,6 +92,8 @@ fun LibraryScreen(navigator: Navigator, devTools: (@Composable () -> Unit)?) {
             naming = false
         }, onDismiss = { naming = false })
     }
+    var filling by remember { mutableStateOf(false) }
+    if (filling) FillTimeSheet(onPlay = { videos -> navigator.player.playAll(videos) }, onClose = { filling = false })
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item("title") { Text("Library", style = Blazix.type.display, modifier = Modifier.padding(top = 12.dp).riseIn(0)) }
         if (library.unfinished.isNotEmpty()) {
@@ -124,6 +126,7 @@ fun LibraryScreen(navigator: Navigator, devTools: (@Composable () -> Unit)?) {
                 SavedList.entries.forEach { each ->
                     PlaceRow(icon(each), each.title, countOf(library, each), { navigator.open(Screen.Saved(each)) })
                 }
+                PlaceRow(BlazixIcons.Timer, "Fill my time", "A queue that fits the minutes you have", { filling = true })
             }
         }
         item("mine-title") {
