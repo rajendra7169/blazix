@@ -19,7 +19,8 @@ enum CardSeeds {
         if url.isFileURL {
             fetched = await Task.detached(priority: .utility) { try? Data(contentsOf: url) }.value
         } else {
-            fetched = (try? await URLSession.shared.data(from: url))?.0
+            // From the picture store the card's own picture comes through, so it is fetched once.
+            fetched = (try? await Pictures.session.data(for: Pictures.request(url)))?.0
         }
         guard let data = fetched else { return nil }
         let seed = await Task.detached(priority: .utility) { Self.seed(of: data) }.value

@@ -63,6 +63,7 @@ final class PagedModel: ObservableObject {
         items = page.items
         next = page.next
         loading = false
+        PicturesAhead.fetch(page.items)
     }
 
     func loadMore() async {
@@ -90,8 +91,11 @@ final class PagedModel: ObservableObject {
             return
         }
         let known = Set(items.map { $0.key })
-        items += page.items.filter { !known.contains($0.key) }
+        let fresh = page.items.filter { !known.contains($0.key) }
+        items += fresh
         next = page.next
+        // The new page's pictures are fetched ahead, so they are there by the time its cards are reached.
+        PicturesAhead.fetch(fresh)
     }
 }
 

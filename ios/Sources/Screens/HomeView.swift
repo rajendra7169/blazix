@@ -271,6 +271,8 @@ struct HomeView: View {
             shelves = found.isEmpty ? .failed : .ready(found)
         }
         if case .ready = shelves { loadedKey = asked }
+        // The shelves' pictures are fetched ahead, so they are there by the time their cards are reached.
+        if case .ready(let list) = shelves { PicturesAhead.fetch(list.flatMap { $0.items }) }
         // The first videos are looked up ahead, so tapping one starts at once; not while one
         // is already playing, as when the app was opened from a link.
         if case .ready(let list) = shelves, sheet.video == nil {
@@ -409,6 +411,7 @@ private struct FollowedFeed: View {
             let found = (try? await Services.engine.subscriptionFeed.latest(channels: channels, shorts: true)) ?? []
             videos = found.isEmpty ? .failed : .ready(found)
             if found.isEmpty { noteEmpty("followed", since: started) }
+            PicturesAhead.fetch(found)
         }
     }
 }

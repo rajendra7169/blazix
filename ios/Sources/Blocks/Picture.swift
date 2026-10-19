@@ -1,3 +1,4 @@
+import BlazixCore
 import ImageIO
 import SwiftUI
 import UIKit
@@ -14,6 +15,72 @@ enum PictureCache {
     }()
 
     static func key(_ url: URL, pixels: Int) -> NSString { "\(url.absoluteString)|\(pixels)" as NSString }
+}
+
+/// Where pictures come from: one session over a picture store large enough for a long feed, kept
+/// on the phone between visits. A picture at an address never changes, so the service's pictures are
+/// taken from the store whenever they are in it, without asking again.
+enum Pictures {
+    /// Its files live in the app's caches folder, which the system may empty when the phone runs short of room.
+    static let cache = URLCache(memoryCapacity: 64 * 1024 * 1024, diskCapacity: 512 * 1024 * 1024, diskPath: "pictures")
+
+    /// Called once at launch, before anything is fetched, so the app's own fetches share the large store.
+    static func setUp() {
+        URLCache.shared = cache
+    }
+
+    static let session: URLSession = {
+        let settings = URLSessionConfiguration.default
+        settings.urlCache = cache
+        settings.requestCachePolicy = .useProtocolCachePolicy
+        settings.httpMaximumConnectionsPerHost = 6
+        return URLSession(configuration: settings)
+    }()
+
+    /// The ask for `url`: from the store whenever it is there, for the service's picture hosts.
+    static func request(_ url: URL) -> URLRequest {
+        var request = URLRequest(url: url)
+        if let host = url.host, lasting.contains(where: { host == $0 || host.hasSuffix("." + $0) }) {
+            request.cachePolicy = .returnCacheDataElseLoad
+        }
+        return request
+    }
+
+    /// Hosts whose pictures never change at the same address.
+    private static let lasting = ["ytimg.com", "ggpht.com", "googleusercontent.com"]
+}
+
+/// Fetches the pictures of a page of items as soon as it arrives, so a card scrolled to draws its
+/// picture at once instead of only then starting to load it. Only the bytes are fetched, quietly,
+/// into the picture store; each card decodes its picture from there at its own size.
+@MainActor
+enum PicturesAhead {
+    /// Addresses already fetched ahead, so each is asked for once.
+    private static var asked = Set<String>()
+
+    static func fetch(_ items: [any Item]) {
+        var started = 0
+        for item in items {
+            guard started < ahead else { return }
+            let address: String?
+            if let video = item as? ItemVideo {
+                // The same address the card draws, as VideoData makes it.
+                address = video.thumbnails.first?.url ?? "https://i.ytimg.com/vi/\(video.id)/hqdefault.jpg"
+            } else if let playlist = item as? ItemPlaylist {
+                address = playlist.thumbnails.first?.url
+            } else {
+                address = nil
+            }
+            guard let address, asked.insert(address).inserted, let url = URL(string: address), !url.isFileURL else { continue }
+            started += 1
+            let task = Pictures.session.dataTask(with: Pictures.request(url))
+            task.priority = URLSessionTask.lowPriority
+            task.resume()
+        }
+    }
+
+    /// How many pictures a newly arrived page fetches ahead at most.
+    private static let ahead = 24
 }
 
 /// A picture from the web: fetched once, decoded away from the main thread at
@@ -70,7 +137,7 @@ struct RemotePicture: View {
         if address.isFileURL {
             // A picture kept on the phone, as a download's, read straight from its file, with no connection.
             fetched = await Task.detached(priority: .userInitiated) { Self.readFile(address) }.value
-        } else if let (data, response) = try? await URLSession.shared.data(from: address),
+        } else if let (data, response) = try? await Pictures.session.data(for: Pictures.request(address)),
                   ((response as? HTTPURLResponse)?.statusCode ?? 200) < 400 {
             fetched = data
         } else {
