@@ -58,9 +58,8 @@ extension EnvironmentValues {
     }
 }
 
-/// A video's chapters under its card, as the service's app shows them in its feed: one row with the
-/// first chapter's small picture, its name and how many there are, which opens into the chapters'
-/// pictures side by side.
+/// A video's chapters under its card, as the service's app shows them in its feed: the chapter strip,
+/// which opens into the chapters' pictures side by side, each with its name.
 /// A chapter tapped plays the video from there. Nothing shows for a video without chapters.
 struct ChapterPeek: View {
     @ObservedObject private var cache = ChapterCache.shared
@@ -85,29 +84,9 @@ struct ChapterPeek: View {
 
     private func peek(_ list: [Chapter]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button {
+            ChapterStrip(chapters: list, fallback: video.picture, open: open) {
                 withAnimation(.easeInOut(duration: 0.22)) { open.toggle() }
-            } label: {
-                // One row: a small picture of the first chapter, its name and how many there are, opening the rest.
-                HStack(spacing: 10) {
-                    Thumbnail(url: list[0].picture.flatMap { URL(string: $0) } ?? video.picture, radius: Corners.small)
-                        .frame(width: Self.previewWidth, height: Self.previewWidth * 9 / 16)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(list[0].title).font(TextStyle.label).foregroundStyle(colors.text).lineLimit(1)
-                        Text("\(list.count) chapters").font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    LineIcon(.down, size: 20)
-                        .foregroundStyle(colors.muted)
-                        .rotationEffect(.degrees(open ? 180 : 0))
-                }
-                .padding(6)
-                .background(colors.surface, in: RoundedRectangle(cornerRadius: Corners.small, style: .continuous))
-                .contentShape(Rectangle())
             }
-            .buttonStyle(PressStyle(pressed: 0.98))
-            .accessibilityLabel("\(list[0].title) · \(list.count) chapters")
-            .accessibilityHint(open ? "Hide chapters" : "Show chapters")
             if open {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 10) {
@@ -138,9 +117,59 @@ struct ChapterPeek: View {
         }
     }
 
-    /// How wide the first chapter's picture is in the row.
-    private static let previewWidth: CGFloat = 72
-
     /// Videos shorter than this rarely have chapters, so their pages aren't read for them.
     private static let minSeconds: Int64 = 240
+}
+
+/// The row the service's app puts under a video with chapters: how many there are, then their small
+/// pictures side by side, as many as fit, and the arrow that opens all of them. `current`, the chapter
+/// playing on the video's page, is ringed.
+struct ChapterStrip: View {
+    @Environment(\.colors) private var colors
+    let chapters: [Chapter]
+    /// The video's own picture, for a chapter that has none.
+    let fallback: URL?
+    let open: Bool
+    var current: Chapter? = nil
+    let onToggle: () -> Void
+
+    var body: some View {
+        Button(action: onToggle) {
+            HStack(spacing: 12) {
+                Text("\(chapters.count) chapters").font(TextStyle.label).foregroundStyle(colors.text).lineLimit(1).fixedSize()
+                // As many pictures as fit, the rest cut off at the edge; it doesn't scroll.
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: Self.pictureWidth * 9 / 16)
+                    .overlay(alignment: .leading) {
+                        HStack(spacing: 6) {
+                            ForEach(Array(chapters.prefix(Self.most).enumerated()), id: \.offset) { _, chapter in
+                                Thumbnail(url: chapter.picture.flatMap { URL(string: $0) } ?? fallback, radius: 4)
+                                    .frame(width: Self.pictureWidth, height: Self.pictureWidth * 9 / 16)
+                                    .overlay {
+                                        if let current, current.startMs == chapter.startMs {
+                                            RoundedRectangle(cornerRadius: 4).strokeBorder(colors.accent, lineWidth: 2)
+                                        }
+                                    }
+                            }
+                        }
+                        .fixedSize()
+                    }
+                    .clipped()
+                LineIcon(.down, size: 22)
+                    .foregroundStyle(colors.muted)
+                    .rotationEffect(.degrees(open ? 180 : 0))
+            }
+            .padding(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 8))
+            .background(colors.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(PressStyle(pressed: 0.98))
+        .accessibilityLabel("\(chapters.count) chapters")
+        .accessibilityHint(open ? "Hide chapters" : "Show chapters")
+    }
+
+    /// How wide each chapter's picture is, and how many are drawn at most, more than a screen holds.
+    private static let pictureWidth: CGFloat = 46
+    private static let most = 20
 }

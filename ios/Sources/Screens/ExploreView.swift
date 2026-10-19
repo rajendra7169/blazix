@@ -135,7 +135,9 @@ private let filters: [(SearchFilter, String)] = [
 /// Search results, page after page, narrowed by the chips and the filters sheet.
 private struct ResultsView: View {
     @Environment(\.colors) private var colors
+    @Environment(\.open) private var open
     @EnvironmentObject private var prefs: PreferencesModel
+    @EnvironmentObject private var sheet: PlayerSheetModel
     @Binding var options: SearchOptions
     @StateObject private var results: PagedModel
     @State private var narrowing = false
@@ -182,6 +184,13 @@ private struct ResultsView: View {
             .padding(.bottom, 32)
         }
         .scrollDismissesKeyboard(.immediately)
+        // Results with chapters show them under their card, as Home does and the service's app does in search.
+        .environment(\.chapterPeek, { [sheet, open] video in
+            AnyView(ChapterPeek(video: video) { chapter in
+                sheet.startAt = Double(chapter.startMs / 1000)
+                open(.watch(video))
+            })
+        })
         .sheet(isPresented: $narrowing) { FiltersSheet(options: options) { options = $0 } }
     }
 }
