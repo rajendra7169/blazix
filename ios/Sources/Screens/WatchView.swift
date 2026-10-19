@@ -534,6 +534,8 @@ struct PlayerActions {
 /// the bottom. A double tap on the right half jumps on, on the left half back.
 /// Black in every theme, as films are.
 struct PlayerBox: View {
+    /// Where the video is, ticking as it plays, for what this shows of the time.
+    @ObservedObject private var clock = PlaybackClock.shared
     @EnvironmentObject private var playback: PagePlayer
     @EnvironmentObject private var prefs: PreferencesModel
     @Environment(\.colors) private var colors
@@ -1369,6 +1371,8 @@ private struct WaveLine: Shape {
 
 /// The video's chapters, sideways, each with its picture, name and start; a tap jumps there.
 struct ChaptersRow: View {
+    /// Where the video is, ticking as it plays, for what this shows of the time.
+    @ObservedObject private var clock = PlaybackClock.shared
     @EnvironmentObject private var playback: PagePlayer
     @Environment(\.colors) private var colors
     let chapters: [Chapter]

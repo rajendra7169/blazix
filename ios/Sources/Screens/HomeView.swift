@@ -32,22 +32,25 @@ let allTopics: [Topic] = [Topic.music, Topic.news, Topic.sports, Topic.live, Top
 /// and follows, and today's topic pages. The chips switch to one topic.
 struct HomeView: View {
     @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var downloads: DownloadsModel
     @ObservedObject private var network = NetworkState.shared
     @EnvironmentObject private var account: AccountModel
-    @EnvironmentObject private var playback: PlaybackModel
     @EnvironmentObject private var prefs: PreferencesModel
-    @EnvironmentObject private var sheet: PlayerSheetModel
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
-    let onSearch: () -> Void
+    @Environment(\.search) private var search
+    /// The player and its sheet, without observing them: Home was drawn again many times a second while
+    /// a video played, and on every drag of the small player. What Home needs of them is followed below.
+    @Environment(\.models) private var models
 
     @State private var topic: Topic?
     @State private var shelves: Loadable<[HomeShelf]> = .loading
     @State private var attempt = 0
     @State private var loadedKey: String?
-    @State private var middle: String?
+    /// Which card is in the middle as the feed scrolls, kept out of what Home draws.
+    @State private var middle = MiddleCard()
     @State private var preview: String?
+    /// True while nothing is open in the player, followed by a small part that observes it.
+    @State private var playerIdle = true
     @State private var subscriptions = false
     /// The group of followed channels picked over the subscriptions, kept while the app is open; nil is all of them.
     @State private var group: String?
@@ -100,7 +103,7 @@ struct HomeView: View {
                         }
                     }
                     Spacer()
-                    IconButton(.search, label: "Search", action: onSearch)
+                    IconButton(.search, label: "Search") { search() }
                     Button { open(.account) } label: { Avatar(account: account.account, size: 32).frame(width: 44, height: 44) }
                         .accessibilityLabel("Account")
                 }
@@ -121,36 +124,7 @@ struct HomeView: View {
                 // With no connection, or when Home can't be reached, Home says so and shows what is on the
                 // phone, the way it shows a feed.
                 if !network.online || unreachable {
-                    let saved = downloads.items.filter { $0.isDone }.compactMap { $0.toItem() }
-                    HStack(spacing: 12) {
-                        LineIcon(.offline, size: 22).foregroundStyle(colors.accent)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(network.online ? "Can't reach YouTube right now" : "You're offline").font(TextStyle.title).foregroundStyle(colors.text)
-                            Text(saved.isEmpty
-                                ? "Nothing is downloaded yet. Turn on Offline picks, or download videos, to have something ready next time."
-                                : "\(videosText(saved.count)) ready on this device")
-                                .font(TextStyle.caption)
-                                .foregroundStyle(colors.muted)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        if network.online {
-                            Button { reload() } label: {
-                                Text("Try again")
-                                    .font(TextStyle.label)
-                                    .foregroundStyle(colors.accent)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
-                                    .contentShape(Capsule())
-                            }
-                            .buttonStyle(PressStyle())
-                        }
-                    }
-                    .padding(14)
-                    .background(colors.surface, in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
-                    if !saved.isEmpty {
-                        ShelfHeader(reason: "On this device", title: "Ready to watch").padding(.top, 4)
-                        DeviceFeed(items: saved)
-                    }
+                    OfflineHome(online: network.online) { reload() }
                 } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -211,8 +185,10 @@ struct HomeView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
         }
-        .scrollPosition(id: $middle, anchor: .center)
+        // SwiftUI says which card is in the middle; Home is drawn again only when the preview changes.
+        .scrollPosition(id: Binding(get: { middle.id }, set: { middle.moved(to: $0) }), anchor: .center)
         .environment(\.preview, preview)
+        .background(PlayerIdleWatch { playerIdle = $0 })
         // A video with chapters shows them under its card, as the service's app does in its feed.
         .environment(\.chapterPeek, true)
         .refreshable {
@@ -226,7 +202,8 @@ struct HomeView: View {
         .background(colors.ground)
         .task(id: key) { await load() }
         // Looked at again when the player closes or the preview settings change, not only on a scroll.
-        .task(id: "\(middle ?? "")|\(sheet.video == nil)|\(prefs.current.previews)|\(prefs.current.previewsOnMobile)") { await choosePreview() }
+        .onChange(of: "\(playerIdle)|\(prefs.current.previews)|\(prefs.current.previewsOnMobile)") { _, _ in middle.restart() }
+        .onAppear { middle.settled = { id in choosePreview(id) } }
         .onChange(of: preview) { _, id in showPreview(id) }
         // Back online, Home loads afresh and says so for a moment.
         .onChange(of: network.online) { _, online in
@@ -275,31 +252,121 @@ struct HomeView: View {
         if case .ready(let list) = shelves { PicturesAhead.fetch(list.flatMap { $0.items }) }
         // The first videos are looked up ahead, so tapping one starts at once; not while one
         // is already playing, as when the app was opened from a link.
-        if case .ready(let list) = shelves, sheet.video == nil {
+        if case .ready(let list) = shelves, models.sheet?.video == nil {
             for video in list.flatMap({ $0.items }).compactMap({ $0 as? ItemVideo }).filter({ !$0.isShort }).prefix(2) {
-                playback.prefetch("\(video.id)")
+                models.playback?.prefetch("\(video.id)")
                 Task { _ = try? await Services.engine.videoPage(id: "\(video.id)") }
             }
         }
     }
 
-    /// When the feed stops scrolling, the large card nearest the middle plays silently in its picture.
-    private func choosePreview() async {
-        preview = nil
-        try? await Task.sleep(for: .milliseconds(900))
-        guard !Task.isCancelled else { return }
-        let allowed = prefs.current.previews && (prefs.current.previewsOnMobile || !playback.meteredNetwork) && sheet.video == nil
-        guard allowed, let middle, middle.hasPrefix("v:") else { return }
-        preview = middle.dropFirst(2).split(separator: "#").first.map(String.init)
+    /// When the feed stops scrolling, the large card nearest the middle plays silently in its picture;
+    /// while it scrolls, `middle` is nil and nothing previews.
+    private func choosePreview(_ middle: String?) {
+        let metered = models.playback?.meteredNetwork ?? true
+        let allowed = prefs.current.previews && (prefs.current.previewsOnMobile || !metered) && models.sheet?.video == nil
+        var chosen: String?
+        if allowed, let middle, middle.hasPrefix("v:") {
+            chosen = middle.dropFirst(2).split(separator: "#").first.map(String.init)
+        }
+        if chosen != preview { preview = chosen }
     }
 
     private func showPreview(_ id: String?) {
+        guard let playback = models.playback else { return }
         if let id {
             playback.load(id)
             playback.setMuted(true)
-        } else if sheet.video == nil && playback.muted && playback.id != nil {
+        } else if models.sheet?.video == nil && playback.muted && playback.id != nil {
             // A preview that ended without being opened lets go of the player.
             playback.stop()
+        }
+    }
+}
+
+/// Which card is in the middle of Home as it scrolls, kept outside what Home draws, so a scroll doesn't
+/// draw the whole of Home again each time another card passes the middle. Once the feed has stood
+/// still for a moment, Home is told, to preview the card there.
+@MainActor
+final class MiddleCard {
+    private(set) var id: String?
+    /// Told nil as the feed moves, then the card in the middle once it has stood still.
+    var settled: ((String?) -> Void)?
+    private var waiting: Task<Void, Never>?
+
+    nonisolated init() {}
+
+    func moved(to id: String?) {
+        guard id != self.id else { return }
+        self.id = id
+        restart()
+    }
+
+    /// Stops any preview and looks again once the feed has stood still.
+    func restart() {
+        waiting?.cancel()
+        settled?(nil)
+        waiting = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(Self.stillMs))
+            guard !Task.isCancelled, let self else { return }
+            self.settled?(self.id)
+        }
+    }
+
+    private static let stillMs = 900
+}
+
+/// Follows whether anything is open in the player, observing it on its own, so what uses it isn't
+/// drawn again for every other change to the player.
+struct PlayerIdleWatch: View {
+    @EnvironmentObject private var sheet: PlayerSheetModel
+    let changed: (Bool) -> Void
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .onChange(of: sheet.video == nil, initial: true) { _, idle in changed(idle) }
+    }
+}
+
+/// What Home shows with no connection, or when it can't be reached: it says so, and shows what is on the
+/// phone, the way it shows a feed. It follows the downloads on its own, so Home isn't drawn again as they come.
+private struct OfflineHome: View {
+    @EnvironmentObject private var downloads: DownloadsModel
+    @Environment(\.colors) private var colors
+    let online: Bool
+    let onRetry: () -> Void
+
+    var body: some View {
+        let saved = downloads.items.filter { $0.isDone }.compactMap { $0.toItem() }
+        HStack(spacing: 12) {
+            LineIcon(.offline, size: 22).foregroundStyle(colors.accent)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(online ? "Can't reach YouTube right now" : "You're offline").font(TextStyle.title).foregroundStyle(colors.text)
+                Text(saved.isEmpty
+                    ? "Nothing is downloaded yet. Turn on Offline picks, or download videos, to have something ready next time."
+                    : "\(videosText(saved.count)) ready on this device")
+                    .font(TextStyle.caption)
+                    .foregroundStyle(colors.muted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if online {
+                Button(action: onRetry) {
+                    Text("Try again")
+                        .font(TextStyle.label)
+                        .foregroundStyle(colors.accent)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(PressStyle())
+            }
+        }
+        .padding(14)
+        .background(colors.surface, in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
+        if !saved.isEmpty {
+            ShelfHeader(reason: "On this device", title: "Ready to watch").padding(.top, 4)
+            DeviceFeed(items: saved)
         }
     }
 }

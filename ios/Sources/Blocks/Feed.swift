@@ -507,6 +507,8 @@ struct CardGroup<Content: View>: View {
 
 /// The preview playing over a card's picture: the video, a sound button and how far along it is.
 struct PreviewLayer: View {
+    /// Where the video is, ticking as it plays, for what this shows of the time.
+    @ObservedObject private var clock = PlaybackClock.shared
     @EnvironmentObject private var playback: PlaybackModel
     @Environment(\.colors) private var colors
     let id: String

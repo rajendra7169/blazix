@@ -360,6 +360,8 @@ struct ShortRef: Identifiable {
 /// made it with Subscribe, its title on one line that opens in full, and its sound, at the bottom; plain
 /// white buttons down the right, with the sound's picture at their foot.
 struct ShortPage: View {
+    /// Where the video is, ticking as it plays, for what this shows of the time.
+    @ObservedObject private var clock = PlaybackClock.shared
     @EnvironmentObject private var downloads: DownloadsModel
     @EnvironmentObject private var prefs: PreferencesModel
     @EnvironmentObject private var playback: PlaybackModel

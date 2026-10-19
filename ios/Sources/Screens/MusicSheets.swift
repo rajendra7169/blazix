@@ -150,6 +150,8 @@ private struct MinutesSlider: View {
 /// The song's own menu, from the player's three dots: keep it in a playlist, download it, go to the
 /// artist, share it, change the speed, and every other player setting.
 struct MusicMenuSheet: View {
+    /// Where the video is, ticking as it plays, for what this shows of the time.
+    @ObservedObject private var clock = PlaybackClock.shared
     private enum Step { case menu, save, download }
 
     @EnvironmentObject private var playback: PagePlayer

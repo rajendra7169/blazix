@@ -8,6 +8,8 @@ import SwiftUI
 /// picture, lighting up in time when they are timed. It lies over the song's video, which
 /// plays on underneath for the sound, the mini player and picture in picture.
 struct MusicPlayerPage<Pull: Gesture>: View {
+    /// Where the video is, ticking as it plays, for what this shows of the time.
+    @ObservedObject private var clock = PlaybackClock.shared
     @EnvironmentObject private var sheet: PlayerSheetModel
     @EnvironmentObject private var playback: PagePlayer
     @EnvironmentObject private var library: LibraryModel

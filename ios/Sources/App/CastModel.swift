@@ -319,8 +319,9 @@ final class PagePlayer: ObservableObject {
             return
         }
         guard ticking == nil else { return }
-        ticking = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.objectWillChange.send() }
+        // Only the time moves on here, so only what shows the time is told.
+        ticking = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
+            MainActor.assumeIsolated { PlaybackClock.shared.moved() }
         }
     }
 

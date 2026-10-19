@@ -115,14 +115,37 @@ enum SavedKind: String, CaseIterable, Hashable {
     case playlists = "Saved playlists"
 }
 
+/// Where every tab's open and search actions lead: one lasting object, so the actions handed down stay
+/// the same from one drawing of the app's frame to the next, and nothing that reads them, such as every
+/// card in a feed, is drawn again for it.
+final class TabRouter {
+    var open: (Route, AppTab?) -> Void = { _, _ in }
+    var search: (AppTab) -> Void = { _ in }
+}
+
 /// Opens a screen on top of the current tab.
 struct OpenAction {
-    var go: (Route) -> Void = { _ in }
+    private var go: ((Route) -> Void)?
+    private var router: TabRouter?
+    /// The tab it opens in; nil for whichever is showing.
+    private var tab: AppTab?
 
-    func callAsFunction(_ route: Route) { go(route) }
+    init(go: ((Route) -> Void)? = nil) {
+        self.go = go
+    }
+
+    /// Opens through the app's lasting router, in `tab`, or the tab showing when nil.
+    init(router: TabRouter, tab: AppTab?) {
+        self.router = router
+        self.tab = tab
+    }
+
+    func callAsFunction(_ route: Route) {
+        if let router { router.open(route, tab) } else { go?(route) }
+    }
 
     func callAsFunction(_ item: any Item) {
-        if let route = Route.of(item) { go(route) }
+        if let route = Route.of(item) { self(route) }
     }
 }
 
@@ -139,8 +162,22 @@ final class SearchAsk: ObservableObject {
 
 /// Goes to search: the Explore tab, or Explore opened as a screen when its tab is out of the bar.
 struct SearchAction {
-    var go: () -> Void = {}
-    func callAsFunction() { go() }
+    private var go: (() -> Void)?
+    private var router: TabRouter?
+    private var tab: AppTab = .home
+
+    init(go: (() -> Void)? = nil) {
+        self.go = go
+    }
+
+    init(router: TabRouter, tab: AppTab) {
+        self.router = router
+        self.tab = tab
+    }
+
+    func callAsFunction() {
+        if let router { router.search(tab) } else { go?() }
+    }
 }
 
 private struct SearchKey: EnvironmentKey {

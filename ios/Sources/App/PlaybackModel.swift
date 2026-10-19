@@ -42,11 +42,16 @@ final class PlaybackModel: NSObject, ObservableObject {
     @Published private(set) var channelName: String?
     @Published private(set) var playing = false
     @Published private(set) var loading = false
-    /// Seconds.
-    @Published private(set) var position: Double = 0
+    /// Seconds. As it moves on, four times a second, it ticks `PlaybackClock` rather than the player
+    /// itself, so only what shows where the video is gets drawn again.
+    private(set) var position: Double = 0 {
+        didSet { if position != oldValue { PlaybackClock.shared.moved() } }
+    }
     @Published private(set) var duration: Double = 0
-    /// How far it has loaded from where it plays, in seconds, for the seek bar.
-    @Published private(set) var buffered: Double = 0
+    /// How far it has loaded from where it plays, in seconds, for the seek bar; it ticks the clock too.
+    private(set) var buffered: Double = 0 {
+        didSet { if buffered != oldValue { PlaybackClock.shared.moved() } }
+    }
     @Published private(set) var problem: String?
     @Published private(set) var ended = false
     @Published private(set) var speed: Float = 1
@@ -805,20 +810,28 @@ final class PlaybackModel: NSObject, ObservableObject {
             }
         }
         let status = player.timeControlStatus
-        playing = status == .playing
+        // Set only when they change: each set tells every screen observing the player, four times a second.
+        let nowPlaying = status == .playing
+        if playing != nowPlaying { playing = nowPlaying }
         // Started: the player keeps as much ahead as it judges best from here on.
         if playing, let item = player.currentItem, item.preferredForwardBufferDuration != 0 { item.preferredForwardBufferDuration = 0 }
-        loading = resolving || status == .waitingToPlayAtSpecifiedRate
+        let nowLoading = resolving || status == .waitingToPlayAtSpecifiedRate
+        if loading != nowLoading { loading = nowLoading }
         let now = player.currentTime().seconds
         if now.isFinite { position = now }
         let loaded = player.currentItem?.loadedTimeRanges.map(\.timeRangeValue).first { $0.start.seconds <= position + 0.5 && $0.end.seconds >= position }
         buffered = loaded.map { max($0.end.seconds, position) } ?? position
-        if let length = player.currentItem?.duration.seconds, length.isFinite, length > 0 {
+        if let length = player.currentItem?.duration.seconds, length.isFinite, length > 0, length != duration {
             duration = length
         }
         pictureOff(backgrounded)
-        countData()
+        // The data used is counted each second, not at every reading: the player's log is copied to count it.
+        reads &+= 1
+        if reads % 4 == 0 { countData() }
     }
+
+    /// Readings of the player so far, for counting the data used every fourth one.
+    private var reads = 0
 
     private func reachedEnd() {
         if loop {
@@ -1191,4 +1204,15 @@ extension PlaybackModel: AVPictureInPictureControllerDelegate {
             completionHandler(true)
         }
     }
+}
+
+/// Ticks as the video playing moves on, about four times a second. Only what shows where the video is,
+/// such as seek bars, captions and the small player's line, observes it; everything else observes the
+/// player, which changes only when something more than the time does, so screens and their lists
+/// aren't drawn again four times a second while a video plays.
+@MainActor
+final class PlaybackClock: ObservableObject {
+    static let shared = PlaybackClock()
+
+    func moved() { objectWillChange.send() }
 }

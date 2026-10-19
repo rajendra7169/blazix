@@ -12,6 +12,8 @@ let miniRoom: CGFloat = miniHeight + 12
 /// player tapped opens it again. Swiping up on the open video goes full screen,
 /// swiping down comes back.
 struct PlayerOverlay: View {
+    /// Where the video is, ticking as it plays, for what this shows of the time.
+    @ObservedObject private var clock = PlaybackClock.shared
     @EnvironmentObject private var sheet: PlayerSheetModel
     @EnvironmentObject private var playback: PagePlayer
     @EnvironmentObject private var library: LibraryModel

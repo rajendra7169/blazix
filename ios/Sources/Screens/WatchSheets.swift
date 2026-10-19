@@ -667,6 +667,8 @@ struct DownloadSheet: View {
 /// repeat, the sleep timer, autoplay and stats for nerds, laid out as on Android: rows that open their
 /// choices in place, with a way back.
 struct PlayerSettingsSheet: View {
+    /// Where the video is, ticking as it plays, for what this shows of the time.
+    @ObservedObject private var clock = PlaybackClock.shared
     @EnvironmentObject private var playback: PagePlayer
     @EnvironmentObject private var sheet: PlayerSheetModel
     @EnvironmentObject private var prefs: PreferencesModel
