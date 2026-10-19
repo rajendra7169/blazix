@@ -136,16 +136,21 @@ struct FeedRowView: View {
             }
             .buttonStyle(PressStyle(pressed: 0.98))
         case .playlist(let playlist):
-            Button { open(playlist) } label: {
-                PlaylistRow(
-                    title: playlist.title,
-                    // Some lists name no channel but say "Playlist" in its place, which isn't said twice.
-                    detail: [playlist.channelName, "Playlist"].compactMap { $0 }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: " · "),
-                    picture: playlist.thumbnails.first.flatMap { URL(string: $0.url) },
-                    size: playlist.sizeText
-                )
+            // A playlist or mix stands out as its own card in the large layout, as in the service's app.
+            if appearance.cards == CardLayout.large {
+                PlaylistCard(playlist: playlist) { open(playlist) }
+            } else {
+                Button { open(playlist) } label: {
+                    PlaylistRow(
+                        title: playlist.title,
+                        // Some lists name no channel but say "Playlist" in its place, which isn't said twice.
+                        detail: [playlist.channelName, "Playlist"].compactMap { $0 }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: " · "),
+                        picture: playlist.thumbnails.first.flatMap { URL(string: $0.url) },
+                        size: playlist.sizeText
+                    )
+                }
+                .buttonStyle(PressStyle(pressed: 0.98))
             }
-            .buttonStyle(PressStyle(pressed: 0.98))
         case .two(let videos):
             HStack(alignment: .top, spacing: 12) {
                 ForEach(videos) { video in
