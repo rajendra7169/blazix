@@ -1,5 +1,6 @@
 package com.blazify.video.ui.blocks
 
+import androidx.compose.foundation.background
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -70,20 +71,18 @@ fun ChapterPeek(video: Item.Video, onChapter: (Chapter) -> Unit) {
     val list = chapters?.takeIf { it.size >= 2 } ?: return
     var open by remember(id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // One row: a small picture of the first chapter, its name and how many there are, opening the rest.
         Row(
-            Modifier.fillMaxWidth().clip(BlazixShapes.small).clickable { open = !open }.padding(vertical = 6.dp),
+            Modifier.fillMaxWidth().clip(BlazixShapes.small).background(Blazix.colors.surface).clickable { open = !open }.padding(6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(BlazixIcons.Rows, null, tint = Blazix.colors.muted, modifier = Modifier.size(18.dp))
-            Text(
-                "${list.first().title} · ${list.size} chapters",
-                style = Blazix.type.caption.copy(color = Blazix.colors.text),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(BlazixIcons.Down, if (open) "Hide chapters" else "Show chapters", tint = Blazix.colors.muted, modifier = Modifier.size(18.dp).rotate(if (open) 180f else 0f))
+            Thumbnail(list.first().picture ?: video.picture, Modifier.width(PREVIEW_WIDTH).aspectRatio(16f / 9f), shape = BlazixShapes.small)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(list.first().title, style = Blazix.type.label.copy(color = Blazix.colors.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${list.size} chapters", style = Blazix.type.caption, maxLines = 1)
+            }
+            Icon(BlazixIcons.Down, if (open) "Hide chapters" else "Show chapters", tint = Blazix.colors.muted, modifier = Modifier.size(20.dp).rotate(if (open) 180f else 0f))
         }
         AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(end = Gutter)) {
@@ -97,6 +96,9 @@ fun ChapterPeek(video: Item.Video, onChapter: (Chapter) -> Unit) {
         }
     }
 }
+
+/** How wide the first chapter's picture is in the row. */
+private val PREVIEW_WIDTH = 72.dp
 
 /** Videos shorter than this rarely have chapters, so their pages aren't read for them. */
 private const val MIN_SECONDS = 240L
