@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -65,7 +66,9 @@ fun VideoCard(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
         ) {
             if (previewing) PreviewLayer(video.id.value)
         }
-        Row(Modifier.padding(horizontal = if (edgeToEdge) Gutter else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        // As in the service's app: the channel's picture close to the edge, and the title running right up
+        // to the dots, so most titles fit on one line.
+        Row(Modifier.padding(start = if (edgeToEdge) CARD_EDGE else 0.dp, end = if (edgeToEdge) CARD_EDGE else 0.dp)) {
             // A channel's own page lists its videos without saying whose they are, so no picture for them.
             if (video.channelName != null) {
                 // The channel's picture opens the channel, as in the service's app, rather than playing the video.
@@ -73,6 +76,7 @@ fun VideoCard(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
                 val channel = video.channelId
                 val toChannel = if (openChannel != null && channel != null) Modifier.clip(CircleShape).clickable { openChannel(channel, video.channelName) } else Modifier
                 Initial(video.channelName, Modifier.size(36.dp).then(toChannel), picture = video.channelPicture)
+                Spacer(Modifier.width(10.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(video.title, style = Blazix.type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -87,9 +91,9 @@ fun VideoCard(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
                     )
                 }
             }
-            MenuDots(video, Modifier.offset(x = 10.dp, y = (-10).dp))
+            MenuDots(video, Modifier.offset(x = if (edgeToEdge) 0.dp else 10.dp, y = (-10).dp))
         }
-        LocalChapterPeek.current?.let { peek -> Box(Modifier.padding(horizontal = if (edgeToEdge) Gutter else 0.dp)) { peek(video) } }
+        LocalChapterPeek.current?.let { peek -> Box(Modifier.padding(horizontal = if (edgeToEdge) CARD_EDGE else 0.dp)) { peek(video) } }
     }
 }
 
@@ -278,3 +282,6 @@ internal fun FindOnPress(press: MutableInteractionSource, video: Item.Video) {
         press.interactions.collect { if (it is PressInteraction.Press) services.playback.onThisDevice.prefetch(video.id.value) }
     }
 }
+
+/** How far a feed card's words sit from the screen's edges, closer than the page's margin as in the service's app. */
+private val CARD_EDGE = 12.dp
