@@ -416,9 +416,14 @@ struct MusicTile: View {
         let round = card.kind == MusicKind.artist
         Button(action: action) {
             VStack(alignment: round ? .center : .leading, spacing: 6) {
-                RemotePicture(url: card.picture.flatMap { URL(string: $0) }, points: tileSide, placeholder: colors.surface)
-                    .frame(width: tileSide, height: tileSide)
-                    .clipShape(round ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: Corners.small, style: .continuous)))
+                // Albums and playlists stand stacked, as lists of songs do in the service's apps.
+                if card.kind == MusicKind.album || card.kind == MusicKind.playlist {
+                    StackedThumbnail(url: card.picture.flatMap { URL(string: $0) }, width: tileSide, aspect: 1)
+                } else {
+                    RemotePicture(url: card.picture.flatMap { URL(string: $0) }, points: tileSide, placeholder: colors.surface)
+                        .frame(width: tileSide, height: tileSide)
+                        .clipShape(round ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: Corners.small, style: .continuous)))
+                }
                 Text(card.title)
                     .font(TextStyle.label)
                     .foregroundStyle(colors.text)

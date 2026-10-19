@@ -69,7 +69,7 @@ struct LibraryView: View {
                 } else {
                     ForEach(state.myPlaylists, id: \.id) { playlist in
                         Button { open(.myPlaylist(playlist.id)) } label: {
-                            PlaylistRow(title: playlist.name, detail: videosText(playlist.videos.count), picture: playlist.picture.flatMap { URL(string: $0) }, size: "\(playlist.videos.count)")
+                            PlaylistRow(title: playlist.name, detail: videosText(playlist.videos.count), picture: playlist.picture.flatMap { URL(string: $0) }, size: "\(playlist.videos.count)", pictureWidth: 120)
                         }
                         .buttonStyle(PressStyle(pressed: 0.98))
                     }

@@ -51,6 +51,54 @@ struct Thumbnail: View {
     }
 }
 
+/// A playlist's, album's or mix's picture the way the service's apps show one: two thinner layers peek out
+/// above it, like more cards stacked behind, and a corner label with a list mark and how many it holds.
+/// The layers take a little room above the picture.
+struct StackedThumbnail: View {
+    @Environment(\.colors) private var colors
+    let url: URL?
+    let width: CGFloat
+    var aspect: CGFloat = 16 / 9
+    var count: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            layer(0.84, shade: 0.55)
+            Spacer().frame(height: 2)
+            layer(0.92, shade: 0.3)
+            Spacer().frame(height: 2)
+            Thumbnail(url: url, radius: Corners.small)
+                .frame(width: width, height: width / aspect)
+                .overlay(alignment: .bottomTrailing) {
+                    if let count { label(count).padding(8) }
+                }
+        }
+        .frame(width: width)
+    }
+
+    /// One of the layers behind: a thin strip of the same picture, `shade` darker.
+    private func layer(_ part: CGFloat, shade: Double) -> some View {
+        RemotePicture(url: url, points: width, placeholder: colors.surface)
+            .frame(width: width * part, height: Self.layerHeight)
+            .overlay(Color.black.opacity(shade))
+            .clipShape(UnevenRoundedRectangle(topLeadingRadius: 6, topTrailingRadius: 6))
+    }
+
+    /// How many the list holds, with a list mark, over its picture.
+    private func label(_ text: String) -> some View {
+        HStack(spacing: 4) {
+            LineIcon(.queue, size: 14)
+            Text(text).font(Typeface.sans(12, weight: 600))
+        }
+        .foregroundStyle(colors.onScrim)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(colors.scrim, in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    private static let layerHeight: CGFloat = 4
+}
+
 /// A small dark label over a picture, such as a duration or "4K".
 struct PictureLabel: View {
     @Environment(\.colors) private var colors
@@ -318,10 +366,13 @@ struct PlaylistRow: View {
     let detail: String
     let picture: URL?
     let size: String?
+    /// How wide its picture is: 160 in feeds and search, 120 for the person's own lists.
+    var pictureWidth: CGFloat = 160
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Thumbnail(url: picture, corner: size, radius: Corners.small).frame(width: 160, height: 90)
+            // Stacked, as lists are in the service's apps, with how many it holds in the corner.
+            StackedThumbnail(url: picture, width: pictureWidth, count: size)
             VStack(alignment: .leading, spacing: 5) {
                 Text(title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text).lineLimit(2)
                 Text(detail).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)

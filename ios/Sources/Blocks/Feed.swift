@@ -139,7 +139,8 @@ struct FeedRowView: View {
             Button { open(playlist) } label: {
                 PlaylistRow(
                     title: playlist.title,
-                    detail: [playlist.channelName, "Playlist"].compactMap { $0 }.joined(separator: " · "),
+                    // Some lists name no channel but say "Playlist" in its place, which isn't said twice.
+                    detail: [playlist.channelName, "Playlist"].compactMap { $0 }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: " · "),
                     picture: playlist.thumbnails.first.flatMap { URL(string: $0.url) },
                     size: playlist.sizeText
                 )

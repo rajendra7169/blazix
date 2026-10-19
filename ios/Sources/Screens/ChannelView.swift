@@ -310,8 +310,7 @@ private struct ShelfCard: View {
                 .frame(width: 240, alignment: .leading)
             } else if let playlist = item as? ItemPlaylist {
                 VStack(alignment: .leading, spacing: 6) {
-                    Thumbnail(url: playlist.thumbnails.first.flatMap { URL(string: $0.url) }, corner: playlist.sizeText, radius: Corners.small)
-                        .aspectRatio(16 / 9, contentMode: .fit)
+                    StackedThumbnail(url: playlist.thumbnails.first.flatMap { URL(string: $0.url) }, width: 240, count: playlist.sizeText)
                     Text(playlist.title).font(TextStyle.label).foregroundStyle(colors.text).lineLimit(2)
                     Text("View full playlist").font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
                 }
