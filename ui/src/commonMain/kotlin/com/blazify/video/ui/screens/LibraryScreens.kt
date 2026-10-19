@@ -1,5 +1,11 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.frame.rememberConnected
+import com.blazify.video.ui.blocks.offScreen
+import com.blazify.video.ui.blocks.ToggleRow
+import com.blazify.video.core.settings.Preferences
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -348,8 +354,10 @@ private fun emptyHelp(list: SavedList) = when (list) {
 }
 
 /**
- * Offline: videos downloaded to watch without a connection. They stay inside
- * Blazix and play at the quality chosen when downloading.
+ * Offline: videos downloaded to watch without a connection, the person's own and the ones
+ * Offline picks keeps ready, in the same cards as Home's feed, each with its menu to delete it.
+ * The heading's settings button sets how many videos are kept ready and at what quality.
+ * They stay inside Blazix.
  */
 @Composable
 fun OfflineScreen(navigator: Navigator) {
@@ -359,27 +367,34 @@ fun OfflineScreen(navigator: Navigator) {
     val live by (downloads?.progress ?: NO_PROGRESS).collectAsState()
     val list = rememberKept("list") { LazyListState() }
     var removing by remember { mutableStateOf<DownloadItem?>(null) }
+    var settings by remember { mutableStateOf(false) }
     val prefs = rememberPreferences()
     val layout = Blazix.appearance.cards
-    // The person's own downloads, and apart from them the ones Offline picks made.
-    val ready = items.filter { it.isDone && !it.picked }
-    val picked = items.filter { it.isDone && it.picked }
+    // Everything ready, newest first; the person's own downloads still coming, with their progress.
+    val ready = items.filter { it.isDone }.sortedByDescending { it.at }
     val waiting = items.filter { !it.isDone && !it.picked }
-    val picking = items.filter { !it.isDone && it.picked }
+    val picking = items.count { !it.isDone && it.picked }
+    val online = rememberConnected()
+
+    // Downloads made before channels were kept get their channel's picture once, while online.
+    LaunchedEffect(online, ready.size) {
+        if (!online || downloads == null) return@LaunchedEffect
+        ready.filter { it.channelPicture == null }.take(CHANNELS_FILLED).forEach { item ->
+            val channel = offScreen { services.engine.videoPage(item.id) }?.channel ?: return@forEach
+            downloads.describeChannel(item.id, channel.id, channel.thumbnails.lastOrNull()?.url)
+        }
+    }
 
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item("title") { Text("Offline", style = Blazix.type.display, modifier = Modifier.padding(top = 12.dp).riseIn(0)) }
-        item("storage") {
-            Row(
-                Modifier.fillMaxWidth().riseIn(1).clip(BlazixShapes.card).background(Blazix.colors.surface).padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("On this device", style = Blazix.type.title)
-                    Text("${videosText(ready.size + picked.size)} · ${sizeText(items.sumOf { live[it.id] ?: it.bytesDone })}", style = Blazix.type.caption)
+        item("title") {
+            Column(Modifier.padding(top = 12.dp).riseIn(0), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Offline", style = Blazix.type.display, modifier = Modifier.weight(1f))
+                    IconButton(BlazixIcons.Settings, "Offline settings", { settings = true })
                 }
-                Text("Inside Blazix", style = Blazix.type.label.copy(color = Blazix.colors.accent))
+                val size = sizeText(items.sumOf { live[it.id] ?: it.bytesDone })
+                val coming = if (picking > 0 && prefs.offlinePicks) " · ${picking} more on the way" else ""
+                Text("${videosText(ready.size)} · $size$coming", style = Blazix.type.caption)
             }
         }
         if (waiting.isNotEmpty()) {
@@ -388,65 +403,26 @@ fun OfflineScreen(navigator: Navigator) {
                 DownloadRow(item, live[item.id] ?: item.bytesDone, onPause = { downloads?.pause(item.id) }, onResume = { downloads?.resume(item.id) }, onRemove = { removing = item })
             }
         }
-        // Offline picks: videos picked for the person, ready with no connection; or the way to turn them on.
-        if (services.offlinePicks != null) {
-            if (!prefs.offlinePicks) {
-                item("picks-offer") {
-                    Column(
-                        Modifier.fillMaxWidth().clip(BlazixShapes.card).background(Blazix.colors.accent.copy(alpha = 0.12f)).padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text("Never be without something to watch", style = Blazix.type.title)
-                        Text(
-                            "Offline picks downloads videos picked for you that you haven't watched yet, on Wi-Fi, so there's always something ready on a bus, a train or when the network drops. Watched ones make room for new ones.",
-                            style = Blazix.type.caption,
-                        )
-                        PrimaryButton("Turn on Offline picks", {
-                            services.preferences.update { it.copy(offlinePicks = true) }
-                            services.offlinePicks?.invoke(true)
-                        })
-                    }
-                }
-            } else {
-                item("picks") {
-                    SectionHeader(
-                        "Picked for you",
-                        Modifier.padding(top = 4.dp),
-                        action = "Refresh",
-                        onAction = { services.refreshPicks?.invoke() },
-                    )
-                }
-                item("picks-help") {
-                    Text(
-                        "${prefs.offlinePicksCount} videos you haven't watched, at ${prefs.offlinePicksHeight}p${if (prefs.offlinePicksWifiOnly) ", on Wi-Fi" else ""}. Watched ones make room for new ones.",
-                        style = Blazix.type.caption,
-                    )
-                }
-                items(picking, key = { "picking:" + it.id }) { item ->
-                    DownloadRow(item, live[item.id] ?: item.bytesDone, onPause = { downloads?.pause(item.id) }, onResume = { downloads?.resume(item.id) }, onRemove = { downloads?.remove(item.id) })
-                }
-                // Shown the way Home shows its feed; a long press opens the menu, Download there takes one away.
-                feed(picked.mapNotNull { it.toItem() }, layout, navigator::open, keyPrefix = "picked:")
-                if (picking.isEmpty() && picked.isEmpty()) {
-                    item("picks-empty") { Text("Picks download the next time the phone is on Wi-Fi.", style = Blazix.type.caption) }
-                }
-            }
-        }
-        item("ready") { SectionHeader("Ready to watch offline") }
         if (ready.isEmpty()) {
             item("empty") {
                 EmptyState(
                     BlazixIcons.Offline,
                     "Nothing saved for offline yet",
-                    "Tap Download under any video or short video. It plays here with no internet, and it stays inside Blazix.",
+                    if (prefs.offlinePicks) {
+                        "Videos picked for you download the next time the phone is on Wi-Fi. Tap Download under any video to keep one too."
+                    } else {
+                        "Tap Download under any video, or turn on Offline picks with the settings button, to always have something ready with no internet."
+                    },
                     Modifier.riseIn(2),
                 )
             }
         } else {
-            // The same cards as Home's feed, so what is saved feels like the rest of the app.
+            // The same cards as Home's feed, so what is saved feels like the rest of the app; each has
+            // its three dots, where it can be deleted.
             feed(ready.mapNotNull { it.toItem() }, layout, navigator::open, keyPrefix = "ready:")
         }
     }
+    if (settings) OfflineSettingsSheet(onClose = { settings = false })
     removing?.let { item ->
         ConfirmDialog(
             "Remove this download?",
@@ -460,6 +436,72 @@ fun OfflineScreen(navigator: Navigator) {
         )
     }
 }
+
+/**
+ * What Offline keeps ready by itself: Offline picks on or off, how many videos, at what quality,
+ * and whether only on Wi-Fi, with Refresh to pick again now.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OfflineSettingsSheet(onClose: () -> Unit) {
+    val services = services
+    val prefs = rememberPreferences()
+    fun update(change: (Preferences) -> Preferences) = services.preferences.update(change)
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("Saved for offline", style = Blazix.type.heading)
+            val picks = services.offlinePicks
+            if (picks == null) {
+                Text("Videos you download stay here to watch with no connection.", style = Blazix.type.caption)
+                return@Column
+            }
+            ToggleRow(
+                "Offline picks",
+                "Videos picked for you that you haven't watched, downloaded ahead so there's always something to watch with no connection",
+                prefs.offlinePicks,
+                { on ->
+                    update { it.copy(offlinePicks = on) }
+                    picks(on)
+                },
+                icon = BlazixIcons.Sparkle,
+            )
+            if (prefs.offlinePicks) {
+                Text("How many videos", style = Blazix.type.label)
+                ChoiceChips(listOf(5, 10, 20, 30), prefs.offlinePicksCount, { "$it" }) { n ->
+                    update { it.copy(offlinePicksCount = n) }
+                    services.refreshPicks?.invoke()
+                }
+                Text("Quality", style = Blazix.type.label)
+                ChoiceChips(listOf(360, 480, 720, 1080), prefs.offlinePicksHeight, { "${it}p" }) { h -> update { it.copy(offlinePicksHeight = h) } }
+                Text("About ${sizeText(prefs.offlinePicksCount * bytesPerPick(prefs.offlinePicksHeight))} for ${prefs.offlinePicksCount} videos", style = Blazix.type.caption)
+                ToggleRow("Only on Wi-Fi", "Off lets them download on mobile data too", prefs.offlinePicksWifiOnly, { on ->
+                    update { it.copy(offlinePicksWifiOnly = on) }
+                    picks(true)
+                }, icon = BlazixIcons.Wifi)
+                PrimaryButton("Pick new videos now", { services.refreshPicks?.invoke(); onClose() })
+            }
+        }
+    }
+}
+
+/** A row of chips to pick one of [values], the [chosen] one lit. */
+@Composable
+private fun <T> ChoiceChips(values: List<T>, chosen: T, label: (T) -> String, onPick: (T) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        values.forEach { value -> Chip(label(value), value == chosen, { onPick(value) }) }
+    }
+}
+
+/** Roughly how big one pick of about ten minutes is at [height]. */
+private fun bytesPerPick(height: Int): Long = when {
+    height <= 360 -> 60L shl 20
+    height <= 480 -> 100L shl 20
+    height <= 720 -> 200L shl 20
+    else -> 380L shl 20
+}
+
+/** How many old downloads get their channel's picture filled in each time Offline opens online. */
+private const val CHANNELS_FILLED = 20
 
 /** A download under way: its picture, title, how far it is, and pause or carry on. */
 @Composable

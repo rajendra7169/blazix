@@ -1,5 +1,7 @@
 package com.blazify.video.ui.blocks
 
+import com.blazify.video.ui.frame.Screen
+import com.blazify.video.ui.frame.rememberDownloads
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -71,6 +73,20 @@ fun ItemMenu(video: Item.Video, navigator: Navigator, onClose: () -> Unit) {
     val services = services
     var saving by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    val kept = rememberDownloads().firstOrNull { it.id == video.id.value }
+    if (deleting && kept != null) {
+        return ConfirmDialog(
+            if (kept.isDone) "Delete this download?" else "Cancel this download?",
+            "\"${video.title}\" goes from this device. You can download it again any time.",
+            "Delete",
+            onConfirm = {
+                services.downloads?.remove(kept.id)
+                onClose()
+            },
+            onDismiss = onClose,
+        )
+    }
     if (saving) return SaveSheet(SavedVideo.from(video), onDismiss = onClose)
     if (downloading) return DownloadSheet(video, onClose = onClose)
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
@@ -87,7 +103,19 @@ fun ItemMenu(video: Item.Video, navigator: Navigator, onClose: () -> Unit) {
                 }
             }
             MenuRow(BlazixIcons.Save, "Save") { saving = true }
-            if (services.downloads != null) MenuRow(BlazixIcons.Offline, "Download") { downloading = true }
+            if (services.downloads != null) {
+                if (kept != null) {
+                    MenuRow(BlazixIcons.Trash, if (kept.isDone) "Delete from this device" else "Cancel download") { deleting = true }
+                } else {
+                    MenuRow(BlazixIcons.Offline, "Download") { downloading = true }
+                }
+            }
+            video.channelId?.let { channel ->
+                MenuRow(BlazixIcons.Person, "Go to ${video.channelName ?: "the channel"}") {
+                    navigator.open(Screen.Channel(channel, video.channelName))
+                    onClose()
+                }
+            }
             MenuRow(BlazixIcons.Share, "Share") {
                 services.share("https://youtu.be/${video.id.value}")
                 onClose()

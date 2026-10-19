@@ -65,6 +65,9 @@ data class DownloadItem(
     val at: Long = 0,
     /** Picked by Offline picks rather than asked for, so it can be let go once watched. */
     val picked: Boolean = false,
+    val channelId: String? = null,
+    /** The channel's small round picture, for the cards offline as online. */
+    val channelPicture: String? = null,
 ) {
     /** From 0 to 1, or 0 while the size isn't known. */
     val progress: Float get() = if (bytesTotal > 0) (bytesDone.toFloat() / bytesTotal).coerceIn(0f, 1f) else 0f
@@ -74,10 +77,10 @@ data class DownloadItem(
     /** As an item for the lists that show feeds. */
     fun toItem(): Item.Video? = VideoId.of(id)?.let { videoId ->
         Item.Video(
-            id = videoId, title = title, channelName = channelName, channelId = null,
+            id = videoId, title = title, channelName = channelName, channelId = channelId,
             lengthSeconds = lengthSeconds.takeIf { it > 0 }, viewsText = null, publishedText = null,
             thumbnails = listOfNotNull(picture?.let { Image(it, null, null) }), isLive = false, isShort = isShort,
-            badges = emptyList(),
+            badges = emptyList(), channelPicture = channelPicture,
         )
     }
 }
@@ -125,10 +128,18 @@ class Downloads internal constructor(
     }
 
     /** Asks for [video] to be downloaded no taller than [maxHeight] (0 for the best), or its sound alone. */
-    fun add(video: Item.Video, maxHeight: Int, audioOnly: Boolean) = add(
-        video.id.value, video.title, video.channelName, video.thumbnails.firstOrNull()?.url, video.lengthSeconds ?: 0,
-        video.isShort, maxHeight, audioOnly,
-    )
+    fun add(video: Item.Video, maxHeight: Int, audioOnly: Boolean) {
+        add(video.id.value, video.title, video.channelName, video.thumbnails.firstOrNull()?.url, video.lengthSeconds ?: 0, video.isShort, maxHeight, audioOnly)
+        describeChannel(video.id.value, video.channelId, video.channelPicture)
+    }
+
+    /** Fills in the channel of the download [id] where it isn't known yet, as for downloads made before it was kept. */
+    fun describeChannel(id: String, channelId: String?, picture: String?) {
+        if (channelId == null && picture == null) return
+        val item = current.firstOrNull { it.id == id } ?: return
+        if (item.channelPicture != null && item.channelId != null) return
+        edit(id) { it.copy(channelId = it.channelId ?: channelId, channelPicture = it.channelPicture ?: picture) }
+    }
 
     /** The same, from what is known about a video without its item, as for a short video. */
     fun add(id: String, title: String, channelName: String?, picture: String?, lengthSeconds: Long, isShort: Boolean, maxHeight: Int, audioOnly: Boolean) {
@@ -147,6 +158,7 @@ class Downloads internal constructor(
         val item = DownloadItem(
             video.id.value, video.title, video.channelName, video.thumbnails.firstOrNull()?.url, video.lengthSeconds ?: 0,
             video.isShort, maxHeight, audioOnly = false, at = now(), picked = true,
+            channelId = video.channelId, channelPicture = video.channelPicture,
         )
         kept.change { list -> list + item }
         wake.trySend(Unit)
