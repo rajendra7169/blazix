@@ -69,10 +69,8 @@ struct SleepTimerSheet: View {
         }
         .padding(EdgeInsets(top: 24, leading: 20, bottom: 24, trailing: 20))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(colors.surface)
-        .presentationDetents([.large])
-        .presentationBackground(colors.surface)
-        .presentationDragIndicator(.visible)
+        // Rises only as high as what it holds, as every sheet does.
+        .fitsSheet(colors.surface)
         .onAppear { if let set = sheet.sleep.minutes { minutes = Double(set) } }
     }
 
@@ -182,7 +180,7 @@ struct MusicMenuSheet: View {
     }
 
     private var menu: some View {
-        return ScrollView {
+        return FitScroll {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 14) {
                     Thumbnail(url: video.picture, radius: Corners.small).frame(width: 56, height: 56)
@@ -248,10 +246,8 @@ struct MusicMenuSheet: View {
             .padding(.top, 20)
             .padding(.bottom, 16)
         }
-        .background(colors.surface)
-        .presentationDetents([.large])
-        .presentationBackground(colors.surface)
-        .presentationDragIndicator(.visible)
+        // Rises only as high as what it holds, as every sheet does.
+        .fitsSheet(colors.surface)
     }
 
     private func row(_ glyph: Glyph, _ title: String, help: String? = nil, action: @escaping () -> Void) -> some View {

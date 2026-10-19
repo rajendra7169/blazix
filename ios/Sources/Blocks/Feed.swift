@@ -488,8 +488,6 @@ struct ItemMenuSheet: View {
     let onShare: () -> Void
     @State private var step = Step.menu
     @State private var deleting = false
-    /// How tall its rows are, so the sheet rises from the bottom only as far as they need.
-    @State private var height: CGFloat = 460
 
     var body: some View {
         switch step {
@@ -540,17 +538,7 @@ struct ItemMenuSheet: View {
             .padding(.top, 24)
             .padding(.bottom, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .background(GeometryReader { box in
-                Color.clear
-                    .onAppear { height = box.size.height }
-                    .onChange(of: box.size.height) { _, now in height = now }
-            })
-            .frame(maxHeight: .infinity, alignment: .top)
-            .background(colors.surface)
-            .presentationDetents([.height(height)])
-            .presentationBackground(colors.surface)
-            .presentationDragIndicator(.visible)
+            .fitsSheet(colors.surface)
             .confirmDialog(
                 kept?.isDone == false ? "Cancel this download?" : "Delete this download?",
                 isPresented: $deleting,

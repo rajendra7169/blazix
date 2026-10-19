@@ -164,7 +164,6 @@ private struct PlaylistMenu: View {
     @Environment(\.colors) private var colors
     @Environment(\.dismiss) private var dismiss
     let playlist: ItemPlaylist
-    @State private var height: CGFloat = 200
 
     var body: some View {
         let kept = library.state.isSaved(playlistId: playlist.id)
@@ -183,17 +182,7 @@ private struct PlaylistMenu: View {
         }
         .padding(.top, 24)
         .padding(.bottom, 12)
-        .fixedSize(horizontal: false, vertical: true)
-        .background(GeometryReader { box in
-            Color.clear
-                .onAppear { height = box.size.height }
-                .onChange(of: box.size.height) { _, now in height = now }
-        })
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(colors.surface)
-        .presentationDetents([.height(height)])
-        .presentationBackground(colors.surface)
-        .presentationDragIndicator(.visible)
+        .fitsSheet(colors.surface)
     }
 
     private func row(_ glyph: Glyph, _ title: String, action: @escaping () -> Void) -> some View {

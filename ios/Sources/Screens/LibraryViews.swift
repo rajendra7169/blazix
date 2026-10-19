@@ -416,7 +416,7 @@ private struct OfflineSettingsSheet: View {
 
     var body: some View {
         let current = prefs.current
-        ScrollView {
+        FitScroll {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Saved for offline").font(TextStyle.heading).foregroundStyle(colors.text)
                 ToggleRow(
@@ -463,10 +463,8 @@ private struct OfflineSettingsSheet: View {
             .padding(.top, 24)
             .padding(.bottom, 24)
         }
-        .background(colors.surface)
-        .presentationDetents([.medium, .large])
-        .presentationBackground(colors.surface)
-        .presentationDragIndicator(.visible)
+        // Rises only as high as what it holds, as every sheet does.
+        .fitsSheet(colors.surface)
     }
 
     /// A row of chips to pick one of `values`, the chosen one lit.
@@ -624,10 +622,8 @@ private struct PlaylistSortSheet: View {
         }
         .padding(.top, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(colors.surface)
-        .presentationDetents([.medium])
-        .presentationBackground(colors.surface)
-        .presentationDragIndicator(.visible)
+        // Rises only as high as what it holds, as every sheet does.
+        .fitsSheet(colors.surface)
     }
 }
 
@@ -727,7 +723,7 @@ struct FillTimeSheet: View {
         let picked = TimeFillKt.fillTime(candidates: candidates, minutes: Int32(minutes))
         let filled = picked.reduce(Int64(0)) { $0 + ($1.secondsLeft()?.int64Value ?? 0) }
         let videos = picked.compactMap { $0.toItem() }.map(VideoData.init)
-        ScrollView {
+        FitScroll {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Fill my time").font(TextStyle.heading).foregroundStyle(colors.text)
@@ -776,10 +772,8 @@ struct FillTimeSheet: View {
             }
             .padding(EdgeInsets(top: 24, leading: 20, bottom: 16, trailing: 20))
         }
-        .background(colors.surface)
-        .presentationDetents([.large])
-        .presentationBackground(colors.surface)
-        .presentationDragIndicator(.visible)
+        // Rises only as high as what it holds, as every sheet does.
+        .fitsSheet(colors.surface)
         .task(id: withNew) {
             guard withNew else { return fresh = [] }
             fresh = nil
@@ -806,7 +800,7 @@ struct ChannelGroupsSheet: View {
     var body: some View {
         let state = library.state
         let group = state.groups.first { $0.id == open }
-        ScrollView {
+        FitScroll {
             VStack(alignment: .leading, spacing: 12) {
                 if let group {
                     HStack(spacing: 8) {
@@ -857,10 +851,8 @@ struct ChannelGroupsSheet: View {
             }
             .padding(EdgeInsets(top: 24, leading: 20, bottom: 16, trailing: 20))
         }
-        .background(colors.surface)
-        .presentationDetents([.large])
-        .presentationBackground(colors.surface)
-        .presentationDragIndicator(.visible)
+        // Rises only as high as what it holds, as every sheet does.
+        .fitsSheet(colors.surface)
         .nameDialog("New group", isPresented: $naming, initial: "", confirm: "Create", hint: "Such as News or Music") { name in
             open = library.store.createGroup(name: name)
         }

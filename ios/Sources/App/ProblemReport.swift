@@ -108,8 +108,6 @@ struct ReportSheet: View {
     @Environment(\.colors) private var colors
     @State private var copied = false
     @State private var counts: (all: Int, problems: Int) = (0, 0)
-    /// How tall it is, so the sheet rises only as far as it needs.
-    @State private var height: CGFloat = 320
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -137,17 +135,7 @@ struct ReportSheet: View {
         }
         .padding(EdgeInsets(top: 24, leading: 20, bottom: 24, trailing: 20))
         .frame(maxWidth: .infinity, alignment: .leading)
-        .fixedSize(horizontal: false, vertical: true)
-        .background(GeometryReader { box in
-            Color.clear
-                .onAppear { height = box.size.height }
-                .onChange(of: box.size.height) { _, now in height = now }
-        })
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(colors.surface)
-        .presentationDetents([.height(height)])
-        .presentationBackground(colors.surface)
-        .presentationDragIndicator(.visible)
+        .fitsSheet(colors.surface)
         .onAppear { recount() }
     }
 

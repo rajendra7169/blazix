@@ -210,7 +210,7 @@ private struct FiltersSheet: View {
     }
 
     var body: some View {
-        ScrollView {
+        FitScroll {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Filters").font(TextStyle.heading).foregroundStyle(colors.text)
                 section("Sort by") {
@@ -239,8 +239,8 @@ private struct FiltersSheet: View {
             }
             .padding(20)
         }
-        .background(colors.surface)
-        .presentationDetents([.large])
+        // Rises only as high as what it holds, as every sheet does.
+        .fitsSheet(colors.surface)
     }
 
     @ViewBuilder private func section<Content: View>(_ title: String, @ViewBuilder chips: () -> Content) -> some View {

@@ -383,7 +383,7 @@ private struct UpNextSheet: View {
                 .font(TextStyle.caption)
                 .foregroundStyle(colors.muted)
                 .padding(.horizontal, 20)
-            ScrollView {
+            FitScroll {
                 LazyVStack(spacing: 8) {
                     ForEach(coming) { video in
                         Button {
@@ -415,10 +415,8 @@ private struct UpNextSheet: View {
         }
         .padding(.top, 24)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(colors.surface)
-        .presentationDetents([.medium, .large])
-        .presentationBackground(colors.surface)
-        .presentationDragIndicator(.visible)
+        // Rises only as high as what it holds, as every sheet does.
+        .fitsSheet(colors.surface)
     }
 
     /// The songs asked for, then the radio, each once.

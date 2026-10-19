@@ -76,7 +76,7 @@ struct CastSheet: View {
     @State private var sliding = false
 
     var body: some View {
-        ScrollView {
+        FitScroll {
             VStack(alignment: .leading, spacing: 6) {
                 if let up = cast.live {
                     connected(up)
@@ -88,10 +88,8 @@ struct CastSheet: View {
             .padding(.top, 24)
             .padding(.bottom, 24)
         }
-        .background(colors.surface)
-        .presentationDetents([.medium, .large])
-        .presentationBackground(colors.surface)
-        .presentationDragIndicator(.visible)
+        // Rises only as high as what it holds, as every sheet does.
+        .fitsSheet(colors.surface)
         .task { try? await cast.casting.checkLinked() }
         .fullScreenCover(isPresented: $linking) {
             TvCodeDialog(casting: cast.casting, onLinked: { id in

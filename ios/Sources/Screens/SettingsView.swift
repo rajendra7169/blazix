@@ -472,7 +472,7 @@ private struct PickerSheet: View {
     let picking: Picking
 
     var body: some View {
-        ScrollView {
+        FitScroll {
             VStack(alignment: .leading, spacing: 12) {
                 Text(picking.title).font(TextStyle.heading).foregroundStyle(colors.text)
                 ForEach(picking.options) { option in
@@ -484,10 +484,8 @@ private struct PickerSheet: View {
             }
             .padding(EdgeInsets(top: 28, leading: 20, bottom: 16, trailing: 20))
         }
-        .background(colors.surface)
-        .presentationDetents([.large])
-        .presentationBackground(colors.surface)
-        .presentationDragIndicator(.visible)
+        // Rises only as high as what it holds, as every sheet does.
+        .fitsSheet(colors.surface)
     }
 }
 
@@ -500,7 +498,7 @@ private struct BlockedWordsSheet: View {
 
     var body: some View {
         let words = prefs.current.blockedWords
-        ScrollView {
+        FitScroll {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Blocked words").font(TextStyle.heading).foregroundStyle(colors.text)
                 Text("Videos, channels and playlists with these in their name never show, nor comments with them. Tap one to take it away.")
@@ -529,11 +527,9 @@ private struct BlockedWordsSheet: View {
             }
             .padding(EdgeInsets(top: 28, leading: 20, bottom: 16, trailing: 20))
         }
-        .background(colors.surface)
         .tint(colors.accent)
-        .presentationDetents([.large])
-        .presentationBackground(colors.surface)
-        .presentationDragIndicator(.visible)
+        // Rises only as high as what it holds, as every sheet does.
+        .fitsSheet(colors.surface)
     }
 
     private func add() {
@@ -607,7 +603,7 @@ private struct SkipSheet: View {
 
     var body: some View {
         let chosen = prefs.current.sponsorCategories
-        ScrollView {
+        FitScroll {
             VStack(alignment: .leading, spacing: 4) {
                 Text("What to skip").font(TextStyle.heading).foregroundStyle(colors.text)
                 Text("Parts of videos other viewers marked, skipped as they come up.")
@@ -622,10 +618,8 @@ private struct SkipSheet: View {
             }
             .padding(EdgeInsets(top: 28, leading: 20, bottom: 16, trailing: 20))
         }
-        .background(colors.surface)
-        .presentationDetents([.large])
-        .presentationBackground(colors.surface)
-        .presentationDragIndicator(.visible)
+        // Rises only as high as what it holds, as every sheet does.
+        .fitsSheet(colors.surface)
     }
 }
 
@@ -639,7 +633,7 @@ private struct HiddenSheet: View {
     var body: some View {
         let channels = library.state.hiddenChannels
         let videos = library.state.hiddenVideos
-        ScrollView {
+        FitScroll {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("Hidden from feeds").font(TextStyle.heading).foregroundStyle(colors.text)
@@ -660,10 +654,8 @@ private struct HiddenSheet: View {
             }
             .padding(EdgeInsets(top: 28, leading: 20, bottom: 16, trailing: 20))
         }
-        .background(colors.surface)
-        .presentationDetents([.large])
-        .presentationBackground(colors.surface)
-        .presentationDragIndicator(.visible)
+        // Rises only as high as what it holds, as every sheet does.
+        .fitsSheet(colors.surface)
         .task {
             for id in library.state.hiddenChannels.prefix(30) {
                 if let page = try? await Services.engine.channels.get(id: id) { names[id] = page.name }

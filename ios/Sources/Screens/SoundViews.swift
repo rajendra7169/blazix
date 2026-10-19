@@ -213,7 +213,6 @@ private struct SoundMenu: View {
     let title: String
     let sourceId: String?
     let link: String
-    @State private var height: CGFloat = 240
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -238,17 +237,7 @@ private struct SoundMenu: View {
         }
         .padding(.top, 24)
         .padding(.bottom, 12)
-        .fixedSize(horizontal: false, vertical: true)
-        .background(GeometryReader { box in
-            Color.clear
-                .onAppear { height = box.size.height }
-                .onChange(of: box.size.height) { _, now in height = now }
-        })
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(colors.surface)
-        .presentationDetents([.height(height)])
-        .presentationBackground(colors.surface)
-        .presentationDragIndicator(.visible)
+        .fitsSheet(colors.surface)
     }
 
     private func row(_ glyph: Glyph, _ title: String, action: @escaping () -> Void) -> some View {

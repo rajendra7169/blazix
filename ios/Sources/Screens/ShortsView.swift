@@ -742,8 +742,6 @@ private struct ShortMenu: View {
     @State private var step = Step.menu
     @State private var page: VideoPage?
     @State private var details: ShortDetails?
-    /// How tall its rows are, so the sheet rises only as far as they need.
-    @State private var height: CGFloat = 360
 
     var body: some View {
         switch step {
@@ -788,17 +786,7 @@ private struct ShortMenu: View {
             }
             .padding(.top, 24)
             .padding(.bottom, 12)
-            .fixedSize(horizontal: false, vertical: true)
-            .background(GeometryReader { box in
-                Color.clear
-                    .onAppear { height = box.size.height }
-                    .onChange(of: box.size.height) { _, now in height = now }
-            })
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .background(colors.surface)
-            .presentationDetents([.height(height)])
-            .presentationBackground(colors.surface)
-            .presentationDragIndicator(.visible)
+            .fitsSheet(colors.surface)
             .task { page = (try? await Services.engine.videoPage(id: id)) ?? nil }
             .task { details = (try? await Services.engine.shorts.details(id: id)) ?? nil }
         }

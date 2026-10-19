@@ -424,7 +424,7 @@ struct DescriptionSheet: View {
     let likes: String?
 
     var body: some View {
-        ScrollView {
+        FitScroll {
             VStack(alignment: .leading, spacing: 16) {
                 Text(page.title).font(TextStyle.heading).foregroundStyle(colors.text)
                 HStack {
@@ -442,9 +442,8 @@ struct DescriptionSheet: View {
             }
             .padding(20)
         }
-        .background(colors.surface)
-        .presentationDetents([.medium, .large])
-        .presentationBackground(colors.surface)
+        // Rises only as high as what it holds, as every sheet does.
+        .fitsSheet(colors.surface)
     }
 
     private func stat(_ value: String, _ label: String) -> some View {
@@ -487,7 +486,7 @@ struct TranscriptSheet: View {
                 } else {
                     let words = typed.trimmingCharacters(in: .whitespaces)
                     let shown = words.isEmpty ? all : all.filter { $0.text.localizedCaseInsensitiveContains(words) }
-                    ScrollView {
+                    FitScroll {
                         LazyVStack(alignment: .leading, spacing: 4) {
                             ForEach(Array(shown.enumerated()), id: \.offset) { _, line in
                                 Button { onTime(line.startMs) } label: {
@@ -519,10 +518,8 @@ struct TranscriptSheet: View {
         .padding(.horizontal, 20)
         .padding(.top, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(colors.surface)
-        .presentationDetents([.large])
-        .presentationBackground(colors.surface)
-        .presentationDragIndicator(.visible)
+        // Rises only as high as what it holds, as every sheet does.
+        .fitsSheet(colors.surface)
         .task(id: id) {
             let language = prefs.current.captionLanguage ?? phoneLanguage
             let found = ((try? await Services.engine.captions.linesFor(id: id, language: language)) ?? nil) ?? []
@@ -617,9 +614,8 @@ struct DownloadSheet: View {
             }
             Spacer(minLength: 0)
         }
-        .background(colors.surface)
-        .presentationDetents([.medium, .large])
-        .presentationBackground(colors.surface)
+        // Rises only as high as what it holds, as every sheet does.
+        .fitsSheet(colors.surface)
         .task(id: id) {
             guard choices == nil else { return }
             if downloads.item(id) != nil {
@@ -691,7 +687,7 @@ struct PlayerSettingsSheet: View {
 
     var body: some View {
         let language = sheet.captionsLanguage(prefs.current)
-        ScrollView {
+        FitScroll {
             VStack(alignment: .leading, spacing: 0) {
                 switch page {
                 case .main:
@@ -826,10 +822,8 @@ struct PlayerSettingsSheet: View {
             }
             .padding(.vertical, 12)
         }
-        .background(colors.surface)
-        .presentationDetents([.large])
-        .presentationBackground(colors.surface)
-        .presentationDragIndicator(.visible)
+        // Rises only as high as what it holds, as every sheet does.
+        .fitsSheet(colors.surface)
         .task(id: playback.id) {
             guard let id = playback.id else { return tracks = [] }
             let found = (try? await Services.engine.captions.tracks(id: id)) ?? []

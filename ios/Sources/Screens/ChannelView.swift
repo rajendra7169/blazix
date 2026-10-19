@@ -708,7 +708,7 @@ private struct ChannelAboutSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView {
+            FitScroll {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(channel.name).font(TextStyle.heading).foregroundStyle(colors.text)
                     if let text = about?.description_ ?? channel.description_, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -754,10 +754,8 @@ private struct ChannelAboutSheet: View {
                 .padding(.bottom, 8)
             }
         }
-        .background(colors.surface)
-        .presentationDetents([.medium, .large])
-        .presentationBackground(colors.surface)
-        .presentationDragIndicator(.visible)
+        // Rises only as high as what it holds, as every sheet does.
+        .fitsSheet(colors.surface)
         .task {
             about = (try? await Services.engine.channels.about(channel: channel)) ?? nil
             asked = true

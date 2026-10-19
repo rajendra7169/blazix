@@ -43,9 +43,7 @@ struct ShareFromSheet: View {
         }
         .padding(EdgeInsets(top: 28, leading: 20, bottom: 16, trailing: 20))
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(colors.surface)
-        .presentationDetents([.height(250)])
-        .presentationBackground(colors.surface)
-        .presentationDragIndicator(.visible)
+        // Rises only as high as what it holds, as every sheet does.
+        .fitsSheet(colors.surface)
     }
 }
