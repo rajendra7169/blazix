@@ -484,9 +484,9 @@ struct ItemMenuSheet: View {
     var body: some View {
         switch step {
         case .save:
-            if let item = video.item { SaveSheet(video: SavedVideo.Companion.shared.from(video: item)) }
+            if let item = whole { SaveSheet(video: SavedVideo.Companion.shared.from(video: item)) }
         case .download:
-            if let item = video.item { DownloadSheet(video: item) }
+            if let item = whole { DownloadSheet(video: item) }
         case .menu:
             VStack(alignment: .leading, spacing: 0) {
                 Text(video.title).font(TextStyle.title).foregroundStyle(colors.text).lineLimit(2)
@@ -502,13 +502,11 @@ struct ItemMenuSheet: View {
                         dismiss()
                     }
                 }
-                if video.item != nil {
-                    row(.save, "Save") { step = .save }
-                }
+                row(.save, "Save") { step = .save }
                 // A video on the phone, or on its way, is deleted here instead of downloaded again.
                 if let kept {
                     row(.trash, kept.isDone ? "Delete from this device" : "Cancel download") { deleting = true }
-                } else if video.item != nil {
+                } else {
                     row(.offline, "Download") { step = .download }
                 }
                 if let channel = video.item?.channelId {
@@ -533,7 +531,7 @@ struct ItemMenuSheet: View {
             .padding(.top, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(colors.surface)
-            .presentationDetents([.medium])
+            .presentationDetents([.large])
             .presentationBackground(colors.surface)
             .presentationDragIndicator(.visible)
             .confirmDialog(
@@ -546,6 +544,11 @@ struct ItemMenuSheet: View {
                 dismiss()
             }
         }
+    }
+
+    /// The engine's item for the video, or one made from what the card shows, so Save and Download are always there.
+    private var whole: ItemVideo? {
+        video.item ?? SavedVideo(id: video.id, title: video.title, channelName: video.channel, channelId: nil, lengthSeconds: nil, picture: video.picture?.absoluteString, isShort: false, positionSeconds: 0, at: 0).toItem()
     }
 
     /// The video's download, done or under way, when there is one.

@@ -139,7 +139,13 @@ struct FeedSkeleton: View {
                         ForEach(0..<2, id: \.self) { _ in
                             VStack(alignment: .leading, spacing: 8) {
                                 Shimmer().aspectRatio(16 / 9, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: Corners.small, style: .continuous))
-                                Shimmer().frame(height: 12).clipShape(Capsule())
+                                GeometryReader { box in
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        Shimmer().frame(width: box.size.width * 0.9, height: 12).clipShape(Capsule())
+                                        Shimmer().frame(width: box.size.width * 0.6, height: 12).clipShape(Capsule())
+                                    }
+                                }
+                                .frame(height: 30)
                             }
                         }
                     }
