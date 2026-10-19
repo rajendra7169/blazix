@@ -412,13 +412,7 @@ struct PlayerBox: View {
             if let caption {
                 VStack {
                     Spacer()
-                    Text(caption)
-                        .font(fullscreen ? TextStyle.title : TextStyle.label)
-                        .foregroundStyle(.white)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+                    CaptionText(text: caption, fullscreen: fullscreen)
                         .padding(.bottom, controls ? 56 : 16)
                         .padding(.horizontal, 24)
                 }
@@ -579,6 +573,35 @@ struct PlayerBox: View {
         playback.seek(to: min(max(playback.position + Double(seconds), 0), playback.duration))
         withAnimation(.easeOut(duration: 0.15)) { jump = (seconds, jump.count + 1) }
     }
+}
+
+/// One caption line in the person's caption style: its size, and white words on a dark box,
+/// white words with a shadow, or yellow words on a dark box.
+struct CaptionText: View {
+    @Environment(\.appearance) private var appearance
+    let text: String
+    let fullscreen: Bool
+
+    var body: some View {
+        let look = appearance.captionLook
+        let words = Text(text)
+            .font(Typeface.sans((fullscreen ? 15 : 13) * CGFloat(appearance.captionSize.factor), weight: 600))
+            .foregroundStyle(look == CaptionLook.yellow ? Self.yellow : Color.white)
+            .multilineTextAlignment(.center)
+        if look == CaptionLook.shadow {
+            words
+                .shadow(color: .black, radius: 3, x: 0, y: 1)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+        } else {
+            words
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Color.black.opacity(look == CaptionLook.yellow ? 0.8 : 0.6), in: RoundedRectangle(cornerRadius: 6))
+        }
+    }
+
+    private static let yellow = Color(red: 1, green: 225 / 255, blue: 77 / 255)
 }
 
 /// How far two fingers must spread, or close, to fill the screen or fit the picture again.
@@ -791,12 +814,26 @@ struct SeekBar: View {
                 }
                 Capsule().fill(ink.opacity(onPage ? 0.14 : 0.25)).frame(height: thick)
                 ForEach(Array(segments.enumerated()), id: \.offset) { _, part in
-                    let start = duration > 0 ? Double(part.startMs) / 1000 / duration : 0
-                    let end = duration > 0 ? Double(part.endMs) / 1000 / duration : 0
-                    Rectangle()
-                        .fill(Color(hex: 0xE8C547))
-                        .frame(width: max(width * (end - start), 2), height: thick)
-                        .offset(x: width * start)
+                    let start = duration > 0 ? min(max(Double(part.startMs) / 1000 / duration, 0), 1) : 0
+                    let end = duration > 0 ? min(max(Double(part.endMs) / 1000 / duration, 0), 1) : 0
+                    if part.category == momentPart {
+                        // A marked moment: a small dot standing over the bar.
+                        Circle()
+                            .fill(ink)
+                            .frame(width: 5, height: 5)
+                            .offset(x: width * start - 2.5, y: -(thick / 2 + 5))
+                    } else if part.category == loopPart {
+                        // A part looped for practice: a band over the bar, from its start to its end, or a mark at its start.
+                        Rectangle()
+                            .fill(colors.accent.opacity(0.45))
+                            .frame(width: max(width * (end - start), 3), height: thick * 3)
+                            .offset(x: width * start)
+                    } else {
+                        Rectangle()
+                            .fill(Color(hex: 0xE8C547))
+                            .frame(width: max(width * (end - start), 2), height: thick)
+                            .offset(x: width * start)
+                    }
                 }
                 if waving {
                     // The played part as a wave, rolling on while the video plays.
@@ -814,6 +851,15 @@ struct SeekBar: View {
                     ForEach(Array(chapters.dropFirst().enumerated()), id: \.offset) { _, chapter in
                         Rectangle().fill(Color.black).frame(width: 2, height: thick)
                             .offset(x: width * (duration > 0 ? Double(chapter.startMs) / 1000 / duration : 0) - 1)
+                    }
+                }
+                // A practice loop's ends stand over the bar as two upright marks, in the ink colour.
+                if let part = segments.first(where: { $0.category == loopPart }), duration > 0 {
+                    ForEach([part.startMs] + (part.endMs > part.startMs ? [part.endMs] : []), id: \.self) { at in
+                        Capsule()
+                            .fill(ink)
+                            .frame(width: 3, height: thick + 10)
+                            .offset(x: width * min(max(Double(at) / 1000 / duration, 0), 1) - 1.5)
                     }
                 }
                 if dot > 0 {
@@ -846,6 +892,10 @@ struct SeekBar: View {
         .animation(.easeOut(duration: 0.15), value: dragging == nil)
     }
 }
+
+/// The categories a practice loop and a marked moment go by among the parts drawn on the seek bar.
+let loopPart = "practice-loop"
+let momentPart = "moment"
 
 /// The size of a seek-bar picture, and how far above the bar's foot it stands.
 private let previewWidth: CGFloat = 160

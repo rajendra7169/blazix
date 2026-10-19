@@ -89,6 +89,13 @@ struct SettingsView: View {
                         toggle(.lock, "Hide members-only videos", "Leave out videos only a channel's paying members can watch", current.hideMembersOnly) { on in prefs.update { $0.with(hideMembersOnly: on) } }
                         toggle(.check, "Hide watched videos", "Leave out videos you have already watched to the end", current.hideWatched) { on in prefs.update { $0.with(hideWatched: on) } }
                         toggle(.shorts, "Short videos move on", "When a short video ends, the next one plays, instead of the same one again", current.shortsAutoAdvance) { on in prefs.update { $0.with(shortsAutoAdvance: on) } }
+                        // Only where the iPhone lets the app look in the background.
+                        if NewVideoAlerts.possible {
+                            toggle(.bell, "New video alerts", "A notification when a channel you follow puts out a video, looked for about every hour when the iPhone allows", current.uploadAlerts) { on in
+                                prefs.update { $0.with(uploadAlerts: on) }
+                                NewVideoAlerts.shared.turn(on: on)
+                            }
+                        }
                         let hidden = library.state.hiddenVideos.count + library.state.hiddenChannels.count
                         if hidden > 0 {
                             ValueRow(glyph: .eye, title: "Hidden from feeds", value: "\(hidden)", help: "Videos marked not interesting, channels not to recommend") { unhiding = true }

@@ -28,6 +28,10 @@ enum Route: Hashable {
     case musicMood(Mood)
     /// Everything a music shelf's "More" leads to.
     case musicMore(browseId: String, title: String)
+    /// The downloads, opened from the Library when the Offline tab is out of the bar.
+    case offline
+    /// The seconds of videos the person marked, with their notes.
+    case moments
 
     /// The screen for whatever `item` is: a video (short ones in the short-video player), a channel or a playlist.
     static func of(_ item: any Item) -> Route? {

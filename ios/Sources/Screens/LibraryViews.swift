@@ -7,9 +7,11 @@ struct LibraryView: View {
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var account: AccountModel
     @Environment(\.colors) private var colors
+    @Environment(\.appearance) private var appearance
     @Environment(\.open) private var open
     @State private var naming = false
     @State private var newName = ""
+    @State private var filling = false
 
     var body: some View {
         let state = library.state
@@ -47,6 +49,12 @@ struct LibraryView: View {
                 CardGroup {
                     ForEach(SavedKind.allCases, id: \.self) { kind in
                         PlaceRow(glyph: savedGlyph(kind), title: kind.rawValue, detail: countText(state, kind)) { open(.saved(kind)) }
+                    }
+                    PlaceRow(glyph: .timer, title: "Fill my time", detail: "A queue that fits the minutes you have") { filling = true }
+                    PlaceRow(glyph: .star, title: "Moments", detail: state.moments.isEmpty ? "Seconds you mark in videos, with notes" : "\(state.moments.count) marked") { open(.moments) }
+                    // With the Offline tab taken out of the bar, downloads open from here.
+                    if appearance.hiddenTabs.contains(AppTab.offline.name) {
+                        PlaceRow(glyph: .offline, title: "Downloads", detail: "Videos kept to watch with no connection") { open(.offline) }
                     }
                 }
                 .riseIn(3)
@@ -91,6 +99,7 @@ struct LibraryView: View {
         .nameDialog("New playlist", isPresented: $naming, initial: "", confirm: "Create") { name in
             open(.myPlaylist(library.store.createPlaylist(name: name, first: nil)))
         }
+        .sheet(isPresented: $filling) { FillTimeSheet() }
     }
 }
 
@@ -230,13 +239,34 @@ struct OfflineView: View {
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
     @State private var removing: DownloadItem?
+    /// Opened from the Library, with the Offline tab out of the bar: it has a way back in place of the tab's title.
+    var opened = false
 
     var body: some View {
+        VStack(spacing: 0) {
+            if opened { ScreenHeader("Offline") }
+            list
+        }
+        .background(colors.ground)
+        .confirmDialog(
+            "Remove this download?",
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            message: removing.map { "\"\($0.title)\" goes from this phone. You can download it again any time." } ?? "",
+            confirm: "Remove"
+        ) {
+            if let item = removing { downloads.downloads.remove(id: item.id) }
+            removing = nil
+        }
+    }
+
+    private var list: some View {
         let ready = downloads.items.filter { $0.isDone }
         let waiting = downloads.items.filter { !$0.isDone }
-        ScrollView {
+        return ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
-                Text("Offline").font(TextStyle.display).foregroundStyle(colors.text).padding(.top, 12).riseIn(0)
+                if !opened {
+                    Text("Offline").font(TextStyle.display).foregroundStyle(colors.text).padding(.top, 12).riseIn(0)
+                }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("On this phone").font(TextStyle.title).foregroundStyle(colors.text)
@@ -280,16 +310,6 @@ struct OfflineView: View {
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
-        }
-        .background(colors.ground)
-        .confirmDialog(
-            "Remove this download?",
-            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-            message: removing.map { "\"\($0.title)\" goes from this phone. You can download it again any time." } ?? "",
-            confirm: "Remove"
-        ) {
-            if let item = removing { downloads.downloads.remove(id: item.id) }
-            removing = nil
         }
     }
 
@@ -394,4 +414,165 @@ struct MyPlaylistView: View {
             dismiss()
         }
     }
+}
+
+/// Moments: the seconds of videos the person marked, with their notes, newest first. Each opens
+/// its video at that second, can be shared as a link to it, or forgotten.
+struct MomentsView: View {
+    @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var playback: PlaybackModel
+    @EnvironmentObject private var sheet: PlayerSheetModel
+    @Environment(\.colors) private var colors
+    @Environment(\.open) private var open
+
+    var body: some View {
+        let moments = library.state.moments
+        VStack(spacing: 0) {
+            ScreenHeader("Moments")
+            if moments.isEmpty {
+                EmptyStateView(
+                    glyph: .star,
+                    title: "No moments yet",
+                    help: "While a video plays, open its settings and pick Mark this moment. The second you marked, with your note, waits here and on the video's seek bar."
+                )
+                .frame(maxHeight: .infinity, alignment: .top)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 14) {
+                        ForEach(moments, id: \.key) { moment in row(moment) }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
+                }
+            }
+        }
+        .background(colors.ground)
+    }
+
+    private func row(_ moment: Moment) -> some View {
+        let time = durationText(moment.atMs / 1000)
+        return HStack(alignment: .center, spacing: 12) {
+            Button { play(moment) } label: {
+                HStack(alignment: .center, spacing: 12) {
+                    Thumbnail(url: moment.picture.flatMap { URL(string: $0) }, corner: time, radius: Corners.small)
+                        .frame(width: 132, height: 74)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(moment.note.trimmingCharacters(in: .whitespaces).isEmpty ? "At \(time)" : moment.note)
+                            .font(TextStyle.title)
+                            .foregroundStyle(colors.text)
+                            .lineLimit(3)
+                        Text(moment.title).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(2)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle(pressed: 0.98))
+            VStack(spacing: 0) {
+                IconButton(.share, label: "Share this moment") { openShareSheet(for: moment.link) }
+                IconButton(.trash, label: "Forget this moment", tint: colors.muted) { library.store.forgetMoment(key: moment.key) }
+            }
+        }
+    }
+
+    /// Plays the moment's video from its second: the one open now jumps there, another opens there.
+    private func play(_ moment: Moment) {
+        let seconds = Double(moment.atMs / 1000)
+        if sheet.video?.id == moment.videoId {
+            playback.seek(to: seconds)
+            sheet.expand()
+            return
+        }
+        sheet.startAt = seconds
+        let saved = SavedVideo(id: moment.videoId, title: moment.title, channelName: moment.channelName, channelId: nil, lengthSeconds: nil, picture: moment.picture, isShort: false, positionSeconds: 0, at: 0)
+        open(.watch(saved.toItem().map(VideoData.init) ?? VideoData(id: moment.videoId, title: moment.title, channel: moment.channelName, meta: "", picture: moment.picture.flatMap { URL(string: $0) }, corner: nil, badge: nil)))
+    }
+}
+
+/// Fill my time: the person says how long they have, and gets a queue that fits it, from Watch
+/// later, the videos they started, and, if they like, what is new from the channels they follow.
+/// Nothing plays until they ask.
+struct FillTimeSheet: View {
+    @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var sheet: PlayerSheetModel
+    @Environment(\.colors) private var colors
+    @Environment(\.dismiss) private var dismiss
+    @State private var minutes = 30
+    @State private var withNew = false
+    /// New uploads, read only when asked for; nil while they are being read.
+    @State private var fresh: [SavedVideo]? = []
+
+    private static let choices = [10, 15, 20, 30, 45, 60, 90, 120]
+
+    var body: some View {
+        let state = library.state
+        let finished = Set(state.history.filter { !$0.isUnfinished }.map(\.id))
+        let candidates = state.watchLater + state.unfinished + (fresh ?? []).filter { !finished.contains($0.id) }
+        let picked = TimeFillKt.fillTime(candidates: candidates, minutes: Int32(minutes))
+        let filled = picked.reduce(Int64(0)) { $0 + ($1.secondsLeft()?.int64Value ?? 0) }
+        let videos = picked.compactMap { $0.toItem() }.map(VideoData.init)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Fill my time").font(TextStyle.heading).foregroundStyle(colors.text)
+                    Text("Say how long you have, and get a queue that fits it, from Watch later and the videos you started.")
+                        .font(TextStyle.caption)
+                        .foregroundStyle(colors.muted)
+                }
+                let flow = FlowRows(spacing: 8)
+                flow {
+                    ForEach(Self.choices, id: \.self) { each in
+                        Chip(label: "\(each) min", selected: minutes == each) { minutes = each }
+                    }
+                }
+                if !state.subscriptions.isEmpty {
+                    ToggleRow(title: "Add new videos", help: "Ones you haven't watched, from the channels you follow", isOn: $withNew, glyph: .bell)
+                }
+                if fresh == nil {
+                    Text("Looking at what's new…").font(TextStyle.caption).foregroundStyle(colors.muted)
+                } else if videos.isEmpty {
+                    Text("Nothing fits yet. Save videos to Watch later, or add new ones from the channels you follow.")
+                        .font(TextStyle.caption)
+                        .foregroundStyle(colors.muted)
+                } else {
+                    Text("\(videos.count) \(videos.count == 1 ? "video" : "videos") · \(Self.minutesText(filled)) of \(minutes) min")
+                        .font(TextStyle.title)
+                        .foregroundStyle(colors.text)
+                    ForEach(Array(videos.enumerated()), id: \.element.id) { index, video in
+                        VideoRow(video: video) {
+                            sheet.playAll(Array(videos.dropFirst(index)))
+                            dismiss()
+                        }
+                    }
+                    Button {
+                        sheet.playAll(videos)
+                        dismiss()
+                    } label: {
+                        Text("Play them")
+                            .font(TextStyle.label)
+                            .foregroundStyle(colors.onAccent)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 44)
+                            .background(colors.accent, in: Capsule())
+                    }
+                    .buttonStyle(PressStyle())
+                }
+            }
+            .padding(EdgeInsets(top: 24, leading: 20, bottom: 16, trailing: 20))
+        }
+        .background(colors.surface)
+        .presentationDetents([.large])
+        .presentationBackground(colors.surface)
+        .presentationDragIndicator(.visible)
+        .task(id: withNew) {
+            guard withNew else { return fresh = [] }
+            fresh = nil
+            let found = (try? await Services.engine.subscriptionFeed.latest(channels: library.state.subscriptions, shorts: false)) ?? []
+            if !Task.isCancelled { fresh = found.map { SavedVideo.Companion.shared.from(video: $0) } }
+        }
+    }
+
+    /// 1500 seconds as "25 min", 59 as "1 min".
+    private static func minutesText(_ seconds: Int64) -> String { "\(max((seconds + 59) / 60, 1)) min" }
 }
