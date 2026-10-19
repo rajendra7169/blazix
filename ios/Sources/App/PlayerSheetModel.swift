@@ -21,7 +21,14 @@ struct SleepTimer: Equatable {
 @MainActor
 final class PlayerSheetModel: ObservableObject {
     @Published private(set) var video: VideoData?
-    @Published private(set) var expanded = false
+    @Published private(set) var expanded = false {
+        // Every ask counts, even for the form it is already in: a video opened while the player was
+        // away, or the small player tapped, must still settle into the full page.
+        didSet { settles &+= 1 }
+    }
+
+    /// Goes up each time the player is asked to open or shrink, for the page to settle into that form.
+    @Published private(set) var settles = 0
     @Published var fullscreen = false
     /// How far it is pulled down: 0 is the full page, 1 is the mini player.
     @Published var collapse: CGFloat = 1
