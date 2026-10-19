@@ -129,7 +129,7 @@ private struct ChannelHead: View {
                 }
             }
         }
-        if let text = channel.description_, !text.trimmingCharacters(in: .whitespaces).isEmpty {
+        if let text = channel.description_, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             Button(action: onAbout) {
                 HStack(spacing: 6) {
                     Text(text).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(2).multilineTextAlignment(.leading)
@@ -401,7 +401,7 @@ private struct ShortsGrid: View {
     var body: some View {
         let videos = model.items.compactMap { $0 as? ItemVideo }.map(VideoData.init)
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
-            ForEach(videos) { video in GridShort(video: video) }
+            ForEach(videos) { video in ShortTile(video: video, fill: true) }
         }
         Group {
             if model.failed {
@@ -422,34 +422,6 @@ private struct ShortsGrid: View {
         .task(id: model.items.count) {
             if model.hasMore && !model.failed { await model.loadMore() }
         }
-    }
-}
-
-/// A short video in the grid: upright, its title and views over the bottom of the picture.
-private struct GridShort: View {
-    @Environment(\.colors) private var colors
-    @Environment(\.open) private var open
-    let video: VideoData
-
-    var body: some View {
-        Button { open(.shorts(video.id)) } label: {
-            Thumbnail(url: video.picture, radius: Corners.small)
-                .aspectRatio(9 / 16, contentMode: .fit)
-                .overlay(alignment: .bottomLeading) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(video.title).font(TextStyle.caption).foregroundStyle(colors.onScrim).lineLimit(2)
-                        if !video.meta.isEmpty {
-                            Text(video.meta).font(TextStyle.caption).foregroundStyle(colors.onScrim.opacity(0.8)).lineLimit(1)
-                        }
-                    }
-                    .multilineTextAlignment(.leading)
-                    .padding(EdgeInsets(top: 24, leading: 8, bottom: 8, trailing: 8))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(LinearGradient(colors: [.clear, colors.scrim], startPoint: .top, endPoint: .bottom))
-                }
-                .clipShape(RoundedRectangle(cornerRadius: Corners.small, style: .continuous))
-        }
-        .buttonStyle(PressStyle())
     }
 }
 
@@ -536,6 +508,7 @@ private struct ChannelPosts: View {
 private struct PostCard: View {
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
+    @EnvironmentObject private var sheet: PlayerSheetModel
     let post: ChannelPost
     @State private var whole = false
 
@@ -554,11 +527,16 @@ private struct PostCard: View {
                 }
             }
             if !post.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text(post.text)
+                // Web addresses in it open, the service's own here and others in the browser; a tap shows it all.
+                Text(linked(post.text, accent: colors.accent))
                     .font(TextStyle.body)
                     .foregroundStyle(colors.text)
                     .lineLimit(whole ? nil : 6)
-                    .onTapGesture { whole.toggle() }
+                    .simultaneousGesture(TapGesture().onEnded { whole.toggle() })
+                    .environment(\.openURL, OpenURLAction { url in
+                        if url.scheme == "blazix-time" { return .discarded }
+                        return open.link(url.absoluteString, sheet: sheet) ? .handled : .systemAction
+                    })
             }
             if let first = post.images.first {
                 if post.images.count == 1 {
@@ -650,6 +628,9 @@ private struct ChannelSkeleton: View {
             }
             Shimmer().frame(height: 12).clipShape(Capsule())
             Shimmer().frame(height: 44).clipShape(Capsule())
+            HStack(spacing: 20) {
+                ForEach(0..<4, id: \.self) { _ in Shimmer().frame(width: 56, height: 14).clipShape(Capsule()) }
+            }
             Shimmer().aspectRatio(16 / 9, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
         }
     }
@@ -720,11 +701,12 @@ private struct ChannelAboutSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetHeader(channel.name)
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    if let text = about?.description_ ?? channel.description_, !text.isEmpty {
-                        Text(text).font(TextStyle.body).foregroundStyle(colors.text).textSelection(.enabled)
+                    Text(channel.name).font(TextStyle.heading).foregroundStyle(colors.text)
+                    if let text = about?.description_ ?? channel.description_, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        // Its web addresses open in the browser.
+                        Text(linked(text, accent: colors.accent)).font(TextStyle.body).foregroundStyle(colors.text).textSelection(.enabled)
                     }
                     let links = about?.links ?? []
                     if !links.isEmpty {
@@ -737,7 +719,10 @@ private struct ChannelAboutSheet: View {
                     }
                     Text("More info").font(TextStyle.title).foregroundStyle(colors.text)
                     if let address = about?.address ?? channel.handle.map({ "www.youtube.com/\($0)" }) {
-                        row(.globe, address, detail: nil, action: nil)
+                        // The channel's address shares it.
+                        row(.globe, address, detail: nil) {
+                            openShareSheet(for: channel.handle.map { "https://www.youtube.com/\($0)" } ?? "https://www.youtube.com/channel/\(channel.id)")
+                        }
                     }
                     if let subscribers = about?.subscribersText ?? channel.subscribersText { row(.person, subscribers, detail: nil, action: nil) }
                     if let videos = about?.videosText ?? channel.videosText { row(.play, videos, detail: nil, action: nil) }
@@ -758,7 +743,8 @@ private struct ChannelAboutSheet: View {
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.vertical, 8)
+                .padding(.top, 20)
+                .padding(.bottom, 8)
             }
         }
         .background(colors.surface)
