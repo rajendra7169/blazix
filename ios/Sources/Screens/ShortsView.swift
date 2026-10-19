@@ -115,11 +115,17 @@ struct ShortsView: View {
             }
         }
         .onDisappear { pauseMine() }
-        // With "Short videos move on", the one that ends gives way to the next.
+        // With "Short videos move on", the one that ends gives way to the next; not while it is watched
+        // in the full player, which moving on would close.
         .onChange(of: playback.ended) { _, ended in
-            guard ended, prefs.current.shortsAutoAdvance, let current, playback.id == current,
+            guard ended, sheet.video == nil, prefs.current.shortsAutoAdvance, let current, playback.id == current,
                   let index = queue.ids.firstIndex(of: current), index + 1 < queue.ids.count else { return }
             withAnimation(.easeInOut(duration: 0.35)) { self.current = queue.ids[index + 1] }
+        }
+        // A short watched in the full player plays on here once that player is closed.
+        .onChange(of: sheet.video == nil) { _, closed in
+            guard closed, let current, playback.id != current else { return }
+            play()
         }
     }
 
