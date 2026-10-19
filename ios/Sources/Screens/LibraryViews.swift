@@ -210,7 +210,8 @@ struct SavedListView: View {
                         // Each video can be taken out of the list on its own.
                         ForEach(shown.compactMap { ($0 as? ItemVideo).map(VideoData.init) }) { data in
                             HStack(alignment: .center, spacing: 4) {
-                                VideoRow(video: data) { open(.watch(data)) }
+                                // A short video opens in the short-video player, as everywhere.
+                                VideoRow(video: data) { if let item = data.item { open(item) } else { open(.watch(data)) } }
                                 IconButton(.close, label: "Take out of \(kind.rawValue)", tint: colors.muted) { remove(data.id) }
                             }
                         }
@@ -254,7 +255,7 @@ struct SavedListView: View {
 
     private var emptyHelp: String {
         switch kind {
-        case .history: "Videos you watch show up here, with where you stopped. It stays on this phone."
+        case .history: "Videos you watch show up here, with where you stopped. It stays on this device."
         case .liked: "Tap Like under any video to keep it here."
         case .watchLater: "Tap Watch later under any video to come back to it."
         case .subscriptions: "Follow a channel from its page or a video's, and its new uploads come to Home. No account needed."
@@ -679,14 +680,14 @@ struct MomentsView: View {
             .buttonStyle(PressStyle(pressed: 0.98))
             VStack(spacing: 0) {
                 IconButton(.share, label: "Share this moment") { openShareSheet(for: moment.link) }
-                IconButton(.trash, label: "Forget this moment", tint: colors.muted) { library.store.forgetMoment(key: moment.key) }
+                IconButton(.trash, label: "Forget this moment") { library.store.forgetMoment(key: moment.key) }
             }
         }
     }
 
     /// Plays the moment's video from its second: the one open now jumps there, another opens there.
     private func play(_ moment: Moment) {
-        let seconds = Double(moment.atMs / 1000)
+        let seconds = Double(moment.atMs) / 1000
         if sheet.video?.id == moment.videoId {
             playback.seek(to: seconds)
             sheet.expand()
