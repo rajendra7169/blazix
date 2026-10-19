@@ -12,6 +12,7 @@ struct PlaylistView: View {
     let title: String?
     @State private var page: Loadable<PlaylistPage> = .loading
     @StateObject private var videos = PagedModel(
+        name: "videos",
         first: { nil },
         more: { next in (try? await Services.engine.playlists.more(next: next)) ?? nil }
     )
@@ -59,11 +60,13 @@ struct PlaylistView: View {
 
     private func load() async {
         page = .loading
+        let started = Date()
         if let found = (try? await Services.engine.playlists.get(id: id)) ?? nil {
             videos.seed(found.items)
             page = .ready(found)
         } else {
             page = .failed
+            noteEmpty("page", since: started)
         }
     }
 }
@@ -96,11 +99,13 @@ struct TopicView: View {
 
     private func load() async {
         shelves = .loading
+        let started = Date()
         let found = (try? await Services.engine.topics.get(topic: topic)) ?? nil
         if let found, !found.isEmpty {
             shelves = .ready(found.map { HomeShelf(reason: topic.title, title: $0.title, items: $0.items) })
         } else {
             shelves = .failed
+            noteEmpty("shelves", since: started)
         }
     }
 }

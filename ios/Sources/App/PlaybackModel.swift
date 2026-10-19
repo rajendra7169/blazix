@@ -29,6 +29,7 @@ final class PlaybackModel: NSObject, ObservableObject {
     private var searches: [String: Task<(any Resolution)?, Never>] = [:]
     private var timeWatcher: Any?
     private var endWatcher: NSObjectProtocol?
+    private var stallWatcher: NSObjectProtocol?
     private let network = NWPathMonitor()
     private var expensive = false
     private var pip: AVPictureInPictureController?
@@ -92,6 +93,15 @@ final class PlaybackModel: NSObject, ObservableObject {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in self?.reachedEnd() }
+        }
+        // A wait for data partway through, for the problem report when it is long enough to notice.
+        stallWatcher = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemPlaybackStalled,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let item = note.object as? AVPlayerItem
+            Task { @MainActor in self?.stalled(item) }
         }
         network.pathUpdateHandler = { [weak self] path in
             let costly = path.isExpensive
@@ -303,6 +313,9 @@ final class PlaybackModel: NSObject, ObservableObject {
         finding?.cancel()
         readying?.cancel()
         wanted = nil
+        askedAt = Date()
+        startedNoted = false
+        stalledAt = nil
         let gone = player
         gone.pause()
         countData()
@@ -364,6 +377,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         asked = (id, start, loop)
         askedAt = Date()
         startedNoted = false
+        stalledAt = nil
         finding?.cancel()
         countData()
         player.replaceCurrentItem(with: nil)
@@ -600,28 +614,43 @@ final class PlaybackModel: NSObject, ObservableObject {
         return heard?.audioTrack?.id
     }
 
-    // MARK: What happened lately, for Report a problem
-
-    /// The steps of the last videos opened, with their times, newest last, so a slow or failed start can be told apart.
-    private(set) static var timeline: [String] = []
+    // MARK: What happened, for Report a problem
 
     /// When the video playing was asked for, to time its steps from.
     private var askedAt = Date()
     private var startedNoted = false
+    /// When playing stopped to wait for data partway through.
+    private var stalledAt: Date?
 
+    /// Notes a step of starting the video playing, with how long after it was asked for.
     private func mark(_ what: String) {
         let ms = Int(Date().timeIntervalSince(askedAt) * 1000)
-        let clock = Self.clock.string(from: Date())
-        Self.timeline.append("\(clock) +\(ms) ms \(id ?? "-"): \(what)")
-        if Self.timeline.count > Self.timelineKept { Self.timeline.removeFirst(Self.timeline.count - Self.timelineKept) }
+        Diagnostics.shared.info(area: "playback", text: "\(id ?? "-"): \(what) (+\(ms) ms)")
     }
 
-    private static let timelineKept = 40
-    private static let clock: DateFormatter = {
-        let format = DateFormatter()
-        format.dateFormat = "HH:mm:ss"
-        return format
-    }()
+    /// The video playing stopped to wait for data, after it had started.
+    private func stalled(_ item: AVPlayerItem?) {
+        guard item === player.currentItem, startedNoted, stalledAt == nil else { return }
+        stalledAt = Date()
+    }
+
+    /// Notes why the item playing failed: the error's domain, code and words, where it was, and the last
+    /// error the player logged, with the server's name only, never the whole address.
+    private func noteFailure(_ item: AVPlayerItem) {
+        var words = "\(id ?? "-"): \(Self.isStream(item) ? "stream" : "files") failed at \(Int(position)) s"
+        if let error = item.error as NSError? {
+            words += ": \(error.domain) \(error.code), \(error.localizedDescription)"
+        }
+        if let last = item.errorLog()?.events.last {
+            let host = last.uri.flatMap { URL(string: $0)?.host } ?? "?"
+            words += "; last logged: \(last.errorDomain) \(last.errorStatusCode) from \(host)"
+        }
+        Diagnostics.shared.problem(area: "playback", text: words)
+    }
+
+    /// A start slower than this, or a wait for data longer than that, is noted as a warning.
+    private static let slowStartMs = 5000
+    private static let stallNotedMs = 1000
 
     /// Videos whose stream of one address didn't play this time: they play from their files instead.
     private var streamRefused = Set<String>()
@@ -646,8 +675,7 @@ final class PlaybackModel: NSObject, ObservableObject {
             if item.status == .readyToPlay { mark("ready") }
             if item.status == .unknown { mark("still not ready after a minute") }
             guard item.status == .failed else { return }
-            let why = item.error?.localizedDescription ?? item.errorLog()?.events.last?.errorComment ?? "no reason given"
-            mark("\(Self.isStream(item) ? "stream" : "files") failed: \(why)")
+            noteFailure(item)
             if Self.isStream(item) {
                 streamRefused.insert(video)
                 prepared.removeAll { $0.id == video }
@@ -753,6 +781,17 @@ final class PlaybackModel: NSObject, ObservableObject {
         if !startedNoted && player.timeControlStatus == .playing {
             startedNoted = true
             mark("playing")
+            // How long the video took to show, the way Android notes its first picture.
+            let ms = Int(Date().timeIntervalSince(askedAt) * 1000)
+            let words = "\(id ?? "-"): first picture after \(ms) ms"
+            if ms > Self.slowStartMs { Diagnostics.shared.warn(area: "playback", text: words) } else { Diagnostics.shared.info(area: "playback", text: words) }
+        }
+        if let since = stalledAt, player.timeControlStatus == .playing {
+            stalledAt = nil
+            let ms = Int(Date().timeIntervalSince(since) * 1000)
+            if ms > Self.stallNotedMs {
+                Diagnostics.shared.warn(area: "playback", text: "\(id ?? "-"): stopped to load for \(ms) ms at \(Int(position)) s")
+            }
         }
         let status = player.timeControlStatus
         playing = status == .playing

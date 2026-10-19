@@ -16,6 +16,8 @@ struct BlazixApp: App {
     @StateObject private var sheet = PlayerSheetModel()
 
     init() {
+        // Everything that goes wrong is noted from here on, for Settings, Report a problem.
+        DeviceAbout.startNotes()
         let local = PlaybackModel(engine: Services.engine)
         _playback = StateObject(wrappedValue: local)
         _page = StateObject(wrappedValue: PagePlayer(local: local))

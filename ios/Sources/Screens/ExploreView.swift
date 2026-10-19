@@ -146,6 +146,7 @@ private struct ResultsView: View {
         _options = options
         let asked = options.wrappedValue
         _results = StateObject(wrappedValue: PagedModel(
+            name: "results",
             first: { (try? await Services.engine.search.first(query: query, options: asked)) ?? nil },
             more: { next in (try? await Services.engine.search.more(next: next)) ?? nil }
         ))
@@ -337,7 +338,9 @@ private struct BrowseView: View {
         }
         // Found again when the person has watched something new.
         .task(id: library.state.history.first?.id) {
+            let started = Date()
             let found = (try? await Services.engine.home.picks(library: library.state, count: 7)) ?? []
+            if found.isEmpty { noteEmpty("picks", since: started) }
             picks = found.map { VideoData($0) }
         }
     }
@@ -437,7 +440,9 @@ private struct TopicTile: View {
         }
         .buttonStyle(PressStyle())
         .task {
-            guard pictures.isEmpty, let shelves = (try? await Services.engine.topics.get(topic: topic)) ?? nil else { return }
+            guard pictures.isEmpty else { return }
+            let started = Date()
+            guard let shelves = (try? await Services.engine.topics.get(topic: topic)) ?? nil else { return noteEmpty("pictures", since: started) }
             pictures = shelves.flatMap { $0.items }.compactMap { $0 as? ItemVideo }.filter { !$0.isShort }.prefix(3)
                 .compactMap { URL(string: "https://i.ytimg.com/vi/\($0.id)/mqdefault.jpg") }
         }

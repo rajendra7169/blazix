@@ -122,8 +122,10 @@ final class MusicSearchModel: ObservableObject {
             return
         }
         results = .loading
+        let started = Date()
         let found = (try? await Services.engine.music.search(query: query, filter: filter)) ?? nil
         guard shown == asked else { return }
+        if found == nil { noteEmpty("music-results", since: started) }
         if let found { kept[asked] = found }
         results = found.map { .ready($0) } ?? .failed
     }
@@ -176,7 +178,12 @@ struct MusicHubView: View {
         }
         .background(colors.ground)
         .task { await pager.start() }
-        .task { if moods == nil { moods = (try? await Services.engine.music.moods()) ?? nil } }
+        .task {
+            guard moods == nil else { return }
+            let started = Date()
+            moods = (try? await Services.engine.music.moods()) ?? nil
+            if moods == nil { noteEmpty("music-moods", since: started) }
+        }
     }
 
     private var shelves: some View {
@@ -494,7 +501,9 @@ struct MusicAlbumView: View {
 
     private func load() async {
         page = .loading
+        let started = Date()
         page = ((try? await Services.engine.music.album(id: id)) ?? nil).map { .ready($0) } ?? .failed
+        if case .failed = page { noteEmpty("album", since: started) }
     }
 }
 
@@ -532,7 +541,9 @@ struct MusicPlaylistView: View {
 
     private func load() async {
         page = .loading
+        let started = Date()
         page = ((try? await Services.engine.music.playlist(id: id)) ?? nil).map { .ready($0) } ?? .failed
+        if case .failed = page { noteEmpty("music-playlist", since: started) }
     }
 }
 
@@ -588,7 +599,9 @@ struct MusicArtistView: View {
 
     private func load() async {
         page = .loading
+        let started = Date()
         page = ((try? await Services.engine.music.artist(id: id)) ?? nil).map { .ready($0) } ?? .failed
+        if case .failed = page { noteEmpty("artist", since: started) }
     }
 }
 
@@ -604,7 +617,9 @@ struct MusicMoodView: View {
 
     private func load() async {
         page = .loading
+        let started = Date()
         page = ((try? await Services.engine.music.mood(mood: mood)) ?? nil).map { .ready($0) } ?? .failed
+        if case .failed = page { noteEmpty("mood", since: started) }
     }
 }
 
@@ -621,7 +636,9 @@ struct MusicMoreView: View {
 
     private func load() async {
         page = .loading
+        let started = Date()
         page = ((try? await Services.engine.music.shelf(browseId: browseId)) ?? nil).map { .ready($0) } ?? .failed
+        if case .failed = page { noteEmpty("music-more", since: started) }
     }
 }
 

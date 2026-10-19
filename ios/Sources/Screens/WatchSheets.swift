@@ -284,6 +284,7 @@ struct CommentRowView: View {
                 if replying, let key = comment.replyKey {
                     WriteField(hint: "Add a reply…", picture: account.account?.picture) { text in
                         let posted = ((try? await Services.engine.comments.reply(replyKey: key, text: text))?.boolValue) ?? false
+                        if !posted { Diagnostics.shared.warn(area: "comments", text: "a reply couldn't be posted") }
                         if posted {
                             replying = false
                             sentReplies.append(mineComment(account.account, text))
@@ -326,6 +327,7 @@ private struct WriteBox: View {
                     let posted = ((try? await Services.engine.comments.write(writeKey: key, text: text))?.boolValue) ?? false
                     if posted { list.addMine(mineComment(account.account, text)) }
                     problem = posted ? nil : "Your comment couldn't be posted. Try again."
+                    if !posted { Diagnostics.shared.warn(area: "comments", text: "a comment couldn't be posted") }
                     return posted
                 }
                 if let problem {

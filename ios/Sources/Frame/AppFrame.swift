@@ -125,6 +125,8 @@ struct AppFrame: View {
             turner.front(now == .active)
             // TVs and speakers are looked for only while the app is in front.
             if now == .active { cast.appActive(true) } else if now == .background { cast.appActive(false) }
+            // Noted, so the app stopping in the background isn't taken for a crash.
+            if now == .background { Diagnostics.shared.left() } else if now == .active { Diagnostics.shared.back() }
         }
         .task { cast.appActive(true) }
         // The next visit to Shorts is got ready while the person is elsewhere, a few seconds after the app

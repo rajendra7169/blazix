@@ -266,6 +266,8 @@ struct HomeView: View {
         guard loadedKey != key else { return }
         let asked = key
         shelves = .loading
+        let started = Date()
+        defer { if case .failed = shelves { noteEmpty("shelves", since: started) } }
         if let chosen = topic {
             let found = (try? await Services.engine.topics.get(topic: chosen)) ?? nil
             shelves = found.map { list in .ready(list.map { HomeShelf(reason: chosen.title, title: $0.title, items: $0.items) }) } ?? .failed
@@ -340,6 +342,7 @@ private struct OwnFeed: View {
     init(subscriptions: Bool, onFailed: @escaping (Bool) -> Void) {
         self.onFailed = onFailed
         _model = StateObject(wrappedValue: PagedModel(
+            name: "feed",
             first: { (try? await (subscriptions ? Services.engine.home.subscriptions() : Services.engine.home.recommended())) ?? nil },
             more: { next in (try? await Services.engine.home.more(next: next)) ?? nil }
         ))
@@ -407,8 +410,10 @@ private struct FollowedFeed: View {
             videos = .loading
             let all = library.state.subscriptions
             let channels = only.map { ids in all.filter { ids.contains($0.id) } } ?? all
+            let started = Date()
             let found = (try? await Services.engine.subscriptionFeed.latest(channels: channels, shorts: true)) ?? []
             videos = found.isEmpty ? .failed : .ready(found)
+            if found.isEmpty { noteEmpty("followed", since: started) }
         }
     }
 }
