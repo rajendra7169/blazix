@@ -240,7 +240,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         Task { @MainActor in
             guard let playable = await search.value as? ResolutionPlayable,
                   !prepared.contains(where: { $0.id == id }),
-                  let item = try? await Self.item(for: playable.choice, userAgent: playable.userAgent)
+                  let item = try? await Self.item(for: playable.choice, userAgent: playable.userAgent, hls: hlsFor(playable))
             else { return }
             prepared.append((id, item))
             if prepared.count > 3 { prepared.removeFirst() }
@@ -278,7 +278,7 @@ final class PlaybackModel: NSObject, ObservableObject {
             guard let playable = await search.value as? ResolutionPlayable, !Task.isCancelled, wanted == id else { return }
             // An item made ahead for it is used; otherwise one is made now. (Swift can't wait inside `??`.)
             var made = prepared.firstIndex { $0.id == id }.map { prepared.remove(at: $0).item }
-            if made == nil { made = try? await Self.item(for: playable.choice, userAgent: playable.userAgent) }
+            if made == nil { made = try? await Self.item(for: playable.choice, userAgent: playable.userAgent, hls: hlsFor(playable)) }
             guard let item = made, !Task.isCancelled, wanted == id else { return }
             let next = spare ?? AVPlayer()
             spare = next
@@ -418,10 +418,11 @@ final class PlaybackModel: NSObject, ObservableObject {
         let wanted = "\(playable.info.id)"
         // An item prepared ahead for this video starts at once; otherwise one is made now.
         var made = prepared.firstIndex { $0.id == wanted }.map { prepared.remove(at: $0).item }
-        if made == nil { made = try? await Self.item(for: choice, userAgent: playable.userAgent) }
+        if made == nil { made = try? await Self.item(for: choice, userAgent: playable.userAgent, hls: hlsFor(playable)) }
         guard let item = made else {
             return fail("This video can't be played right now.")
         }
+        watch(item, playable, choice, from: seconds, play: play)
         guard "\(playable.info.id)" == id else { return }
         resolving = false
         countData()
@@ -586,6 +587,37 @@ final class PlaybackModel: NSObject, ObservableObject {
     private static func track(of choice: FormatChoice) -> String? {
         let heard = (choice as? FormatChoiceSeparate)?.audio ?? (choice as? FormatChoiceAudioOnly)?.audio ?? (choice as? FormatChoiceCombined)?.stream
         return heard?.audioTrack?.id
+    }
+
+    /// Videos whose stream of one address didn't play this time: they play from their files instead.
+    private var streamRefused = Set<String>()
+
+    /// The stream of one address for what was found, unless a sound track was picked, which only the files
+    /// carry, or the stream already failed for this video.
+    private func hlsFor(_ playable: ResolutionPlayable) -> String? {
+        guard audioPicked == nil, !streamRefused.contains("\(playable.info.id)") else { return nil }
+        return playable.info.hlsManifestUrl
+    }
+
+    /// Watches the item just started: if the stream of one address can't be played, the video goes on from
+    /// its files; if the files can't either, the person is told, instead of waiting on a spinner for ever.
+    private func watch(_ item: AVPlayerItem, _ playable: ResolutionPlayable, _ choice: FormatChoice, from seconds: Double, play: Bool) {
+        let video = "\(playable.info.id)"
+        Task { @MainActor in
+            for _ in 0..<120 {
+                if item.status != .unknown { break }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            guard item.status == .failed, player.currentItem === item, id == video else { return }
+            if Self.isStream(item) {
+                streamRefused.insert(video)
+                prepared.removeAll { $0.id == video }
+                let at = position > 0 ? position : seconds
+                await start(playable, choice, at: at, play: play)
+            } else {
+                fail("This video can't be played right now.")
+            }
+        }
     }
 
     func retry() {
@@ -900,12 +932,34 @@ final class PlaybackModel: NSObject, ObservableObject {
 
     /// The service sends video and audio as separate files, so they are laid
     /// side by side in one composition and played as one.
-    private static func item(for choice: FormatChoice, userAgent: String) async throws -> AVPlayerItem? {
-        guard let item = try await streamItem(for: choice, userAgent: userAgent) else { return nil }
+    private static func item(for choice: FormatChoice, userAgent: String, hls: String? = nil) async throws -> AVPlayerItem? {
+        let made: AVPlayerItem?
+        if let hls, let url = URL(string: hls), !(choice is FormatChoiceAudioOnly) {
+            // The stream the service's own iPhone app plays: one address, played as it arrives, picking its
+            // sharpness as it goes, so it starts in a moment instead of after two files are opened and joined.
+            let item = AVPlayerItem(asset: AVURLAsset(url: url, options: [AVURLAssetHTTPUserAgentKey: userAgent]))
+            if let size = size(of: choice) { item.preferredMaximumResolution = size }
+            made = item
+        } else {
+            made = try await streamItem(for: choice, userAgent: userAgent)
+        }
+        guard let item = made else { return nil }
         // It starts once a couple of seconds are in, as the Android player starts after one, instead of
         // waiting for the player's own larger margin; once playing, the player sets the margin itself.
         item.preferredForwardBufferDuration = Self.startBufferSeconds
         return item
+    }
+
+    /// The picture size `choice` plays at, as the most the stream may climb to.
+    private static func size(of choice: FormatChoice) -> CGSize? {
+        let stream = (choice as? FormatChoiceSeparate)?.video ?? (choice as? FormatChoiceCombined)?.stream
+        guard let wide = stream?.width?.intValue, let tall = stream?.height?.intValue, wide > 0, tall > 0 else { return nil }
+        return CGSize(width: wide, height: tall)
+    }
+
+    /// Whether `item` plays the stream of one address rather than files.
+    private static func isStream(_ item: AVPlayerItem) -> Bool {
+        ((item.asset as? AVURLAsset)?.url.absoluteString.contains("/manifest/")) == true
     }
 
     /// How much is fetched ahead before a video starts.
