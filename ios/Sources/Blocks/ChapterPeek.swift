@@ -58,8 +58,9 @@ extension EnvironmentValues {
     }
 }
 
-/// A video's chapters under its card, as the service's app shows them in its feed: one line with
-/// the first chapter and how many there are, which opens into the chapters' pictures side by side.
+/// A video's chapters under its card, as the service's app shows them in its feed: one row with the
+/// first chapter's small picture, its name and how many there are, which opens into the chapters'
+/// pictures side by side.
 /// A chapter tapped plays the video from there. Nothing shows for a video without chapters.
 struct ChapterPeek: View {
     @ObservedObject private var cache = ChapterCache.shared
@@ -87,18 +88,21 @@ struct ChapterPeek: View {
             Button {
                 withAnimation(.easeInOut(duration: 0.22)) { open.toggle() }
             } label: {
+                // One row: a small picture of the first chapter, its name and how many there are, opening the rest.
                 HStack(spacing: 10) {
-                    LineIcon(.rows, size: 18).foregroundStyle(colors.muted)
-                    Text("\(list[0].title) · \(list.count) chapters")
-                        .font(TextStyle.caption)
-                        .foregroundStyle(colors.text)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    LineIcon(.down, size: 18)
+                    Thumbnail(url: list[0].picture.flatMap { URL(string: $0) } ?? video.picture, radius: Corners.small)
+                        .frame(width: Self.previewWidth, height: Self.previewWidth * 9 / 16)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(list[0].title).font(TextStyle.label).foregroundStyle(colors.text).lineLimit(1)
+                        Text("\(list.count) chapters").font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    LineIcon(.down, size: 20)
                         .foregroundStyle(colors.muted)
                         .rotationEffect(.degrees(open ? 180 : 0))
                 }
-                .padding(.vertical, 6)
+                .padding(6)
+                .background(colors.surface, in: RoundedRectangle(cornerRadius: Corners.small, style: .continuous))
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle(pressed: 0.98))
@@ -133,6 +137,9 @@ struct ChapterPeek: View {
             }
         }
     }
+
+    /// How wide the first chapter's picture is in the row.
+    private static let previewWidth: CGFloat = 72
 
     /// Videos shorter than this rarely have chapters, so their pages aren't read for them.
     private static let minSeconds: Int64 = 240
