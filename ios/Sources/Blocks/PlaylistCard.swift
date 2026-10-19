@@ -12,6 +12,17 @@ enum CardSeeds {
     /// The seed already worked out for `url`, if it has been: `.some(nil)` for a picture with none.
     static func cached(_ url: URL) -> Int32?? { known[url.absoluteString] }
 
+    /// The card's colours for a seed, worked out once for each seed and light or dark, not each time a card is drawn.
+    static func tints(seed: Int32?, dark: Bool) -> CardTints {
+        let key = "\(seed.map(String.init) ?? "none")|\(dark)"
+        if let made = tinted[key] { return made }
+        let made = Palettes.shared.cardTints(seed: seed.map { KotlinInt(value: $0) }, dark: dark)
+        tinted[key] = made
+        return made
+    }
+
+    private static var tinted: [String: CardTints] = [:]
+
     /// Works out the seed for `url` the first time it is asked for; nil when the picture can't be read now.
     static func seed(for url: URL) async -> Int32?? {
         if let found = known[url.absoluteString] { return found }
@@ -79,17 +90,16 @@ struct PlaylistCard: View {
 
     var body: some View {
         let url = playlist.thumbnails.first.flatMap { URL(string: $0.url) }
-        let tints = Palettes.shared.cardTints(seed: (seed ?? nil).map { KotlinInt(value: $0) }, dark: colors.isDark)
+        let tints = CardSeeds.tints(seed: seed ?? nil, dark: colors.isDark)
         let ink = colors.isDark ? Color.white : colors.text
         Button(action: action) {
             VStack(spacing: 0) {
-                GeometryReader { box in
-                    VStack(spacing: Self.layerGap) {
-                        layer(Color(argb: tints.back)).frame(width: box.size.width * Self.backWidth)
-                        layer(Color(argb: tints.front)).frame(width: box.size.width * Self.frontWidth)
-                    }
-                    .frame(maxWidth: .infinity)
+                // Each layer narrower than the one in front, by a share of the card's width, with nothing measured.
+                VStack(spacing: Self.layerGap) {
+                    layer(Color(argb: tints.back)).scaleEffect(x: Self.backWidth, y: 1)
+                    layer(Color(argb: tints.front)).scaleEffect(x: Self.frontWidth, y: 1)
                 }
+                .frame(maxWidth: .infinity)
                 .frame(height: Self.layer * 2 + Self.layerGap)
                 Spacer().frame(height: Self.layerGap)
                 VStack(spacing: 0) {

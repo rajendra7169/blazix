@@ -213,7 +213,12 @@ extension VideoData {
 /// Some lists give a bare count such as "22M": it reads as "22M views", as the others say.
 func viewsWords(_ text: String) -> String {
     let trimmed = text.trimmingCharacters(in: .whitespaces)
-    return trimmed.range(of: #"^[\d.,]+\s*[KMB]?$"#, options: .regularExpression) != nil ? "\(trimmed) views" : text
+    // Digits with dots or commas, then maybe K, M or B: read by hand, as this runs for every card made.
+    var count = Substring(trimmed)
+    if let last = count.last, last == "K" || last == "M" || last == "B" { count = count.dropLast() }
+    while let last = count.last, last.isWhitespace { count = count.dropLast() }
+    let bare = !count.isEmpty && count.unicodeScalars.allSatisfy { $0 == "." || $0 == "," || $0.properties.generalCategory == .decimalNumber }
+    return bare ? "\(trimmed) views" : text
 }
 
 /// 465 as "7:45", 3723 as "1:02:03".

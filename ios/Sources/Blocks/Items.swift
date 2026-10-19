@@ -25,29 +25,59 @@ struct Thumbnail: View {
     var badge: String?
     var progress: Double?
     var radius: CGFloat = Corners.thumbnail
+    /// The video whose watched part shows under the picture, read from the library by the small part
+    /// that draws it, so a card isn't drawn again each time the library notes where a video is.
+    var watchedId: String? = nil
 
     var body: some View {
         // A still placeholder while the picture loads: a quickly scrolled feed has many at
         // once, and a moving sheen on each costs frames for little.
         RemotePicture(url: url, points: 430, placeholder: colors.surface)
         .overlay(alignment: .bottomTrailing) {
-            if let corner { PictureLabel(corner).padding(.trailing, 8).padding(.bottom, progress == nil ? 8 : 12) }
+            if watchedId == nil, let corner { PictureLabel(corner).padding(.trailing, 8).padding(.bottom, progress == nil ? 8 : 12) }
         }
         .overlay(alignment: .topLeading) {
             if let badge { PictureLabel(badge).padding(8) }
         }
         .overlay(alignment: .bottom) {
-            if let progress {
-                GeometryReader { geometry in
-                    ZStack(alignment: .leading) {
-                        Rectangle().fill(colors.scrim)
-                        Rectangle().fill(colors.accent).frame(width: geometry.size.width * min(max(progress, 0), 1))
-                    }
-                }
-                .frame(height: 4)
+            if let watchedId {
+                WatchedFoot(id: watchedId, corner: corner)
+            } else if let progress {
+                WatchedLine(part: progress)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+    }
+}
+
+/// The foot of a video's picture: how much of it was watched, from the library, and its length above that.
+private struct WatchedFoot: View {
+    @EnvironmentObject private var library: LibraryModel
+    let id: String
+    let corner: String?
+
+    var body: some View {
+        let part = library.part(id)
+        ZStack(alignment: .bottomTrailing) {
+            if let part { WatchedLine(part: part) }
+            if let corner { PictureLabel(corner).padding(.trailing, 8).padding(.bottom, part == nil ? 8 : 12) }
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+}
+
+/// How much of a video was watched, as a line across the foot of its picture.
+private struct WatchedLine: View {
+    @Environment(\.colors) private var colors
+    let part: Double
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(colors.scrim)
+            Rectangle().fill(colors.accent).scaleEffect(x: min(max(part, 0), 1), y: 1, anchor: .leading)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 4)
     }
 }
 
@@ -121,7 +151,6 @@ struct PictureLabel: View {
 struct VideoCard: View {
     @Environment(\.colors) private var colors
     @Environment(\.models) private var models
-    @EnvironmentObject private var library: LibraryModel
     @Environment(\.preview) private var preview
     @Environment(\.chapterPeek) private var chapterPeek
     let video: VideoData
@@ -146,7 +175,7 @@ struct VideoCard: View {
         Button { if !menuOpen { action() } } label: {
             VStack(alignment: .leading, spacing: 10) {
                 Thumbnail(url: video.picture, corner: preview == video.id ? nil : video.corner, badge: video.badge,
-                          progress: preview == video.id ? nil : library.part(video.id), radius: edgeToEdge ? 0 : Corners.card)
+                          radius: edgeToEdge ? 0 : Corners.card, watchedId: preview == video.id ? nil : video.id)
                     .overlay { if preview == video.id { PreviewLayer(id: video.id) } }
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .padding(.horizontal, edgeToEdge ? -Gutter : 0)
@@ -215,7 +244,6 @@ struct MenuDots: View {
 struct VideoRow: View {
     @Environment(\.colors) private var colors
     @Environment(\.models) private var models
-    @EnvironmentObject private var library: LibraryModel
     let video: VideoData
     var action: () -> Void = {}
     @State private var menuOpen = false
@@ -223,7 +251,7 @@ struct VideoRow: View {
     var body: some View {
         Button { if !menuOpen { action() } } label: {
             HStack(alignment: .top, spacing: 12) {
-                Thumbnail(url: video.picture, corner: video.corner, progress: library.part(video.id), radius: Corners.small)
+                Thumbnail(url: video.picture, corner: video.corner, radius: Corners.small, watchedId: video.id)
                     .frame(width: 160, height: 90)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(video.title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text).lineLimit(2)
@@ -249,7 +277,6 @@ struct VideoRow: View {
 struct CompactVideoRow: View {
     @Environment(\.colors) private var colors
     @Environment(\.models) private var models
-    @EnvironmentObject private var library: LibraryModel
     let video: VideoData
     var action: () -> Void = {}
     @State private var menuOpen = false
@@ -269,7 +296,7 @@ struct CompactVideoRow: View {
                     }
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Thumbnail(url: video.picture, corner: video.corner, progress: library.part(video.id), radius: Corners.small)
+                    Thumbnail(url: video.picture, corner: video.corner, radius: Corners.small, watchedId: video.id)
                         .frame(width: 96, height: 54)
                 }
                 .contentShape(Rectangle())
@@ -285,7 +312,6 @@ struct CompactVideoRow: View {
 struct VideoTile: View {
     @Environment(\.colors) private var colors
     @Environment(\.models) private var models
-    @EnvironmentObject private var library: LibraryModel
     let video: VideoData
     var action: () -> Void = {}
     @State private var menuOpen = false
@@ -293,7 +319,7 @@ struct VideoTile: View {
     var body: some View {
         Button { if !menuOpen { action() } } label: {
             VStack(alignment: .leading, spacing: 6) {
-                Thumbnail(url: video.picture, corner: video.corner, progress: library.part(video.id), radius: Corners.small)
+                Thumbnail(url: video.picture, corner: video.corner, radius: Corners.small, watchedId: video.id)
                     .aspectRatio(16 / 9, contentMode: .fit)
                 Text(video.title).font(Typeface.sans(13, weight: 600)).foregroundStyle(colors.text).lineLimit(2)
                 Text(video.meta).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)

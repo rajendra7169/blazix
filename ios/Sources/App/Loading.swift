@@ -109,7 +109,7 @@ struct PagedFeed<Empty: View>: View {
     @ViewBuilder var empty: () -> Empty
 
     var body: some View {
-        FeedView(items: withShorts ? model.items : model.items.filter { !(($0 as? ItemVideo)?.isShort ?? false) })
+        FeedView(items: model.items, withShorts: withShorts)
         Group {
             if model.failed {
                 ProblemView { Task { await model.retry() } }

@@ -202,7 +202,7 @@ struct HomeView: View {
                     switch shelves {
                     case .loading: FeedSkeleton()
                     case .failed: ProblemView { attempt += 1 }
-                    case .ready(let list): ShelvesView(shelves: list.map { prefs.current.shortsInFeeds ? $0 : $0.withoutShorts() }.filter { !$0.items.isEmpty })
+                    case .ready(let list): ShelvesView(shelves: list)
                     }
                 }
                 }
@@ -316,23 +316,16 @@ extension EnvironmentValues {
     }
 }
 
-extension HomeShelf {
-    /// The shelf without short videos, for people who keep them in the Shorts tab only.
-    func withoutShorts() -> HomeShelf {
-        HomeShelf(reason: reason, title: title, items: items.filter { !(($0 as? ItemVideo)?.isShort ?? false) })
-    }
-}
-
 /// The signed-in person's own feed, page after page, with its rows straight in
 /// the surrounding feed so previews know which card is in the middle.
 private struct OwnFeed: View {
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var prefs: PreferencesModel
-    @EnvironmentObject private var playback: PlaybackModel
-    @EnvironmentObject private var sheet: PlayerSheetModel
+    @Environment(\.models) private var models
     @Environment(\.appearance) private var appearance
     @Environment(\.colors) private var colors
     @StateObject private var model: PagedModel
+    @State private var memo = FeedRowsMemo()
     /// Told whether the feed failed with nothing in it, so Home can say it can't be reached.
     let onFailed: (Bool) -> Void
 
@@ -346,9 +339,9 @@ private struct OwnFeed: View {
     }
 
     var body: some View {
-        let items = (prefs.current.shortsInFeeds ? model.items : model.items.filter { !(($0 as? ItemVideo)?.isShort ?? false) })
-            .filter { !library.hides($0, rules: prefs.current.feedRules(), hideWatched: prefs.current.hideWatched) }
-        ForEach(feedRows(items, layout: appearance.cards)) { row in FeedRowView(row: row).id(row.id) }
+        ForEach(memo.rows(model.items, layout: appearance.cards, library: library, prefs: prefs.current, withShorts: prefs.current.shortsInFeeds)) { row in
+            FeedRowView(row: row).id(row.id)
+        }
         Group {
             if model.failed {
                 ProblemView { Task { await model.retry() } }
@@ -361,9 +354,9 @@ private struct OwnFeed: View {
         .task { await model.start() }
         .onChange(of: model.failed && model.items.isEmpty, initial: true) { _, failed in onFailed(failed) }
         .task(id: model.items.count) {
-            if model.items.count > 0 && model.items.count <= 40 && sheet.video == nil {
+            if model.items.count > 0 && model.items.count <= 40 && models.sheet?.video == nil {
                 for video in model.items.compactMap({ $0 as? ItemVideo }).filter({ !$0.isShort }).prefix(2) {
-                    playback.prefetch("\(video.id)")
+                    models.playback?.prefetch("\(video.id)")
                     Task { _ = try? await Services.engine.videoPage(id: "\(video.id)") }
                 }
             }

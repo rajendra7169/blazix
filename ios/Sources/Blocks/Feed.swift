@@ -68,18 +68,50 @@ func feedRows(_ items: [any Item], layout: CardLayout) -> [FeedRow] {
     return rows
 }
 
+/// Feed rows made once for what they are made from, so a list drawn again, as when the page around it
+/// changes or the library notes where a video is, doesn't make every row again: only new items, another
+/// layout, other settings or a change to what is hidden makes them afresh. Each row made is the same
+/// value as before, so the rows on screen aren't drawn again either.
+@MainActor
+final class FeedRowsMemo {
+    private var made: (key: String, rows: [FeedRow])?
+
+    nonisolated init() {}
+
+    func rows(_ items: [any Item], layout: CardLayout, library: LibraryModel, prefs: Preferences, withShorts: Bool = true) -> [FeedRow] {
+        let key = Self.key(items, layout: layout, library: library, prefs: prefs, withShorts: withShorts)
+        if let made, made.key == key { return made.rows }
+        let rules = prefs.feedRules()
+        let kept = items.filter { item in
+            if !withShorts, (item as? ItemVideo)?.isShort == true { return false }
+            return !library.hides(item, rules: rules, hideWatched: prefs.hideWatched)
+        }
+        let rows = feedRows(kept, layout: layout)
+        made = (key, rows)
+        return rows
+    }
+
+    /// What the rows are made from, cheaply: how many items, a few of them by key, and what else decides.
+    static func key(_ items: [any Item], layout: CardLayout, library: LibraryModel, prefs: Preferences, withShorts: Bool) -> String {
+        let marks = [items.first, items.isEmpty ? nil : items[items.count / 2], items.last].map { $0?.key ?? "" }.joined(separator: ",")
+        return "\(items.count)|\(marks)|\(ObjectIdentifier(layout))|\(ObjectIdentifier(prefs))|\(library.hiddenKey)|\(withShorts)"
+    }
+}
+
 /// Items in the chosen layout, without what the person hid. Only the first rows rise in, so scrolling back doesn't replay the entrance.
 struct FeedView: View {
     @Environment(\.appearance) private var appearance
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var prefs: PreferencesModel
+    @State private var memo = FeedRowsMemo()
     let items: [any Item]
     var startIndex = 0
+    /// Whether short videos stay in among the others.
+    var withShorts = true
 
     var body: some View {
         let layout = appearance.cards
-        let rules = prefs.current.feedRules()
-        let rows = feedRows(items.filter { !library.hides($0, rules: rules, hideWatched: prefs.current.hideWatched) }, layout: layout)
+        let rows = memo.rows(items, layout: layout, library: library, prefs: prefs.current, withShorts: withShorts)
         LazyVStack(alignment: .leading, spacing: layout == CardLayout.large ? 22 : 14) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 // Only the first rows rise in, so later ones and scrolling back don't replay it.
@@ -100,14 +132,14 @@ struct DeviceFeed: View {
     @Environment(\.appearance) private var appearance
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var prefs: PreferencesModel
+    @State private var memo = FeedRowsMemo()
     let items: [any Item]
     /// The layout to show them in, when not the one the look and feel chose, as Offline's list.
     var layout: CardLayout? = nil
 
     var body: some View {
-        let rules = prefs.current.feedRules()
         let chosen = layout ?? appearance.cards
-        ForEach(feedRows(items.filter { !library.hides($0, rules: rules, hideWatched: prefs.current.hideWatched) }, layout: chosen)) { row in
+        ForEach(memo.rows(items, layout: chosen, library: library, prefs: prefs.current)) { row in
             FeedRowView(row: row, layout: layout).id(row.id)
         }
     }
@@ -296,29 +328,64 @@ struct ShelfHeader: View {
 }
 
 /// Shelves on a feed: each one's header with "See all" when there is more, and its first items in the chosen layout.
+/// Short videos stay in only when the settings mix them into feeds; a shelf left empty isn't shown.
 struct ShelvesView: View {
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var prefs: PreferencesModel
     @Environment(\.appearance) private var appearance
     @Environment(\.open) private var open
+    @State private var memo = ShelfRowsMemo()
     let shelves: [HomeShelf]
 
     var body: some View {
-        let shown = appearance.cards == CardLayout.large ? 2 : 4
-        let rules = prefs.current.feedRules()
         // The rows go straight into the feed, each with an id, so the feed knows which one is in the middle.
-        ForEach(Array(shelves.enumerated()), id: \.offset) { index, shelf in
+        ForEach(memo.shelves(shelves, layout: appearance.cards, library: library, prefs: prefs.current)) { shown in
+            let shelf = shown.shelf
             ShelfHeader(
                 reason: shelf.reason,
                 title: shelf.title,
-                onSeeAll: shelf.items.count > shown ? { open(.shelf(ShelfData(reason: shelf.reason, title: shelf.title, items: shelf.items))) } : nil
+                onSeeAll: shown.more ? { open(.shelf(ShelfData(reason: shelf.reason, title: shelf.title, items: shown.items))) } : nil
             )
             .padding(.top, 8)
-            .id("h:\(index)")
-            ForEach(feedRows(Array(shelf.items.prefix(shown)).filter { !library.hides($0, rules: rules, hideWatched: prefs.current.hideWatched) }, layout: appearance.cards)) { row in
-                FeedRowView(row: row).id(index == 0 || !row.id.hasPrefix("v:") ? row.id : "\(row.id)#\(index)")
+            .id("h:\(shown.id)")
+            ForEach(shown.rows) { row in
+                FeedRowView(row: row).id(shown.id == 0 || !row.id.hasPrefix("v:") ? row.id : "\(row.id)#\(shown.id)")
             }
         }
+    }
+}
+
+/// A shelf as it shows: its items, with short videos taken out when the settings ask, and the rows of its first ones.
+struct ShownShelf: Identifiable {
+    let id: Int
+    let shelf: HomeShelf
+    let items: [any Item]
+    let rows: [FeedRow]
+    let more: Bool
+}
+
+/// The shelves' rows made once for what they are made from, as `FeedRowsMemo` does for a feed.
+@MainActor
+final class ShelfRowsMemo {
+    private var made: (key: String, shelves: [ShownShelf])?
+
+    nonisolated init() {}
+
+    func shelves(_ shelves: [HomeShelf], layout: CardLayout, library: LibraryModel, prefs: Preferences) -> [ShownShelf] {
+        let key = shelves.map { "\(ObjectIdentifier($0))" }.joined(separator: ",")
+            + "|\(ObjectIdentifier(layout))|\(ObjectIdentifier(prefs))|\(library.hiddenKey)"
+        if let made, made.key == key { return made.shelves }
+        let first = layout == CardLayout.large ? 2 : 4
+        let rules = prefs.feedRules()
+        var shown: [ShownShelf] = []
+        for shelf in shelves {
+            let items = prefs.shortsInFeeds ? shelf.items : shelf.items.filter { !(($0 as? ItemVideo)?.isShort ?? false) }
+            guard !items.isEmpty else { continue }
+            let kept = Array(items.prefix(first)).filter { !library.hides($0, rules: rules, hideWatched: prefs.hideWatched) }
+            shown.append(ShownShelf(id: shown.count, shelf: shelf, items: items, rows: feedRows(kept, layout: layout), more: items.count > first))
+        }
+        made = (key, shown)
+        return shown
     }
 }
 
