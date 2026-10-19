@@ -41,7 +41,8 @@ struct WatchPage: View {
     var body: some View {
         ZStack {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 14) {
+            // The Up next chips stay under the video as the page scrolls, as in the service's app.
+            LazyVStack(alignment: .leading, spacing: 14, pinnedViews: [.sectionHeaders]) {
                 details
                 channel
                 actions
@@ -104,9 +105,13 @@ struct WatchPage: View {
                         .labelsHidden()
                         .tint(colors.accent)
                 }
-                upNextList
+                Section {
+                    upNextList
+                } header: {
+                    nextChips
+                }
             }
-            .padding(EdgeInsets(top: 12, leading: 16, bottom: 32, trailing: 16))
+            .padding(EdgeInsets(top: 12, leading: Self.pageMargin, bottom: 32, trailing: Self.pageMargin))
         }
             // The comments open over the page, under the video, which goes on playing above them.
             if sheet.commentsOpen, let comments {
@@ -341,8 +346,6 @@ struct WatchPage: View {
 
     /// Up next: its chips, and the related videos or what the chip picked.
     @ViewBuilder private var upNextList: some View {
-        // The chips show at once, while the page is still on its way, as on Android.
-        nextChips
         if chip == .all {
             switch page {
             case .loading: FeedSkeleton(count: 2)
@@ -380,14 +383,22 @@ struct WatchPage: View {
             default: true
             }
         }
+        // They show at once, while the page is still on its way, across the page's whole width on its ground.
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(chips, id: \.self) { each in
                     Chip(label: each.label(channel: page.value?.channel?.name), selected: each == chip) { chip = each }
                 }
             }
+            .padding(.horizontal, Self.pageMargin)
         }
+        .padding(.vertical, 8)
+        .background(colors.ground)
+        .padding(.horizontal, -Self.pageMargin)
     }
+
+    /// The video page's side margin.
+    private static let pageMargin: CGFloat = 16
 
     /// `items` without short videos when the settings keep them out of feeds.
     private func withoutShortsIfAsked(_ items: [any Item]) -> [any Item] {
@@ -1135,46 +1146,89 @@ struct ChaptersRow: View {
     @EnvironmentObject private var playback: PagePlayer
     @Environment(\.colors) private var colors
     let chapters: [Chapter]
-    /// Where chapters people wrote out came from, said beside the heading; nil for the video's own.
+    /// Where chapters people wrote out came from, said after their place; nil for the video's own.
     var from: String? = nil
+    @State private var open = false
 
     var body: some View {
         let current = chapters.last { Double($0.startMs) / 1000 <= playback.position }
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .lastTextBaseline, spacing: 8) {
-                Text("Chapters").font(TextStyle.title).foregroundStyle(colors.text)
-                if let from { Text(from).font(TextStyle.caption).foregroundStyle(colors.muted) }
+            if let shown = current ?? chapters.first {
+                row(shown)
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(Array(chapters.enumerated()), id: \.offset) { _, chapter in
-                        let now = chapter == current
-                        Button { playback.seek(to: Double(chapter.startMs) / 1000) } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                if let picture = chapter.picture {
-                                    Thumbnail(url: URL(string: picture), corner: durationText(chapter.startMs / 1000), radius: Corners.small)
-                                        .frame(width: 150, height: 150 * 9 / 16)
-                                } else {
-                                    // A chapter written out by hand has no picture: its time stands in its place.
-                                    Text(durationText(chapter.startMs / 1000))
-                                        .font(TextStyle.label)
-                                        .foregroundStyle(colors.accent)
-                                        .padding(.leading, 8)
-                                        .padding(.top, 10)
-                                }
-                                Text(chapter.title).font(TextStyle.label).foregroundStyle(now ? colors.accent : colors.text).lineLimit(2)
-                                    .multilineTextAlignment(.leading)
-                                    .padding(.horizontal, 8)
+            if open {
+                cards(current)
+            }
+        }
+    }
+
+    /// One small row, as the service's app has it: the chapter playing now, which opens into all of them.
+    private func row(_ shown: Chapter) -> some View {
+        let place = (chapters.firstIndex { $0.startMs == shown.startMs } ?? 0) + 1
+        let words = ["Chapter \(place) of \(chapters.count)", from].compactMap { $0 }.joined(separator: " · ")
+        return Button { withAnimation(.easeInOut(duration: 0.22)) { open.toggle() } } label: {
+            HStack(spacing: 10) {
+                if let picture = shown.picture {
+                    Thumbnail(url: URL(string: picture), radius: Corners.small)
+                        .frame(width: 72, height: 72 * 9 / 16)
+                } else {
+                    // A chapter written out by hand has no picture: its time stands in its place.
+                    Text(durationText(shown.startMs / 1000))
+                        .font(TextStyle.label)
+                        .foregroundStyle(colors.accent)
+                        .frame(width: 72, height: 72 * 9 / 16)
+                        .background(colors.raised, in: RoundedRectangle(cornerRadius: Corners.small, style: .continuous))
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(shown.title).font(TextStyle.label).foregroundStyle(colors.text).lineLimit(1)
+                    Text(words).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                LineIcon(.down, size: 20)
+                    .foregroundStyle(colors.muted)
+                    .rotationEffect(.degrees(open ? 180 : 0))
+            }
+            .padding(6)
+            .background(colors.surface, in: RoundedRectangle(cornerRadius: Corners.small, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle(pressed: 0.98))
+        .accessibilityLabel("\(shown.title), \(words)")
+        .accessibilityHint(open ? "Hide chapters" : "Show chapters")
+    }
+
+    /// Every chapter side by side, each starting the video there on a tap.
+    private func cards(_ current: Chapter?) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(Array(chapters.enumerated()), id: \.offset) { _, chapter in
+                    let now = chapter == current
+                    Button { playback.seek(to: Double(chapter.startMs) / 1000) } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            if let picture = chapter.picture {
+                                Thumbnail(url: URL(string: picture), corner: durationText(chapter.startMs / 1000), radius: Corners.small)
+                                    .frame(width: 150, height: 150 * 9 / 16)
+                            } else {
+                                // A chapter written out by hand has no picture: its time stands in its place.
+                                Text(durationText(chapter.startMs / 1000))
+                                    .font(TextStyle.label)
+                                    .foregroundStyle(colors.accent)
+                                    .padding(.leading, 8)
+                                    .padding(.top, 10)
                             }
-                            .frame(width: 150, alignment: .leading)
-                            .padding(.bottom, 8)
-                            .background(now ? colors.accent.opacity(0.16) : colors.surface, in: RoundedRectangle(cornerRadius: Corners.small, style: .continuous))
+                            Text(chapter.title).font(TextStyle.label).foregroundStyle(now ? colors.accent : colors.text).lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                                .padding(.horizontal, 8)
                         }
-                        .buttonStyle(PressStyle())
+                        .frame(width: 150, alignment: .leading)
+                        .padding(.bottom, 8)
+                        .background(now ? colors.accent.opacity(0.16) : colors.surface, in: RoundedRectangle(cornerRadius: Corners.small, style: .continuous))
                     }
+                    .buttonStyle(PressStyle())
                 }
             }
         }
+        .transition(.opacity)
     }
 }
 
