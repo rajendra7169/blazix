@@ -257,6 +257,9 @@ struct ShortPage: View {
                 .padding(32)
             } else if mine && !playback.loading && !playback.playing {
                 RoundButton(.play, label: "Play", size: 64) { playback.toggle() }
+            } else if active && (!mine || playback.loading) {
+                // Loading shows as a small spinner in the middle, as in the service's app, after a moment.
+                LoadingSpinner()
             }
             VStack {
                 Spacer()
@@ -290,10 +293,8 @@ struct ShortPage: View {
                 }
                 .padding(EdgeInsets(top: 48, leading: 16, bottom: 20, trailing: 12))
                 .background(LinearGradient(colors: [.clear, Color.black.opacity(0.7)], startPoint: .top, endPoint: .bottom))
-                // While it loads a thin line runs along the foot; then it shows how far it has played.
-                if active && (!mine || playback.loading) && playback.problem == nil {
-                    RunningLine()
-                } else if mine && playback.duration > 0 {
+                // How far it has played, staying where it is while the video catches up after a jump.
+                if mine && playback.duration > 0 {
                     // The phone's own player, which short videos always use.
                     // Its touch area reaches up over the room under the words, so the page keeps its place.
                     ShortSeekBar(position: playback.position, duration: playback.duration) { playback.seek(to: $0) }
@@ -363,7 +364,7 @@ struct ShortPage: View {
     }
 }
 
-/// The shape of the short videos while the first ones are found: the buttons, the words and a running line.
+/// The shape of the short videos while the first ones are found: the buttons, the words and a spinner.
 private struct ShortsSkeleton: View {
     var body: some View {
         let faint = Color.white.opacity(0.1)
@@ -386,7 +387,7 @@ private struct ShortsSkeleton: View {
                 }
             }
             .padding(EdgeInsets(top: 0, leading: 16, bottom: 28, trailing: 12))
-            RunningLine()
+            LoadingSpinner().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
@@ -447,5 +448,21 @@ private struct ShortSeekBar: View {
             default: break
             }
         }
+    }
+}
+
+/// A small white spinner over the picture while it loads, shown only after a moment, so a quick load shows nothing.
+private struct LoadingSpinner: View {
+    @State private var shown = false
+
+    var body: some View {
+        ProgressView()
+            .tint(.white)
+            .scaleEffect(1.4)
+            .opacity(shown ? 1 : 0)
+            .task {
+                try? await Task.sleep(for: .milliseconds(400))
+                shown = true
+            }
     }
 }

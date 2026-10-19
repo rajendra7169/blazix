@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import kotlinx.coroutines.delay
 import com.blazify.video.ui.blocks.durationText
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.layout.onSizeChanged
@@ -24,7 +25,6 @@ import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -347,16 +347,12 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
             }
         }
 
-        // How far it has played, or, while it loads, a thin line running along the foot.
-        if (active && mine.loading && mine.problem == null) {
-            LinearProgressIndicator(
-                Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp),
-                color = Blazix.colors.accent,
-                trackColor = WHITE.copy(alpha = 0.2f),
-            )
-        } else if (active && mine.durationMs > 0) {
+        // How far it has played, along the foot, staying where it is while the video catches up after a jump;
+        // loading shows as a small spinner in the middle instead, as in the service's app.
+        if (active && mine.durationMs > 0) {
             ShortSeekBar(mine.positionMs, mine.durationMs, Modifier.align(Alignment.BottomStart)) { ms -> services.playback.onThisDevice.seekTo(ms) }
         }
+        if (active && mine.loading && mine.problem == null) LoadingSpinner(Modifier.align(Alignment.Center))
     }
 }
 
@@ -404,11 +400,7 @@ private fun ShortsSkeleton() {
             Box(Modifier.fillMaxWidth(0.85f).height(12.dp).clip(BlazixShapes.pill).background(faint))
             Box(Modifier.fillMaxWidth(0.55f).height(12.dp).clip(BlazixShapes.pill).background(faint))
         }
-        LinearProgressIndicator(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp),
-            color = Blazix.colors.accent,
-            trackColor = WHITE.copy(alpha = 0.2f),
-        )
+        LoadingSpinner(Modifier.align(Alignment.Center))
     }
 }
 
@@ -497,3 +489,16 @@ private fun ShortSeekBar(positionMs: Long, durationMs: Long, modifier: Modifier 
         }
     }
 }
+
+/** A small white spinner over the picture while it loads, shown only after a moment, so a quick load shows nothing. */
+@Composable
+private fun LoadingSpinner(modifier: Modifier = Modifier) {
+    val shown by produceState(false) {
+        delay(SPINNER_DELAY_MS)
+        value = true
+    }
+    if (shown) CircularProgressIndicator(modifier.size(40.dp), color = WHITE, strokeWidth = 3.dp, trackColor = WHITE.copy(alpha = 0.2f))
+}
+
+/** How long a load takes before its spinner shows. */
+private const val SPINNER_DELAY_MS = 400L

@@ -97,29 +97,3 @@ struct Shimmer: View {
         }
     }
 }
-
-/// A thin line with a short bright stretch running along it, while something loads.
-/// It holds still when motion is off.
-struct RunningLine: View {
-    @Environment(\.colors) private var colors
-    @Environment(\.appearance) private var appearance
-    @State private var phase: CGFloat = 0
-
-    var body: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .leading) {
-                Rectangle().fill(Color.white.opacity(0.2))
-                Capsule()
-                    .fill(colors.accent)
-                    .frame(width: geometry.size.width * 0.3)
-                    .offset(x: phase * geometry.size.width * 1.3 - geometry.size.width * 0.3)
-            }
-        }
-        .frame(height: 2)
-        .clipped()
-        .onAppear {
-            guard appearance.motion != MotionLevel.off else { return }
-            withAnimation(.linear(duration: 1.1).repeatForever(autoreverses: false)) { phase = 1 }
-        }
-    }
-}
