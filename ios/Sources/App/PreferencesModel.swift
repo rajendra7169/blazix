@@ -64,7 +64,8 @@ extension Preferences {
         offlinePicks: Bool? = nil,
         offlinePicksCount: Int32? = nil,
         offlinePicksHeight: Int32? = nil,
-        offlinePicksWifiOnly: Bool? = nil
+        offlinePicksWifiOnly: Bool? = nil,
+        homeContinueWatching: Bool? = nil
     ) -> Preferences {
         doCopy(
             autoplay: autoplay ?? self.autoplay,
@@ -102,7 +103,8 @@ extension Preferences {
             offlinePicks: offlinePicks ?? self.offlinePicks,
             offlinePicksCount: offlinePicksCount ?? self.offlinePicksCount,
             offlinePicksHeight: offlinePicksHeight ?? self.offlinePicksHeight,
-            offlinePicksWifiOnly: offlinePicksWifiOnly ?? self.offlinePicksWifiOnly
+            offlinePicksWifiOnly: offlinePicksWifiOnly ?? self.offlinePicksWifiOnly,
+            homeContinueWatching: homeContinueWatching ?? self.homeContinueWatching
         )
     }
 }
