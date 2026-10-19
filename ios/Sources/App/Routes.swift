@@ -32,6 +32,8 @@ enum Route: Hashable {
     case offline
     /// The seconds of videos the person marked, with their notes.
     case moments
+    /// Explore and its search, opened from Home when the Explore tab is out of the bar.
+    case explore
 
     /// The screen for whatever `item` is: a video (short ones in the short-video player), a channel or a playlist.
     static func of(_ item: any Item) -> Route? {

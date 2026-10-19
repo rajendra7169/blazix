@@ -171,12 +171,17 @@ struct AppFrame: View {
 
 /// Each tab's first screen.
 private struct TabRoot: View {
+    @Environment(\.appearance) private var appearance
+    @Environment(\.open) private var open
     let tab: AppTab
     let select: (AppTab) -> Void
 
     var body: some View {
         switch tab {
-        case .home: HomeView { select(.explore) }
+        // Search lives in Explore; with Explore out of the bar, it opens as a screen instead.
+        case .home: HomeView {
+            if AppTab.shown(hiding: appearance.hiddenTabs).contains(.explore) { select(.explore) } else { open(.explore) }
+        }
         case .shorts: ShortsView(startId: nil)
         case .explore: ExploreView()
         case .offline: OfflineView()
@@ -213,6 +218,7 @@ private struct RouteView: View {
         case .musicMore(let browseId, let title): MusicMoreView(browseId: browseId, title: title)
         case .offline: OfflineView(opened: true)
         case .moments: MomentsView()
+        case .explore: ExploreView(opened: true)
         }
     }
 }

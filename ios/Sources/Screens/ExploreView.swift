@@ -7,6 +7,7 @@ import SwiftUI
 struct ExploreView: View {
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var sheet: PlayerSheetModel
+    @EnvironmentObject private var prefs: PreferencesModel
     @Environment(\.open) private var open
     @Environment(\.colors) private var colors
     @State private var text = ""
@@ -15,9 +16,12 @@ struct ExploreView: View {
     @State private var suggestions: [String] = []
     @FocusState private var typing: Bool
     @StateObject private var voice = VoiceSearch()
+    /// Opened from Home's search, with the Explore tab out of the bar: it has a way back.
+    var opened = false
 
     var body: some View {
         VStack(spacing: 0) {
+            if opened { ScreenHeader("Explore") }
             HStack(spacing: 10) {
                 LineIcon(.search, size: 20).foregroundStyle(colors.muted)
                 TextField("", text: $text, prompt: Text("Search videos, channels, playlists").foregroundStyle(colors.faint))
@@ -113,7 +117,8 @@ struct ExploreView: View {
         text = trimmed
         query = trimmed
         typing = false
-        library.store.searched(query: trimmed)
+        // Kept only while Keep searches is on and incognito is off.
+        if prefs.current.keepsSearches { library.store.searched(query: trimmed) }
     }
 }
 

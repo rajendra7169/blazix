@@ -47,7 +47,18 @@ struct HomeView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
                 HStack {
-                    Wordmark()
+                    HStack(spacing: 10) {
+                        Wordmark()
+                        // While incognito, Home says so, so it is never left on by mistake.
+                        if prefs.current.incognito {
+                            Text("Incognito")
+                                .font(TextStyle.label)
+                                .foregroundStyle(colors.accent)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(colors.accent.opacity(0.14), in: Capsule())
+                        }
+                    }
                     Spacer()
                     IconButton(.search, label: "Search", action: onSearch)
                     Button { open(.account) } label: { Avatar(account: account.account, size: 32).frame(width: 44, height: 44) }

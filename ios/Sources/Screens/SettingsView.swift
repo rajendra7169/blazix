@@ -129,6 +129,7 @@ struct SettingsView: View {
                     }
                     SectionHeader(title: "Privacy").padding(.top, 8)
                     CardGroup {
+                        toggle(.eye, "Incognito", "Nothing you watch or search is kept, and no places are saved, until you turn it off", current.incognito) { on in prefs.update { $0.with(incognito: on) } }
                         toggle(.history, "Pause history", "Don't keep what you watch while this is on", current.pauseHistory) { on in prefs.update { $0.with(pauseHistory: on) } }
                         toggle(.search, "Keep searches", "Remember what you search for, to find it again", current.keepSearches) { on in prefs.update { $0.with(keepSearches: on) } }
                         ValueRow(glyph: .trash, title: "Clear history", value: nil) { clearing = "history" }
