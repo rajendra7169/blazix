@@ -1,5 +1,10 @@
 package com.blazify.video.ui.blocks
 
+import com.blazify.video.ui.play.onThisDevice
+import com.blazify.video.ui.frame.services
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -41,6 +46,7 @@ import com.blazify.video.ui.theme.BlazixShapes
 @Composable
 fun VideoCard(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifier, why: String? = null, edgeToEdge: Boolean = false) {
     val press = rememberPress()
+    FindOnPress(press, video)
     Column(
         modifier
             .fillMaxWidth()
@@ -92,6 +98,7 @@ private fun MenuDots(video: Item.Video, modifier: Modifier = Modifier) {
 @Composable
 fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val press = rememberPress()
+    FindOnPress(press, video)
     Row(
         modifier
             .fillMaxWidth()
@@ -227,6 +234,7 @@ internal fun Item.Video.cornerLabel(): String? = when {
 @Composable
 fun VideoTile(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val press = rememberPress()
+    FindOnPress(press, video)
     Column(
         modifier
             .pressScale(press, 0.97f)
@@ -249,5 +257,18 @@ fun VideoFeed(items: List<Item>, onOpen: (Item) -> Unit, modifier: Modifier = Mo
     val layout = Blazix.appearance.cards
     Column(modifier, verticalArrangement = Arrangement.spacedBy(if (layout == CardLayout.Large) 22.dp else 14.dp)) {
         feedRows(items, layout).forEachIndexed { i, row -> FeedRowView(row, onOpen, Modifier.riseIn(startIndex + i)) }
+    }
+}
+
+/**
+ * As a finger comes down on a video, its streams start being found, so by the time the finger lifts
+ * and the player opens, part of the wait is already over. Only finding: nothing plays or downloads.
+ */
+@Composable
+internal fun FindOnPress(press: MutableInteractionSource, video: Item.Video) {
+    if (video.isShort || video.isLive) return
+    val services = services
+    LaunchedEffect(press, video.id) {
+        press.interactions.collect { if (it is PressInteraction.Press) services.playback.onThisDevice.prefetch(video.id.value) }
     }
 }

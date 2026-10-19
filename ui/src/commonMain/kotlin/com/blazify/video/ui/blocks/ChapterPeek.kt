@@ -44,6 +44,7 @@ import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
@@ -53,8 +54,8 @@ val LocalChapterPeek = compositionLocalOf<(@Composable (Item.Video) -> Unit)?> {
 /** Chapters already looked up, by video id; an empty list for a video that has none. */
 private val known = mutableStateMapOf<String, List<Chapter>>()
 
-/** Only a couple of pages are read at a time, so a long feed doesn't crowd the connection. */
-private val reading = Semaphore(2)
+/** One page is read at a time, so the feed's pictures always have the connection first. */
+private val reading = Semaphore(1)
 
 /**
  * A video's chapters under its card, as the service's app shows them in its feed: one line with
@@ -68,6 +69,9 @@ fun ChapterPeek(video: Item.Video, onChapter: (Chapter) -> Unit) {
     val engine = services.engine
     val chapters by produceState(known[id], id) {
         if (value != null) return@produceState
+        // Only a card that stays on screen is looked into: one flung past is gone before this ends,
+        // so a fast scroll reads no pages at all and the pictures load first.
+        delay(SETTLE_MS)
         val found = reading.withPermit { offScreen { engine.videoPage(id) }?.chapters } ?: return@produceState
         known[id] = found
         value = found
@@ -121,6 +125,9 @@ private const val UNROLL_MS = 280
 private val STRIP_SHAPE = RoundedCornerShape(14.dp)
 private val STRIP_PICTURE_SHAPE = RoundedCornerShape(4.dp)
 private val STRIP_PICTURE = 46.dp
+
+/** How long a card stays on screen before its chapters are looked for. */
+private const val SETTLE_MS = 600L
 
 /** Videos shorter than this rarely have chapters, so their pages aren't read for them. */
 private const val MIN_SECONDS = 240L

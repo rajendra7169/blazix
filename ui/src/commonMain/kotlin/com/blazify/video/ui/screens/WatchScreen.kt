@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.FetchPicturesAhead
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -135,6 +136,7 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
         first = { loaded?.related ?: Page(emptyList(), null) },
         more = { services.engine.videos.moreRelated(it) },
     )
+    FetchPicturesAhead(related.items)
     LaunchedEffect(loaded) {
         // A video opened from a link starts with no title; its page says what it is, for the player and the library.
         loaded?.let { page ->

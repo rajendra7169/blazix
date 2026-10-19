@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.FetchPicturesAhead
 import com.blazify.video.ui.play.PlayingList
 import com.blazify.video.ui.blocks.StackedThumbnail
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -163,6 +164,7 @@ fun ChannelScreen(id: String, name: String?, navigator: Navigator, startTab: Cha
         },
         more = { services.engine.channels.more(it) },
     )
+    FetchPicturesAhead(content.items)
     val posts = if (kind == ChannelTabKind.Posts && loaded != null && tab != null) {
         val chosen = tab!!
         rememberKept("posts", chosen.title) { PostList({ services.engine.channels.posts(loaded.id, chosen) }, { services.engine.channels.morePosts(it) }) }

@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.FetchPicturesAhead
 import androidx.compose.foundation.clickable
 import kotlinx.coroutines.delay
 import com.blazify.video.ui.blocks.LocalChapterPeek
@@ -96,6 +97,7 @@ fun HomeScreen(navigator: Navigator) {
         first = { if (!own) null else if (subscriptions) services.engine.home.subscriptions() else services.engine.home.recommended() },
         more = { services.engine.home.more(it) },
     )
+    FetchPicturesAhead(feed.items)
     // Not signed in, Subscriptions is the newest from the channels followed on this device, or from
     // one group of them.
     var group by rememberKept("group") { mutableStateOf<String?>(null) }
@@ -113,6 +115,7 @@ fun HomeScreen(navigator: Navigator) {
             services.engine.topics.get(chosen)?.map { HomeShelf(chosen.title, it.title, it.items) }
         }
     }
+    FetchPicturesAhead((shelves.state as? Load.Ready)?.value?.flatMap { it.items }.orEmpty())
     val layout = Blazix.appearance.cards
     val prefs = rememberPreferences()
     // The first videos are looked up ahead, so tapping one starts at once; not while one

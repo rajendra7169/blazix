@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.FetchPicturesAhead
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.focusRequester
@@ -271,6 +272,7 @@ private fun Results(query: String, options: SearchOptions, onOptions: (SearchOpt
         first = { services.engine.search.first(query, options) },
         more = { services.engine.search.more(it) },
     )
+    FetchPicturesAhead(results.items)
     val list = rememberKept("results-list", query, options) { LazyListState() }
     // Results with chapters show them under their card, as Home does and the service's app does in search.
     val peek: @Composable (Item.Video) -> Unit = { video ->
