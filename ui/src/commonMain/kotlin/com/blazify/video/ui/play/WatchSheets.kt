@@ -3,6 +3,7 @@ package com.blazify.video.ui.play
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,14 +11,17 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,43 +30,43 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import com.blazify.video.ui.blocks.durationText
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import com.blazify.video.ui.frame.rememberPreferences
-import com.blazify.video.ui.blocks.EmptyState
-import com.blazify.video.ui.blocks.RowsSkeleton
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.runtime.produceState
-import com.blazify.video.core.browse.CaptionLine
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.blazify.video.core.browse.CaptionLine
 import com.blazify.video.core.browse.Comment
 import com.blazify.video.core.browse.CommentOrder
 import com.blazify.video.core.browse.Comments
 import com.blazify.video.core.browse.VideoPage
 import com.blazify.video.ui.blocks.Chip
+import com.blazify.video.ui.blocks.EmptyState
 import com.blazify.video.ui.blocks.Initial
 import com.blazify.video.ui.blocks.ProblemState
+import com.blazify.video.ui.blocks.RowsSkeleton
 import com.blazify.video.ui.blocks.Shimmer
+import com.blazify.video.ui.blocks.durationText
 import com.blazify.video.ui.blocks.linkedText
 import com.blazify.video.ui.blocks.offScreen
+import com.blazify.video.ui.frame.rememberPreferences
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Comments loaded page by page, from a first key. Used for a video's comments and for one comment's replies. */
@@ -181,6 +185,7 @@ fun CommentRow(comment: Comment, modifier: Modifier = Modifier, onTime: (Long) -
             AsyncImage(comment.authorPicture, null, Modifier.size(32.dp).clip(CircleShape))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            comment.pinned?.let { Text(it, style = Blazix.type.caption.copy(color = Blazix.colors.accent)) }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     comment.author,
@@ -192,18 +197,37 @@ fun CommentRow(comment: Comment, modifier: Modifier = Modifier, onTime: (Long) -
                 comment.published?.let { Text("· $it", style = Blazix.type.caption.copy(color = Blazix.colors.faint), maxLines = 1) }
             }
             val accent = Blazix.colors.accent
+            @Suppress("DEPRECATION")
+            val clipboard = LocalClipboardManager.current
+            var copied by remember { mutableStateOf(false) }
+            LaunchedEffect(copied) {
+                if (copied) {
+                    delay(1500)
+                    copied = false
+                }
+            }
+            // A tap shows all of it; a long press copies it.
             Text(
                 remember(comment.text, accent) { linkedText(comment.text, accent, onTime, onLink) },
                 style = Blazix.type.body,
                 maxLines = if (whole) Int.MAX_VALUE else 5,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.animateContentSize().clickable { whole = !whole },
+                modifier = Modifier.animateContentSize().combinedClickable(
+                    onClick = { whole = !whole },
+                    onLongClick = {
+                        clipboard.setText(AnnotatedString(comment.text))
+                        copied = true
+                    },
+                ),
             )
+            if (copied) Text("Copied", style = Blazix.type.caption.copy(color = accent))
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(BlazixIcons.ThumbUp, null, tint = Blazix.colors.muted, modifier = Modifier.size(15.dp))
                     comment.likes?.let { Text(it, style = Blazix.type.caption) }
                 }
+                // The channel's own heart.
+                if (comment.hearted) Icon(BlazixIcons.HeartFilled, "Hearted by the channel", tint = Blazix.colors.accent, modifier = Modifier.size(15.dp))
                 if (comment.replies != null && comment.repliesKey != null) {
                     Text(
                         if (open) "Hide replies" else "${comment.replies} replies",
