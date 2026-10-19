@@ -54,7 +54,9 @@ extension Appearance {
         cards: CardLayout? = nil,
         motion: MotionLevel? = nil,
         text: TextScale? = nil,
-        tabLabels: TabLabels? = nil
+        tabLabels: TabLabels? = nil,
+        captionSize: CaptionSize? = nil,
+        captionLook: CaptionLook? = nil
     ) -> Appearance {
         doCopy(
             mode: mode ?? self.mode,
@@ -68,7 +70,9 @@ extension Appearance {
             cards: cards ?? self.cards,
             motion: motion ?? self.motion,
             text: text ?? self.text,
-            tabLabels: tabLabels ?? self.tabLabels
+            tabLabels: tabLabels ?? self.tabLabels,
+            captionSize: captionSize ?? self.captionSize,
+            captionLook: captionLook ?? self.captionLook
         )
     }
 }

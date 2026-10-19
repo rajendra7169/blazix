@@ -60,6 +60,15 @@ enum class TextScale(val factor: Float) { Small(0.9f), Standard(1f), Large(1.12f
 /** Which tabs in the bottom bar show their name under the icon. */
 enum class TabLabels { Always, Selected, Never }
 
+/** How big captions are, as a share of the standard size. */
+enum class CaptionSize(val factor: Float) { Small(0.85f), Standard(1f), Large(1.25f), Largest(1.5f) }
+
+/**
+ * How captions are drawn: white words on a dark box, white words with a shadow
+ * and no box, or yellow words on a dark box, the easiest of all to read.
+ */
+enum class CaptionLook { Box, Shadow, Yellow }
+
 /** How lists of videos are laid out. */
 enum class CardLayout { Large, List, Grid }
 
@@ -80,6 +89,8 @@ data class Appearance(
     val motion: MotionLevel = MotionLevel.Full,
     val text: TextScale = TextScale.Standard,
     val tabLabels: TabLabels = TabLabels.Always,
+    val captionSize: CaptionSize = CaptionSize.Standard,
+    val captionLook: CaptionLook = CaptionLook.Box,
 ) {
 
     companion object {

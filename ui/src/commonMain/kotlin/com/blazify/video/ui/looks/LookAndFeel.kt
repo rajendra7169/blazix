@@ -54,6 +54,8 @@ import coil3.compose.AsyncImage
 import com.blazify.video.core.browse.Chapter
 import com.blazify.video.core.look.Accent
 import com.blazify.video.core.look.AppearanceStore
+import com.blazify.video.core.look.CaptionLook
+import com.blazify.video.core.look.CaptionSize
 import com.blazify.video.core.look.CardLayout
 import com.blazify.video.core.look.ColorSource
 import com.blazify.video.core.look.MotionLevel
@@ -79,6 +81,7 @@ import com.blazify.video.ui.frame.Tab
 import com.blazify.video.ui.frame.rememberPreferences
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
+import com.blazify.video.ui.play.CaptionText
 import com.blazify.video.ui.play.ControlsLayer
 import com.blazify.video.ui.play.PlayerActions
 import com.blazify.video.ui.play.PlayerState
@@ -94,6 +97,7 @@ private enum class Section(val title: String) {
     MiniPlayer("Mini player"),
     Layout("Layout"),
     Text("Text"),
+    Captions("Captions"),
     Motion("Motion"),
 }
 
@@ -122,6 +126,7 @@ fun LookAndFeel(store: AppearanceStore, wallpaperAvailable: Boolean, onBack: () 
                     targetState = when (section) {
                         Section.Player, Section.SeekBar -> "player"
                         Section.MiniPlayer -> "mini"
+                        Section.Captions -> "captions"
                         else -> "app"
                     },
                     transitionSpec = { fadeIn(tween(BlazixMotion.ENTER_MS / 2)).togetherWith(fadeOut(tween(BlazixMotion.QUICK_MS))) },
@@ -130,6 +135,7 @@ fun LookAndFeel(store: AppearanceStore, wallpaperAvailable: Boolean, onBack: () 
                     when (shown) {
                         "player" -> PlayerPreview(appearance.player, appearance.seekBar)
                         "mini" -> PhonePreview { MiniPlayerMock(prefs.miniPlayer) }
+                        "captions" -> CaptionPreview()
                         else -> PhonePreview()
                     }
                 }
@@ -150,6 +156,7 @@ fun LookAndFeel(store: AppearanceStore, wallpaperAvailable: Boolean, onBack: () 
                     Section.MiniPlayer -> MiniPlayerChoices()
                     Section.Layout -> LayoutChoices(store)
                     Section.Text -> TextChoices(store)
+                    Section.Captions -> CaptionChoices(store)
                     Section.Motion -> MotionChoices(store)
                 }
             }
@@ -302,6 +309,28 @@ private fun TextChoices(store: AppearanceStore) {
 }
 
 @Composable
+private fun CaptionChoices(store: AppearanceStore) {
+    val appearance by store.appearance.collectAsState()
+    val sizes = listOf(
+        Choice(CaptionSize.Small, "Small", "Covers less of the picture"),
+        Choice(CaptionSize.Standard, "Standard", "The usual size"),
+        Choice(CaptionSize.Large, "Large", "Easier to read from the sofa"),
+        Choice(CaptionSize.Largest, "Largest", "The biggest captions"),
+    )
+    val looks = listOf(
+        Choice(CaptionLook.Box, "Dark box", "White words on a soft dark box"),
+        Choice(CaptionLook.Shadow, "Shadow", "White words with a shadow, no box"),
+        Choice(CaptionLook.Yellow, "Yellow", "Yellow words on a dark box, the easiest to read"),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Heading("Size of captions")
+        ChoiceCards(sizes, appearance.captionSize, { size -> store.update { it.copy(captionSize = size) } })
+        Heading("How captions look")
+        ChoiceCards(looks, appearance.captionLook, { look -> store.update { it.copy(captionLook = look) } })
+    }
+}
+
+@Composable
 private fun MotionChoices(store: AppearanceStore) {
     val appearance by store.appearance.collectAsState()
     val options = listOf(
@@ -427,6 +456,25 @@ private fun PlayerPreview(style: PlayerStyle, seek: SeekBarStyle) {
                 seekStyle = seek,
             )
         }
+    }
+}
+
+/** A video with a caption on it, drawn in the chosen size and look. */
+@Composable
+private fun CaptionPreview() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f)
+            .clip(BlazixShapes.card)
+            .background(Color.Black),
+    ) {
+        AsyncImage(SAMPLE_VIDEOS[0].picture, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        CaptionText(
+            "This is how captions will look on your videos.",
+            fullscreen = false,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
+        )
     }
 }
 

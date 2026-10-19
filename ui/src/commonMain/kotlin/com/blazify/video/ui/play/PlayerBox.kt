@@ -1,30 +1,16 @@
 package com.blazify.video.ui.play
 
 import androidx.compose.animation.AnimatedVisibility
-import com.blazify.video.core.look.PlayerStyle
-import com.blazify.video.core.look.SeekBarStyle
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import coil3.compose.AsyncImage
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.BoxWithConstraints
-import com.blazify.video.core.video.StoryboardFrame
-import com.blazify.video.core.video.Storyboard
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -35,6 +21,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,10 +29,13 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -66,16 +56,30 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import com.blazify.video.core.browse.Chapter
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.Segment
+import com.blazify.video.core.look.CaptionLook
+import com.blazify.video.core.look.CaptionSize
+import com.blazify.video.core.look.PlayerStyle
+import com.blazify.video.core.look.SeekBarStyle
+import com.blazify.video.core.video.Storyboard
+import com.blazify.video.core.video.StoryboardFrame
 import com.blazify.video.ui.blocks.PrimaryButton
 import com.blazify.video.ui.blocks.Thumbnail
 import com.blazify.video.ui.blocks.cornerLabel
@@ -252,16 +256,7 @@ fun PlayerBox(
             )
         }
         caption?.let {
-            Text(
-                it,
-                style = (if (fullscreen) Blazix.type.title else Blazix.type.label).copy(color = WHITE),
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = if (controls) 56.dp else 16.dp, start = 24.dp, end = 24.dp)
-                    .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-            )
+            CaptionText(it, fullscreen, Modifier.align(Alignment.BottomCenter).padding(bottom = if (controls) 56.dp else 16.dp, start = 24.dp, end = 24.dp))
         }
         if (state.problem != null) {
             Problem(state.problem, playback::retry)
@@ -626,6 +621,32 @@ private const val JUMP_SHOWN_MS = 650L
 
 /** How far two fingers must spread, or close, to fill the screen or fit the picture again. */
 private const val PINCH_TO_FILL = 1.15f
+
+/** One caption line in the person's caption style: its size, and a dark box, a shadow or yellow words on a box. */
+@Composable
+internal fun CaptionText(
+    text: String,
+    fullscreen: Boolean,
+    modifier: Modifier = Modifier,
+    size: CaptionSize = Blazix.appearance.captionSize,
+    look: CaptionLook = Blazix.appearance.captionLook,
+) {
+    val base = if (fullscreen) Blazix.type.title else Blazix.type.label
+    val words = base.copy(
+        color = if (look == CaptionLook.Yellow) CAPTION_YELLOW else WHITE,
+        fontSize = base.fontSize * size.factor,
+        lineHeight = if (base.lineHeight.isSpecified) base.lineHeight * size.factor else base.lineHeight,
+        shadow = if (look == CaptionLook.Shadow) Shadow(Color.Black, Offset(0f, 2f), 8f) else null,
+    )
+    val box = when (look) {
+        CaptionLook.Box -> Modifier.background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+        CaptionLook.Yellow -> Modifier.background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(6.dp))
+        CaptionLook.Shadow -> Modifier
+    }
+    Text(text, style = words, textAlign = TextAlign.Center, modifier = modifier.then(box).padding(horizontal = 8.dp, vertical = 3.dp))
+}
+
+private val CAPTION_YELLOW = Color(0xFFFFE14D)
 private const val CONTROLS_SHOWN_MS = 3000L
 
 /** Marks a broadcast that is live now, where the time would be. */
