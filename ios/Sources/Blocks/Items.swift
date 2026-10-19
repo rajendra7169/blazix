@@ -168,6 +168,7 @@ struct VideoCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 card
                 ChapterPeek(video: video)
+                    .padding(.horizontal, edgeToEdge ? cardEdge - Gutter : 0)
             }
         } else {
             card
@@ -182,9 +183,12 @@ struct VideoCard: View {
                     .overlay { if preview == video.id { PreviewLayer(id: video.id) } }
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .padding(.horizontal, edgeToEdge ? -Gutter : 0)
-                HStack(alignment: .top, spacing: 12) {
+                // As in the service's app: the channel's picture close to the edge, and the title running
+                // right up to the dots, so most titles fit on one line.
+                HStack(alignment: .top, spacing: 0) {
                     if video.channel != nil {
                         Initial(name: video.channel, picture: video.item?.channelPicture.flatMap { URL(string: $0) }).frame(width: 36, height: 36)
+                            .padding(.trailing, 10)
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Text(video.title).font(TextStyle.title).foregroundStyle(colors.text).lineLimit(2)
@@ -201,8 +205,9 @@ struct VideoCard: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    MenuDots(open: $menuOpen).offset(x: 10, y: -10)
+                    MenuDots(open: $menuOpen).offset(x: edgeToEdge ? 0 : 10, y: -10)
                 }
+                .padding(.horizontal, edgeToEdge ? cardEdge - Gutter : 0)
             }
             .multilineTextAlignment(.leading)
         }
@@ -210,6 +215,9 @@ struct VideoCard: View {
         .holdsMenu(for: video, open: $menuOpen)
     }
 }
+
+/// How far a feed card's words sit from the screen's edges, closer than the page's margin as in the service's app.
+private let cardEdge: CGFloat = 12
 
 /// As a finger comes down on a video, its streams start being found, so by the time the finger lifts and
 /// the player opens, part of the wait is over. Only finding: nothing plays or downloads. Not for short
