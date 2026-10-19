@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -23,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.Topic
@@ -57,6 +60,7 @@ import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.play.LocalPreview
 import com.blazify.video.ui.play.rememberPreview
 import com.blazify.video.ui.theme.Blazix
+import com.blazify.video.ui.theme.BlazixShapes
 
 /**
  * Home: what to pick up again, then shelves made from what the person watched
@@ -124,6 +128,7 @@ fun HomeScreen(navigator: Navigator) {
         },
         modifier = Modifier.fillMaxSize(),
     ) {
+    val hiddenTabs = Blazix.appearance.hiddenTabs
     LazyColumn(
         Modifier.fillMaxSize(),
         state = list,
@@ -133,8 +138,19 @@ fun HomeScreen(navigator: Navigator) {
         item("header") {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp).riseIn(0), verticalAlignment = Alignment.CenterVertically) {
                 Wordmark()
+                // While incognito, Home says so, so it is never left on by mistake.
+                if (rememberPreferences().incognito) {
+                    Text(
+                        "Incognito",
+                        style = Blazix.type.label.copy(color = Blazix.colors.accent),
+                        modifier = Modifier.padding(start = 10.dp).clip(BlazixShapes.pill).background(Blazix.colors.accent.copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
                 Spacer(Modifier.weight(1f))
-                IconButton(BlazixIcons.Search, "Search", { navigator.select(Tab.Explore) })
+                // Search lives in Explore; with Explore out of the bar, it opens here instead.
+                IconButton(BlazixIcons.Search, "Search", {
+                    if (Tab.Explore.name in hiddenTabs) navigator.open(Screen.Root(Tab.Explore)) else navigator.select(Tab.Explore)
+                })
                 AvatarButton { navigator.open(Screen.Account) }
             }
         }

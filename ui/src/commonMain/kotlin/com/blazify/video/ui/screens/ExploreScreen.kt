@@ -136,7 +136,7 @@ fun ExploreScreen(navigator: Navigator) {
         typing = false
         keyboard?.hide()
         focus.clearFocus()
-        services.library.searched(trimmed)
+        if (services.preferences.current.keepsSearches) services.library.searched(trimmed)
     }
 
     Column(Modifier.fillMaxSize()) {

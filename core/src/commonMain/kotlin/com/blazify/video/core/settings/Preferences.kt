@@ -98,7 +98,15 @@ data class Preferences(
     val saveBattery: Boolean = true,
     /** A month's mobile data for videos, in megabytes; quality steps down as it runs out. 0 sets none. */
     val dataBudgetMb: Int = 0,
-)
+    /** Nothing watched or searched is kept, and no positions are saved, while this is on. */
+    val incognito: Boolean = false,
+) {
+    /** Whether what is watched, and where it was left, is kept now. */
+    val keepsHistory: Boolean get() = !pauseHistory && !incognito
+
+    /** Whether what is searched for is kept now. */
+    val keepsSearches: Boolean get() = keepSearches && !incognito
+}
 
 /** Keeps the person's settings, shared by every platform. */
 class PreferencesStore(settings: Settings) {

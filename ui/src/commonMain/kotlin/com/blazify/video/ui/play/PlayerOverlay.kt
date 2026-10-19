@@ -116,7 +116,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
     // A new video starts where the person stopped last time, unless they asked not to.
     LaunchedEffect(id) {
         val before = services.library.current.history.firstOrNull { it.id == id }
-        if (!prefs.pauseHistory) services.library.watched(SavedVideo.from(video))
+        if (prefs.keepsHistory) services.library.watched(SavedVideo.from(video))
         sheet.captions = prefs.captions
         playback.setLooping(false)
         // A link that names a moment starts there; otherwise where the person stopped, if they want that.
