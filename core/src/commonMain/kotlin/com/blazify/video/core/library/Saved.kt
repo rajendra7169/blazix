@@ -130,7 +130,7 @@ data class Moment(
 enum class PlaylistOrder(val title: String) {
     OldestAdded("Oldest added first"),
     NewestAdded("Newest added first"),
-    Title("By title"),
+    ByTitle("By title"),
     Shortest("Shortest first"),
     Longest("Longest first"),
 }

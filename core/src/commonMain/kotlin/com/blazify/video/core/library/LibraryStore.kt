@@ -179,7 +179,7 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
             videos = when (order) {
                 PlaylistOrder.OldestAdded -> playlist.videos.sortedBy { it.at }
                 PlaylistOrder.NewestAdded -> playlist.videos.sortedByDescending { it.at }
-                PlaylistOrder.Title -> playlist.videos.sortedBy { it.title.lowercase() }
+                PlaylistOrder.ByTitle -> playlist.videos.sortedBy { it.title.lowercase() }
                 PlaylistOrder.Shortest -> playlist.videos.sortedBy { it.lengthSeconds ?: Long.MAX_VALUE }
                 PlaylistOrder.Longest -> playlist.videos.sortedByDescending { it.lengthSeconds ?: -1 }
             },
