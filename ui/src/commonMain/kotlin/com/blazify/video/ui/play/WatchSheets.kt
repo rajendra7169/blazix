@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -54,6 +55,7 @@ import com.blazify.video.core.browse.Comments
 import com.blazify.video.core.browse.VideoPage
 import com.blazify.video.ui.blocks.Chip
 import com.blazify.video.ui.blocks.EmptyState
+import com.blazify.video.ui.blocks.IconButton
 import com.blazify.video.ui.blocks.Initial
 import com.blazify.video.ui.blocks.ProblemState
 import com.blazify.video.ui.blocks.RowsSkeleton
@@ -127,44 +129,87 @@ class CommentList(private val comments: Comments, private var first: String) {
     }
 }
 
-/** A video's comments in a sheet: their count, an order to pick, and replies that open in place. */
+/** Comments over the short video, in a sheet from the bottom, as the service's app shows them for short videos. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CommentsSheet(list: CommentList, onClose: () -> Unit, onTime: (Long) -> Unit = {}, onLink: (String) -> Unit = {}) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(), containerColor = Blazix.colors.surface) {
+        CommentsBody(list, Modifier.fillMaxWidth().fillMaxHeight(0.9f), onClose = null, onTime = onTime, onLink = onLink)
+    }
+}
+
+/**
+ * Comments in the page under the video, as the service's own app shows them: the video goes on
+ * playing above, the comments fill the page, and a cross or Back puts them away.
+ */
+@Composable
+fun CommentsPanel(list: CommentList, onClose: () -> Unit, modifier: Modifier = Modifier, onTime: (Long) -> Unit = {}, onLink: (String) -> Unit = {}) {
+    CommentsBody(list, modifier.fillMaxSize().background(Blazix.colors.ground).padding(top = 8.dp), onClose = onClose, onTime = onTime, onLink = onLink)
+}
+
+/**
+ * The comments themselves: their count, the orders the service offers (Top and Newest), a field
+ * to find comments by their words, and the list, read page after page as it scrolls.
+ */
+@Composable
+private fun CommentsBody(list: CommentList, modifier: Modifier, onClose: (() -> Unit)?, onTime: (Long) -> Unit, onLink: (String) -> Unit) {
     val blocked = rememberPreferences().blockedWords
     val scope = rememberCoroutineScope()
     var order by remember { mutableStateOf<String?>(null) }
+    var finding by remember { mutableStateOf("") }
     LaunchedEffect(list) { list.start() }
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(), containerColor = Blazix.colors.surface) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.9f)) {
-            Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Comments", style = Blazix.type.heading)
-                list.countText?.let { Text(it.substringBefore(' '), style = Blazix.type.caption, modifier = Modifier.padding(bottom = 3.dp)) }
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Comments", style = Blazix.type.heading)
+            list.countText?.let { Text(it.substringBefore(' '), style = Blazix.type.caption, modifier = Modifier.weight(1f)) } ?: Box(Modifier.weight(1f))
+            onClose?.let { IconButton(BlazixIcons.Close, "Close the comments", it) }
+        }
+        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            items(list.orders) { each ->
+                Chip(each.title, (order ?: list.orders.first().title) == each.title, {
+                    order = each.title
+                    scope.launch { list.reorder(each) }
+                })
             }
-            if (list.orders.isNotEmpty()) {
-                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(list.orders) { each ->
-                        Chip(each.title, (order ?: list.orders.first().title) == each.title, {
-                            order = each.title
-                            scope.launch { list.reorder(each) }
-                        })
+        }
+        // Finding comments by their words, among those read so far.
+        BasicTextField(
+            value = finding,
+            onValueChange = { finding = it },
+            singleLine = true,
+            textStyle = Blazix.type.body,
+            cursorBrush = SolidColor(Blazix.colors.accent),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            decorationBox = { field ->
+                Row(
+                    Modifier.fillMaxWidth().height(40.dp).clip(BlazixShapes.pill).background(Blazix.colors.raised).padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(BlazixIcons.Search, null, tint = Blazix.colors.muted, modifier = Modifier.size(16.dp))
+                    Box(Modifier.weight(1f)) {
+                        if (finding.isEmpty()) Text("Find in comments", style = Blazix.type.body.copy(color = Blazix.colors.faint))
+                        field()
                     }
                 }
-            }
-            LazyColumn(
-                Modifier.weight(1f).navigationBarsPadding(),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                // Comments with a blocked word are left out, as videos with one are from feeds.
-                items(list.items.filterNot { it.hasBlockedWord(blocked) }, key = { it.id }) { comment -> CommentRow(comment, onTime = onTime, onLink = onLink) }
-                item("footer") {
-                    LaunchedEffect(list.items.size, list.hasMore) { if (list.hasMore && !list.failed) list.more() }
-                    when {
-                        list.failed -> ProblemState(onRetry = { scope.launch { list.retry() } })
-                        list.loading || list.hasMore -> CommentSkeleton()
-                        list.items.isEmpty() -> Text("No comments yet.", style = Blazix.type.caption)
-                    }
+            },
+        )
+        LazyColumn(
+            Modifier.weight(1f).navigationBarsPadding(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            // Comments with a blocked word are left out, as videos with one are from feeds.
+            val shown = list.items.filterNot { it.hasBlockedWord(blocked) }
+                .filter { finding.isBlank() || it.text.contains(finding.trim(), ignoreCase = true) || it.author.contains(finding.trim(), ignoreCase = true) }
+            items(shown, key = { it.id }) { comment -> CommentRow(comment, onTime = onTime, onLink = onLink) }
+            item("footer") {
+                LaunchedEffect(list.items.size, list.hasMore) { if (list.hasMore && !list.failed) list.more() }
+                when {
+                    list.failed -> ProblemState(onRetry = { scope.launch { list.retry() } })
+                    list.loading || list.hasMore -> CommentSkeleton()
+                    list.items.isEmpty() -> Text("No comments yet.", style = Blazix.type.caption)
+                    shown.isEmpty() -> Text("No comment read so far has those words.", style = Blazix.type.caption)
                 }
             }
         }

@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import com.blazify.video.core.browse.Chapter
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.music.Song
+import com.blazify.video.core.music.isSong
 import com.blazify.video.ui.frame.Entry
 import com.blazify.video.ui.frame.Screen
 
@@ -103,6 +104,12 @@ class PlayerSheet {
         queue = order.drop(1).map { it.toVideo() }
         shuffled = shuffle
     }
+
+    /** Whether the comments fill the page under the video. */
+    var commentsOpen by mutableStateOf(false)
+
+    /** Whether the queue shows every video on the video's page, or folds away to what plays next. */
+    var queueOpen by mutableStateOf(false)
 
     /** True when the songs queued were mixed into a random order. */
     var shuffled by mutableStateOf(false)
@@ -205,6 +212,9 @@ class PlayerSheet {
     fun open(video: Item.Video) {
         if (video.id != this.video?.id) {
             this.video?.let { playing -> before = (before.filter { it.id != playing.id } + playing).takeLast(HISTORY_KEPT) }
+            // Videos and songs never share a queue, as in the service's own apps: a video starts with the
+            // songs left from an album taken out, so a video is followed by videos, and a song by songs.
+            queue = queue.filter { it.isSong == video.isSong }
             show(video)
         }
         expanded = true
@@ -219,6 +229,7 @@ class PlayerSheet {
             chapters = emptyList()
             replays = emptyList()
             mostReplayedMs = emptyList()
+            commentsOpen = false
             looping = false
             loopFromMs = null
             loopToMs = null
@@ -246,6 +257,10 @@ class PlayerSheet {
 
     /** One step back: out of full screen, then down to the mini player. False when there was nothing to do. */
     fun back(): Boolean = when {
+        commentsOpen && expanded -> {
+            commentsOpen = false
+            true
+        }
         fullscreen -> {
             fullscreen = false
             true

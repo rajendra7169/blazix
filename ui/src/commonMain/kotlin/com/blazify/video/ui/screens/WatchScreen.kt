@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -82,6 +83,7 @@ import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.play.CommentList
 import com.blazify.video.ui.play.CommentRow
+import com.blazify.video.ui.play.CommentsPanel
 import com.blazify.video.ui.play.CommentsSheet
 import com.blazify.video.ui.play.DescriptionSheet
 import com.blazify.video.ui.play.PlayerSheet
@@ -163,7 +165,6 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
     }
     var disliked by rememberKept("disliked") { mutableStateOf(false) }
     LaunchedEffect(loaded?.likeStatus) { if (loaded?.likeStatus == "DISLIKE") disliked = true }
-    var showComments by remember { mutableStateOf(false) }
     var describing by remember { mutableStateOf(false) }
     var reading by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -186,8 +187,12 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
         if (services.engine.signedIn) scope.launch { if (disliked) services.engine.actions.dislike(id) else services.engine.actions.unrate(id) }
     }
 
+    val uriHandler = LocalUriHandler.current
+    // The comments open over the page, under the video, which goes on playing above them.
+    val commentsShown = sheet.commentsOpen && comments != null
+    Box(modifier) {
     LazyColumn(
-        modifier,
+        Modifier.fillMaxSize(),
         state = list,
         contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -277,17 +282,31 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
         }
         if (comments != null) {
             item("comments") {
-                CommentsTeaser(comments) { showComments = true }
+                CommentsTeaser(comments) { sheet.commentsOpen = true }
             }
         }
         if (sheet.queue.isNotEmpty()) {
+            // The queue folds away, saying what plays next, and opens with a tap to rearrange it.
             item("queue-title") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Your queue", style = Blazix.type.heading, modifier = Modifier.weight(1f))
+                Row(
+                    Modifier.fillMaxWidth().clip(BlazixShapes.small).clickable { sheet.queueOpen = !sheet.queueOpen }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Your queue", style = Blazix.type.heading)
+                        if (!sheet.queueOpen) Text("Next: ${sheet.queue.first().title}", style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                     Text("${sheet.queue.size}", style = Blazix.type.label.copy(color = Blazix.colors.muted))
+                    Icon(
+                        BlazixIcons.Down,
+                        if (sheet.queueOpen) "Fold the queue" else "Open the queue",
+                        tint = Blazix.colors.muted,
+                        modifier = Modifier.size(22.dp).rotate(if (sheet.queueOpen) 180f else 0f),
+                    )
                 }
             }
-            sheet.queue.forEachIndexed { index, queued ->
+            if (sheet.queueOpen) sheet.queue.forEachIndexed { index, queued ->
                 item("queue:" + queued.id.value) {
                     Row(Modifier.animateItem(), verticalAlignment = Alignment.CenterVertically) {
                         VideoRow(queued, { sheet.playFromQueue(queued.id.value) }, Modifier.weight(1f))
@@ -311,6 +330,12 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
         }
         pagedFeed(related, layout, navigator::open, keyPrefix = "related:", withShorts = prefs.shortsInFeeds)
     }
+    if (commentsShown) {
+        CommentsPanel(comments!!, onClose = { sheet.commentsOpen = false }, onTime = { ms -> services.playback.seekTo(ms) }, onLink = { link ->
+            if (!navigator.openLink(link)) runCatching { uriHandler.openUri(link) }
+        })
+    }
+    }
 
     if (saving) SaveSheet(saved, onDismiss = { saving = false })
     sharingFrom?.let { seconds ->
@@ -328,12 +353,11 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
     // a link to the service's own pages opens here, any other in the browser.
     val uris = LocalUriHandler.current
     val jumpTo: (Long) -> Unit = { ms ->
-        showComments = false
         describing = false
         services.playback.seekTo(ms)
     }
     val follow: (String) -> Unit = { link -> if (!navigator.openLink(link)) runCatching { uris.openUri(link) } }
-    if (showComments && comments != null) CommentsSheet(comments, onClose = { showComments = false }, onTime = jumpTo, onLink = follow)
+
     if (reading) {
         TranscriptSheet(id, onClose = { reading = false }, onTime = { ms ->
             reading = false

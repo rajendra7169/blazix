@@ -4,7 +4,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.MonotonicFrameClock
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import com.blazify.video.core.VideoId
+import com.blazify.video.core.browse.Item
+import com.blazify.video.core.music.Song
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class PlayerSheetTest {
@@ -43,5 +47,27 @@ class PlayerSheetTest {
         val seen = settle(PlayerSheet().collapse)
         assertTrue(seen.size > 300, "only ${seen.size} frames")
         assertTrue(seen.all { it in 0f..1f }, "went to ${seen.min()}..${seen.max()}")
+    }
+
+    private fun song(id: String) = Song(VideoId.of(id)!!, "A song", emptyList(), null, 200, emptyList())
+
+    private fun video(id: String) = Item.Video(VideoId.of(id)!!, "A video", "A channel", null, 600, null, null, emptyList(), isLive = false, isShort = false, badges = emptyList())
+
+    @Test
+    fun aVideoDoesNotPlayTheSongsLeftFromAnAlbum() {
+        val sheet = PlayerSheet()
+        sheet.playSongs(listOf(song("aaaaaaaaaa1"), song("aaaaaaaaaa2"), song("aaaaaaaaaa3")))
+        assertEquals(2, sheet.queue.size)
+        sheet.open(video("bbbbbbbbbb1"))
+        assertEquals(emptyList(), sheet.queue)
+    }
+
+    @Test
+    fun videosTheyQueuedStayWithAVideo() {
+        val sheet = PlayerSheet()
+        sheet.open(video("cccccccccc1"))
+        sheet.addToQueue(video("cccccccccc2"))
+        sheet.open(video("cccccccccc3"))
+        assertEquals(listOf("cccccccccc2"), sheet.queue.map { it.id.value })
     }
 }
