@@ -307,7 +307,9 @@ struct ShortsView: View {
             TopIcon(.search, label: "Search") { search() }
             if let current { TopIcon(.dotsUpright, label: "More") { menuFor = ShortRef(id: current) } }
         }
+        // As on Android: 4 points around the row, each icon in its own 44-point box.
         .padding(4)
+        .frame(maxWidth: .infinity, alignment: .top)
     }
 
     /// Fewer like it: on to the next short at once.
@@ -408,7 +410,8 @@ struct ShortPage: View {
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
                 ZStack(alignment: .bottom) {
-                    // The words at the bottom, over a soft shade so they read on any picture; darker while the title is open.
+                    // The words at the bottom, over a soft shade so they read on any picture, the shade running
+                    // under the progress line to the very foot of the video; darker while the title is open.
                     words
                         .padding(EdgeInsets(top: 48, leading: 12, bottom: 20, trailing: Self.sideRoom))
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -417,13 +420,11 @@ struct ShortPage: View {
                         Spacer(minLength: 0)
                         actions.padding(.trailing, 4).padding(.bottom, 22)
                     }
-                }
-                // How far it has played, staying where it is while the video catches up after a jump.
-                if mine && playback.duration > 0 {
-                    // The phone's own player, which short videos always use.
-                    // Its touch area reaches up over the room under the words, so the page keeps its place.
-                    ShortSeekBar(position: playback.position, duration: playback.duration) { playback.seek(to: $0) }
-                        .padding(.top, -20)
+                    // How far it has played, along the foot over the shade, staying where it is while the video
+                    // catches up after a jump. The phone's own player, which short videos always use.
+                    if mine && playback.duration > 0 {
+                        ShortSeekBar(position: playback.position, duration: playback.duration) { playback.seek(to: $0) }
+                    }
                 }
             }
         }
@@ -684,10 +685,19 @@ struct Marquee: View {
     @State private var began = Date()
 
     var body: some View {
-        let line = Text(text).font(TextStyle.caption).foregroundStyle(.white).lineLimit(1).fixedSize()
+        let line = Text(text).font(TextStyle.caption).foregroundStyle(.white).lineLimit(1)
             .shadow(color: .black.opacity(0.6), radius: 3)
+        // The room it is given, one line high; the words in full only ever overflow inside it, so a long
+        // name never pushes the page wider.
         line.hidden()
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background(alignment: .leading) {
+                line.fixedSize().hidden().background(GeometryReader { box in
+                    Color.clear
+                        .onAppear { textWidth = box.size.width }
+                        .onChange(of: box.size.width) { _, now in textWidth = now }
+                })
+            }
             .overlay(alignment: .leading) {
                 GeometryReader { box in
                     let room = box.size.width
@@ -697,19 +707,15 @@ struct Marquee: View {
                         let seconds = max(context.date.timeIntervalSince(began) - Self.pause, 0)
                         let offset = moving ? -CGFloat(seconds * Self.speed).truncatingRemainder(dividingBy: travel) : 0
                         HStack(spacing: Self.gap) {
-                            line
-                            if moving { line }
+                            line.fixedSize()
+                            if moving { line.fixedSize() }
                         }
                         .offset(x: offset)
                     }
                 }
             }
-            .background(line.hidden().background(GeometryReader { box in
-                Color.clear
-                    .onAppear { textWidth = box.size.width }
-                    .onChange(of: box.size.width) { _, now in textWidth = now }
-            }))
             .clipped()
+            .accessibilityElement()
             .accessibilityLabel(text)
             .onChange(of: text) { _, _ in began = Date() }
     }
