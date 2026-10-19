@@ -357,10 +357,12 @@ struct MyPlaylistView: View {
     @State private var editing = false
     @State private var renaming = false
     @State private var deleting = false
+    @State private var sorting = false
     @State private var newName = ""
 
     var body: some View {
         let playlist = library.state.myPlaylist(id: id)
+        let finished = playlist.map(watched) ?? []
         VStack(spacing: 0) {
         ScreenHeader(playlist?.name ?? "Playlist") {
             if let playlist, !playlist.videos.isEmpty {
@@ -372,23 +374,54 @@ struct MyPlaylistView: View {
                 if let playlist {
                     Thumbnail(url: playlist.picture.flatMap { URL(string: $0) }, corner: videosText(playlist.videos.count), radius: Corners.card)
                         .aspectRatio(16 / 9, contentMode: .fit)
-                    Text(playlist.name).font(TextStyle.heading).foregroundStyle(colors.text)
-                    HStack(spacing: 8) {
-                        if !playlist.videos.isEmpty {
-                            ActionPill(glyph: .play, label: "Play all") { sheet.playAll(playlist.videos.compactMap { $0.toItem() }.map(VideoData.init)) }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(playlist.name).font(TextStyle.heading).foregroundStyle(colors.text)
+                        // How long it all takes, from the videos whose length is known.
+                        let seconds = playlist.videos.reduce(Int64(0)) { $0 + ($1.lengthSeconds?.int64Value ?? 0) }
+                        if seconds > 0 {
+                            Text("\(videosText(playlist.videos.count)) · \(durationText(seconds)) in all")
+                                .font(TextStyle.caption)
+                                .foregroundStyle(colors.muted)
                         }
-                        ActionPill(glyph: .palette, label: "Rename") {
-                            newName = playlist.name
-                            renaming = true
+                    }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            if !playlist.videos.isEmpty {
+                                ActionPill(glyph: .play, label: "Play all") { sheet.playAll(playlist.videos.compactMap { $0.toItem() }.map(VideoData.init)) }
+                                ActionPill(glyph: .shuffle, label: "Shuffle") { sheet.playAll(playlist.videos.shuffled().compactMap { $0.toItem() }.map(VideoData.init)) }
+                                ActionPill(glyph: .tune, label: "Sort") { sorting = true }
+                            }
+                            if editing && !finished.isEmpty {
+                                ActionPill(glyph: .check, label: "Take out \(finished.count) watched") {
+                                    library.store.removeVideosFromPlaylist(id: id, videoIds: finished)
+                                }
+                            }
+                            ActionPill(glyph: .palette, label: "Rename") {
+                                newName = playlist.name
+                                renaming = true
+                            }
+                            ActionPill(glyph: .close, label: "Delete") { deleting = true }
                         }
-                        ActionPill(glyph: .close, label: "Delete") { deleting = true }
                     }
                     if playlist.videos.isEmpty {
                         EmptyStateView(glyph: .save, title: "Nothing here yet", help: "Tap Save under any video and pick this playlist.")
                     } else if editing {
-                        ForEach(playlist.videos, id: \.id) { saved in
+                        ForEach(Array(playlist.videos.enumerated()), id: \.element.id) { index, saved in
                             HStack {
                                 if let item = saved.toItem() { VideoRow(video: VideoData(item)) }
+                                // Earlier and later move a video one place at a time.
+                                VStack(spacing: 0) {
+                                    if index > 0 {
+                                        IconButton(.up, label: "Move earlier", tint: colors.muted) {
+                                            library.store.moveInPlaylist(id: id, videoId: saved.id, steps: -1)
+                                        }
+                                    }
+                                    if index < playlist.videos.count - 1 {
+                                        IconButton(.down, label: "Move later", tint: colors.muted) {
+                                            library.store.moveInPlaylist(id: id, videoId: saved.id, steps: 1)
+                                        }
+                                    }
+                                }
                                 IconButton(.close, label: "Take out of this playlist", tint: colors.muted) {
                                     library.store.removeFromPlaylist(id: id, videoId: saved.id)
                                 }
@@ -413,6 +446,49 @@ struct MyPlaylistView: View {
             library.store.deletePlaylist(id: id)
             dismiss()
         }
+        .sheet(isPresented: $sorting) {
+            PlaylistSortSheet { order in
+                library.store.sortPlaylist(id: id, order: order)
+                sorting = false
+            }
+        }
+    }
+
+    /// The videos in `playlist` already watched to the end, to take out in one go.
+    private func watched(_ playlist: MyPlaylist) -> Set<String> {
+        let done = Set(library.state.history.filter { $0.lengthSeconds != nil && !$0.isUnfinished && $0.positionSeconds > 0 }.map(\.id))
+        return Set(playlist.videos.map(\.id).filter { done.contains($0) })
+    }
+}
+
+/// The orders a playlist of the person's own can be put in, to pick one.
+private struct PlaylistSortSheet: View {
+    @Environment(\.colors) private var colors
+    let onPick: (PlaylistOrder) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Sort").font(TextStyle.heading).foregroundStyle(colors.text).padding(.horizontal, 20).padding(.vertical, 8)
+            ForEach(PlaylistOrder.entries, id: \.self) { order in
+                Button { onPick(order) } label: {
+                    Text(order.title)
+                        .font(TextStyle.body)
+                        .foregroundStyle(colors.text)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 14)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(colors.surface)
+        .presentationDetents([.medium])
+        .presentationBackground(colors.surface)
+        .presentationDragIndicator(.visible)
     }
 }
 
