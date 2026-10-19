@@ -61,6 +61,9 @@ final class PlayerSheetModel: ObservableObject {
             if let playing = self.video {
                 before = Array((before.filter { $0.id != playing.id } + [playing]).suffix(50))
             }
+            // Videos and songs never share a queue, as in the service's own apps: a video starts with the
+            // songs left from an album taken out, so a video is followed by videos, and a song by songs.
+            queue = queue.filter { $0.isSong == video.isSong }
             show(video)
         }
         expanded = true
