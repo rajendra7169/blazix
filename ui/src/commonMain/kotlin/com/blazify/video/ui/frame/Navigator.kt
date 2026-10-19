@@ -62,6 +62,9 @@ sealed interface Screen {
     /** The music hub: moods, the music home's shelves, and music search. */
     data object Music : Screen
 
+    /** The seconds of videos the person marked, with their notes. */
+    data object Moments : Screen
+
     data class MusicAlbum(val id: String, val title: String?) : Screen
 
     data class MusicArtist(val id: String, val name: String?) : Screen

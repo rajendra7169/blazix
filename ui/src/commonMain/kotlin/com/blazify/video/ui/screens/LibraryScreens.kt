@@ -128,6 +128,12 @@ fun LibraryScreen(navigator: Navigator, devTools: (@Composable () -> Unit)?) {
                     PlaceRow(icon(each), each.title, countOf(library, each), { navigator.open(Screen.Saved(each)) })
                 }
                 PlaceRow(BlazixIcons.Timer, "Fill my time", "A queue that fits the minutes you have", { filling = true })
+                PlaceRow(
+                    BlazixIcons.Star,
+                    "Moments",
+                    if (library.moments.isEmpty()) "Seconds you mark in videos, with notes" else "${library.moments.size} marked",
+                    { navigator.open(Screen.Moments) },
+                )
                 // With the Offline tab taken out of the bar, downloads open from here.
                 if (Tab.Offline.name in Blazix.appearance.hiddenTabs) {
                     PlaceRow(BlazixIcons.Offline, "Downloads", "Videos kept to watch with no connection", { navigator.open(Screen.Root(Tab.Offline)) })

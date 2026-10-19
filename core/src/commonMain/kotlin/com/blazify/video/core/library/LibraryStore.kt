@@ -29,7 +29,12 @@ data class LibraryState(
      * first of January 1970 in the person's own time. Only the last five weeks.
      */
     val watchedSeconds: Map<Long, Long> = emptyMap(),
+    /** Seconds of videos the person marked, with their notes, newest first. */
+    val moments: List<Moment> = emptyList(),
 ) {
+    /** The moments marked in the video [id], in the order they come in it. */
+    fun momentsOf(id: String): List<Moment> = moments.filter { it.videoId == id }.sortedBy { it.atMs }
+
     /** Seconds watched on [day]. */
     fun watchedOn(day: Long): Long = watchedSeconds[day] ?: 0
 
@@ -226,6 +231,14 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
 
     fun clearHistory() = change { it.copy(history = emptyList()) }
 
+    /** Keeps [moment], first in the list; marking the same second again changes its note. */
+    fun mark(moment: Moment) = change { library ->
+        library.copy(moments = listOf(moment.copy(at = now())) + library.moments.filter { it.key != moment.key })
+    }
+
+    /** Forgets the moment with [key]. */
+    fun forgetMoment(key: String) = change { library -> library.copy(moments = library.moments.filter { it.key != key }) }
+
     fun toggleLike(video: SavedVideo) = change { it.copy(liked = toggled(it.liked, video.copy(at = now())) { saved -> saved.id }) }
 
     fun toggleWatchLater(video: SavedVideo) =
@@ -278,6 +291,7 @@ internal fun joinedWith(mine: LibraryState, theirs: LibraryState): LibraryState 
         watchedSeconds = (mine.watchedSeconds.keys + theirs.watchedSeconds.keys).associateWith { day ->
             maxOf(mine.watchedSeconds[day] ?: 0, theirs.watchedSeconds[day] ?: 0)
         },
+        moments = joined(mine.moments, theirs.moments, { it.key }, { it.at }),
     )
 }
 

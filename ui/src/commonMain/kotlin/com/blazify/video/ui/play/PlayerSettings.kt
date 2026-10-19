@@ -25,7 +25,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.blazify.video.core.library.Moment
 import com.blazify.video.core.video.CaptionTrack
+import com.blazify.video.ui.blocks.NameDialog
 import com.blazify.video.ui.blocks.ToggleRow
 import com.blazify.video.ui.blocks.durationText
 import com.blazify.video.ui.blocks.offScreen
@@ -68,6 +70,17 @@ fun PlayerSettingsSheet(
 ) {
     var page by remember { mutableStateOf(Page.Main) }
     val services = services
+    // The second being marked as a moment, while its note is written.
+    var marking by remember { mutableStateOf<Long?>(null) }
+    marking?.let { at ->
+        NameDialog("Moment at ${clock(at)}", "", "Save", hint = "A note, if you like", onDismiss = { marking = null }, onDone = { note ->
+            state.id?.let { id ->
+                services.library.mark(Moment(id, state.title.orEmpty(), state.channelName, "https://i.ytimg.com/vi/$id/hqdefault.jpg", at, note.trim()))
+            }
+            marking = null
+            onClose()
+        })
+    }
     // The video's own caption tracks, for choosing a language.
     val tracks by produceState(emptyList<CaptionTrack>(), state.id) {
         value = state.id?.let { id -> offScreen { services.engine.captions.tracks(id) } }.orEmpty()
@@ -88,6 +101,9 @@ fun PlayerSettingsSheet(
                         playback.setLooping(on)
                     })
                     ChoiceRow("Sleep timer", sheet.sleep.label) { page = Page.Sleep }
+                    if (!state.live && state.durationMs > 0) {
+                        ChoiceRow("Mark this moment", clock(state.positionMs)) { marking = state.positionMs }
+                    }
                     if (!state.live && state.durationMs > 0) {
                         val from = sheet.loopFromMs
                         val to = sheet.loopToMs

@@ -484,7 +484,10 @@ fun SeekBar(
                 segments.forEach { part ->
                     val start = size.width * (part.startMs.toFloat() / duration).coerceIn(0f, 1f)
                     val end = size.width * (part.endMs.toFloat() / duration).coerceIn(0f, 1f)
-                    if (part.category == LOOP_PART) {
+                    if (part.category == MOMENT_PART) {
+                        // A marked moment: a small dot standing over the bar.
+                        drawCircle(ink, 2.5.dp.toPx(), Offset(start, top - 5.dp.toPx()))
+                    } else if (part.category == LOOP_PART) {
                         // A part looped for practice: a band over the bar, from its start to its end, or a mark at its start.
                         drawRect(accent.copy(alpha = 0.45f), Offset(start, top - thickness), Size((end - start).coerceAtLeast(3f), thickness * 3))
                     } else {
@@ -661,8 +664,9 @@ internal fun CaptionText(
 
 private val CAPTION_YELLOW = Color(0xFFFFE14D)
 
-/** The category a practice loop goes by among the parts drawn on the seek bar. */
+/** The categories a practice loop and a marked moment go by among the parts drawn on the seek bar. */
 internal const val LOOP_PART = "practice-loop"
+internal const val MOMENT_PART = "moment"
 private const val CONTROLS_SHOWN_MS = 3000L
 
 /** Marks a broadcast that is live now, where the time would be. */
