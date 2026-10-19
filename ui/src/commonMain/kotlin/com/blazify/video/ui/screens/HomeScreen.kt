@@ -105,7 +105,7 @@ fun HomeScreen(navigator: Navigator) {
     val followed = chosenGroup?.let { picked -> library.subscriptions.filter { it.id in picked.channelIds } } ?: library.subscriptions
     val local = subscriptions && !signedIn && topic == null
     val latest = rememberLoad("followed", "$round|${followed.map { it.id }}|$local") {
-        if (!local) null else services.engine.subscriptionFeed.latest(followed, shorts = true).takeIf { it.isNotEmpty() }
+        if (!local) emptyList() else services.engine.subscriptionFeed.latest(followed, shorts = true).takeIf { it.isNotEmpty() }
     }
     val shelves = rememberLoad("shelves", "$topic|$signedIn") {
         val chosen = topic

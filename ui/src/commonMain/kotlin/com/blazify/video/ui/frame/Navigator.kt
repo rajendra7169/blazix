@@ -156,7 +156,7 @@ class Navigator(start: Tab = Tab.Home) {
     }
 
     fun open(screen: Screen) {
-        Diagnostics.info("screen", "opened ${screen::class.simpleName}")
+        Diagnostics.info("screen", "opened ${screen::class.simpleName?.substringAfterLast('$')}")
         stacks = stacks + (tab to stacks.getValue(tab) + Entry(screen))
     }
 

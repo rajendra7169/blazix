@@ -145,6 +145,23 @@ class LibraryStoreTest {
     }
 
     @Test
+    fun aVideoKnownFromLongAgoComesBackUpWhenAnotherDeviceWatchesIt() {
+        val store = store()
+        // Joined from the account long ago with no time of its own, it sits at the bottom here.
+        val old = SavedVideo("Gg7_hH-8iI9", "Watched long ago", lengthSeconds = 600)
+        store.mergeAccount(AccountLibrary(emptyList(), emptyList(), emptyList(), listOfNotNull(old.toItem()), emptyList()))
+        store.watched(first)
+        store.watched(second)
+        assertEquals(listOf(second.id, first.id, old.id), store.current.history.map { it.id })
+        // Another device watches it again: the account now lists it first.
+        store.mergeAccount(
+            AccountLibrary(emptyList(), emptyList(), emptyList(), listOfNotNull(old.toItem(), second.toItem(), first.toItem()), emptyList(), watchedPercent = mapOf(old.id to 50)),
+        )
+        assertEquals(listOf(old.id, second.id, first.id), store.current.history.map { it.id })
+        assertEquals(300, store.current.positionOf(old.id))
+    }
+
+    @Test
     fun hiddenVideosAndChannelsStayOutOfFeeds() {
         val store = store()
         store.notInterested(first.id)

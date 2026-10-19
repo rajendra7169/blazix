@@ -27,7 +27,7 @@ fun FetchPicturesAhead(items: List<Item>) {
                 is Item.Playlist -> item.thumbnails.firstOrNull()?.url
                 is Item.Channel -> null
             }
-        }.filter { fetched.add(it) }.take(AHEAD).forEach { url ->
+        }.filter { it !in fetched }.take(AHEAD).onEach { fetched.add(it) }.forEach { url ->
             loader.enqueue(ImageRequest.Builder(context).data(url).size(SMALL_WIDTH, SMALL_HEIGHT).memoryCachePolicy(CachePolicy.DISABLED).build())
         }
     }

@@ -231,28 +231,34 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
     }
 
     /**
-     * The history here joined with the account's, which is newest first but says nothing of when: a
-     * video watched on another device takes its place just after the newest one around it that this
-     * device knows, or at the top when it is newer than all of them, and brings where it was left off
-     * there when that is further than here.
+     * The history here joined with the account's. The account lists what every device watched, newest
+     * first but without saying when, so its order decides: each of its videos counts as at least as
+     * recent as anything below it there, and a video another device watched since comes up to its
+     * place even when this device knew it from long before. What only this device knows keeps its own
+     * time. Where the account's video was left off is taken when it is further than here.
      */
     private fun joinedHistory(mine: List<SavedVideo>, account: AccountLibrary): List<SavedVideo> {
-        val known = mine.associateBy { it.id }.toMutableMap()
-        // Above everything here, with room for every video the account adds on top.
-        var after = maxOf(now(), (mine.maxOfOrNull { it.at } ?: 0) + account.history.size + 1)
-        account.history.forEach { video ->
-            val id = video.id.value
-            val here = known[id]
-            val there = account.watchedPercent[id]?.let { percent -> video.lengthSeconds?.let { it * percent / 100 } }
-            if (here == null) {
-                after -= 1
-                known[id] = SavedVideo.from(video).copy(positionSeconds = there ?: 0, at = after)
-            } else {
-                after = minOf(after, here.at)
-                if (there != null && there > here.positionSeconds) known[id] = here.copy(positionSeconds = there, lengthSeconds = here.lengthSeconds ?: video.lengthSeconds)
-            }
+        val here = mine.associateBy { it.id }
+        val theirs = account.history.distinctBy { it.id }
+        val times = LongArray(theirs.size)
+        var floor = 0L
+        for (index in theirs.indices.reversed()) {
+            floor = maxOf(floor + 1, here[theirs[index].id.value]?.at ?: 0L)
+            times[index] = floor
         }
-        return known.values.sortedByDescending { it.at }.take(HISTORY_SIZE)
+        val joined = theirs.mapIndexed { index, video ->
+            val id = video.id.value
+            val known = here[id]
+            val there = account.watchedPercent[id]?.let { percent -> (known?.lengthSeconds ?: video.lengthSeconds)?.let { it * percent / 100 } }
+            val base = known ?: SavedVideo.from(video)
+            base.copy(
+                at = times[index],
+                positionSeconds = maxOf(base.positionSeconds, there ?: 0),
+                lengthSeconds = base.lengthSeconds ?: video.lengthSeconds,
+            )
+        }
+        val accountIds = theirs.mapTo(HashSet()) { it.id.value }
+        return (joined + mine.filter { it.id !in accountIds }).sortedByDescending { it.at }.take(HISTORY_SIZE)
     }
 
     /** Follows every channel in [channels] not followed yet, newest first. How many were new. */

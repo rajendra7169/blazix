@@ -75,6 +75,7 @@ class AccountActions internal constructor(private val api: WebApi, private val p
      */
     suspend fun history(): AccountLibrary? {
         val answer = api.call("browse") { put("browseId", "FEhistory") } ?: return null
+        noteHistory(answer)
         return AccountLibrary(
             subscriptions = emptyList(),
             liked = emptyList(),
@@ -89,6 +90,7 @@ class AccountActions internal constructor(private val api: WebApi, private val p
     suspend fun library(): AccountLibrary? {
         val subscriptions = browse("FEchannels")
         val historyAnswer = api.call("browse") { put("browseId", "FEhistory") }
+        historyAnswer?.let(::noteHistory)
         val history = historyAnswer?.let(::collectItems)
         val lists = browse("FEplaylist_aggregation") ?: browse("FElibrary")
         if (subscriptions == null && history == null && lists == null) return null
@@ -147,3 +149,32 @@ internal fun readWatchedPercent(answer: JsonElement): Map<String, Int> {
 }
 
 private val WATCHED_SHAPES = listOf("videoRenderer", "lockupViewModel", "compactVideoRenderer", "gridVideoRenderer", "reelItemRenderer", "shortsLockupViewModel")
+
+/**
+ * Notes for the problem report how much the account's history page held, and when it held no videos,
+ * the names of the parts it was made of (never their words), so a new layout can be read.
+ */
+private fun noteHistory(answer: JsonElement) {
+    val videos = collectItems(answer).items.count { it is Item.Video }
+    if (videos > 0) {
+        Diagnostics.info("account", "history page: $videos videos, ${readWatchedPercent(answer).size} with how far they were watched")
+        return
+    }
+    val parts = LinkedHashSet<String>()
+    fun walk(node: JsonElement?, depth: Int) {
+        if (depth > PART_DEPTH || parts.size > PART_COUNT) return
+        when (node) {
+            is JsonObject -> node.forEach { (key, value) ->
+                if (key.endsWith("Renderer") || key.endsWith("ViewModel") || key.endsWith("Model")) parts += key
+                walk(value, depth + 1)
+            }
+            is JsonArray -> node.forEach { walk(it, depth + 1) }
+            else -> Unit
+        }
+    }
+    walk(answer, 0)
+    Diagnostics.warn("account", "history page held no videos; its parts: ${parts.joinToString(", ")}")
+}
+
+private const val PART_DEPTH = 40
+private const val PART_COUNT = 60

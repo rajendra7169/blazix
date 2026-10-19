@@ -125,7 +125,6 @@ class Engine internal constructor(private val http: Http, private val account: A
     /** Whether someone is signed in right now. */
     val signedIn: Boolean get() = account?.current != null
 
-    /** Brings the signed-in person's subscriptions, likes, Watch later, history and playlists to [library]. False when no one is signed in or the service didn't answer. */
     /** Joins only the account's history into [library]: light enough to do whenever the app comes back or the library opens. */
     suspend fun syncHistory(library: LibraryStore): Boolean {
         if (!signedIn) return false
@@ -134,6 +133,7 @@ class Engine internal constructor(private val http: Http, private val account: A
         return true
     }
 
+    /** Brings the signed-in person's subscriptions, likes, Watch later, history and playlists to [library]. False when no one is signed in or the service didn't answer. */
     suspend fun syncAccount(library: LibraryStore): Boolean {
         if (!signedIn) return false
         val theirs = actions.library() ?: return false

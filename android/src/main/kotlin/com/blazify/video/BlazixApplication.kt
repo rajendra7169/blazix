@@ -84,6 +84,16 @@ class BlazixApplication : Application() {
         Diagnostics.keepIn(filesDir.path, "Blazix ${versionName()} on Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}")
         val main = Handler(Looper.getMainLooper())
         Diagnostics.watchFreezes { main.post(it) }
+        // A test build also writes each note to the system log, for phones that keep the app's files closed.
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            MainScope().launch {
+                var after = System.currentTimeMillis()
+                Diagnostics.entries.collect { notes ->
+                    notes.filter { it.atMs >= after }.forEach { android.util.Log.i("Blazix", "${it.level} ${it.area}: ${it.text}") }
+                    notes.lastOrNull()?.let { after = it.atMs + 1 }
+                }
+            }
+        }
         // Downloads keep going with the app closed, with their progress in a notification.
         DownloadService.follow(this)
         // The look for new videos is made sure of, as stopping the app from the system's settings cancels it.
