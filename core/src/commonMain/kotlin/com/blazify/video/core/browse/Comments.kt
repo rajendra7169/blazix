@@ -28,6 +28,10 @@ data class Comment(
     /** Written by the video's own channel. */
     val byCreator: Boolean,
     val verified: Boolean,
+    /** How the service marks it when the channel pinned it to the top, such as "Pinned by @name". */
+    val pinned: String? = null,
+    /** The video's own channel gave it a heart. */
+    val hearted: Boolean = false,
 )
 
 /** A way to order comments, such as Top or Newest, and the key to the first page in that order. */
@@ -58,9 +62,10 @@ internal fun readCommentsPage(answer: JsonElement): CommentsPage {
             ?: emptyList()
     }
     // The words of each comment live in a table beside the list, by key.
-    val table = answer.arr("frameworkUpdates", "entityBatchUpdate", "mutations").orEmpty()
-        .mapNotNull { it.obj("payload", "commentEntityPayload") }
-        .associateBy { it.str("key").orEmpty() }
+    val mutations = answer.arr("frameworkUpdates", "entityBatchUpdate", "mutations").orEmpty()
+    val table = mutations.mapNotNull { it.obj("payload", "commentEntityPayload") }.associateBy { it.str("key").orEmpty() }
+    // Whether the channel hearted each comment sits in a second table, by the comment's toolbar key.
+    val states = mutations.mapNotNull { it.obj("payload", "engagementToolbarStateEntityPayload") }.associateBy { it.str("key").orEmpty() }
 
     val header = entries.firstNotNullOfOrNull { it.obj("commentsHeaderRenderer") }
     val comments = entries.mapNotNull { entry ->
@@ -68,7 +73,7 @@ internal fun readCommentsPage(answer: JsonElement): CommentsPage {
         val view = thread.obj("commentViewModel", "commentViewModel") ?: entry.obj("commentViewModel")
         val repliesKey = thread.obj("replies", "commentRepliesRenderer")?.arr("contents")?.firstNotNullOfOrNull(::readNextKey)
         when {
-            view != null -> readComment(view, table, repliesKey)
+            view != null -> readComment(view, table, states, repliesKey)
             thread.obj("comment", "commentRenderer") != null -> readOlderComment(thread.obj("comment", "commentRenderer")!!, repliesKey)
             entry.obj("commentRenderer") != null -> readOlderComment(entry.obj("commentRenderer")!!, null)
             else -> null
@@ -86,7 +91,7 @@ internal fun readCommentsPage(answer: JsonElement): CommentsPage {
     )
 }
 
-private fun readComment(view: JsonObject, table: Map<String, JsonObject>, repliesKey: String?): Comment? {
+private fun readComment(view: JsonObject, table: Map<String, JsonObject>, states: Map<String, JsonObject>, repliesKey: String?): Comment? {
     val entity = table[view.str("commentKey")] ?: return null
     val properties = entity.obj("properties")
     val author = entity.obj("author")
@@ -103,6 +108,8 @@ private fun readComment(view: JsonObject, table: Map<String, JsonObject>, replie
         repliesKey = repliesKey,
         byCreator = author.bool("isCreator") == true,
         verified = author.bool("isVerified") == true,
+        pinned = view.str("pinnedText")?.takeIf { it.isNotBlank() },
+        hearted = states[view.str("toolbarStateKey")]?.str("heartState") == "TOOLBAR_HEART_STATE_HEARTED",
     )
 }
 
@@ -119,4 +126,6 @@ private fun readOlderComment(node: JsonObject, repliesKey: String?): Comment = C
     repliesKey = repliesKey,
     byCreator = node.bool("authorIsChannelOwner") == true,
     verified = false,
+    pinned = node.obj("pinnedCommentBadge")?.let { "Pinned" },
+    hearted = node.obj("actionButtons", "commentActionButtonsRenderer", "creatorHeart", "creatorHeartRenderer")?.bool("isHearted") == true,
 )
