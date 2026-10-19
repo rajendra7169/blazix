@@ -539,6 +539,8 @@ struct PlayerBox: View {
     var fill = false
     /// The video's small pictures, shown over the seek bar while it is dragged.
     var storyboard: Storyboard?
+    /// While the next video's card counts down over the picture, the controls stay out of the way.
+    var hideControls = false
     @State private var controls = true
     @State private var width: CGFloat = 1
     @State private var height: CGFloat = 1
@@ -607,7 +609,7 @@ struct PlayerBox: View {
                     .padding(.horizontal, 32)
                     .transition(.opacity)
             }
-            if controls && !(mine && playback.problem != nil) {
+            if controls && !hideControls && !(mine && playback.problem != nil) {
                 PlayerControls(
                     position: mine ? playback.position : 0,
                     duration: mine ? playback.duration : 0,
@@ -621,6 +623,7 @@ struct PlayerBox: View {
                     replays: replays,
                     mostReplayed: mostReplayed,
                     storyboard: storyboard,
+                    buffered: mine ? playback.buffered : 0,
                     onToggle: { playback.toggle() },
                     onSeek: { playback.seek(to: $0) }
                 )
@@ -789,6 +792,8 @@ struct PlayerControls: View {
     var seekStyle: SeekBarStyle?
     /// The video's small pictures, shown over the seek bar while it is dragged.
     var storyboard: Storyboard? = nil
+    /// How far it has loaded, in seconds.
+    var buffered: Double = 0
     let onToggle: () -> Void
     let onSeek: (Double) -> Void
 
@@ -860,7 +865,7 @@ struct PlayerControls: View {
         if live {
             Spacer().frame(height: 12)
         } else {
-            SeekBar(position: position, duration: duration, segments: segments, chapters: chapters, replays: replays, playing: playing, style: seekStyle, storyboard: storyboard, onSeek: onSeek)
+            SeekBar(position: position, duration: duration, segments: segments, chapters: chapters, replays: replays, playing: playing, style: seekStyle, storyboard: storyboard, buffered: buffered, onSeek: onSeek)
         }
     }
 
@@ -937,6 +942,8 @@ struct SeekBar: View {
     var onPage = false
     /// The video's small pictures: while the bar is dragged, the one where the finger is rides above it.
     var storyboard: Storyboard? = nil
+    /// How far it has loaded, in seconds, drawn over the track.
+    var buffered: Double = 0
     let onSeek: (Double) -> Void
     @State private var dragging: Double?
 
@@ -960,6 +967,9 @@ struct SeekBar: View {
                         .offset(y: -(thick / 2 + 13))
                 }
                 Capsule().fill(ink.opacity(onPage ? 0.14 : 0.25)).frame(height: thick)
+                if duration > 0 && buffered > 0 {
+                    Capsule().fill(ink.opacity(onPage ? 0.24 : 0.45)).frame(width: width * min(max(buffered / duration, 0), 1), height: thick)
+                }
                 ForEach(Array(segments.enumerated()), id: \.offset) { _, part in
                     let start = duration > 0 ? min(max(Double(part.startMs) / 1000 / duration, 0), 1) : 0
                     let end = duration > 0 ? min(max(Double(part.endMs) / 1000 / duration, 0), 1) : 0
@@ -1015,13 +1025,17 @@ struct SeekBar: View {
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
+            // A tap seeks there at once; a drag holds the bar and seeks where it is let go.
             .gesture(
-                DragGesture(minimumDistance: 0)
+                DragGesture(minimumDistance: 4)
                     .onChanged { drag in dragging = min(max(drag.location.x / max(width, 1), 0), 1) }
                     .onEnded { drag in
                         if duration > 0 { onSeek(min(max(drag.location.x / max(width, 1), 0), 1) * duration) }
                         dragging = nil
                     }
+                    .exclusively(before: SpatialTapGesture().onEnded { tap in
+                        if duration > 0 { onSeek(min(max(tap.location.x / max(width, 1), 0), 1) * duration) }
+                    })
             )
             // While dragging, the picture of where the finger is rides above it, with its time: standing
             // on the bar's foot, lifted clear of the finger, and kept inside the bar's ends.

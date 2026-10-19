@@ -44,6 +44,8 @@ final class PlaybackModel: NSObject, ObservableObject {
     /// Seconds.
     @Published private(set) var position: Double = 0
     @Published private(set) var duration: Double = 0
+    /// How far it has loaded from where it plays, in seconds, for the seek bar.
+    @Published private(set) var buffered: Double = 0
     @Published private(set) var problem: String?
     @Published private(set) var ended = false
     @Published private(set) var speed: Float = 1
@@ -679,6 +681,8 @@ final class PlaybackModel: NSObject, ObservableObject {
         loading = resolving || status == .waitingToPlayAtSpecifiedRate
         let now = player.currentTime().seconds
         if now.isFinite { position = now }
+        let loaded = player.currentItem?.loadedTimeRanges.map(\.timeRangeValue).first { $0.start.seconds <= position + 0.5 && $0.end.seconds >= position }
+        buffered = loaded.map { max($0.end.seconds, position) } ?? position
         if let length = player.currentItem?.duration.seconds, length.isFinite, length > 0 {
             duration = length
         }

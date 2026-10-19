@@ -152,7 +152,7 @@ struct MusicPlayerPage<Pull: Gesture>: View {
                 }
             }
             Spacer().frame(height: 10)
-            SeekBar(position: position, duration: duration, playing: playing, style: SeekBarStyle.bold, onPage: true) { seconds in
+            SeekBar(position: position, duration: duration, playing: playing, style: SeekBarStyle.bold, onPage: true, buffered: mine ? playback.buffered : 0) { seconds in
                 playback.seek(to: seconds)
             }
             HStack(spacing: 0) {

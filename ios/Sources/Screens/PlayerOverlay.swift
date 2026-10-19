@@ -73,6 +73,8 @@ struct PlayerOverlay: View {
                     withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { sheet.collapse = now ? 0 : 1 }
                 }
                 .onChange(of: playback.ended) { _, ended in if ended { atEnd(video) } else { stopCountdown() } }
+                // Autoplay turned off while it counts down: the next video waits.
+                .onChange(of: prefs.current.autoplay) { _, on in if !on { stopCountdown() } }
                 .onChange(of: playback.position) { _, seconds in
                     tick(video, seconds)
                     practise(video, seconds)
@@ -124,7 +126,7 @@ struct PlayerOverlay: View {
         .ignoresSafeArea(edges: .top)
         .statusBarHidden(sheet.fullscreen)
         .overlay(alignment: .bottom) {
-            if let toast, !sheet.fullscreen {
+            if let toast {
                 Text(toast)
                     .font(TextStyle.label)
                     .foregroundStyle(colors.text)
@@ -185,7 +187,7 @@ struct PlayerOverlay: View {
             PlayerBox(
                 id: video.id, actions: actions, fullscreen: whole, segments: segments + loopSegment + momentSegments(video.id), seekSeconds: Int(prefs.current.seekSeconds),
                 caption: caption, chapters: sheet.chapters, replays: sheet.replays, mostReplayed: sheet.mostReplayed,
-                bare: small, fill: small, storyboard: storyboard
+                bare: small, fill: small, storyboard: storyboard, hideControls: countdown != nil
             )
             .overlay { if !small { upNextCard(compact: !whole) } }
             .overlay { if moving { floatControls } }

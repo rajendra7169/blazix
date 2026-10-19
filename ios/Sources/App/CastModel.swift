@@ -350,6 +350,7 @@ final class PagePlayer: ObservableObject {
     var loading: Bool { onTv.map { $0.link != CastLink.connected || $0.state.loading } ?? local.loading }
     var position: Double { onTv.map { Double($0.state.positionAt(nowMs: Self.nowMs())) / 1000 } ?? local.position }
     var duration: Double { onTv.map { Double($0.state.durationMs) / 1000 } ?? local.duration }
+    var buffered: Double { onTv.map { Double($0.state.bufferedMs) / 1000 } ?? local.buffered }
     var problem: String? {
         guard let tv = onTv else { return local.problem }
         return tv.problem

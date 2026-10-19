@@ -197,8 +197,6 @@ final class PlayerSheetModel: ObservableObject {
     func minimize() {
         fullscreen = false
         expanded = false
-        // Put away, the player leaves its comments too, as Back does on Android.
-        commentsOpen = false
     }
 
     func close() {
