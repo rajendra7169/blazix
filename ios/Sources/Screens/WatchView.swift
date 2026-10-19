@@ -618,7 +618,7 @@ struct PlayerBox: View {
                     Spacer()
                     CaptionText(text: caption, fullscreen: fullscreen)
                         // Clear of the full-screen buttons under the bar while they show.
-                        .padding(.bottom, controls ? (fullscreen && extras != nil ? 120 : 56) : 16)
+                        .padding(.bottom, (controls ? (fullscreen && extras != nil ? 120 : 56) : 16) + fullscreenRoom.bottom)
                         .padding(.horizontal, 24)
                 }
             }
@@ -663,6 +663,7 @@ struct PlayerBox: View {
                         withAnimation(.easeOut(duration: 0.2)) { showMore = false }
                         extras.onOpen(video)
                     }, onClose: { withAnimation(.easeOut(duration: 0.2)) { showMore = false } })
+                    .padding(fullscreenRoom)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 if showChapters {
@@ -670,6 +671,7 @@ struct PlayerBox: View {
                         playback.seek(to: seconds)
                         withAnimation(.easeOut(duration: 0.2)) { showChapters = false }
                     }, onClose: { withAnimation(.easeOut(duration: 0.2)) { showChapters = false } })
+                    .padding(fullscreenRoom)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
             }
@@ -752,6 +754,13 @@ struct PlayerBox: View {
 
     /// The controls over the picture: the full-screen ones with the video's own buttons in full screen,
     /// else the usual ones in the style the look and feel chose.
+    /// In full screen, the room the buttons and panels keep from the Dynamic Island and the home bar.
+    private var fullscreenRoom: EdgeInsets {
+        guard fullscreen && !bare else { return EdgeInsets() }
+        let insets = windowInsets()
+        return EdgeInsets(top: insets.top, leading: insets.left, bottom: insets.bottom, trailing: insets.right)
+    }
+
     @ViewBuilder private var controlsLayer: some View {
         let mine = playback.id == id
         if fullscreen, let extras {
@@ -779,6 +788,8 @@ struct PlayerBox: View {
                     controls = false
                 }
             )
+            // The buttons keep clear of the Dynamic Island and the home bar; the picture behind goes edge to edge.
+            .padding(fullscreenRoom)
         } else {
             PlayerControls(
                 position: mine ? playback.position : 0,

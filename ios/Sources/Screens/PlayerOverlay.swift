@@ -154,7 +154,9 @@ struct PlayerOverlay: View {
         GeometryReader { geometry in
             stage(video, geometry, actions, caption)
         }
-        .ignoresSafeArea(edges: .top)
+        // Full screen reaches every edge, beside the Dynamic Island and under the home bar too, as the
+        // service's app does, so the picture and its fill and zoom go edge to edge; the buttons keep clear.
+        .ignoresSafeArea(edges: sheet.fullscreen ? .all : .top)
         .statusBarHidden(sheet.fullscreen)
         .overlay(alignment: .bottom) {
             if let toast {
