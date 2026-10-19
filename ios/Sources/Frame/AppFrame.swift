@@ -58,6 +58,8 @@ struct AppFrame: View {
     @Environment(\.appearance) private var appearance
     @Environment(\.scenePhase) private var phase
     @State private var tab: AppTab = .home
+    /// When the account's library was last read, so moving between tabs reads it again only now and then.
+    @State private var accountSyncedAt: Date?
     @State private var stacks: [AppTab: [Route]] = [:]
     @State private var barHeight: CGFloat = 68
     @StateObject private var turner = ScreenTurner()
@@ -126,7 +128,21 @@ struct AppFrame: View {
         .onChange(of: sheet.expanded) { _, _ in turner.turnScreen() }
         .onChange(of: sheet.video?.id) { _, _ in turner.turnScreen() }
         .onAppear { SystemWatch.firstScreen() }
-        .onChange(of: tab) { _, now in Diagnostics.shared.info(area: "screen", text: "\(now.title) tab") }
+        .onChange(of: tab) { _, now in
+            Diagnostics.shared.info(area: "screen", text: "\(now.title) tab")
+            // Signed in, the account's library joins the phone's again on moving between tabs every few
+            // minutes, so what was watched on another device shows here too.
+            guard Services.engine.signedIn, Date().timeIntervalSince(accountSyncedAt ?? .distantPast) >= Self.accountSyncSeconds else { return }
+            accountSyncedAt = Date()
+            Task { _ = try? await Services.engine.syncAccount(library: library.store) }
+        }
+        // What plays is told to the account as it plays, as the service's own players do, so its history and
+        // where each video was left are the same on every device: never while history is paused, in
+        // incognito, with the sound off (as for previews in feeds) or on a TV, which tells it itself.
+        .onChange(of: watchingNow) { _, _ in
+            let allowed = Services.engine.signedIn && prefs.current.keepsHistory && !playback.muted && playback.castTo == nil
+            Services.engine.watching.update(id: playback.id, positionMs: Int64(playback.position * 1000), playing: playback.playing, allowed: allowed)
+        }
         .onChange(of: phase) { _, now in
             playback.leftApp(now == .background)
             turner.front(now == .active)
@@ -150,7 +166,10 @@ struct AppFrame: View {
         .sheet(isPresented: $cast.chooserOpen) { CastSheet() }
         .task {
             // Signed in, the account's library joins the phone's once each time the app opens.
-            if Services.engine.signedIn { _ = try? await Services.engine.syncAccount(library: library.store) }
+            if Services.engine.signedIn {
+                accountSyncedAt = Date()
+                _ = try? await Services.engine.syncAccount(library: library.store)
+            }
         }
         .task { await countWatchTime() }
         .confirmDialog(
@@ -183,6 +202,15 @@ struct AppFrame: View {
     }
 
     /// Videos open in the player over everything; everything else opens on top of the tab.
+    /// What plays, where it is to the second, whether it plays, and whether it may be told to the account:
+    /// each change is passed on.
+    private var watchingNow: String {
+        "\(playback.id ?? "")|\(Int(playback.position))|\(playback.playing)|\(playback.muted)|\(playback.castTo ?? "")|\(prefs.current.keepsHistory)"
+    }
+
+    /// How often, at most, the account's library is read again on moving between tabs.
+    private static let accountSyncSeconds: Double = 120
+
     private func open(_ route: Route, in tab: AppTab) {
         if case .watch(let video) = route {
             sheet.open(video)
