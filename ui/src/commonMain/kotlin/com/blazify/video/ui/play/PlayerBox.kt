@@ -940,17 +940,16 @@ private fun BoxScope.UpNext(card: UpNextCard, compact: Boolean) {
         verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp),
     ) {
         Text("Up next in ${card.secondsLeft}", style = Blazix.type.label.copy(color = WHITE.copy(alpha = 0.8f)))
-        if (!compact) {
-            Thumbnail(card.video.picture, Modifier.width(220.dp).aspectRatio(16f / 9f), corner = card.video.cornerLabel())
+        // The next video's picture with its title and channel, as the service's app shows it.
+        if (compact) {
+            Row(Modifier.widthIn(max = 420.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Thumbnail(card.video.picture, Modifier.width(128.dp).aspectRatio(16f / 9f), shape = BlazixShapes.small, corner = card.video.cornerLabel())
+                UpNextWords(card.video, Modifier.weight(1f, fill = false), TextAlign.Start)
+            }
+        } else {
+            Thumbnail(card.video.picture, Modifier.width(260.dp).aspectRatio(16f / 9f), corner = card.video.cornerLabel())
+            UpNextWords(card.video, Modifier.widthIn(max = 420.dp), TextAlign.Center)
         }
-        Text(
-            card.video.title,
-            style = Blazix.type.title.copy(color = WHITE),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(max = 420.dp),
-        )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 "Cancel",
@@ -963,6 +962,15 @@ private fun BoxScope.UpNext(card: UpNextCard, compact: Boolean) {
                 modifier = Modifier.clip(BlazixShapes.pill).background(Blazix.colors.accent).clickable(onClick = card.onPlay).padding(horizontal = 18.dp, vertical = 10.dp),
             )
         }
+    }
+}
+
+/** The next video's title, kept small, and its channel under it. */
+@Composable
+private fun UpNextWords(video: Item.Video, modifier: Modifier, align: TextAlign) {
+    Column(modifier, horizontalAlignment = if (align == TextAlign.Center) Alignment.CenterHorizontally else Alignment.Start, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(video.title, style = Blazix.type.label.copy(color = WHITE), maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = align)
+        video.channelName?.let { Text(it, style = Blazix.type.caption.copy(color = WHITE.copy(alpha = 0.7f)), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = align) }
     }
 }
 
