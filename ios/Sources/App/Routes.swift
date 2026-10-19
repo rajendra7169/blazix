@@ -115,14 +115,37 @@ enum SavedKind: String, CaseIterable, Hashable {
     case playlists = "Saved playlists"
 }
 
+/// Where every tab's open and search actions lead: one lasting object, so the actions handed down stay
+/// the same from one drawing of the app's frame to the next, and nothing that reads them, such as every
+/// card in a feed, is drawn again for it.
+final class TabRouter {
+    var open: (Route, AppTab?) -> Void = { _, _ in }
+    var search: (AppTab) -> Void = { _ in }
+}
+
 /// Opens a screen on top of the current tab.
 struct OpenAction {
-    var go: (Route) -> Void = { _ in }
+    private var go: ((Route) -> Void)?
+    private var router: TabRouter?
+    /// The tab it opens in; nil for whichever is showing.
+    private var tab: AppTab?
 
-    func callAsFunction(_ route: Route) { go(route) }
+    init(go: ((Route) -> Void)? = nil) {
+        self.go = go
+    }
+
+    /// Opens through the app's lasting router, in `tab`, or the tab showing when nil.
+    init(router: TabRouter, tab: AppTab?) {
+        self.router = router
+        self.tab = tab
+    }
+
+    func callAsFunction(_ route: Route) {
+        if let router { router.open(route, tab) } else { go?(route) }
+    }
 
     func callAsFunction(_ item: any Item) {
-        if let route = Route.of(item) { go(route) }
+        if let route = Route.of(item) { self(route) }
     }
 }
 
@@ -139,8 +162,22 @@ final class SearchAsk: ObservableObject {
 
 /// Goes to search: the Explore tab, or Explore opened as a screen when its tab is out of the bar.
 struct SearchAction {
-    var go: () -> Void = {}
-    func callAsFunction() { go() }
+    private var go: (() -> Void)?
+    private var router: TabRouter?
+    private var tab: AppTab = .home
+
+    init(go: (() -> Void)? = nil) {
+        self.go = go
+    }
+
+    init(router: TabRouter, tab: AppTab) {
+        self.router = router
+        self.tab = tab
+    }
+
+    func callAsFunction() {
+        if let router { router.search(tab) } else { go?() }
+    }
 }
 
 private struct SearchKey: EnvironmentKey {
@@ -155,6 +192,19 @@ private struct ShowingKey: EnvironmentKey {
     static let defaultValue = true
 }
 
+/// The app's lasting models, for code that acts on them but draws nothing from them: reading them from
+/// here doesn't draw a view again each time they change, as observing them does, many times a second
+/// while a video plays.
+struct AppModels {
+    var sheet: PlayerSheetModel?
+    var playback: PlaybackModel?
+    var page: PagePlayer?
+}
+
+private struct AppModelsKey: EnvironmentKey {
+    static let defaultValue = AppModels()
+}
+
 extension EnvironmentValues {
     var search: SearchAction {
         get { self[SearchKey.self] }
@@ -164,6 +214,12 @@ extension EnvironmentValues {
     var open: OpenAction {
         get { self[OpenKey.self] }
         set { self[OpenKey.self] = newValue }
+    }
+
+    /// The app's models, without observing them.
+    var models: AppModels {
+        get { self[AppModelsKey.self] }
+        set { self[AppModelsKey.self] = newValue }
     }
 
     /// False while the tab a screen is in is hidden behind another tab.
@@ -194,7 +250,12 @@ extension VideoData {
 /// Some lists give a bare count such as "22M": it reads as "22M views", as the others say.
 func viewsWords(_ text: String) -> String {
     let trimmed = text.trimmingCharacters(in: .whitespaces)
-    return trimmed.range(of: #"^[\d.,]+\s*[KMB]?$"#, options: .regularExpression) != nil ? "\(trimmed) views" : text
+    // Digits with dots or commas, then maybe K, M or B: read by hand, as this runs for every card made.
+    var count = Substring(trimmed)
+    if let last = count.last, last == "K" || last == "M" || last == "B" { count = count.dropLast() }
+    while let last = count.last, last.isWhitespace { count = count.dropLast() }
+    let bare = !count.isEmpty && count.unicodeScalars.allSatisfy { $0 == "." || $0 == "," || $0.properties.generalCategory == .decimalNumber }
+    return bare ? "\(trimmed) views" : text
 }
 
 /// 465 as "7:45", 3723 as "1:02:03".

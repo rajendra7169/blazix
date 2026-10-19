@@ -18,6 +18,8 @@ struct BlazixApp: App {
     init() {
         // Everything that goes wrong is noted from here on, for Settings, Report a problem.
         DeviceAbout.startNotes()
+        // A picture store large enough for a long feed, before anything is fetched.
+        Pictures.setUp()
         let local = PlaybackModel(engine: Services.engine)
         _playback = StateObject(wrappedValue: local)
         _page = StateObject(wrappedValue: PagePlayer(local: local))
@@ -34,6 +36,7 @@ struct BlazixApp: App {
                 .environmentObject(prefs)
                 .environmentObject(downloads)
                 .environmentObject(sheet)
+                .environment(\.models, AppModels(sheet: sheet, playback: playback, page: page))
                 .task {
                     playback.downloads = downloads.downloads
                     playback.preferences = prefs.store

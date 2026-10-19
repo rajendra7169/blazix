@@ -49,7 +49,9 @@ enum AppTab: CaseIterable, Hashable {
 /// The whole app inside its frame: each tab keeps its own stack of screens,
 /// and switching tabs fades the old one out while the new one rises in.
 struct AppFrame: View {
-    @EnvironmentObject private var playback: PagePlayer
+    /// The player, without observing it: it changes many times a second while a video plays, and the
+    /// whole app drawn again each time made every list stutter. What shows it observes it itself.
+    @Environment(\.models) private var models
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var sheet: PlayerSheetModel
     @EnvironmentObject private var prefs: PreferencesModel
@@ -58,8 +60,6 @@ struct AppFrame: View {
     @Environment(\.appearance) private var appearance
     @Environment(\.scenePhase) private var phase
     @State private var tab: AppTab = .home
-    /// When the account's library was last read, so moving between tabs reads it again only now and then.
-    @State private var accountSyncedAt: Date?
     @State private var stacks: [AppTab: [Route]] = [:]
     @State private var barHeight: CGFloat = 68
     @StateObject private var turner = ScreenTurner()
@@ -67,25 +67,23 @@ struct AppFrame: View {
     @ObservedObject private var cast = CastModel.shared
     @ObservedObject private var shortsAhead = ShortsAhead.shared
     @ObservedObject private var network = NetworkState.shared
+    @State private var router = TabRouter()
 
     var body: some View {
+        let _ = wire()
         ZStack {
             VStack(spacing: 0) {
                 ZStack {
                     ForEach(AppTab.allCases, id: \.self) { each in
                         let showing = each == tab
                         NavigationStack(path: path(each)) {
-                            TabRoot(tab: each) { tab = $0 }
+                            TabRoot(tab: each)
                                 .toolbar(.hidden, for: .navigationBar)
                                 // Every screen opened on top draws its own header, as on Android, in place of the system's bar.
                                 .navigationDestination(for: Route.self) { RouteView(route: $0).toolbar(.hidden, for: .navigationBar) }
                         }
-                        .environment(\.open, OpenAction { route in open(route, in: each) })
-                        // Search lives in Explore; with Explore out of the bar, it opens as a screen instead.
-                        .environment(\.search, SearchAction {
-                            SearchAsk.shared.ask()
-                            if AppTab.shown(hiding: appearance.hiddenTabs).contains(.explore) { tab = .explore } else { open(.explore, in: each) }
-                        })
+                        .environment(\.open, OpenAction(router: router, tab: each))
+                        .environment(\.search, SearchAction(router: router, tab: each))
                         .environment(\.tabShowing, showing)
                         .opacity(showing ? 1 : 0)
                         .offset(y: showing || appearance.motion != MotionLevel.full ? 0 : 12)
@@ -104,9 +102,11 @@ struct AppFrame: View {
                     })
             }
             PlayerOverlay(bottomInset: barHeight)
-                .environment(\.open, OpenAction { route in open(route, in: tab) })
+                .environment(\.open, OpenAction(router: router, tab: nil))
         }
         .background(colors.ground)
+        // What plays is told to the account as it plays, by a part that observes the player on its own.
+        .background(WatchingReporter())
         // The screen turns only on a video's page and in full screen, as on Android.
         .background {
             GeometryReader { box in
@@ -130,26 +130,18 @@ struct AppFrame: View {
         .onAppear { SystemWatch.firstScreen() }
         .onChange(of: tab) { _, now in
             Diagnostics.shared.info(area: "screen", text: "\(now.title) tab")
-            // Signed in, the account's library joins the phone's again on moving between tabs every few
-            // minutes, so what was watched on another device shows here too.
-            guard Services.engine.signedIn, Date().timeIntervalSince(accountSyncedAt ?? .distantPast) >= Self.accountSyncSeconds else { return }
-            accountSyncedAt = Date()
-            Task { _ = try? await Services.engine.syncAccount(library: library.store) }
-        }
-        // What plays is told to the account as it plays, as the service's own players do, so its history and
-        // where each video was left are the same on every device: never while history is paused, in
-        // incognito, with the sound off (as for previews in feeds) or on a TV, which tells it itself.
-        .onChange(of: watchingNow) { _, _ in
-            let allowed = Services.engine.signedIn && prefs.current.keepsHistory && !playback.muted && playback.castTo == nil
-            Services.engine.watching.update(id: playback.id, positionMs: Int64(playback.position * 1000), playing: playback.playing, allowed: allowed)
+            // Signed in, what was watched on another device shows here soon after, as on Android.
+            AccountSync.shared.look(library.store)
         }
         .onChange(of: phase) { _, now in
-            playback.leftApp(now == .background)
+            models.page?.leftApp(now == .background)
             turner.front(now == .active)
             // TVs and speakers are looked for only while the app is in front.
             if now == .active { cast.appActive(true) } else if now == .background { cast.appActive(false) }
             // Noted, so the app stopping in the background isn't taken for a crash.
             if now == .background { Diagnostics.shared.left() } else if now == .active { Diagnostics.shared.back() }
+            // Back in front, the account's history is looked at again.
+            if now == .active { AccountSync.shared.look(library.store) }
         }
         .task { cast.appActive(true) }
         // The next visit to Shorts is got ready while the person is elsewhere, a few seconds after the app
@@ -158,19 +150,15 @@ struct AppFrame: View {
             guard tab != .shorts, network.online, shortsAhead.queue == nil else { return }
             try? await Task.sleep(for: .seconds(ShortsAhead.delaySeconds))
             guard !Task.isCancelled else { return }
-            await shortsAhead.getReady(library: library.state, playback: playback.local)
+            guard let local = models.playback else { return }
+            await shortsAhead.getReady(library: library.state, playback: local)
         }
         // Tapped back from the system's floating window, the player opens, as on Android.
-        .task { playback.local.onRestore = { [sheet] in sheet.expand() } }
+        .task { models.playback?.onRestore = { [sheet] in sheet.expand() } }
         // The list of TVs and speakers, over the whole app, whichever cast button opened it.
         .sheet(isPresented: $cast.chooserOpen) { CastSheet() }
-        .task {
-            // Signed in, the account's library joins the phone's once each time the app opens.
-            if Services.engine.signedIn {
-                accountSyncedAt = Date()
-                _ = try? await Services.engine.syncAccount(library: library.store)
-            }
-        }
+        // Signed in, the account's whole library joins the phone's as the app opens.
+        .task { AccountSync.shared.look(library.store) }
         .task { await countWatchTime() }
         .confirmDialog(
             "Time for a break?",
@@ -178,7 +166,17 @@ struct AppFrame: View {
             message: "You've been watching for \(prefs.current.breakMinutes) minutes. The video is paused for now.",
             confirm: "Keep watching"
         ) {
-            playback.play()
+            models.page?.play()
+        }
+    }
+
+    /// Points the lasting router at this frame as it is now, so every tab's actions reach it.
+    private func wire() {
+        router.open = { route, at in open(route, in: at ?? tab) }
+        // Search lives in Explore; with Explore out of the bar, it opens as a screen instead.
+        router.search = { from in
+            SearchAsk.shared.ask()
+            if AppTab.shown(hiding: appearance.hiddenTabs).contains(.explore) { tab = .explore } else { open(.explore, in: from) }
         }
     }
 
@@ -189,7 +187,7 @@ struct AppFrame: View {
         var sinceBreak: Int64 = 0
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(30))
-            guard playback.playing, !playback.muted else { continue }
+            guard let playback = models.page, playback.playing, !playback.muted else { continue }
             library.store.addWatchTime(day: localDay(), seconds: 30)
             sinceBreak += 30
             let limit = Int64(prefs.current.breakMinutes)
@@ -202,15 +200,6 @@ struct AppFrame: View {
     }
 
     /// Videos open in the player over everything; everything else opens on top of the tab.
-    /// What plays, where it is to the second, whether it plays, and whether it may be told to the account:
-    /// each change is passed on.
-    private var watchingNow: String {
-        "\(playback.id ?? "")|\(Int(playback.position))|\(playback.playing)|\(playback.muted)|\(playback.castTo ?? "")|\(prefs.current.keepsHistory)"
-    }
-
-    /// How often, at most, the account's library is read again on moving between tabs.
-    private static let accountSyncSeconds: Double = 120
-
     private func open(_ route: Route, in tab: AppTab) {
         if case .watch(let video) = route {
             sheet.open(video)
@@ -225,20 +214,13 @@ struct AppFrame: View {
     }
 }
 
-/// Each tab's first screen.
+/// Each tab's first screen. It is given only its tab, so it isn't drawn again when the frame around it is.
 private struct TabRoot: View {
-    @Environment(\.appearance) private var appearance
-    @Environment(\.open) private var open
     let tab: AppTab
-    let select: (AppTab) -> Void
 
     var body: some View {
         switch tab {
-        // Search lives in Explore; with Explore out of the bar, it opens as a screen instead.
-        case .home: HomeView {
-            SearchAsk.shared.ask()
-            if AppTab.shown(hiding: appearance.hiddenTabs).contains(.explore) { select(.explore) } else { open(.explore) }
-        }
+        case .home: HomeView()
         case .shorts: ShortsView(startId: nil)
         case .explore: ExploreView()
         case .offline: OfflineView()
@@ -343,4 +325,30 @@ func watchedText(_ seconds: Int64) -> String {
     if minutes < 1 { return "under a minute" }
     if minutes < 60 { return "\(minutes) min" }
     return "\(minutes / 60) h \(minutes % 60) min"
+}
+
+/// Tells the account what plays as it plays, as the service's own players do, so its history and where
+/// each video was left are the same on every device: never while history is paused, in incognito, with
+/// the sound off (as for previews in feeds) or on a TV, which tells it itself. It observes the player on
+/// its own, so only this small part is drawn again as the video plays.
+private struct WatchingReporter: View {
+    /// Where the video is, ticking as it plays, for what this shows of the time.
+    @ObservedObject private var clock = PlaybackClock.shared
+    @EnvironmentObject private var playback: PagePlayer
+    @EnvironmentObject private var prefs: PreferencesModel
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .onChange(of: watchingNow) { _, _ in
+                let allowed = Services.engine.signedIn && prefs.current.keepsHistory && !playback.muted && playback.castTo == nil
+                Services.engine.watching.update(id: playback.id, positionMs: Int64(playback.position * 1000), playing: playback.playing, allowed: allowed)
+            }
+    }
+
+    /// What plays, where it is to the second, whether it plays, and whether it may be told to the account:
+    /// each change is passed on.
+    private var watchingNow: String {
+        "\(playback.id ?? "")|\(Int(playback.position))|\(playback.playing)|\(playback.muted)|\(playback.castTo ?? "")|\(prefs.current.keepsHistory)"
+    }
 }

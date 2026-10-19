@@ -63,6 +63,7 @@ final class PagedModel: ObservableObject {
         items = page.items
         next = page.next
         loading = false
+        PicturesAhead.fetch(page.items)
     }
 
     func loadMore() async {
@@ -90,8 +91,11 @@ final class PagedModel: ObservableObject {
             return
         }
         let known = Set(items.map { $0.key })
-        items += page.items.filter { !known.contains($0.key) }
+        let fresh = page.items.filter { !known.contains($0.key) }
+        items += fresh
         next = page.next
+        // The new page's pictures are fetched ahead, so they are there by the time its cards are reached.
+        PicturesAhead.fetch(fresh)
     }
 }
 
@@ -105,7 +109,7 @@ struct PagedFeed<Empty: View>: View {
     @ViewBuilder var empty: () -> Empty
 
     var body: some View {
-        FeedView(items: withShorts ? model.items : model.items.filter { !(($0 as? ItemVideo)?.isShort ?? false) })
+        FeedView(items: model.items, withShorts: withShorts)
         Group {
             if model.failed {
                 ProblemView { Task { await model.retry() } }

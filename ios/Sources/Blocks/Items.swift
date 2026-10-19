@@ -25,29 +25,62 @@ struct Thumbnail: View {
     var badge: String?
     var progress: Double?
     var radius: CGFloat = Corners.thumbnail
+    /// The video whose watched part shows under the picture, read from the library by the small part
+    /// that draws it, so a card isn't drawn again each time the library notes where a video is.
+    var watchedId: String? = nil
+    /// The longer side it is drawn at, in points, so a small picture is decoded small: a row's is a
+    /// seventh of the pixels of a full-width card's.
+    var points: CGFloat = 430
 
     var body: some View {
         // A still placeholder while the picture loads: a quickly scrolled feed has many at
         // once, and a moving sheen on each costs frames for little.
-        RemotePicture(url: url, points: 430, placeholder: colors.surface)
+        RemotePicture(url: url, points: points, placeholder: colors.surface)
         .overlay(alignment: .bottomTrailing) {
-            if let corner { PictureLabel(corner).padding(.trailing, 8).padding(.bottom, progress == nil ? 8 : 12) }
+            if watchedId == nil, let corner { PictureLabel(corner).padding(.trailing, 8).padding(.bottom, progress == nil ? 8 : 12) }
         }
         .overlay(alignment: .topLeading) {
             if let badge { PictureLabel(badge).padding(8) }
         }
         .overlay(alignment: .bottom) {
-            if let progress {
-                GeometryReader { geometry in
-                    ZStack(alignment: .leading) {
-                        Rectangle().fill(colors.scrim)
-                        Rectangle().fill(colors.accent).frame(width: geometry.size.width * min(max(progress, 0), 1))
-                    }
-                }
-                .frame(height: 4)
+            if let watchedId {
+                WatchedFoot(id: watchedId, corner: corner)
+            } else if let progress {
+                WatchedLine(part: progress)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+    }
+}
+
+/// The foot of a video's picture: how much of it was watched, from the library, and its length above that.
+private struct WatchedFoot: View {
+    @EnvironmentObject private var library: LibraryModel
+    let id: String
+    let corner: String?
+
+    var body: some View {
+        let part = library.part(id)
+        ZStack(alignment: .bottomTrailing) {
+            if let part { WatchedLine(part: part) }
+            if let corner { PictureLabel(corner).padding(.trailing, 8).padding(.bottom, part == nil ? 8 : 12) }
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+}
+
+/// How much of a video was watched, as a line across the foot of its picture.
+private struct WatchedLine: View {
+    @Environment(\.colors) private var colors
+    let part: Double
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(colors.scrim)
+            Rectangle().fill(colors.accent).scaleEffect(x: min(max(part, 0), 1), y: 1, anchor: .leading)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 4)
     }
 }
 
@@ -120,7 +153,7 @@ struct PictureLabel: View {
 /// feeds; the words keep the page's margin.
 struct VideoCard: View {
     @Environment(\.colors) private var colors
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(\.models) private var models
     @Environment(\.preview) private var preview
     @Environment(\.chapterPeek) private var chapterPeek
     let video: VideoData
@@ -131,10 +164,10 @@ struct VideoCard: View {
 
     var body: some View {
         // Home's chapters go under the card, with taps of their own.
-        if let peek = chapterPeek {
+        if chapterPeek {
             VStack(alignment: .leading, spacing: 10) {
                 card
-                peek(video)
+                ChapterPeek(video: video)
             }
         } else {
             card
@@ -145,7 +178,7 @@ struct VideoCard: View {
         Button { if !menuOpen { action() } } label: {
             VStack(alignment: .leading, spacing: 10) {
                 Thumbnail(url: video.picture, corner: preview == video.id ? nil : video.corner, badge: video.badge,
-                          progress: preview == video.id ? nil : library.part(video.id), radius: edgeToEdge ? 0 : Corners.card)
+                          radius: edgeToEdge ? 0 : Corners.card, watchedId: preview == video.id ? nil : video.id)
                     .overlay { if preview == video.id { PreviewLayer(id: video.id) } }
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .padding(.horizontal, edgeToEdge ? -Gutter : 0)
@@ -173,9 +206,18 @@ struct VideoCard: View {
             }
             .multilineTextAlignment(.leading)
         }
-        .buttonStyle(PressStyle(pressed: 0.98))
+        .buttonStyle(PressStyle(pressed: 0.98, onPress: { findStreams(video, models) }))
         .holdsMenu(for: video, open: $menuOpen)
     }
+}
+
+/// As a finger comes down on a video, its streams start being found, so by the time the finger lifts and
+/// the player opens, part of the wait is over. Only finding: nothing plays or downloads. Not for short
+/// videos, which open in Shorts, or for live ones.
+@MainActor
+func findStreams(_ video: VideoData, _ models: AppModels) {
+    let plain = video.item.map { !$0.isShort && !$0.isLive } ?? (video.corner != "LIVE")
+    if plain { models.playback?.prefetch(video.id) }
 }
 
 /// The three dots that open a video's menu, as a long press does. Inside a card's button, its own
@@ -204,7 +246,7 @@ struct MenuDots: View {
 /// A video in a list: picture on the left, words on the right.
 struct VideoRow: View {
     @Environment(\.colors) private var colors
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(\.models) private var models
     let video: VideoData
     var action: () -> Void = {}
     @State private var menuOpen = false
@@ -212,7 +254,7 @@ struct VideoRow: View {
     var body: some View {
         Button { if !menuOpen { action() } } label: {
             HStack(alignment: .top, spacing: 12) {
-                Thumbnail(url: video.picture, corner: video.corner, progress: library.part(video.id), radius: Corners.small)
+                Thumbnail(url: video.picture, corner: video.corner, radius: Corners.small, watchedId: video.id, points: 160)
                     .frame(width: 160, height: 90)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(video.title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text).lineLimit(2)
@@ -227,7 +269,7 @@ struct VideoRow: View {
             }
             .multilineTextAlignment(.leading)
         }
-        .buttonStyle(PressStyle(pressed: 0.98))
+        .buttonStyle(PressStyle(pressed: 0.98, onPress: { findStreams(video, models) }))
         .holdsMenu(for: video, open: $menuOpen)
     }
 }
@@ -237,7 +279,7 @@ struct VideoRow: View {
 /// video on the right, and its menu.
 struct CompactVideoRow: View {
     @Environment(\.colors) private var colors
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(\.models) private var models
     let video: VideoData
     var action: () -> Void = {}
     @State private var menuOpen = false
@@ -257,12 +299,12 @@ struct CompactVideoRow: View {
                     }
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Thumbnail(url: video.picture, corner: video.corner, progress: library.part(video.id), radius: Corners.small)
+                    Thumbnail(url: video.picture, corner: video.corner, radius: Corners.small, watchedId: video.id, points: 96)
                         .frame(width: 96, height: 54)
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(PressStyle(pressed: 0.98))
+            .buttonStyle(PressStyle(pressed: 0.98, onPress: { findStreams(video, models) }))
             IconButton(.dots, label: "More for this video", tint: colors.muted) { menuOpen = true }
         }
         .holdsMenu(for: video, open: $menuOpen)
@@ -272,7 +314,7 @@ struct CompactVideoRow: View {
 /// A video in a grid: picture on top, two lines of title under it.
 struct VideoTile: View {
     @Environment(\.colors) private var colors
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(\.models) private var models
     let video: VideoData
     var action: () -> Void = {}
     @State private var menuOpen = false
@@ -280,7 +322,8 @@ struct VideoTile: View {
     var body: some View {
         Button { if !menuOpen { action() } } label: {
             VStack(alignment: .leading, spacing: 6) {
-                Thumbnail(url: video.picture, corner: video.corner, progress: library.part(video.id), radius: Corners.small)
+                // Half the screen's width, two to a row.
+                Thumbnail(url: video.picture, corner: video.corner, radius: Corners.small, watchedId: video.id, points: 220)
                     .aspectRatio(16 / 9, contentMode: .fit)
                 Text(video.title).font(Typeface.sans(13, weight: 600)).foregroundStyle(colors.text).lineLimit(2)
                 Text(video.meta).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
@@ -288,7 +331,7 @@ struct VideoTile: View {
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(PressStyle(pressed: 0.97))
+        .buttonStyle(PressStyle(pressed: 0.97, onPress: { findStreams(video, models) }))
         .holdsMenu(for: video, open: $menuOpen)
     }
 }

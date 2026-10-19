@@ -231,6 +231,8 @@ struct SavedListView: View {
         }
         .background(colors.ground)
         .sheet(isPresented: $grouping) { ChannelGroupsSheet() }
+        // History opened looks at the account's history again, so another device's videos show here.
+        .onAppear { if kind == .history { AccountSync.shared.look(library.store) } }
     }
 
     private func remove(_ id: String) {

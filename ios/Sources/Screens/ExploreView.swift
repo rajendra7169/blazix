@@ -6,7 +6,8 @@ import SwiftUI
 /// which the chips narrow to one kind.
 struct ExploreView: View {
     @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var sheet: PlayerSheetModel
+    /// The player's sheet without observing it, for links typed in: Explore isn't drawn again as the player changes.
+    @Environment(\.models) private var models
     @EnvironmentObject private var prefs: PreferencesModel
     @Environment(\.open) private var open
     @Environment(\.colors) private var colors
@@ -127,7 +128,7 @@ struct ExploreView: View {
         let trimmed = words.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return }
         // A pasted link opens what it links to, instead of searching for its letters.
-        if trimmed.hasPrefix("http"), open.link(trimmed, sheet: sheet) {
+        if trimmed.hasPrefix("http"), let sheet = models.sheet, open.link(trimmed, sheet: sheet) {
             text = ""
             typing = false
             return
@@ -153,7 +154,6 @@ private struct ResultsView: View {
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
     @EnvironmentObject private var prefs: PreferencesModel
-    @EnvironmentObject private var sheet: PlayerSheetModel
     @Binding var options: SearchOptions
     @StateObject private var results: PagedModel
     @State private var narrowing = false
@@ -202,12 +202,7 @@ private struct ResultsView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         // Results with chapters show them under their card, as Home does and the service's app does in search.
-        .environment(\.chapterPeek, { [sheet, open] video in
-            AnyView(ChapterPeek(video: video) { chapter in
-                sheet.startAt = Double(chapter.startMs / 1000)
-                open(.watch(video))
-            })
-        })
+        .environment(\.chapterPeek, true)
         .sheet(isPresented: $narrowing) { FiltersSheet(options: options) { options = $0 } }
     }
 }

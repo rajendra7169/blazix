@@ -105,7 +105,7 @@ struct TopicView: View {
                     case .loading: FeedSkeleton()
                     case .failed: ProblemView { Task { await load() } }
                     // Short videos only when the settings mix them into feeds, as on Home.
-                    case .ready(let list): ShelvesView(shelves: list.map { prefs.current.shortsInFeeds ? $0 : $0.withoutShorts() }.filter { !$0.items.isEmpty })
+                    case .ready(let list): ShelvesView(shelves: list)
                     }
                 }
                 .padding(.horizontal, 20)
