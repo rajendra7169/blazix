@@ -122,11 +122,16 @@ class Navigator(start: Tab = Tab.Home) {
 
     val canGoBack: Boolean get() = player.fullscreen || (player.video != null && player.expanded) || stacks.getValue(tab).size > 1 || tab != Tab.Home
 
+    /** Counts the times the Shorts tab was opened from another tab, so each visit starts somewhere new. */
+    var shortsVisits by mutableStateOf(0)
+        private set
+
     /** Opens [tab]. Opening the tab that is already showing returns it to its root. */
     fun select(tab: Tab) {
         if (tab == this.tab) {
             stacks = stacks + (tab to stacks.getValue(tab).take(1))
         }
+        if (tab == Tab.Shorts && this.tab != Tab.Shorts) shortsVisits++
         this.tab = tab
     }
 

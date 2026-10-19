@@ -20,7 +20,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -49,6 +48,7 @@ import com.blazify.video.core.VideoId
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.ShortsPage
 import com.blazify.video.core.browse.VideoPage
+import com.blazify.video.core.library.LibraryState
 import com.blazify.video.core.library.SavedVideo
 import com.blazify.video.core.video.Image
 import com.blazify.video.ui.blocks.PrimaryButton
@@ -69,11 +69,17 @@ import com.blazify.video.ui.play.PlayerState
 import com.blazify.video.ui.play.RoundButton
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** The short videos to swipe through: a starting point, then more as the person nears the end. */
 @Stable
-class ShortsQueue internal constructor(private val engine: Engine, private val startId: String?, private val interests: List<String>) {
+class ShortsQueue internal constructor(
+    private val engine: Engine,
+    private val startId: String?,
+    private val interests: List<String>,
+    private val library: LibraryState = LibraryState(),
+) {
     var ids: List<String> by mutableStateOf(emptyList())
         private set
     var failed by mutableStateOf(false)
@@ -86,7 +92,7 @@ class ShortsQueue internal constructor(private val engine: Engine, private val s
         busy = true
         failed = false
         try {
-            val seed = startId ?: interests.firstNotNullOfOrNull { offScreen { engine.shorts.seeds(it) }.firstOrNull() }
+            val seed = startId ?: freshSeed()
             if (seed == null) {
                 failed = true
                 return
@@ -100,6 +106,29 @@ class ShortsQueue internal constructor(private val engine: Engine, private val s
         } finally {
             busy = false
         }
+    }
+
+    /**
+     * A short video to start at, picked for the person and different each visit, as in the
+     * service's own app: from their own feed when signed in, else the newest shorts of the
+     * channels they follow, else shorts about what they watch. Shorts already seen are skipped.
+     */
+    private suspend fun freshSeed(): String? {
+        val seen = library.history.filter { it.isShort }.mapTo(HashSet()) { it.id }
+        fun pick(ids: List<String>): String? = ids.filter { it !in seen }.ifEmpty { ids }.shuffled().firstOrNull()
+        if (engine.signedIn) {
+            val own = offScreen { engine.home.recommended() }?.items.orEmpty().filterIsInstance<Item.Video>().filter { it.isShort }
+            pick(own.map { it.id.value })?.let { return it }
+        }
+        val followed = library.subscriptions.shuffled().take(FOLLOWED_FOR_SEEDS)
+        if (followed.isNotEmpty()) {
+            val theirs = offScreen { engine.subscriptionFeed.latest(followed, shorts = true) }.filter { it.isShort }
+            pick(theirs.map { it.id.value })?.let { return it }
+        }
+        for (interest in interests.shuffled()) {
+            pick(offScreen { engine.shorts.seeds(interest) })?.let { return it }
+        }
+        return null
     }
 
     internal suspend fun more() {
@@ -135,11 +164,15 @@ class ShortsQueue internal constructor(private val engine: Engine, private val s
 fun ShortsScreen(startId: String?, navigator: Navigator) {
     val services = services
     val playback = services.playback
-    // Start from what the person watched last, else from short videos anyone might like.
+    // Start from what the person watches, likes and follows, else from short videos anyone might like.
     val interests = remember {
-        services.library.current.history.mapNotNull { it.channelName }.distinct().take(2) + DEFAULT_INTERESTS
+        val library = services.library.current
+        (library.history.mapNotNull { it.channelName } + library.liked.mapNotNull { it.channelName } + library.subscriptions.map { it.name })
+            .distinct().shuffled().take(INTEREST_COUNT) + DEFAULT_INTERESTS
     }
-    val queue = rememberKept("queue", startId) { ShortsQueue(services.engine, startId, interests) }
+    // Opened from the tab, each visit starts somewhere new; opened from a short in a feed, that short.
+    val visit = if (startId == null) navigator.shortsVisits else 0
+    val queue = rememberKept("queue", startId, visit) { ShortsQueue(services.engine, startId, interests, services.library.current) }
     LaunchedEffect(queue) { queue.start() }
     val pager = rememberPagerState { queue.ids.size }
     // The short video swiped to plays as the finger lifts, while it slides in, not once it has come to rest.
@@ -383,6 +416,10 @@ private val WHITE = Color(0xFFF7F4EF)
 
 /** Searches that find short videos most people enjoy, for someone who hasn't watched anything yet. */
 private val DEFAULT_INTERESTS = listOf("shorts", "funny shorts", "satisfying")
+
+/** How many of the person's channels are asked for shorts, and how many interests are kept, per visit. */
+private const val FOLLOWED_FOR_SEEDS = 6
+private const val INTEREST_COUNT = 6
 
 private const val LOAD_MORE_WITHIN = 4
 
