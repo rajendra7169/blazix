@@ -539,6 +539,7 @@ struct PlayerBox: View {
     @EnvironmentObject private var playback: PagePlayer
     @EnvironmentObject private var prefs: PreferencesModel
     @Environment(\.colors) private var colors
+    @Environment(\.appearance) private var appearance
     let id: String
     var actions = PlayerActions()
     var fullscreen = false
@@ -613,7 +614,7 @@ struct PlayerBox: View {
                     .clipped()
             }
             if bare {
-                if !mine || playback.loading { ProgressView().tint(colors.accent) }
+                if !mine || playback.loading { Spinner(size: 24, line: 2) }
             } else {
             if let caption {
                 VStack {
@@ -630,8 +631,9 @@ struct PlayerBox: View {
                     PrimaryButton(label: "Try again") { playback.retry() }
                 }
                 .padding(24)
-            } else if !mine || playback.loading {
-                ProgressView().tint(colors.accent).scaleEffect(1.4)
+            } else if (!mine || playback.loading) && !waitShownInPlay {
+                // With the controls up the play button's own circle shows the wait, so it isn't drawn twice.
+                Spinner(size: 40, line: 3)
             }
             if hurried != nil {
                 Text("\(speedText(prefs.current.holdSpeed))  ▸▸")
@@ -757,6 +759,12 @@ struct PlayerBox: View {
     /// The controls over the picture: the full-screen ones with the video's own buttons in full screen,
     /// else the usual ones in the style the look and feel chose.
     /// In full screen, the room the buttons and panels keep from the Dynamic Island and the home bar.
+    /// Whether the controls showing have the play button, whose circle then holds the spinner.
+    private var waitShownInPlay: Bool {
+        guard controls && !hideControls && !showMore && !showChapters else { return false }
+        return appearance.player != PlayerStyle.cinema || (fullscreen && extras != nil)
+    }
+
     private var fullscreenRoom: EdgeInsets {
         guard fullscreen && !bare else { return EdgeInsets() }
         let insets = windowInsets()
@@ -1056,11 +1064,11 @@ struct PlayerControls: View {
             if layout == PlayerStyle.classic {
                 HStack(spacing: 28) {
                     if let previous = actions.onPrevious { RoundButton(.previous, label: "Previous", action: previous) }
-                    if !loading { RoundButton(playing ? .pause : .play, label: playing ? "Pause" : "Play", size: 64, action: onToggle) }
+                    PlayOrWait(loading: loading, playing: playing, size: 64, action: onToggle)
                     if let next = actions.onNext { RoundButton(.next, label: "Next video", action: next) }
                 }
-            } else if layout == PlayerStyle.minimal, !loading {
-                RoundButton(playing ? .pause : .play, label: playing ? "Pause" : "Play", size: 56, action: onToggle)
+            } else if layout == PlayerStyle.minimal {
+                PlayOrWait(loading: loading, playing: playing, size: 56, action: onToggle)
             }
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
@@ -1077,7 +1085,11 @@ struct PlayerControls: View {
                     // The bar first, then one row of controls under it, as on a big screen.
                     bar
                     HStack(spacing: 0) {
-                        if !loading { glyph(playing ? .pause : .play, playing ? "Pause" : "Play", onToggle) }
+                        if loading {
+                            Spinner(size: 20, line: 2).frame(width: 44, height: 44)
+                        } else {
+                            glyph(playing ? .pause : .play, playing ? "Pause" : "Play", onToggle)
+                        }
                         if let previous = actions.onPrevious { glyph(.previous, "Previous", previous) }
                         if let next = actions.onNext { glyph(.next, "Next video", next) }
                         time.padding(.leading, 6)
