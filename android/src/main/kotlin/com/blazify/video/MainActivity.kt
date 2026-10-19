@@ -161,6 +161,7 @@ class MainActivity : ComponentActivity() {
                             },
                             refreshPicks = { lifecycleScope.launch { OfflinePicksWork.refresh(this@MainActivity) } },
                             meteredNetwork = { (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered },
+                            connected = app.connected,
                         )
                     }
                     // In the system's floating window only the video shows: the same one, so it never goes black.

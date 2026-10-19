@@ -360,6 +360,7 @@ fun OfflineScreen(navigator: Navigator) {
     val list = rememberKept("list") { LazyListState() }
     var removing by remember { mutableStateOf<DownloadItem?>(null) }
     val prefs = rememberPreferences()
+    val layout = Blazix.appearance.cards
     // The person's own downloads, and apart from them the ones Offline picks made.
     val ready = items.filter { it.isDone && !it.picked }
     val picked = items.filter { it.isDone && it.picked }
@@ -424,12 +425,8 @@ fun OfflineScreen(navigator: Navigator) {
                 items(picking, key = { "picking:" + it.id }) { item ->
                     DownloadRow(item, live[item.id] ?: item.bytesDone, onPause = { downloads?.pause(item.id) }, onResume = { downloads?.resume(item.id) }, onRemove = { downloads?.remove(item.id) })
                 }
-                items(picked, key = { "picked:" + it.id }) { item ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        item.toItem()?.let { video -> VideoRow(video, { navigator.open(video) }, Modifier.weight(1f)) }
-                        IconButton(BlazixIcons.Close, "Let this pick go", { downloads?.remove(item.id) }, tint = Blazix.colors.muted)
-                    }
-                }
+                // Shown the way Home shows its feed; a long press opens the menu, Download there takes one away.
+                feed(picked.mapNotNull { it.toItem() }, layout, navigator::open, keyPrefix = "picked:")
                 if (picking.isEmpty() && picked.isEmpty()) {
                     item("picks-empty") { Text("Picks download the next time the phone is on Wi-Fi.", style = Blazix.type.caption) }
                 }
@@ -446,19 +443,8 @@ fun OfflineScreen(navigator: Navigator) {
                 )
             }
         } else {
-            items(ready, key = { "ready:" + it.id }) { item ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    item.toItem()?.let { video ->
-                        VideoRow(video, { navigator.open(video) }, Modifier.weight(1f))
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(sizeText(item.bytesDone), style = Blazix.type.caption)
-                        item.height.takeIf { it > 0 && !item.audioOnly }?.let { Text("${it}p", style = Blazix.type.caption.copy(color = Blazix.colors.accent)) }
-                        if (item.audioOnly) Text("Sound", style = Blazix.type.caption.copy(color = Blazix.colors.accent))
-                        IconButton(BlazixIcons.Close, "Remove download", { removing = item }, tint = Blazix.colors.muted)
-                    }
-                }
-            }
+            // The same cards as Home's feed, so what is saved feels like the rest of the app.
+            feed(ready.mapNotNull { it.toItem() }, layout, navigator::open, keyPrefix = "ready:")
         }
     }
     removing?.let { item ->

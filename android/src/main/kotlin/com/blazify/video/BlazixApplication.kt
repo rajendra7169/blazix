@@ -13,6 +13,8 @@ import com.blazify.video.core.settings.PreferencesStore
 import com.blazify.video.core.video.PlaybackWish
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -27,6 +29,26 @@ class BlazixApplication : Application() {
     val library by lazy { LibraryStore() }
     val preferences by lazy { PreferencesStore() }
     val playback by lazy { ExoPlayback(this, engine, preferences) }
+
+    /** Whether the phone can reach the internet now, followed as networks come and go. */
+    val connected: StateFlow<Boolean> by lazy {
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        fun online(): Boolean = connectivity?.getNetworkCapabilities(connectivity.activeNetwork)?.let {
+            it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        } == true
+        val state = MutableStateFlow(online())
+        connectivity?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                state.value = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            }
+
+            override fun onLost(network: Network) {
+                state.value = online()
+            }
+        })
+        state
+    }
 
     /** What videos fetched over mobile data this month, for the data budget. */
     val dataUsage by lazy { DataUsageStore { java.time.YearMonth.now().toString() } }

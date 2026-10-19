@@ -2,18 +2,21 @@ package com.blazify.video.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -47,11 +50,14 @@ import com.blazify.video.ui.blocks.rememberLoad
 import com.blazify.video.ui.blocks.rememberPaged
 import com.blazify.video.ui.blocks.riseIn
 import com.blazify.video.ui.blocks.shelfPreviewSize
+import com.blazify.video.ui.blocks.videosText
 import com.blazify.video.ui.blocks.withoutShorts
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Screen
 import com.blazify.video.ui.frame.Tab
 import com.blazify.video.ui.frame.rememberAccount
+import com.blazify.video.ui.frame.rememberConnected
+import com.blazify.video.ui.frame.rememberDownloads
 import com.blazify.video.ui.frame.rememberKept
 import com.blazify.video.ui.frame.rememberLibrary
 import com.blazify.video.ui.frame.rememberPreferences
@@ -132,6 +138,9 @@ fun HomeScreen(navigator: Navigator) {
         modifier = Modifier.fillMaxSize(),
     ) {
     val hiddenTabs = Blazix.appearance.hiddenTabs
+    val online = rememberConnected()
+    // What is downloaded, newest first, for Home with no connection.
+    val saved = rememberDownloads().filter { it.isDone }.mapNotNull { it.toItem() }
     LazyColumn(
         Modifier.fillMaxSize(),
         state = list,
@@ -156,6 +165,31 @@ fun HomeScreen(navigator: Navigator) {
                 })
                 AvatarButton { navigator.open(Screen.Account) }
             }
+        }
+        // With no connection, Home says so and shows what is on the device, the way it shows a feed.
+        if (!online) {
+            item("offline") {
+                Row(
+                    Modifier.fillMaxWidth().clip(BlazixShapes.card).background(Blazix.colors.surface).padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(BlazixIcons.Offline, null, tint = Blazix.colors.accent, modifier = Modifier.size(22.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("You're offline", style = Blazix.type.title)
+                        Text(
+                            if (saved.isEmpty()) "Nothing is downloaded yet. Turn on Offline picks, or download videos, to have something ready next time."
+                            else "${videosText(saved.size)} ready on this device",
+                            style = Blazix.type.caption,
+                        )
+                    }
+                }
+            }
+            if (saved.isNotEmpty()) {
+                item("offline-title") { ShelfHeader("On this device", "Ready to watch", Modifier.padding(top = 4.dp)) }
+                feed(saved, layout, navigator::open, keyPrefix = "offline:")
+            }
+            return@LazyColumn
         }
         item("chips") {
             LazyRow(Modifier.riseIn(1), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -121,17 +121,17 @@ fun CompactVideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier =
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(40.dp)) {
-            Initial(video.channelName ?: video.title, Modifier.size(40.dp))
-            AsyncImage(video.channelPicture, null, Modifier.size(40.dp).clip(CircleShape))
+        Box(Modifier.size(32.dp)) {
+            Initial(video.channelName ?: video.title, Modifier.size(32.dp))
+            AsyncImage(video.channelPicture, null, Modifier.size(32.dp).clip(CircleShape))
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(video.title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(video.title, style = Blazix.type.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(video.metaLine(), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Thumbnail(
             video.picture,
-            Modifier.width(112.dp).aspectRatio(16f / 9f),
+            Modifier.width(96.dp).aspectRatio(16f / 9f),
             shape = BlazixShapes.small,
             corner = video.cornerLabel(),
             progress = watchedPart(video.id.value),

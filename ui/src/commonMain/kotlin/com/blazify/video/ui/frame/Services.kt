@@ -20,6 +20,8 @@ import com.blazify.video.core.settings.DataUsageStore
 import com.blazify.video.core.settings.Preferences
 import com.blazify.video.core.settings.PreferencesStore
 import com.blazify.video.ui.play.Playback
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /** What every screen needs from the platform: the engine, the stores and the player. */
 @Stable
@@ -49,6 +51,8 @@ class Services(
     val allowPopup: () -> Unit = {},
     /** True on a network that may cost money, such as mobile data. */
     val meteredNetwork: () -> Boolean = { false },
+    /** Whether the device can reach the internet now, as it changes; always true where the platform doesn't say. */
+    val connected: StateFlow<Boolean> = MutableStateFlow(true),
     /** Starts or stops Offline picks keeping themselves fresh, starting with a refresh now; null where the platform can't. */
     val offlinePicks: ((on: Boolean) -> Unit)? = null,
     /** Lets go of watched picks and picks new ones now. */
@@ -104,6 +108,13 @@ fun rememberAccount(): Account? {
 fun rememberPreferences(): Preferences {
     val preferences by services.preferences.preferences.collectAsState()
     return preferences
+}
+
+/** Whether the device is online now, redrawn as that changes. */
+@Composable
+fun rememberConnected(): Boolean {
+    val connected by services.connected.collectAsState()
+    return connected
 }
 
 /** The downloads, redrawing whatever reads them when they change. */
