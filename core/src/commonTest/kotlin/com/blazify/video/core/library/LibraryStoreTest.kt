@@ -121,6 +121,30 @@ class LibraryStoreTest {
     }
 
     @Test
+    fun aVideoWatchedOnAnotherDeviceComesFirstWithWhereItWasLeft() {
+        val store = store()
+        store.watched(first)
+        store.progress(first.id, 60, 600)
+        // The account lists what the other device watched first, newest first, with how far it got.
+        val elsewhere = SavedVideo("Ee5_fF-6gG7", "Watched elsewhere", lengthSeconds = 1000)
+        store.mergeAccount(
+            AccountLibrary(
+                subscriptions = emptyList(),
+                liked = emptyList(),
+                watchLater = emptyList(),
+                history = listOfNotNull(elsewhere.toItem(), first.toItem()),
+                playlists = emptyList(),
+                watchedPercent = mapOf(elsewhere.id to 40, first.id to 50),
+            ),
+        )
+        val library = store.current
+        assertEquals(listOf(elsewhere.id, first.id), library.history.map { it.id })
+        assertEquals(400, library.positionOf(elsewhere.id), "it continues where the other device left it")
+        assertEquals(300, library.positionOf(first.id), "the other device got further into this one")
+        assertTrue(library.history.first().isUnfinished, "so it shows in Continue watching")
+    }
+
+    @Test
     fun hiddenVideosAndChannelsStayOutOfFeeds() {
         val store = store()
         store.notInterested(first.id)

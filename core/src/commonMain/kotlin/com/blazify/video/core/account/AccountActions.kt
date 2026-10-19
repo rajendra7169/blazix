@@ -5,9 +5,17 @@ import com.blazify.video.core.browse.Page
 import com.blazify.video.core.browse.Playlists
 import com.blazify.video.core.browse.collectItems
 import com.blazify.video.core.net.Diagnostics
+import com.blazify.video.core.net.find
+import com.blazify.video.core.net.obj
+import com.blazify.video.core.net.str
 import com.blazify.video.core.service.WebApi
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
@@ -19,6 +27,8 @@ data class AccountLibrary(
     val watchLater: List<Item.Video>,
     val history: List<Item.Video>,
     val playlists: List<Item.Playlist>,
+    /** How far into each video of the history the person got, in percent, by video id, where the service says. */
+    val watchedPercent: Map<String, Int> = emptyMap(),
 )
 
 /**
@@ -62,7 +72,8 @@ class AccountActions internal constructor(private val api: WebApi, private val p
     /** Everything the person keeps on the service, or null when the service didn't answer at all. */
     suspend fun library(): AccountLibrary? {
         val subscriptions = browse("FEchannels")
-        val history = browse("FEhistory")
+        val historyAnswer = api.call("browse") { put("browseId", "FEhistory") }
+        val history = historyAnswer?.let(::collectItems)
         val lists = browse("FEplaylist_aggregation") ?: browse("FElibrary")
         if (subscriptions == null && history == null && lists == null) return null
         return AccountLibrary(
@@ -71,6 +82,7 @@ class AccountActions internal constructor(private val api: WebApi, private val p
             watchLater = playlists.get("WL")?.items?.items.orEmpty().filterIsInstance<Item.Video>(),
             history = history?.items.orEmpty().filterIsInstance<Item.Video>(),
             playlists = lists?.items.orEmpty().filterIsInstance<Item.Playlist>().filter { it.id != "LL" && it.id != "WL" },
+            watchedPercent = historyAnswer?.let(::readWatchedPercent).orEmpty(),
         )
     }
 
@@ -91,3 +103,31 @@ class AccountActions internal constructor(private val api: WebApi, private val p
         return done
     }
 }
+
+/**
+ * How far into each video of a history page the person got, by video id: the red bar the service
+ * draws under a picture, in either of the shapes it uses.
+ */
+internal fun readWatchedPercent(answer: JsonElement): Map<String, Int> {
+    val found = LinkedHashMap<String, Int>()
+    fun walk(node: JsonElement?) {
+        when (node) {
+            is JsonObject -> {
+                val item = WATCHED_SHAPES.firstNotNullOfOrNull { node.obj(it) }
+                if (item != null) {
+                    val id = item.str("videoId") ?: item.str("contentId")
+                    val percent = ((item.find("percentDurationWatched") ?: item.find("startPercent")) as? JsonPrimitive)?.doubleOrNull?.toInt()
+                    if (id != null && percent != null && percent > 0 && id !in found) found[id] = percent.coerceAtMost(100)
+                    return
+                }
+                node.values.forEach(::walk)
+            }
+            is JsonArray -> node.forEach(::walk)
+            else -> Unit
+        }
+    }
+    walk(answer)
+    return found
+}
+
+private val WATCHED_SHAPES = listOf("videoRenderer", "lockupViewModel", "compactVideoRenderer", "gridVideoRenderer", "reelItemRenderer", "shortsLockupViewModel")

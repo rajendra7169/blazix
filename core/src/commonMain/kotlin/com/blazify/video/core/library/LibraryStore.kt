@@ -221,17 +221,38 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
             val seen = theirs.map(key).toSet()
             return theirs + mine.filter { key(it) !in seen }
         }
-        val positions = library.history.associate { it.id to it.positionSeconds }
         library.copy(
             subscriptions = joined(account.subscriptions.map(SavedChannel::from), library.subscriptions) { it.id },
             liked = joined(account.liked.map(SavedVideo::from), library.liked) { it.id },
             watchLater = joined(account.watchLater.map(SavedVideo::from), library.watchLater) { it.id },
-            history = joined(
-                library.history,
-                account.history.map { SavedVideo.from(it).copy(positionSeconds = positions[it.id.value] ?: 0) },
-            ) { it.id }.take(HISTORY_SIZE),
+            history = joinedHistory(library.history, account),
             playlists = joined(account.playlists.map(SavedPlaylist::from), library.playlists) { it.id },
         )
+    }
+
+    /**
+     * The history here joined with the account's, which is newest first but says nothing of when: a
+     * video watched on another device takes its place just after the newest one around it that this
+     * device knows, or at the top when it is newer than all of them, and brings where it was left off
+     * there when that is further than here.
+     */
+    private fun joinedHistory(mine: List<SavedVideo>, account: AccountLibrary): List<SavedVideo> {
+        val known = mine.associateBy { it.id }.toMutableMap()
+        // Above everything here, with room for every video the account adds on top.
+        var after = maxOf(now(), (mine.maxOfOrNull { it.at } ?: 0) + account.history.size + 1)
+        account.history.forEach { video ->
+            val id = video.id.value
+            val here = known[id]
+            val there = account.watchedPercent[id]?.let { percent -> video.lengthSeconds?.let { it * percent / 100 } }
+            if (here == null) {
+                after -= 1
+                known[id] = SavedVideo.from(video).copy(positionSeconds = there ?: 0, at = after)
+            } else {
+                after = minOf(after, here.at)
+                if (there != null && there > here.positionSeconds) known[id] = here.copy(positionSeconds = there, lengthSeconds = here.lengthSeconds ?: video.lengthSeconds)
+            }
+        }
+        return known.values.sortedByDescending { it.at }.take(HISTORY_SIZE)
     }
 
     /** Follows every channel in [channels] not followed yet, newest first. How many were new. */
