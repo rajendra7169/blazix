@@ -41,6 +41,8 @@ final class PlayerSheetModel: ObservableObject {
     @Published var captions = false
     /// Whether the comments fill the page under the video.
     @Published var commentsOpen = false
+    /// Whether the person disliked the video playing, shared by its page and the full-screen buttons.
+    @Published var disliked = false
     /// Whether the queue shows every video on the video's page, or folds away to what plays next.
     @Published var queueOpen = false
     /// The language captions are shown in, chosen in the player; nil takes the setting, else the phone's own.
@@ -70,6 +72,7 @@ final class PlayerSheetModel: ObservableObject {
     func open(_ video: VideoData) {
         if video.id != self.video?.id {
             Diagnostics.shared.info(area: "screen", text: "opened \(video.isSong ? "song" : "video") \(video.id)")
+            disliked = false
             if let playing = self.video {
                 before = Array((before.filter { $0.id != playing.id } + [playing]).suffix(50))
             }

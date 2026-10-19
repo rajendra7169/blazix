@@ -20,7 +20,6 @@ struct WatchPage: View {
 
     @State private var page: Loadable<VideoPage> = .loading
     @State private var votes: Votes?
-    @State private var disliked = false
     @State private var describing = false
     @State private var saving = false
     @State private var downloading = false
@@ -249,7 +248,7 @@ struct WatchPage: View {
             HStack(spacing: 8) {
                 RatingPill(
                     liked: library.state.isLiked(id: video.id),
-                    disliked: disliked,
+                    disliked: sheet.disliked,
                     likes: votes.map { CommunityKt.compactCount(count: $0.likes) } ?? page.value?.likesText,
                     dislikes: votes.map { CommunityKt.compactCount(count: $0.dislikes) },
                     onLike: like,
@@ -290,7 +289,7 @@ struct WatchPage: View {
         guard let saved else { return }
         let liked = library.state.isLiked(id: video.id)
         library.store.toggleLike(video: saved)
-        if !liked { disliked = false }
+        if !liked { sheet.disliked = false }
         if Services.engine.signedIn {
             let id = video.id
             Task {
@@ -304,10 +303,10 @@ struct WatchPage: View {
     }
 
     private func dislike() {
-        disliked.toggle()
-        if disliked, library.state.isLiked(id: video.id), let saved { library.store.toggleLike(video: saved) }
+        sheet.disliked.toggle()
+        if sheet.disliked, library.state.isLiked(id: video.id), let saved { library.store.toggleLike(video: saved) }
         if Services.engine.signedIn {
-            let now = disliked
+            let now = sheet.disliked
             let id = video.id
             Task {
                 if now {
@@ -456,7 +455,7 @@ struct WatchPage: View {
         sheet.replays = found.replays.map { $0.floatValue }
         sheet.mostReplayed = found.mostReplayedMs.map { Double($0.int64Value) / 1000 }
         // A dislike made here stays; the account's own one is added to it.
-        if found.likeStatus == "DISLIKE" { disliked = true }
+        if found.likeStatus == "DISLIKE" { sheet.disliked = true }
         // Signed in, the account's own like and subscription come with the page.
         if Services.engine.signedIn, let owner = found.channel {
             if found.subscribed && !library.state.isSubscribed(channelId: owner.id) {
@@ -565,7 +564,12 @@ struct PlayerBox: View {
     var storyboard: Storyboard?
     /// While the next video's card counts down over the picture, the controls stay out of the way.
     var hideControls = false
+    /// In full screen, the video's own buttons, autoplay and more videos, as in the service's app.
+    var extras: FullscreenExtras?
     @State private var controls = true
+    /// In full screen, more videos risen from the foot on a swipe up, and the chapters down the right.
+    @State private var showMore = false
+    @State private var showChapters = false
     @State private var width: CGFloat = 1
     @State private var height: CGFloat = 1
     /// In full screen, what a vertical swipe is changing and its level now, for the marker.
@@ -598,7 +602,8 @@ struct PlayerBox: View {
                 VStack {
                     Spacer()
                     CaptionText(text: caption, fullscreen: fullscreen)
-                        .padding(.bottom, controls ? 56 : 16)
+                        // Clear of the full-screen buttons under the bar while they show.
+                        .padding(.bottom, controls ? (fullscreen && extras != nil ? 120 : 56) : 16)
                         .padding(.horizontal, 24)
                 }
             }
@@ -633,29 +638,35 @@ struct PlayerBox: View {
                     .padding(.horizontal, 32)
                     .transition(.opacity)
             }
-            if controls && !hideControls && !(mine && playback.problem != nil) {
-                PlayerControls(
-                    position: mine ? playback.position : 0,
-                    duration: mine ? playback.duration : 0,
-                    playing: mine && playback.playing,
-                    loading: !mine || playback.loading,
-                    live: mine && playback.live,
-                    actions: actions,
-                    fullscreen: fullscreen,
-                    segments: segments,
-                    chapters: chapters,
-                    replays: replays,
-                    mostReplayed: mostReplayed,
-                    storyboard: storyboard,
-                    buffered: mine ? playback.buffered : 0,
-                    onToggle: { playback.toggle() },
-                    onSeek: { playback.seek(to: $0) }
-                )
-                .transition(.opacity)
+            if controls && !hideControls && !showMore && !showChapters && !(mine && playback.problem != nil) {
+                controlsLayer
+                    .transition(.opacity)
+            }
+            if fullscreen, let extras {
+                if showMore {
+                    MoreVideosPanel(more: extras.more, onOpen: { video in
+                        withAnimation(.easeOut(duration: 0.2)) { showMore = false }
+                        extras.onOpen(video)
+                    }, onClose: { withAnimation(.easeOut(duration: 0.2)) { showMore = false } })
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                if showChapters {
+                    ChaptersPanel(chapters: chapters, position: playback.position, fallback: URL(string: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg"), onSeek: { seconds in
+                        playback.seek(to: seconds)
+                        withAnimation(.easeOut(duration: 0.2)) { showChapters = false }
+                    }, onClose: { withAnimation(.easeOut(duration: 0.2)) { showChapters = false } })
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
             }
             }
         }
         .contentShape(Rectangle())
+        .onChange(of: fullscreen) { _, now in
+            if !now {
+                showMore = false
+                showChapters = false
+            }
+        }
         .overlay(alignment: .top) {
             if let level {
                 Text("\(level.kind) \(Int(level.value * 100))%")
@@ -700,7 +711,18 @@ struct PlayerBox: View {
         .gesture(
             SpatialTapGesture(count: 2)
                 .onEnded { tap in skip(tap.location.x < width / 2 ? -seekSeconds : seekSeconds) }
-                .exclusively(before: TapGesture().onEnded { withAnimation(.easeOut(duration: 0.2)) { controls.toggle() } }),
+                // A tap closes an open panel first, then shows or hides the controls.
+                .exclusively(before: TapGesture().onEnded {
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        if showMore {
+                            showMore = false
+                        } else if showChapters {
+                            showChapters = false
+                        } else {
+                            controls.toggle()
+                        }
+                    }
+                }),
             including: bare ? .subviews : .all
         )
         .task(id: "\(controls)|\(playback.playing)") {
@@ -712,6 +734,56 @@ struct PlayerBox: View {
             guard jump.seconds != 0 else { return }
             try? await Task.sleep(for: .milliseconds(650))
             if !Task.isCancelled { withAnimation(.easeOut(duration: 0.25)) { jump.seconds = 0 } }
+        }
+    }
+
+    /// The controls over the picture: the full-screen ones with the video's own buttons in full screen,
+    /// else the usual ones in the style the look and feel chose.
+    @ViewBuilder private var controlsLayer: some View {
+        let mine = playback.id == id
+        if fullscreen, let extras {
+            FullscreenControls(
+                position: mine ? playback.position : 0,
+                duration: mine ? playback.duration : 0,
+                playing: mine && playback.playing,
+                loading: !mine || playback.loading,
+                live: mine && playback.live,
+                actions: actions,
+                extras: extras,
+                segments: segments,
+                chapters: chapters,
+                replays: replays,
+                storyboard: storyboard,
+                buffered: mine ? playback.buffered : 0,
+                onToggle: { playback.toggle() },
+                onSeek: { playback.seek(to: $0) },
+                onMoreVideos: {
+                    withAnimation(.easeOut(duration: 0.25)) { showMore = true }
+                    controls = false
+                },
+                onChapters: {
+                    withAnimation(.easeOut(duration: 0.25)) { showChapters = true }
+                    controls = false
+                }
+            )
+        } else {
+            PlayerControls(
+                position: mine ? playback.position : 0,
+                duration: mine ? playback.duration : 0,
+                playing: mine && playback.playing,
+                loading: !mine || playback.loading,
+                live: mine && playback.live,
+                actions: actions,
+                fullscreen: fullscreen,
+                segments: segments,
+                chapters: chapters,
+                replays: replays,
+                mostReplayed: mostReplayed,
+                storyboard: storyboard,
+                buffered: mine ? playback.buffered : 0,
+                onToggle: { playback.toggle() },
+                onSeek: { playback.seek(to: $0) }
+            )
         }
     }
 
@@ -728,18 +800,18 @@ struct PlayerBox: View {
             }
     }
 
-    /// In full screen, as in the service's app, a swipe down leaves full screen, from anywhere but the
-    /// outer edges: the left quarter sets the brightness and the right quarter the volume.
+    /// In full screen, as in the service's app, a swipe down leaves full screen and a swipe up shows more
+    /// videos, from anywhere but the outer edges: the left fifth sets the brightness and the right fifth the volume.
     private var adjusting: some Gesture {
         DragGesture(minimumDistance: 12)
             .onChanged { drag in
                 guard !pinching else { return }
                 if swipe == nil {
                     let x = drag.startLocation.x
-                    let kind = x < width * 0.25 ? "Brightness" : (x > width * 0.75 ? "Volume" : "leave")
+                    let kind = x < width * Self.edge ? "Brightness" : (x > width * (1 - Self.edge) ? "Volume" : "middle")
                     swipe = (kind, kind == "Brightness" ? Double(UIScreen.main.brightness) : SystemVolume.shared.level)
                 }
-                guard let swipe, swipe.kind != "leave" else { return }
+                guard let swipe, swipe.kind != "middle" else { return }
                 let value = min(max(swipe.start - drag.translation.height / max(height, 1), 0), 1)
                 if swipe.kind == "Brightness" {
                     UIScreen.main.brightness = CGFloat(value)
@@ -749,11 +821,28 @@ struct PlayerBox: View {
                 level = (swipe.kind, value)
             }
             .onEnded { drag in
-                if swipe?.kind == "leave", drag.translation.height > 64 { actions.onFullscreen?() }
+                if swipe?.kind == "middle" {
+                    let pulled = drag.translation.height
+                    if pulled > Self.swipeDistance {
+                        // Down closes more videos first, then leaves full screen.
+                        if showMore { withAnimation(.easeOut(duration: 0.2)) { showMore = false } } else { actions.onFullscreen?() }
+                    } else if pulled < -Self.swipeDistance, !(extras?.more.isEmpty ?? true) {
+                        withAnimation(.easeOut(duration: 0.25)) {
+                            showMore = true
+                            showChapters = false
+                            controls = false
+                        }
+                    }
+                }
                 swipe = nil
                 level = nil
             }
     }
+
+    /// How much of each side of the full-screen picture sets the brightness or the volume.
+    private static let edge: CGFloat = 0.2
+    /// How far a finger must travel up or down the middle of the full-screen picture to count as a swipe.
+    private static let swipeDistance: CGFloat = 64
 
     private func skip(_ seconds: Int) {
         guard playback.id == id, playback.duration > 0 else { return }

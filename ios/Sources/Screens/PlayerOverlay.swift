@@ -21,6 +21,13 @@ struct PlayerOverlay: View {
     let bottomInset: CGFloat
 
     @State private var settings = false
+    /// In full screen: the video's page, for its channel and comments, and its comments, save and menu sheets.
+    @State private var fullPage: VideoPage?
+    @State private var fullComments: CommentListModel?
+    @State private var fullCommentsOpen = false
+    @State private var fullSaving = false
+    @State private var fullMenu = false
+    @State private var fullSharing = false
     @State private var segments: [Segment] = []
     @State private var skipped: Set<Int64> = []
     @State private var lines: [CaptionLine] = []
@@ -106,6 +113,28 @@ struct PlayerOverlay: View {
                     if !Task.isCancelled { lines = found }
                 }
                 .sheet(isPresented: $settings) { PlayerSettingsSheet() }
+                // Full screen has the video's own buttons too: its page is read for them while it is open.
+                .task(id: "\(video.id)|\(sheet.fullscreen)") {
+                    guard sheet.fullscreen else { return }
+                    if fullPage.map({ "\($0.id)" }) != video.id {
+                        fullPage = nil
+                        fullComments = nil
+                        fullPage = (try? await Services.engine.videoPage(id: video.id)) ?? nil
+                    }
+                }
+                .sheet(isPresented: $fullCommentsOpen) { if let fullComments { CommentsSheet(list: fullComments) } }
+                .sheet(isPresented: $fullSaving) { if let item = video.item { SaveSheet(video: SavedVideo.Companion.shared.from(video: item)) } }
+                // The share sheet opens once the menu has gone, so it isn't put away with it.
+                .sheet(isPresented: $fullMenu, onDismiss: {
+                    guard fullSharing else { return }
+                    fullSharing = false
+                    openShareSheet(for: "https://youtu.be/\(video.id)")
+                }) {
+                    ItemMenuSheet(video: video) {
+                        fullSharing = true
+                        fullMenu = false
+                    }
+                }
         }
     }
 
@@ -189,7 +218,8 @@ struct PlayerOverlay: View {
             PlayerBox(
                 id: video.id, actions: actions, fullscreen: whole, segments: segments + loopSegment + momentSegments(video.id), seekSeconds: Int(prefs.current.seekSeconds),
                 caption: caption, chapters: sheet.chapters, replays: sheet.replays, mostReplayed: sheet.mostReplayed,
-                bare: small, fill: small, storyboard: storyboard, hideControls: countdown != nil
+                bare: small, fill: small, storyboard: storyboard, hideControls: countdown != nil,
+                extras: whole ? fullscreenExtras(video) : nil
             )
             .overlay { if !small { upNextCard(compact: !whole) } }
             .overlay { if moving { floatControls } }
@@ -414,6 +444,51 @@ struct PlayerOverlay: View {
         )
         sheet.follow(VideoData(item))
     }
+
+    /// Full screen's own buttons, as in the service's app: like, dislike, comments, save, share and more,
+    /// with autoplay along the top and more videos to go on to, the queue first.
+    private func fullscreenExtras(_ video: VideoData) -> FullscreenExtras {
+        let id = video.id
+        let state = library.state
+        let liked = state.isLiked(id: id)
+        let saved = video.item.map { SavedVideo.Companion.shared.from(video: $0) }
+        var seen = Set<String>()
+        let more = (sheet.queue + sheet.upNext).filter { $0.id != id && seen.insert($0.id).inserted }.prefix(Self.moreVideos)
+        return FullscreenExtras(
+            title: video.title,
+            channel: video.channel ?? fullPage?.channel?.name,
+            liked: liked,
+            disliked: sheet.disliked,
+            saved: state.isInWatchLater(id: id) || state.myPlaylists.contains { $0.has(videoId: id) },
+            autoplay: prefs.current.autoplay,
+            onLike: {
+                guard let saved else { return }
+                let now = !liked
+                library.store.toggleLike(video: saved)
+                if now { sheet.disliked = false }
+                if Services.engine.signedIn { Task { _ = try? await (now ? Services.engine.actions.like(videoId: id) : Services.engine.actions.unrate(videoId: id)) } }
+            },
+            onDislike: {
+                sheet.disliked.toggle()
+                if sheet.disliked, liked, let saved { library.store.toggleLike(video: saved) }
+                let now = sheet.disliked
+                if Services.engine.signedIn { Task { _ = try? await (now ? Services.engine.actions.dislike(videoId: id) : Services.engine.actions.unrate(videoId: id)) } }
+            },
+            onComments: {
+                if fullComments == nil, let key = fullPage?.commentsKey { fullComments = CommentListModel(first: key) }
+                fullCommentsOpen = fullComments != nil
+            },
+            onSave: { fullSaving = video.item != nil },
+            onShare: { openShareSheet(for: "https://youtu.be/\(id)") },
+            onMenu: { fullMenu = true },
+            onAutoplay: { prefs.update { $0.with(autoplay: !$0.autoplay) } },
+            more: Array(more),
+            onOpen: { next in sheet.open(next) }
+        )
+    }
+
+    /// How many videos full screen offers to go on to.
+    private static let moreVideos = 20
 
     /// Notes where the person is every few seconds, and skips the marked parts once each.
     private func tick(_ video: VideoData, _ seconds: Double) {
