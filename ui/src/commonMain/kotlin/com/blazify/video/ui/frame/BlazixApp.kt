@@ -1,5 +1,6 @@
 package com.blazify.video.ui.frame
 
+import com.blazify.video.ui.blocks.LocalOpenChannel
 import kotlin.time.TimeSource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -153,7 +154,11 @@ fun BlazixApp(
         var barHeight by remember { mutableStateOf(0.dp) }
         // A short video in the window is its own screen, without the tabs; anything else is the player's.
         val shortInWindow = pictureInPicture && navigator.player.video == null && navigator.shortPlaying != null
-        CompositionLocalProvider(LocalItemMenu provides { menu = it }, LocalPictureInPicture provides pictureInPicture) {
+        CompositionLocalProvider(
+            LocalItemMenu provides { menu = it },
+            LocalOpenChannel provides { id, name -> navigator.open(Screen.Channel(id, name)) },
+            LocalPictureInPicture provides pictureInPicture,
+        ) {
         Box(Modifier.fillMaxSize().background(Blazix.colors.ground)) {
             HiddenWhile(pictureInPicture && !shortInWindow) {
             Column(Modifier.fillMaxSize()) {

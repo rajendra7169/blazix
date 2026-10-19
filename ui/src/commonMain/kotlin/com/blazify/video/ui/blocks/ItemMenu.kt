@@ -37,6 +37,9 @@ import com.blazify.video.ui.theme.Blazix
 /** Opens the menu for a video, from a long press on it anywhere in the app. */
 val LocalItemMenu = compositionLocalOf<((Item.Video) -> Unit)?> { null }
 
+/** Opens a channel's page, by its id and name, from a card's channel picture; null where cards can't. */
+val LocalOpenChannel = compositionLocalOf<((String, String?) -> Unit)?> { null }
+
 /** Videos and channels the person hid, for feeds to leave out. Kept in step with the library by the app frame. */
 internal val hiddenVideos = mutableStateOf(emptySet<String>())
 internal val hiddenChannels = mutableStateOf(emptySet<String>())

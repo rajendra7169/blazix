@@ -67,7 +67,13 @@ fun VideoCard(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
         }
         Row(Modifier.padding(horizontal = if (edgeToEdge) Gutter else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             // A channel's own page lists its videos without saying whose they are, so no picture for them.
-            if (video.channelName != null) Initial(video.channelName, Modifier.size(36.dp), picture = video.channelPicture)
+            if (video.channelName != null) {
+                // The channel's picture opens the channel, as in the service's app, rather than playing the video.
+                val openChannel = LocalOpenChannel.current
+                val channel = video.channelId
+                val toChannel = if (openChannel != null && channel != null) Modifier.clip(CircleShape).clickable { openChannel(channel, video.channelName) } else Modifier
+                Initial(video.channelName, Modifier.size(36.dp).then(toChannel), picture = video.channelPicture)
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(video.title, style = Blazix.type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(video.metaLine(), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
