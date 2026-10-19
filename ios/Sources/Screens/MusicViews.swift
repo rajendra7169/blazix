@@ -278,7 +278,6 @@ private struct MusicSearchView: View {
                     }
                     .padding(.bottom, 32)
                 }
-                .scrollDismissesKeyboard(.immediately)
             }
         }
     }
