@@ -1,5 +1,6 @@
 package com.blazify.video.core.browse
 
+import com.blazify.video.core.VideoId
 import com.blazify.video.core.net.Recent
 import com.blazify.video.core.net.arr
 import com.blazify.video.core.net.find
@@ -34,12 +35,64 @@ class Playlists(private val api: WebApi, now: () -> Long = { 0 }) {
     private val recent = Recent<String, PlaylistPage>(PLAYLISTS_KEPT, PLAYLIST_KEEP_MS, now)
 
     suspend fun get(id: String): PlaylistPage? =
-        recent.get(id) { api.call("browse") { put("browseId", "VL$id") }?.let { readPlaylistPage(id, it) } }
+        recent.get(id) {
+            // The service's mixes have no page of their own; they come with a video's page, as when one plays.
+            if (id.startsWith(MIX_PREFIX)) return@get mix(id)
+            api.call("browse") { put("browseId", "VL$id") }?.let { readPlaylistPage(id, it) }
+        }
+
+    private suspend fun mix(id: String): PlaylistPage? =
+        api.call("next") {
+            // A mix made from one video is named after it: its id after the prefix.
+            id.removePrefix(MIX_PREFIX).takeIf { it.length == VIDEO_ID_LENGTH }?.let { put("videoId", it) }
+            put("playlistId", id)
+        }?.let { readMix(id, it) }
 
     /** The videos after the page whose [Page.next] key is [next]. */
     suspend fun more(next: String): Page? =
         api.call("browse") { put("continuation", next) }?.let { collectItems(it.arr("onResponseReceivedActions")) }
 }
+
+/** A mix as the side panel of a video's page lists it: its name, who made it, and its videos in order. */
+internal fun readMix(id: String, answer: JsonElement): PlaylistPage? {
+    val panel = answer.obj("contents", "twoColumnWatchNextResults", "playlist", "playlist") ?: return null
+    val videos = panel.arr("contents").orEmpty().mapNotNull { entry ->
+        (entry.obj("playlistPanelVideoRenderer") ?: entry.obj("playlistPanelVideoWrapperRenderer", "primaryRenderer", "playlistPanelVideoRenderer"))?.let(::readPanelVideo)
+    }
+    if (videos.isEmpty()) return null
+    return PlaylistPage(
+        id = id,
+        title = panel.obj("titleText").text() ?: panel.str("title") ?: "Mix",
+        ownerName = panel.obj("ownerName").text() ?: panel.obj("shortBylineText").text(),
+        ownerId = null,
+        sizeText = "Mix",
+        viewsText = null,
+        description = null,
+        cover = videos.first().thumbnails,
+        items = Page(videos, null),
+    )
+}
+
+private fun readPanelVideo(node: JsonElement): Item.Video? {
+    val id = node.str("videoId")?.let(VideoId::of) ?: return null
+    val byline = node.arr("shortBylineText", "runs")?.firstOrNull()
+    return Item.Video(
+        id = id,
+        title = node.obj("title").text().orEmpty(),
+        channelName = node.obj("shortBylineText").text(),
+        channelId = byline.str("navigationEndpoint", "browseEndpoint", "browseId"),
+        lengthSeconds = node.obj("lengthText").text()?.let(::parseDuration),
+        viewsText = null,
+        publishedText = null,
+        thumbnails = readImages(node.arr("thumbnail", "thumbnails")),
+        isLive = false,
+        isShort = false,
+        badges = emptyList(),
+    )
+}
+
+private const val MIX_PREFIX = "RD"
+private const val VIDEO_ID_LENGTH = 11
 
 internal fun readPlaylistPage(id: String, answer: JsonElement): PlaylistPage? {
     answer.obj("header", "playlistHeaderRenderer")?.let { return readOlderPlaylistPage(id, it, answer) }
