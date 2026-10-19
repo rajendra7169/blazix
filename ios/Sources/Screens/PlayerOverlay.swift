@@ -165,7 +165,9 @@ struct PlayerOverlay: View {
                 colors.ground.opacity(Double(1 - p)).ignoresSafeArea()
                 // A song has the music player instead, laid over everything below.
                 if !video.isSong {
+                    // A page of its own for each video, so nothing of the one before stays on it.
                     WatchPage(video: video)
+                        .id(video.id)
                         .frame(width: width, height: max(0, height - open.maxY))
                         .offset(y: open.maxY + p * max(0, height - open.maxY) * 0.3)
                         .opacity(Double(max(0, 1 - p * 2)))
