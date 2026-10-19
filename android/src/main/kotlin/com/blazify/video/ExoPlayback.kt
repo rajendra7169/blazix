@@ -512,6 +512,8 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         audioPicked = null
         val info = ready.resolution.info
         val choice = ready.resolution.choice
+        streaming = choice
+        dropped = 0
         ready.player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         ready.player.setPlaybackSpeed(before.speed)
         gain = if (preferences.current.evenVolume) levelledVolume(info.loudnessDb) else 1f

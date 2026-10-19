@@ -162,13 +162,23 @@ fun ShortsScreen(startId: String?, navigator: Navigator) {
     LaunchedEffect(queue.ids.size) {
         getReady(queue.ids, active ?: return@LaunchedEffect)
     }
+    // A short watched in the full player plays on here once that player is closed.
+    val playerOpen = navigator.player.video != null
+    LaunchedEffect(playerOpen) {
+        val id = active ?: return@LaunchedEffect
+        if (!playerOpen && playback.state.value.id != id) {
+            playback.load(id, 0, loop = !services.preferences.current.shortsAutoAdvance)
+            navigator.shortPlaying = id
+        }
+    }
     LaunchedEffect(pager.settledPage, queue.ids.size) {
         if (queue.ids.size - pager.settledPage <= LOAD_MORE_WITHIN) queue.more()
     }
     // With "Short videos move on", the one that ends gives way to the next.
     val ended by remember { playback.state.map { it.ended && it.id == active } }.collectAsState(false)
     LaunchedEffect(ended) {
-        if (ended && services.preferences.current.shortsAutoAdvance && pager.currentPage + 1 < queue.ids.size) {
+        // Not while the short is watched in the full player, which moving on would close.
+        if (ended && navigator.player.video == null && services.preferences.current.shortsAutoAdvance && pager.currentPage + 1 < queue.ids.size) {
             pager.animateScrollToPage(pager.currentPage + 1)
         }
     }
