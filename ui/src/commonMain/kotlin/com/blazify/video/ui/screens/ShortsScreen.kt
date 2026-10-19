@@ -1,5 +1,11 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.durationText
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import com.blazify.video.ui.play.onThisDevice
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -349,9 +355,7 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
                 trackColor = WHITE.copy(alpha = 0.2f),
             )
         } else if (active && mine.durationMs > 0) {
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(WHITE.copy(alpha = 0.25f))) {
-                Box(Modifier.fillMaxWidth((mine.positionMs.toFloat() / mine.durationMs).coerceIn(0f, 1f)).height(3.dp).background(Blazix.colors.accent))
-            }
+            ShortSeekBar(mine.positionMs, mine.durationMs, Modifier.align(Alignment.BottomStart)) { ms -> services.playback.onThisDevice.seekTo(ms) }
         }
     }
 }
@@ -447,3 +451,49 @@ private fun rememberLookAhead(): (List<String>, String) -> Unit {
 
 /** How many of the next short videos have their first seconds fetched ahead, on Wi-Fi. */
 private const val PRELOAD = 2
+
+/**
+ * How far a short video has played, along its foot, which can be tapped or dragged to go back or
+ * on: the line thickens while held, and the time shows above it.
+ */
+@Composable
+private fun ShortSeekBar(positionMs: Long, durationMs: Long, modifier: Modifier = Modifier, onSeek: (Long) -> Unit) {
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    var width by remember { mutableStateOf(1) }
+    val shown = dragging ?: (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .onSizeChanged { width = it.width.coerceAtLeast(1) }
+            .pointerInput(durationMs) {
+                detectTapGestures { at -> onSeek(((at.x / width).coerceIn(0f, 1f) * durationMs).toLong()) }
+            }
+            .pointerInput(durationMs) {
+                detectHorizontalDragGestures(
+                    onDragStart = { at -> dragging = (at.x / width).coerceIn(0f, 1f) },
+                    onDragEnd = {
+                        dragging?.let { onSeek((it * durationMs).toLong()) }
+                        dragging = null
+                    },
+                    onDragCancel = { dragging = null },
+                ) { change, _ ->
+                    change.consume()
+                    dragging = (change.position.x / width).coerceIn(0f, 1f)
+                }
+            },
+        contentAlignment = Alignment.BottomStart,
+    ) {
+        dragging?.let { part ->
+            Text(
+                "${durationText((part * durationMs).toLong() / 1000)} / ${durationText(durationMs / 1000)}",
+                style = Blazix.type.label.copy(color = WHITE),
+                modifier = Modifier.align(Alignment.TopCenter).offset(y = (-34).dp).background(Color.Black.copy(alpha = 0.55f), BlazixShapes.pill).padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+        }
+        val thick = if (dragging != null) 6.dp else 3.dp
+        Box(Modifier.fillMaxWidth().height(thick).background(WHITE.copy(alpha = 0.25f))) {
+            Box(Modifier.fillMaxWidth(shown).height(thick).background(Blazix.colors.accent))
+        }
+    }
+}
