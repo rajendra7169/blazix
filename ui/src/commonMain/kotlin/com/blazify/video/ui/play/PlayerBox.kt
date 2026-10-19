@@ -202,16 +202,17 @@ fun PlayerBox(
                             } while (event.changes.any { it.pressed })
                         }
                     }.pointerInput(Unit) {
-                        // Left half brightness, right half volume; a swipe down from the top leaves full screen.
+                        // As in the service's app, a swipe down leaves full screen, from anywhere but the outer
+                        // edges: the left quarter sets the brightness and the right quarter the volume.
                         var kind: String? = null
                         var pulled = 0f
                         detectVerticalDragGestures(
                             onDragStart = { at ->
                                 pulled = 0f
                                 kind = when {
-                                    at.y < size.height * 0.25f -> "leave"
-                                    at.x < size.width / 2 -> if (services.brightness != null) "Brightness" else null
-                                    else -> if (services.volume != null) "Volume" else null
+                                    at.x < size.width * EDGE && services.brightness != null -> "Brightness"
+                                    at.x > size.width * (1 - EDGE) && services.volume != null -> "Volume"
+                                    else -> "leave"
                                 }
                             },
                             onVerticalDrag = { change, amount ->
@@ -731,3 +732,6 @@ private const val PEAK_AHEAD_MS = 5_000L
 
 /** Jumping to one starts a little before it, so it isn't missed. */
 private const val PEAK_LEAD_MS = 2_000L
+
+/** How much of each side of the full-screen picture sets the brightness or the volume, rather than leaving. */
+private const val EDGE = 0.25f

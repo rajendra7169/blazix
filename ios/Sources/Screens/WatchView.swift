@@ -683,14 +683,15 @@ struct PlayerBox: View {
             }
     }
 
-    /// In full screen: the left half sets the brightness and the right half the
-    /// volume; a swipe down from the top leaves full screen.
+    /// In full screen, as in the service's app, a swipe down leaves full screen, from anywhere but the
+    /// outer edges: the left quarter sets the brightness and the right quarter the volume.
     private var adjusting: some Gesture {
         DragGesture(minimumDistance: 12)
             .onChanged { drag in
                 guard !pinching else { return }
                 if swipe == nil {
-                    let kind = drag.startLocation.y < height * 0.25 ? "leave" : (drag.startLocation.x < width / 2 ? "Brightness" : "Volume")
+                    let x = drag.startLocation.x
+                    let kind = x < width * 0.25 ? "Brightness" : (x > width * 0.75 ? "Volume" : "leave")
                     swipe = (kind, kind == "Brightness" ? Double(UIScreen.main.brightness) : SystemVolume.shared.level)
                 }
                 guard let swipe, swipe.kind != "leave" else { return }

@@ -193,7 +193,10 @@ struct PlayerOverlay: View {
             .clipShape(RoundedRectangle(cornerRadius: whole ? 0 : lerp(0, floating ? 14 : 8, p), style: .continuous))
             .shadow(color: .black.opacity(floating && small ? 0.35 : 0), radius: 10, y: 4)
             .offset(x: spot.minX + shift.width, y: spot.minY + shift.height)
-            .gesture(drag(range: height * 0.6), including: whole || moving ? .subviews : .all)
+            // Ahead of the picture's own taps, so a swipe on the open video is never lost: up goes full
+            // screen, down puts the player away, as on Android and in the service's app. A tap still
+            // reaches the picture, as the swipe needs the finger to move first.
+            .highPriorityGesture(drag(range: height * 0.6), including: whole || moving ? .subviews : .all)
             .gesture(floatDrag(floatRect, width: width, height: height, top: top), including: moving ? .all : .subviews)
             .simultaneousGesture(TapGesture().onEnded { sheet.expand() }, including: small ? .all : .subviews)
             // A song shows as a music player over its video, which plays on underneath for the sound,
