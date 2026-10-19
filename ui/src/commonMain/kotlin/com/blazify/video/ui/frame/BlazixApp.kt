@@ -130,6 +130,11 @@ fun BlazixApp(
                 if (!shortInWindow) {
                     // Room for the mini player bar, so it never covers the end of a list. The floating one needs none.
                     if (navigator.player.video != null && prefs.miniPlayer == MiniPlayer.Docked) Spacer(Modifier.height(MiniRoom))
+                    // A tab taken out of the bar while open gives way to Home.
+                    val hiddenTabs = Blazix.appearance.hiddenTabs
+                    LaunchedEffect(hiddenTabs) {
+                        if (navigator.tab.name in hiddenTabs && navigator.tab !in ALWAYS_SHOWN) navigator.select(Tab.Home)
+                    }
                     BottomBar(
                         selected = navigator.tab,
                         onSelect = navigator::select,

@@ -49,7 +49,10 @@ private val ITEMS = listOf(
     TabItem(Tab.Library, "Library", BlazixIcons.Library),
 )
 
-/** The five tabs. The chosen one turns ember and grows a soft pill behind its icon. */
+/** The tabs that can never be taken out of the bar. */
+val ALWAYS_SHOWN = setOf(Tab.Home, Tab.Library)
+
+/** The five tabs, less any taken out in Look & feel. The chosen one turns ember and grows a soft pill behind its icon. */
 @Composable
 fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().background(Blazix.colors.bar)) {
@@ -59,7 +62,8 @@ fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modif
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ITEMS.forEach { item ->
+            val hidden = Blazix.appearance.hiddenTabs
+            ITEMS.filter { it.tab.name !in hidden || it.tab in ALWAYS_SHOWN }.forEach { item ->
                 TabButton(item, item.tab == selected, Modifier.weight(1f)) { onSelect(item.tab) }
             }
         }
