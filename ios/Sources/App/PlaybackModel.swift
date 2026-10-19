@@ -560,8 +560,10 @@ final class PlaybackModel: NSObject, ObservableObject {
             if leave == LeaveAction.pause {
                 pause()
             } else if leave == LeaveAction.background, playing {
-                // The picture lets go of the player, which is what lets the sound go on in the background.
+                // The picture lets go of the player, which is what lets the sound go on in the background,
+                // and is switched off, so only the sound plays, saving battery.
                 backgrounded = true
+                pictureOff(true)
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(300))
                     player.play()
@@ -569,6 +571,16 @@ final class PlaybackModel: NSObject, ObservableObject {
             }
         } else {
             backgrounded = false
+            // Back in the app, the picture comes back.
+            pictureOff(false)
+        }
+    }
+
+    /// Switches the picture of what plays off, so only the sound plays, or back on. Kept up as videos
+    /// change while the app is away, since each new one starts with its picture on.
+    private func pictureOff(_ off: Bool) {
+        for track in player.currentItem?.tracks ?? [] where track.assetTrack?.mediaType == .video && track.isEnabled == off {
+            track.isEnabled = !off
         }
     }
 
@@ -591,6 +603,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         if let length = player.currentItem?.duration.seconds, length.isFinite, length > 0 {
             duration = length
         }
+        pictureOff(backgrounded)
     }
 
     private func reachedEnd() {
