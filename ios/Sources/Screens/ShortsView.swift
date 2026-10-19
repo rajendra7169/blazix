@@ -14,20 +14,20 @@ final class ShortsQueue: ObservableObject {
         self.startId = startId
     }
 
-    func start(interests: [String]) async {
+    /// Lets the short videos go, so the next start begins somewhere new.
+    func reset() {
+        ids = []
+        next = nil
+        failed = false
+    }
+
+    func start(interests: [String], library: LibraryState) async {
         guard ids.isEmpty, !busy else { return }
         busy = true
         failed = false
         defer { busy = false }
         var seed = startId
-        if seed == nil {
-            for words in interests {
-                if let found = ((try? await Services.engine.shorts.seeds(query: words)) ?? []).first {
-                    seed = found
-                    break
-                }
-            }
-        }
+        if seed == nil { seed = await freshSeed(interests: interests, library: library) }
         guard let seed else {
             failed = true
             return
@@ -38,6 +38,33 @@ final class ShortsQueue: ObservableObject {
         ids = all
         next = page?.next
     }
+
+    /// A short video to start at, picked for the person and different each visit, as in the
+    /// service's own app: from their own feed when signed in, else the newest shorts of the
+    /// channels they follow, else shorts about what they watch. Shorts already seen are skipped.
+    private func freshSeed(interests: [String], library: LibraryState) async -> String? {
+        let seen = Set(library.history.filter { $0.isShort }.map(\.id))
+        func pick(_ found: [String]) -> String? {
+            let unseen = found.filter { !seen.contains($0) }
+            return (unseen.isEmpty ? found : unseen).randomElement()
+        }
+        if Services.engine.signedIn {
+            let own = (((try? await Services.engine.home.recommended()) ?? nil)?.items ?? []).compactMap { $0 as? ItemVideo }.filter { $0.isShort }
+            if let id = pick(own.map { "\($0.id)" }) { return id }
+        }
+        let followed = Array(library.subscriptions.shuffled().prefix(Self.followedForSeeds))
+        if !followed.isEmpty {
+            let theirs = ((try? await Services.engine.subscriptionFeed.latest(channels: followed, shorts: true)) ?? []).filter { $0.isShort }
+            if let id = pick(theirs.map { "\($0.id)" }) { return id }
+        }
+        for interest in interests.shuffled() {
+            if let id = pick((try? await Services.engine.shorts.seeds(query: interest)) ?? []) { return id }
+        }
+        return nil
+    }
+
+    /// How many of the person's channels are asked for shorts per visit.
+    private static let followedForSeeds = 6
 
     func more() async {
         guard let key = next, !busy else { return }
@@ -65,6 +92,8 @@ struct ShortsView: View {
     let startId: String?
     @StateObject private var queue: ShortsQueue
     @State private var current: String?
+    /// The tab was left since its short videos started, so the next visit starts somewhere new.
+    @State private var away = false
 
     init(startId: String?) {
         self.startId = startId
@@ -90,7 +119,7 @@ struct ShortsView: View {
             } else if queue.failed {
                 VStack(spacing: 14) {
                     Text("Couldn't find short videos right now.").font(TextStyle.body).foregroundStyle(.white)
-                    PrimaryButton(label: "Try again") { Task { await queue.start(interests: interests) } }
+                    PrimaryButton(label: "Try again") { Task { await queue.start(interests: interests, library: library.state) } }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -103,8 +132,17 @@ struct ShortsView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .task(id: showing) {
-            guard showing else { return pauseMine() }
-            await queue.start(interests: interests)
+            guard showing else {
+                away = true
+                return pauseMine()
+            }
+            // Opened from the tab, each visit starts somewhere new; opened from a short in a feed, that short.
+            if away && startId == nil {
+                away = false
+                queue.reset()
+                current = nil
+            }
+            await queue.start(interests: interests, library: library.state)
             if current == nil { current = queue.ids.first }
             play()
         }
@@ -129,14 +167,13 @@ struct ShortsView: View {
         }
     }
 
-    /// Start from what the person watched last, else from short videos anyone might like.
+    /// Start from what the person watches, likes and follows, else from short videos anyone might like.
     private var interests: [String] {
-        var names: [String] = []
-        for video in library.state.history {
-            if let name = video.channelName, !names.contains(name) { names.append(name) }
-            if names.count == 2 { break }
-        }
-        return names + ["shorts", "funny shorts", "satisfying"]
+        let state = library.state
+        var seen = Set<String>()
+        let names = (state.history.compactMap(\.channelName) + state.liked.compactMap(\.channelName) + state.subscriptions.map(\.name))
+            .filter { seen.insert($0).inserted }
+        return Array(names.shuffled().prefix(6)) + ["shorts", "funny shorts", "satisfying"]
     }
 
     private func play() {

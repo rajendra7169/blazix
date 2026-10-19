@@ -145,11 +145,17 @@ struct SavedListView: View {
     /// A long list can be searched, by title or channel.
     @State private var typed = ""
     @State private var grouping = false
+    /// In history, the short videos rather than the others.
+    @State private var shortsShown = false
 
     var body: some View {
         let list = savedItems(library.state, kind)
+        // History keeps videos and short videos apart, with a switch between them at the top.
+        let shortCount = kind == .history ? list.filter { ($0 as? ItemVideo)?.isShort == true }.count : 0
+        let split = shortCount > 0
+        let part = split ? list.filter { (($0 as? ItemVideo)?.isShort == true) == shortsShown } : list
         let words = typed.trimmingCharacters(in: .whitespaces)
-        let shown = words.isEmpty ? list : list.filter { item in searchWords(item).contains { $0.localizedCaseInsensitiveContains(words) } }
+        let shown = words.isEmpty ? part : part.filter { item in searchWords(item).contains { $0.localizedCaseInsensitiveContains(words) } }
         let videos = kind == .history || kind == .liked || kind == .watchLater
         VStack(spacing: 0) {
             ScreenHeader(kind.rawValue) {
@@ -163,6 +169,12 @@ struct SavedListView: View {
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
+                    if split {
+                        HStack(spacing: 8) {
+                            Chip(label: "Videos · \(list.count - shortCount)", selected: !shortsShown) { shortsShown = false }
+                            Chip(label: "Shorts · \(shortCount)", selected: shortsShown) { shortsShown = true }
+                        }
+                    }
                     if list.count > 8 {
                         HStack(spacing: 10) {
                             LineIcon(.search, size: 18).foregroundStyle(colors.muted)
@@ -181,6 +193,16 @@ struct SavedListView: View {
                         EmptyStateView(glyph: savedGlyph(kind), title: emptyTitle, help: emptyHelp)
                     } else if shown.isEmpty {
                         EmptyStateView(glyph: .search, title: "Nothing here matches", help: "Try other words.")
+                    } else if split && shortsShown {
+                        // Short videos stand upright, three to a row; each opens in the short-video player.
+                        let shorts = shown.compactMap { ($0 as? ItemVideo).map(VideoData.init) }
+                        ForEach(Array(stride(from: 0, to: shorts.count, by: 3)), id: \.self) { start in
+                            let row = Array(shorts[start ..< min(start + 3, shorts.count)])
+                            HStack(alignment: .top, spacing: 10) {
+                                ForEach(row) { short in ShortTile(video: short, fill: true) }
+                                ForEach(0 ..< (3 - row.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity) }
+                            }
+                        }
                     } else if videos {
                         // Each video can be taken out of the list on its own.
                         ForEach(shown.compactMap { ($0 as? ItemVideo).map(VideoData.init) }) { data in

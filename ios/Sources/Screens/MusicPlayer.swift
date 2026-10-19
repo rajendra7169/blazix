@@ -1,3 +1,4 @@
+import AVKit
 import BlazixCore
 import SwiftUI
 
@@ -24,7 +25,9 @@ struct MusicPlayerPage<Pull: Gesture>: View {
     @State private var lyrics: Lyrics?
     @State private var queueOpen = false
     @State private var menuOpen = false
-    @State private var sharing = false
+    @State private var sleeping = false
+    /// What to do once the song's menu has gone: share it, open the artist, or the player's settings.
+    @State private var afterMenu: (() -> Void)?
 
     var body: some View {
         let showWords = words && lyrics != nil
@@ -38,7 +41,7 @@ struct MusicPlayerPage<Pull: Gesture>: View {
                 let side = min(box.size.width, box.size.height)
                 ZStack {
                     if showWords, let lyrics {
-                        LyricsView(lyrics: lyrics, positionMs: Int64(position * 1000)) { ms in playback.seek(to: Double(ms) / 1000) }
+                        LyricsView(lyrics: lyrics, positionMs: Int64(position * 1000), durationMs: Int64(duration * 1000)) { ms in playback.seek(to: Double(ms) / 1000) }
                             .transition(.opacity)
                     } else {
                         // Decoded at one size whatever the room, so a first pass with no room yet can't leave it blurred.
@@ -86,14 +89,15 @@ struct MusicPlayerPage<Pull: Gesture>: View {
             if !Task.isCancelled { lyrics = found }
         }
         .sheet(isPresented: $queueOpen) { UpNextSheet() }
-        // The share sheet opens once the menu has gone, so it isn't put away with it.
+        .sheet(isPresented: $sleeping) { SleepTimerSheet() }
+        // What the menu asks for happens once it has gone, so a share sheet or another screen isn't put away with it.
         .sheet(isPresented: $menuOpen, onDismiss: {
-            guard sharing else { return }
-            sharing = false
-            openShareSheet(for: "https://youtu.be/\(video.id)")
+            let next = afterMenu
+            afterMenu = nil
+            next?()
         }) {
-            ItemMenuSheet(video: video) {
-                sharing = true
+            MusicMenuSheet(video: video, onSettings: onSettings) { action in
+                afterMenu = action
                 menuOpen = false
             }
         }
@@ -185,13 +189,17 @@ struct MusicPlayerPage<Pull: Gesture>: View {
                 }
             }
             Spacer().frame(height: 18)
+            // The same four keys as Blazify's player: what plays next, sending the sound elsewhere,
+            // the sleep timer, and the words.
             HStack(spacing: 0) {
                 Spacer(minLength: 0)
                 LabelButton(glyph: .queue, label: "Up next") { queueOpen = true }
                 Spacer(minLength: 0)
-                LabelButton(glyph: .lyrics, label: lyrics == nil ? "No words" : (words ? "Picture" : "Words"), enabled: lyrics != nil) { words.toggle() }
+                CastLabelButton()
                 Spacer(minLength: 0)
-                LabelButton(glyph: .moon, label: sheet.sleep.label == "Off" ? "Sleep" : sheet.sleep.label, action: onSettings)
+                LabelButton(glyph: .moon, label: sheet.sleep.atEnd ? "End of song" : sheet.sleep.minutes.map { "\($0) min" } ?? "Sleep") { sleeping = true }
+                Spacer(minLength: 0)
+                LabelButton(glyph: .lyrics, label: lyrics == nil ? "No lyrics" : (words ? "Picture" : "Lyrics"), enabled: lyrics != nil) { words.toggle() }
                 Spacer(minLength: 0)
             }
             .padding(.bottom, 12)
@@ -253,21 +261,59 @@ private struct LabelButton: View {
     }
 }
 
+/// Cast, with its word under it: the system's own choice of where the sound plays, such as AirPlay
+/// speakers and TVs. The system's picker lies over the label, unseen, and takes the tap.
+private struct CastLabelButton: View {
+    @Environment(\.colors) private var colors
+
+    var body: some View {
+        VStack(spacing: 4) {
+            LineIcon(.cast, size: 22)
+            Text("Cast").font(TextStyle.caption)
+        }
+        .foregroundStyle(colors.text)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .overlay { RoutePicker() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Cast")
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// The system's AirPlay picker with its own icon hidden, to lie over a label of the app's.
+private struct RoutePicker: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let picker = AVRoutePickerView()
+        picker.tintColor = .clear
+        picker.activeTintColor = .clear
+        return picker
+    }
+
+    func updateUIView(_ view: AVRoutePickerView, context: Context) {}
+}
+
 /// Lines light up a moment early, so the eye is there as the word is sung.
 private let leadMs: Int64 = 300
 
 /// The words of the song. Timed lines light up as they are sung and keep the one being
-/// sung in view; a tap on a line jumps the song there. Untimed words scroll as they are.
+/// sung in view; a tap on a line jumps the song there. Words with no times are spread over
+/// the song and follow it by estimate; with no length to spread them over, they scroll as they are.
 private struct LyricsView: View {
     @Environment(\.colors) private var colors
     let lyrics: Lyrics
     /// Where the song is, in milliseconds.
     let positionMs: Int64
+    /// How long the song is, in milliseconds; 0 when not known.
+    let durationMs: Int64
     let onSeek: (Int64) -> Void
 
     var body: some View {
-        if lyrics.synced {
-            synced
+        // Words with no times follow the song too: their lines are spread over it, from just after
+        // the start to just before the end, so they light up and scroll along by themselves.
+        let lines = lyrics.synced ? lyrics.lines.map { TimedLine(atMs: $0.atMs, text: $0.text) } : spreadOver(lyrics.text ?? "", durationMs)
+        if !lines.isEmpty && (lyrics.synced || durationMs > 0) {
+            timed(lines)
         } else {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -285,8 +331,7 @@ private struct LyricsView: View {
         }
     }
 
-    private var synced: some View {
-        let lines = lyrics.lines
+    private func timed(_ lines: [TimedLine]) -> some View {
         let now = lines.lastIndex { $0.atMs <= positionMs + leadMs } ?? 0
         return ScrollViewReader { reader in
             ScrollView(showsIndicators: false) {
@@ -306,7 +351,10 @@ private struct LyricsView: View {
                         .id(index)
                     }
                     if let from = lyrics.source {
-                        Text("Words from \(from)").font(TextStyle.caption).foregroundStyle(colors.muted).padding(.top, 16)
+                        Text(lyrics.synced ? "Words from \(from)" : "Words from \(from), following the song by estimate")
+                            .font(TextStyle.caption)
+                            .foregroundStyle(colors.muted)
+                            .padding(.top, 16)
                     }
                 }
                 .padding(.vertical, 24)
@@ -321,6 +369,32 @@ private struct LyricsView: View {
         }
     }
 }
+
+/// One line of a song's words and when it is sung, in milliseconds.
+private struct TimedLine {
+    let atMs: Int64
+    let text: String
+}
+
+/// Untimed `text` as lines spread evenly over a song of `durationMs`, from a little after its start to
+/// a little before its end, blank lines taking no time; empty when the length isn't known.
+private func spreadOver(_ text: String, _ durationMs: Int64) -> [TimedLine] {
+    var lines = text.split(omittingEmptySubsequences: false, whereSeparator: { $0.isNewline }).map { $0.trimmingCharacters(in: .whitespaces) }
+    while lines.first?.isEmpty == true { lines.removeFirst() }
+    while lines.last?.isEmpty == true { lines.removeLast() }
+    let sung = lines.filter { !$0.isEmpty }.count
+    guard durationMs > 0, sung > 0 else { return [] }
+    let step = Double(durationMs) * (spreadTo - spreadFrom) / Double(sung)
+    var at = Double(durationMs) * spreadFrom
+    return lines.map { line in
+        defer { if !line.isEmpty { at += step } }
+        return TimedLine(atMs: Int64(at), text: line)
+    }
+}
+
+/// Where untimed words start and end, as shares of the song: most songs open and close with music.
+private let spreadFrom = 0.06
+private let spreadTo = 0.94
 
 /// What plays next: the songs asked for, then the radio; a tap plays one now.
 private struct UpNextSheet: View {

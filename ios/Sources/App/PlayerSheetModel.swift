@@ -193,9 +193,19 @@ final class PlayerSheetModel: ObservableObject {
     func startSleep(_ timer: SleepTimer) {
         sleep = timer
         sleepStarts += 1
+        sleepEndsAt = timer.minutes.map { Date().addingTimeInterval(Double($0) * 60) }
     }
 
-    func slept() { sleep = .off }
+    func slept() {
+        sleep = .off
+        sleepEndsAt = nil
+    }
+
+    /// When a timer of minutes runs out; nil for none.
+    private var sleepEndsAt: Date?
+
+    /// How long the sleep timer has left, in seconds, while one of minutes runs.
+    func sleepLeft() -> TimeInterval? { sleepEndsAt.map { max($0.timeIntervalSinceNow, 0) } }
 
     /// The language to show captions in: the one picked in the player, else the setting's, else the phone's own.
     func captionsLanguage(_ prefs: Preferences) -> String {

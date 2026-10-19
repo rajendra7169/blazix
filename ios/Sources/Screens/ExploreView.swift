@@ -289,8 +289,9 @@ private struct BrowseView: View {
                 if picks?.isEmpty != true {
                     SectionHeader(title: "You may like").padding(.top, 8)
                     if let picks {
+                        // Listed as the service's app lists notifications.
                         ForEach(picks) { video in
-                            VideoRow(video: video) { if let item = video.item { open(item) } }
+                            CompactVideoRow(video: video) { if let item = video.item { open(item) } }
                         }
                     } else {
                         RowsSkeleton(rows: 7)
@@ -338,10 +339,14 @@ private struct MusicDoor: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                LineIcon(.music, size: 26)
-                    .foregroundStyle(colors.onAccent)
-                    .frame(width: 48, height: 48)
-                    .background(colors.onAccent.opacity(0.16), in: Circle())
+                // Blazify's mark: the music side comes from the same maker's music app.
+                Image(uiImage: UIImage(named: "blazify_logo") ?? UIImage())
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 44, height: 44)
+                    .frame(width: 52, height: 52)
+                    .background(Color.black, in: Circle())
+                    .accessibilityLabel("Blazify")
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Music").font(TextStyle.heading).foregroundStyle(colors.onAccent)
                     Text("Songs, albums, artists, charts, moods and the words to songs")
