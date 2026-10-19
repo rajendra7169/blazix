@@ -32,6 +32,10 @@ final class PlayerSheetModel: ObservableObject {
     @Published var replays: [Float] = []
     @Published var mostReplayed: [Double] = []
     @Published var captions = false
+    /// Whether the comments fill the page under the video.
+    @Published var commentsOpen = false
+    /// Whether the queue shows every video on the video's page, or folds away to what plays next.
+    @Published var queueOpen = false
     /// The language captions are shown in, chosen in the player; nil takes the setting, else the phone's own.
     @Published var captionLanguage: String?
     @Published var looping = false
@@ -96,6 +100,7 @@ final class PlayerSheetModel: ObservableObject {
         chapters = []
         replays = []
         mostReplayed = []
+        commentsOpen = false
         looping = false
         loopFromMs = nil
         loopToMs = nil
@@ -183,6 +188,8 @@ final class PlayerSheetModel: ObservableObject {
     func minimize() {
         fullscreen = false
         expanded = false
+        // Put away, the player leaves its comments too, as Back does on Android.
+        commentsOpen = false
     }
 
     func close() {

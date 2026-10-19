@@ -26,7 +26,6 @@ struct WatchPage: View {
     @State private var downloading = false
     @State private var sharingFrom: Int?
     @State private var shareLink: String?
-    @State private var showComments = false
     @State private var reading = false
     @State private var comments: CommentListModel?
     /// Chapters people wrote out for a video with none of its own, the video they are for, and where they came from.
@@ -37,6 +36,7 @@ struct WatchPage: View {
     )
 
     var body: some View {
+        ZStack {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
                 details
@@ -47,14 +47,32 @@ struct WatchPage: View {
                 } else if let written, written.id == video.id {
                     ChaptersRow(chapters: written.chapters, from: written.from)
                 }
-                if let comments { CommentsTeaser(list: comments) { showComments = true } }
+                if let comments {
+                    CommentsTeaser(list: comments) { withAnimation(appearance.moving(Motion.change)) { sheet.commentsOpen = true } }
+                }
                 if !sheet.queue.isEmpty {
-                    HStack(spacing: 0) {
-                        Text("Your queue").font(TextStyle.heading).foregroundStyle(colors.text)
+                    // The queue folds away, saying what plays next, and opens with a tap to rearrange it.
+                    Button { withAnimation(appearance.moving(Motion.change)) { sheet.queueOpen.toggle() } } label: {
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Your queue").font(TextStyle.heading).foregroundStyle(colors.text)
+                                if !sheet.queueOpen, let first = sheet.queue.first {
+                                    Text("Next: \(first.title)").font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
+                                }
+                            }
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        Text("\(sheet.queue.count)").font(TextStyle.label).foregroundStyle(colors.muted)
+                            Text("\(sheet.queue.count)").font(TextStyle.label).foregroundStyle(colors.muted)
+                            LineIcon(.down, size: 22)
+                                .foregroundStyle(colors.muted)
+                                .rotationEffect(.degrees(sheet.queueOpen ? 180 : 0))
+                        }
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(sheet.queueOpen ? "Folds the queue" : "Opens the queue")
                     // Each one plays now on a tap, moves earlier or later, or is taken out.
+                    if sheet.queueOpen {
                     ForEach(Array(sheet.queue.enumerated()), id: \.element.id) { index, queued in
                         HStack(spacing: 0) {
                             VideoRow(video: queued) { sheet.playFromQueue(queued.id) }
@@ -73,6 +91,7 @@ struct WatchPage: View {
                             }
                         }
                     }
+                    }
                 }
                 HStack {
                     Text("Up next").font(TextStyle.heading).foregroundStyle(colors.text)
@@ -89,6 +108,17 @@ struct WatchPage: View {
                 }
             }
             .padding(EdgeInsets(top: 12, leading: 16, bottom: 32, trailing: 16))
+        }
+            // The comments open over the page, under the video, which goes on playing above them.
+            if sheet.commentsOpen, let comments {
+                CommentsBody(list: comments) { withAnimation(appearance.moving(Motion.change)) { sheet.commentsOpen = false } }
+                    .padding(.top, 8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .background(colors.ground)
+                    // A time in a comment plays from there with the comments still open, the video in sight above.
+                    .followsLinks(playback: playback, open: open, sheet: sheet) {}
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
         .background(colors.ground)
         .task(id: video.id) { await loadPage() }
@@ -117,12 +147,6 @@ struct WatchPage: View {
             ShareFromSheet(seconds: sharingFrom ?? 0) { fromNow in
                 shareLink = fromNow ? "https://youtu.be/\(video.id)?t=\(sharingFrom ?? 0)" : "https://youtu.be/\(video.id)"
                 sharingFrom = nil
-            }
-        }
-        .sheet(isPresented: $showComments) {
-            if let comments {
-                CommentsSheet(list: comments)
-                    .followsLinks(playback: playback, open: open, sheet: sheet) { showComments = false }
             }
         }
         .sheet(isPresented: $describing) {

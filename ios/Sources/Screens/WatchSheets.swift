@@ -109,20 +109,48 @@ struct Avatarish: View {
 
 /// A video's comments in a sheet: their count, an order to pick, and replies that open in place.
 struct CommentsSheet: View {
+    @Environment(\.colors) private var colors
+    @ObservedObject var list: CommentListModel
+
+    var body: some View {
+        CommentsBody(list: list)
+            .padding(.top, 20)
+            .background(colors.surface)
+            .presentationDetents([.medium, .large])
+            .presentationBackground(colors.surface)
+    }
+}
+
+/// The comments themselves: their count, the orders the service offers (Top and Newest), a field to
+/// find comments by their words, and the list, read page after page as it scrolls. In a sheet over
+/// short videos; on a video's page, in the page under the video, with a cross that puts them away.
+struct CommentsBody: View {
     @EnvironmentObject private var prefs: PreferencesModel
     @Environment(\.colors) private var colors
     @ObservedObject var list: CommentListModel
+    /// Puts the comments away; nil in a sheet, which is pulled down instead.
+    var onClose: (() -> Void)? = nil
     @State private var order: String?
+    @State private var finding = ""
 
     var body: some View {
+        let words = finding.trimmingCharacters(in: .whitespaces)
+        // Comments with a blocked word are left out, as videos with one are from feeds.
+        let shown = list.items
+            .filter { !$0.hasBlockedWord(prefs.current.blockedWords) }
+            .filter { words.isEmpty || $0.text.localizedCaseInsensitiveContains(words) || $0.author.localizedCaseInsensitiveContains(words) }
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .lastTextBaseline, spacing: 8) {
+            HStack(spacing: 8) {
                 Text("Comments").font(TextStyle.heading).foregroundStyle(colors.text)
                 if let count = list.countText {
                     Text(count.components(separatedBy: " ").first ?? count).font(TextStyle.caption).foregroundStyle(colors.muted)
                 }
+                Spacer(minLength: 0)
+                if let onClose { IconButton(.close, label: "Close the comments", action: onClose) }
             }
-            .padding(EdgeInsets(top: 20, leading: 20, bottom: 8, trailing: 20))
+            .padding(.leading, 20)
+            .padding(.trailing, 8)
+            .frame(minHeight: 44)
             if !list.orders.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -135,12 +163,24 @@ struct CommentsSheet: View {
                     }
                     .padding(.horizontal, 20)
                 }
-                .padding(.bottom, 8)
+                .padding(.vertical, 10)
             }
+            // Finding comments by their words, among those read so far.
+            HStack(spacing: 8) {
+                LineIcon(.search, size: 16).foregroundStyle(colors.muted)
+                TextField("", text: $finding, prompt: Text("Find in comments").foregroundStyle(colors.faint))
+                    .font(TextStyle.body)
+                    .foregroundStyle(colors.text)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 40)
+            .background(colors.raised, in: Capsule())
+            .padding(.horizontal, 20)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
-                    // Comments with a blocked word are left out, as videos with one are from feeds.
-                    ForEach(list.items.filter { !$0.hasBlockedWord(prefs.current.blockedWords) }, id: \.id) { comment in CommentRowView(comment: comment) }
+                    ForEach(shown, id: \.id) { comment in CommentRowView(comment: comment) }
                     Group {
                         if list.failed {
                             ProblemView { Task { await list.retry() } }
@@ -148,17 +188,18 @@ struct CommentsSheet: View {
                             ProgressView().tint(colors.accent).frame(maxWidth: .infinity)
                         } else if list.items.isEmpty {
                             Text("No comments yet.").font(TextStyle.caption).foregroundStyle(colors.muted)
+                        } else if shown.isEmpty {
+                            Text("No comment read so far has those words.").font(TextStyle.caption).foregroundStyle(colors.muted)
                         }
                     }
                     .task(id: list.items.count) { if list.hasMore && !list.failed { await list.more() } }
                 }
                 .padding(.horizontal, 20)
+                .padding(.top, 12)
                 .padding(.bottom, 24)
             }
+            .scrollDismissesKeyboard(.immediately)
         }
-        .background(colors.surface)
-        .presentationDetents([.medium, .large])
-        .presentationBackground(colors.surface)
         .task { await list.start() }
     }
 }
