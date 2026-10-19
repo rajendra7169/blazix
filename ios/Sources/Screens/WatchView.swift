@@ -41,7 +41,8 @@ struct WatchPage: View {
     var body: some View {
         ZStack {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 14) {
+            // The Up next chips stay under the video as the page scrolls, as in the service's app.
+            LazyVStack(alignment: .leading, spacing: 14, pinnedViews: [.sectionHeaders]) {
                 details
                 channel
                 actions
@@ -104,9 +105,13 @@ struct WatchPage: View {
                         .labelsHidden()
                         .tint(colors.accent)
                 }
-                upNextList
+                Section {
+                    upNextList
+                } header: {
+                    nextChips
+                }
             }
-            .padding(EdgeInsets(top: 12, leading: 16, bottom: 32, trailing: 16))
+            .padding(EdgeInsets(top: 12, leading: Self.pageMargin, bottom: 32, trailing: Self.pageMargin))
         }
             // The comments open over the page, under the video, which goes on playing above them.
             if sheet.commentsOpen, let comments {
@@ -341,8 +346,6 @@ struct WatchPage: View {
 
     /// Up next: its chips, and the related videos or what the chip picked.
     @ViewBuilder private var upNextList: some View {
-        // The chips show at once, while the page is still on its way, as on Android.
-        nextChips
         if chip == .all {
             switch page {
             case .loading: FeedSkeleton(count: 2)
@@ -380,14 +383,22 @@ struct WatchPage: View {
             default: true
             }
         }
+        // They show at once, while the page is still on its way, across the page's whole width on its ground.
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(chips, id: \.self) { each in
                     Chip(label: each.label(channel: page.value?.channel?.name), selected: each == chip) { chip = each }
                 }
             }
+            .padding(.horizontal, Self.pageMargin)
         }
+        .padding(.vertical, 8)
+        .background(colors.ground)
+        .padding(.horizontal, -Self.pageMargin)
     }
+
+    /// The video page's side margin.
+    private static let pageMargin: CGFloat = 16
 
     /// `items` without short videos when the settings keep them out of feeds.
     private func withoutShortsIfAsked(_ items: [any Item]) -> [any Item] {
