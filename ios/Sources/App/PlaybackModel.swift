@@ -335,14 +335,20 @@ final class PlaybackModel: NSObject, ObservableObject {
         updateNowPlaying()
     }
 
-    /// Plays `id` from `start` seconds. Loading the video already loaded keeps it playing.
-    func load(_ id: String, start: Double = 0, loop: Bool = false) {
+    /// Plays `id` from `start` seconds; or, when `paused`, leaves it ready there, as when a TV hands
+    /// the video back. Loading the video already loaded keeps it playing.
+    func load(_ id: String, start: Double = 0, loop: Bool = false, paused: Bool = false) {
         self.loop = loop
         if self.id == id && problem == nil {
-            player.play()
+            if paused {
+                seek(to: start)
+                pause()
+            } else {
+                player.play()
+            }
             return
         }
-        if let ready = standby, ready.id == id, start == 0 {
+        if let ready = standby, ready.id == id, start == 0, !paused {
             swapIn(ready, loop: loop)
             return
         }
@@ -377,7 +383,7 @@ final class PlaybackModel: NSObject, ObservableObject {
 
         // Downloaded videos play from the phone, with no connection.
         if let local = downloads?.local(id: id) {
-            playLocal(id, local, start: start)
+            playLocal(id, local, start: start, paused: paused)
             return
         }
 
@@ -394,7 +400,7 @@ final class PlaybackModel: NSObject, ObservableObject {
                 quality = Self.height(of: playable.choice)
                 audioTracks = Self.tracks(of: playable.info)
                 audioTrack = Self.track(of: playable.choice)
-                await self.start(playable, playable.choice, at: start)
+                await self.start(playable, playable.choice, at: start, play: !paused)
             } else if let broadcast = resolution as? ResolutionLive {
                 startLive(broadcast)
             } else if let refused = resolution as? ResolutionRefused {
@@ -449,7 +455,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         updateNowPlaying()
     }
 
-    private func playLocal(_ id: String, _ local: LocalMedia, start: Double) {
+    private func playLocal(_ id: String, _ local: LocalMedia, start: Double, paused: Bool = false) {
         let item = downloads?.state(id: id)
         title = item?.title
         channelName = item?.channelName
@@ -473,8 +479,13 @@ final class PlaybackModel: NSObject, ObservableObject {
             level(1)
             if start > 0 { _ = await player.seek(to: CMTime(seconds: start, preferredTimescale: 600)) }
             player.isMuted = muted
-            player.play()
-            player.rate = speed
+            if paused {
+                player.pause()
+                readPlayer()
+            } else {
+                player.play()
+                player.rate = speed
+            }
             updateNowPlaying()
         }
     }

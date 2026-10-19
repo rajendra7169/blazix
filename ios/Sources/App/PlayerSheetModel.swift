@@ -175,6 +175,15 @@ final class PlayerSheetModel: ObservableObject {
     }
 
     /// Moves on to what plays next, keeping the player open or minimised as it is.
+    /// Follows a TV that moved on by itself to `video`, through its queue, its own autoplay or its
+    /// remote: the videos lined up before it are dropped, and the player stays open or put away as it was.
+    func follow(_ video: VideoData) {
+        if let at = queue.firstIndex(where: { $0.id == video.id }) { queue = Array(queue.dropFirst(at + 1)) }
+        let wasOpen = expanded
+        open(video)
+        if !wasOpen { expanded = false }
+    }
+
     func advance() {
         guard let coming = next else { return }
         queue.removeAll { $0.id == coming.id }

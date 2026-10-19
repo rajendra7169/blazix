@@ -619,7 +619,7 @@ private struct PlaylistSortSheet: View {
 /// its video at that second, can be shared as a link to it, or forgotten.
 struct MomentsView: View {
     @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var playback: PlaybackModel
+    @EnvironmentObject private var playback: PagePlayer
     @EnvironmentObject private var sheet: PlayerSheetModel
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open

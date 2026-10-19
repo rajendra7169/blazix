@@ -49,7 +49,7 @@ enum AppTab: CaseIterable, Hashable {
 /// The whole app inside its frame: each tab keeps its own stack of screens,
 /// and switching tabs fades the old one out while the new one rises in.
 struct AppFrame: View {
-    @EnvironmentObject private var playback: PlaybackModel
+    @EnvironmentObject private var playback: PagePlayer
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var sheet: PlayerSheetModel
     @EnvironmentObject private var prefs: PreferencesModel
@@ -62,6 +62,7 @@ struct AppFrame: View {
     @State private var barHeight: CGFloat = 68
     @StateObject private var turner = ScreenTurner()
     @ObservedObject private var alerts = NewVideoAlerts.shared
+    @ObservedObject private var cast = CastModel.shared
 
     var body: some View {
         ZStack {
@@ -120,7 +121,12 @@ struct AppFrame: View {
         .onChange(of: phase) { _, now in
             playback.leftApp(now == .background)
             turner.front(now == .active)
+            // TVs and speakers are looked for only while the app is in front.
+            if now == .active { cast.appActive(true) } else if now == .background { cast.appActive(false) }
         }
+        .task { cast.appActive(true) }
+        // The list of TVs and speakers, over the whole app, whichever cast button opened it.
+        .sheet(isPresented: $cast.chooserOpen) { CastSheet() }
         .task {
             // Signed in, the account's library joins the phone's once each time the app opens.
             if Services.engine.signedIn { _ = try? await Services.engine.syncAccount(library: library.store) }

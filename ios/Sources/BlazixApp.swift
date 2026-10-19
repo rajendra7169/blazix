@@ -8,10 +8,18 @@ struct BlazixApp: App {
     @StateObject private var theme = ThemeModel()
     @StateObject private var library = LibraryModel()
     @StateObject private var account = AccountModel()
-    @StateObject private var playback = PlaybackModel(engine: Services.engine)
+    @StateObject private var playback: PlaybackModel
+    /// The video page's player: the phone's, or a TV's while one is connected.
+    @StateObject private var page: PagePlayer
     @StateObject private var prefs = PreferencesModel()
     @StateObject private var downloads = DownloadsModel()
     @StateObject private var sheet = PlayerSheetModel()
+
+    init() {
+        let local = PlaybackModel(engine: Services.engine)
+        _playback = StateObject(wrappedValue: local)
+        _page = StateObject(wrappedValue: PagePlayer(local: local))
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -20,6 +28,7 @@ struct BlazixApp: App {
                 .environmentObject(library)
                 .environmentObject(account)
                 .environmentObject(playback)
+                .environmentObject(page)
                 .environmentObject(prefs)
                 .environmentObject(downloads)
                 .environmentObject(sheet)

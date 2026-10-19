@@ -8,7 +8,7 @@ import SwiftUI
 /// watch next, which gets most of the room. Signed in, likes and subscriptions
 /// also go to the person's account.
 struct WatchPage: View {
-    @EnvironmentObject private var playback: PlaybackModel
+    @EnvironmentObject private var playback: PagePlayer
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var prefs: PreferencesModel
     @EnvironmentObject private var downloads: DownloadsModel
@@ -417,12 +417,12 @@ struct PlayerActions {
 }
 
 /// The picture with its controls, which appear on a tap and fade away again
-/// while it plays: minimise, AirPlay, captions and settings along the top,
+/// while it plays: minimise, cast, captions and settings along the top,
 /// play and next in the middle, and the time, full screen and seek bar along
 /// the bottom. A double tap on the right half jumps on, on the left half back.
 /// Black in every theme, as films are.
 struct PlayerBox: View {
-    @EnvironmentObject private var playback: PlaybackModel
+    @EnvironmentObject private var playback: PagePlayer
     @EnvironmentObject private var prefs: PreferencesModel
     @Environment(\.colors) private var colors
     let id: String
@@ -460,8 +460,13 @@ struct PlayerBox: View {
         let mine = playback.id == id
         ZStack {
             Color.black
-            // Always the same picture, so it never goes black as the player changes form.
-            VideoSurface(player: playback.player, fill: fill || (fullscreen && zoomed), main: true)
+            if let tv = playback.onTv {
+                // Playing on a TV or speaker: its picture, dimmed, and where it plays.
+                PlayingThere(tv: tv, id: playback.id, small: bare)
+            } else {
+                // Always the same picture, so it never goes black as the player changes form.
+                VideoSurface(player: playback.player, fill: fill || (fullscreen && zoomed), main: true)
+            }
             if bare {
                 if !mine || playback.loading { ProgressView().tint(colors.accent) }
             } else {
@@ -663,18 +668,6 @@ struct CaptionText: View {
 /// How far two fingers must spread, or close, to fill the screen or fit the picture again.
 private let pinchToFill: CGFloat = 1.15
 
-/// The system's own AirPlay picker, for sending the video to a TV or speaker.
-struct AirPlayButton: UIViewRepresentable {
-    func makeUIView(context: Context) -> AVRoutePickerView {
-        let picker = AVRoutePickerView()
-        picker.tintColor = .white
-        picker.prioritizesVideoDevices = true
-        return picker
-    }
-
-    func updateUIView(_ view: AVRoutePickerView, context: Context) {}
-}
-
 /// The controls over the picture, laid out in the style the look and feel chose: big
 /// round buttons in the middle, one row along the bottom as on a cinema screen, or only
 /// play and the bar. The player and the Look & feel previews both draw this, so a
@@ -719,7 +712,7 @@ struct PlayerControls: View {
                 HStack(spacing: 0) {
                     if let minimize = actions.onMinimize { glyph(.down, "Minimise", minimize) }
                     Spacer()
-                    AirPlayButton().frame(width: 44, height: 44)
+                    CastButton(tint: .white)
                     if layout != PlayerStyle.minimal, let captions = actions.onCaptions {
                         glyph(.captions, actions.captionsOn ? "Captions off" : "Captions on", captions, on: actions.captionsOn)
                     }
@@ -1016,7 +1009,7 @@ private struct WaveLine: Shape {
 
 /// The video's chapters, sideways, each with its picture, name and start; a tap jumps there.
 struct ChaptersRow: View {
-    @EnvironmentObject private var playback: PlaybackModel
+    @EnvironmentObject private var playback: PagePlayer
     @Environment(\.colors) private var colors
     let chapters: [Chapter]
     /// Where chapters people wrote out came from, said beside the heading; nil for the video's own.
