@@ -1,5 +1,10 @@
 package com.blazify.video.ui.play
 
+import androidx.compose.ui.draw.clipToBounds
+import kotlin.math.roundToInt
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -150,8 +155,27 @@ fun PlayerBox(
         }
     }
     val canShowMore = fullscreen && !extras?.more.isNullOrEmpty()
-    // In full screen, two fingers spread fill the screen with the picture, cropping its edges; pinched, it fits again.
+    // In full screen, two fingers spread fill the screen with the picture, cropping its edges, then zoom on
+    // into it, up to [ZOOM_MOST] times, moved about with two fingers; pinched, it comes back to fill, then fits again.
     var zoomed by remember { mutableStateOf(false) }
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var shift by remember { mutableStateOf(Offset.Zero) }
+    var zoomSaid by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    fun say(words: String) {
+        zoomSaid = words to ((zoomSaid?.second ?: 0) + 1)
+    }
+    LaunchedEffect(zoomSaid) {
+        if (zoomSaid == null) return@LaunchedEffect
+        delay(ZOOM_SAID_MS)
+        zoomSaid = null
+    }
+    LaunchedEffect(fullscreen) {
+        if (!fullscreen) {
+            zoomed = false
+            zoom = 1f
+            shift = Offset.Zero
+        }
+    }
     // In full screen, what a vertical swipe is changing and its level now, for the marker.
     var level by remember { mutableStateOf<Pair<String, Float>?>(null) }
     val services = services
@@ -173,6 +197,7 @@ fun PlayerBox(
     }
     Box(
         modifier
+            .clipToBounds()
             .background(Color.Black)
             .then(if (bare) Modifier else Modifier.pointerInput(state.durationMs, seekSeconds, state.live) {
                 detectTapGestures(
@@ -215,9 +240,38 @@ fun PlayerBox(
                             do {
                                 val event = awaitPointerEvent()
                                 if (event.changes.count { it.pressed } >= 2) {
-                                    spread *= event.calculateZoom()
-                                    if (spread > PINCH_TO_FILL) zoomed = true
-                                    if (spread < 1f / PINCH_TO_FILL) zoomed = false
+                                    val change = event.calculateZoom()
+                                    when {
+                                        // Fitted, a spread fills the screen.
+                                        !zoomed -> {
+                                            spread *= change
+                                            if (spread > PINCH_TO_FILL) {
+                                                zoomed = true
+                                                spread = 1f
+                                                say("Zoomed to fill")
+                                            }
+                                        }
+                                        // Filled and not zoomed in, a pinch fits it again.
+                                        zoom <= 1f && change < 1f -> {
+                                            spread *= change
+                                            if (spread < 1f / PINCH_TO_FILL) {
+                                                zoomed = false
+                                                spread = 1f
+                                                shift = Offset.Zero
+                                                say("Original")
+                                            }
+                                        }
+                                        // Filled, it zooms on into the picture, which two fingers move about.
+                                        else -> {
+                                            spread = 1f
+                                            zoom = (zoom * change).coerceIn(1f, ZOOM_MOST)
+                                            val roomX = (zoom - 1f) * size.width / 2f
+                                            val roomY = (zoom - 1f) * size.height / 2f
+                                            val moved = shift + event.calculatePan()
+                                            shift = Offset(moved.x.coerceIn(-roomX, roomX), moved.y.coerceIn(-roomY, roomY))
+                                            say(if (zoom <= 1.01f) "Zoomed to fill" else "${(zoom * 10).roundToInt() / 10f}×")
+                                        }
+                                    }
                                     event.changes.forEach { it.consume() }
                                 }
                             } while (event.changes.any { it.pressed })
@@ -273,7 +327,28 @@ fun PlayerBox(
     ) {
         // Always the first thing here, whatever else shows, so the picture is never made again
         // when the player changes between the page, full screen and the mini player.
-        playback.Picture(Modifier.fillMaxSize(), fill = fill || (fullscreen && zoomed))
+        playback.Picture(
+            Modifier.fillMaxSize().then(
+                if (fullscreen && zoomed && zoom > 1f) {
+                    Modifier.graphicsLayer {
+                        scaleX = zoom
+                        scaleY = zoom
+                        translationX = shift.x
+                        translationY = shift.y
+                    }
+                } else {
+                    Modifier
+                },
+            ),
+            fill = fill || (fullscreen && zoomed),
+        )
+        zoomSaid?.let { (words, _) ->
+            Text(
+                words,
+                style = Blazix.type.label.copy(color = WHITE),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 24.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+        }
         if (bare) {
             if (state.loading && state.problem == null) {
                 CircularProgressIndicator(Modifier.align(Alignment.Center).size(24.dp), color = Blazix.colors.accent, strokeWidth = 2.dp)
@@ -809,6 +884,10 @@ private const val PEAK_LEAD_MS = 2_000L
 
 /** How much of each side of the full-screen picture sets the brightness or the volume, rather than leaving. */
 private const val EDGE = 0.2f
+
+/** How far into the filled picture two fingers can zoom, and how long the zoom shows in words. */
+private const val ZOOM_MOST = 4f
+private const val ZOOM_SAID_MS = 900L
 
 /** How far a finger must travel up or down the middle of the full-screen picture to count as a swipe. */
 private val SWIPE = 64.dp

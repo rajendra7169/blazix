@@ -59,6 +59,8 @@ data class ChannelSummary(
     val name: String,
     val subscribersText: String?,
     val thumbnails: List<Image>,
+    /** The channel's handle, such as "@name", where the page gives it. */
+    val handle: String? = null,
 )
 
 /** Reads the page under the player for a video, and more of its related videos. */
@@ -102,6 +104,8 @@ internal fun readVideoPage(id: VideoId, answer: JsonElement): VideoPage? {
                 name = name.text().orEmpty(),
                 subscribersText = node.obj("subscriberCountText").text(),
                 thumbnails = readImages(node.arr("thumbnail", "thumbnails")),
+                handle = name.arr("runs")?.firstOrNull().str("navigationEndpoint", "browseEndpoint", "canonicalBaseUrl")
+                    ?.removePrefix("/")?.takeIf { it.startsWith("@") },
             )
         },
         related = readRelated(watch.arr("secondaryResults", "secondaryResults", "results").orEmpty()),
