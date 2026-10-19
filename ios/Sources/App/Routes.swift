@@ -35,6 +35,34 @@ enum Route: Hashable {
     /// Explore and its search, opened from Home when the Explore tab is out of the bar.
     case explore
 
+    /// The screen's name as Android names it, for the problem report: never its title or words.
+    var screenName: String {
+        switch self {
+        case .watch: "Watch"
+        case .shorts: "Shorts"
+        case .channel: "Channel"
+        case .playlist: "Playlist"
+        case .topic: "TopicPage"
+        case .shelf: "Shelf"
+        case .saved: "Saved"
+        case .myPlaylist: "MyPlaylist"
+        case .account: "Account"
+        case .signIn: "SignIn"
+        case .settings: "Settings"
+        case .lookAndFeel: "LookAndFeel"
+        case .buildingBlocks: "BuildingBlocks"
+        case .engineTest: "EngineTest"
+        case .music: "Music"
+        case .musicAlbum: "MusicAlbum"
+        case .musicArtist: "MusicArtist"
+        case .musicPlaylist: "MusicPlaylist"
+        case .musicMood: "MusicMood"
+        case .musicMore: "MusicMore"
+        case .offline, .explore: "Root"
+        case .moments: "Moments"
+        }
+    }
+
     /// The screen for whatever `item` is: a video (short ones in the short-video player), a channel or a playlist.
     static func of(_ item: any Item) -> Route? {
         if let video = item as? ItemVideo {

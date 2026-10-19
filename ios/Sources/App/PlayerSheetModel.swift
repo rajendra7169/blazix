@@ -69,6 +69,7 @@ final class PlayerSheetModel: ObservableObject {
 
     func open(_ video: VideoData) {
         if video.id != self.video?.id {
+            Diagnostics.shared.info(area: "screen", text: "opened \(video.isSong ? "song" : "video") \(video.id)")
             if let playing = self.video {
                 before = Array((before.filter { $0.id != playing.id } + [playing]).suffix(50))
             }
@@ -202,11 +203,13 @@ final class PlayerSheetModel: ObservableObject {
     func expand() { expanded = true }
 
     func minimize() {
+        if expanded { Diagnostics.shared.info(area: "screen", text: "player made small") }
         fullscreen = false
         expanded = false
     }
 
     func close() {
+        if video != nil { Diagnostics.shared.info(area: "screen", text: "player closed") }
         fullscreen = false
         expanded = false
         video = nil

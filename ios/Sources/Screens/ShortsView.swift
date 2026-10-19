@@ -50,6 +50,7 @@ final class ShortsQueue: ObservableObject {
         if let fixed {
             ids = fixed
             failed = fixed.isEmpty
+            if failed { Diagnostics.shared.warn(area: "shorts", text: "couldn't find short videos (offline)") }
             return
         }
         busy = true
@@ -59,6 +60,7 @@ final class ShortsQueue: ObservableObject {
         if seed == nil { seed = await freshSeed(interests: interests, library: library) }
         guard let seed else {
             failed = true
+            Diagnostics.shared.warn(area: "shorts", text: "couldn't find short videos (online)")
             return
         }
         // The first one plays as soon as it is known, while the ones after it are found.

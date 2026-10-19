@@ -27,11 +27,15 @@ enum DeviceAbout {
 
     /// Starts keeping the notes, before anything else runs, with what would end the app noted too.
     @MainActor static func startNotes() {
+        SystemWatch.markStart()
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Blazix", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         Diagnostics.shared.keepIn(folder: folder.path, about: line)
+        // The screen stopping to answer touches is noted, from the engine, which asks the main thread every second.
+        Diagnostics.shared.watchFreezes(onMain: { block in DispatchQueue.main.async { block() } })
         catchExceptions()
+        SystemWatch.start()
     }
 
     /// An Objective-C exception that would end the app is noted, with where it happened, before it goes.

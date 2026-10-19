@@ -98,8 +98,17 @@ final class CastFinder {
             }
         }
         browser.stateUpdateHandler = { [weak self] state in
-            // A browser that failed, as when the network changed, starts again the next time.
-            if case .failed = state { DispatchQueue.main.async { self?.browser = nil } }
+            switch state {
+            case .failed(let error):
+                Diagnostics.shared.warn(area: "cast", text: "looking for TVs and speakers failed: \(error)")
+                // A browser that failed, as when the network changed, starts again the next time.
+                DispatchQueue.main.async { self?.browser = nil }
+            case .waiting(let error):
+                // As when the iPhone wasn't allowed to look on the local network.
+                Diagnostics.shared.warn(area: "cast", text: "looking for TVs and speakers is waiting: \(error)")
+            default:
+                break
+            }
         }
         browser.start(queue: .main)
         self.browser = browser
@@ -198,6 +207,7 @@ final class CastConnectionSocket: NSObject, CastSocket {
         if !made {
             Self.queue.sync { ended = true }
             connection.cancel()
+            Diagnostics.shared.warn(area: "cast", text: "a cast device didn't answer within \(Int(Self.openSeconds)) s")
             return false
         }
         receive()

@@ -120,6 +120,7 @@ enum OfflinePicksWork {
         }
         let done = Once()
         granted.expirationHandler = {
+            Diagnostics.shared.warn(area: "app", text: "background time ran out while downloading offline picks")
             work.cancel()
             if done.claim() { granted.setTaskCompleted(success: false) }
         }
@@ -177,6 +178,8 @@ final class NetworkState: ObservableObject {
     @Published private(set) var online = true
     @Published private(set) var expensive = false
     private let monitor = NWPathMonitor()
+    /// Whether the first answer has come, so only later changes are noted.
+    private var heard = false
 
     private init() {
         monitor.pathUpdateHandler = { path in
@@ -185,6 +188,11 @@ final class NetworkState: ObservableObject {
             PickGate.shared.set(expensive: expensive)
             Task { @MainActor in
                 let state = NetworkState.shared
+                // The connection coming and going goes in the problem report, so a failure can be read against it.
+                if state.heard && online != state.online {
+                    Diagnostics.shared.info(area: "network", text: online ? "connection back (\(expensive ? "mobile data or metered" : "Wi-Fi or unmetered"))" : "connection lost")
+                }
+                state.heard = true
                 state.online = online
                 state.expensive = expensive
                 // A pick that waited for Wi-Fi carries on once the phone is on it.
