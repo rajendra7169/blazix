@@ -1,5 +1,7 @@
 package com.blazify.video.ui.screens
 
+import androidx.compose.foundation.clickable
+import kotlinx.coroutines.delay
 import com.blazify.video.ui.blocks.LocalChapterPeek
 import com.blazify.video.ui.blocks.ChapterPeek
 import androidx.compose.foundation.background
@@ -141,6 +143,32 @@ fun HomeScreen(navigator: Navigator) {
     ) {
     val hiddenTabs = Blazix.appearance.hiddenTabs
     val online = rememberConnected()
+    // Home couldn't be reached: its feed failed, as when Wi-Fi has just gone and the phone hasn't said so yet.
+    val unreachable = (own && feed.failed && feed.items.isEmpty()) || (!own && !local && shelves.state is Load.Failed)
+    // Back online, Home loads afresh and says so for a moment; a feed that failed while online is tried again.
+    var backOnline by remember { mutableStateOf(false) }
+    var wasOffline by remember { mutableStateOf(!online) }
+    fun reload() {
+        snapshot = services.library.current
+        if (own || local) round++ else shelves.retry()
+    }
+    LaunchedEffect(online) {
+        if (!online) {
+            wasOffline = true
+            return@LaunchedEffect
+        }
+        if (!wasOffline) return@LaunchedEffect
+        wasOffline = false
+        reload()
+        backOnline = true
+        delay(BACK_ONLINE_MS)
+        backOnline = false
+    }
+    LaunchedEffect(unreachable, online) {
+        if (!unreachable || !online) return@LaunchedEffect
+        delay(RETRY_UNREACHABLE_MS)
+        reload()
+    }
     // What is downloaded, newest first, for Home with no connection.
     val saved = rememberDownloads().filter { it.isDone }.mapNotNull { it.toItem() }
     // A video with chapters shows them under its card, as the service's app does in its feed.
@@ -176,8 +204,21 @@ fun HomeScreen(navigator: Navigator) {
                     AvatarButton { navigator.open(Screen.Account) }
                 }
             }
-            // With no connection, Home says so and shows what is on the device, the way it shows a feed.
-            if (!online) {
+            if (backOnline && online) {
+                item("back-online") {
+                    Row(
+                        Modifier.fillMaxWidth().clip(BlazixShapes.pill).background(Blazix.colors.accent.copy(alpha = 0.14f)).padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(BlazixIcons.Wifi, null, tint = Blazix.colors.accent, modifier = Modifier.size(18.dp))
+                        Text("Back online", style = Blazix.type.label.copy(color = Blazix.colors.accent))
+                    }
+                }
+            }
+            // With no connection, or when Home can't be reached, Home says so and shows what is on the
+            // device, the way it shows a feed.
+            if (!online || unreachable) {
                 item("offline") {
                     Row(
                         Modifier.fillMaxWidth().clip(BlazixShapes.card).background(Blazix.colors.surface).padding(14.dp),
@@ -186,13 +227,14 @@ fun HomeScreen(navigator: Navigator) {
                     ) {
                         Icon(BlazixIcons.Offline, null, tint = Blazix.colors.accent, modifier = Modifier.size(22.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("You're offline", style = Blazix.type.title)
+                            Text(if (!online) "You're offline" else "Can't reach YouTube right now", style = Blazix.type.title)
                             Text(
                                 if (saved.isEmpty()) "Nothing is downloaded yet. Turn on Offline picks, or download videos, to have something ready next time."
                                 else "${videosText(saved.size)} ready on this device",
                                 style = Blazix.type.caption,
                             )
                         }
+                        if (online) Text("Try again", style = Blazix.type.label.copy(color = Blazix.colors.accent), modifier = Modifier.clip(BlazixShapes.pill).clickable { reload() }.padding(10.dp, 6.dp))
                     }
                 }
                 if (saved.isNotEmpty()) {
@@ -224,7 +266,6 @@ fun HomeScreen(navigator: Navigator) {
                 }
             }
             if (local) {
-                item("followed-title") { ShelfHeader("Your subscriptions", chosenGroup?.name ?: "Latest uploads", Modifier.padding(top = 4.dp)) }
                 if (library.groups.isNotEmpty()) {
                     item("groups") {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -247,9 +288,6 @@ fun HomeScreen(navigator: Navigator) {
                     is Load.Ready -> feed(if (prefs.shortsInFeeds) state.value else state.value.withoutShorts(), layout, navigator::open, keyPrefix = "followed:")
                 }
             } else if (own) {
-                item("feed-title") {
-                    ShelfHeader(if (subscriptions) "Your subscriptions" else "Your YouTube", if (subscriptions) "Latest uploads" else "Recommended for you", Modifier.padding(top = 4.dp))
-                }
                 pagedFeed(feed, layout, navigator::open, keyPrefix = "feed:", withShorts = prefs.shortsInFeeds)
             } else {
                 when (val state = shelves.state) {
@@ -287,3 +325,9 @@ fun LazyListScope.shelves(list: List<HomeShelf>, layout: CardLayout, navigator: 
 
 /** How many of Home's first videos are looked up ahead. */
 private const val PREFETCH = 2
+
+/** How long Home says it is back online. */
+private const val BACK_ONLINE_MS = 2_500L
+
+/** How long Home waits before trying a feed again that failed while the phone says it is online. */
+private const val RETRY_UNREACHABLE_MS = 6_000L

@@ -108,8 +108,12 @@ data class Preferences(
     val offlinePicksHeight: Int = 480,
     /** Picks download only on Wi-Fi, not on mobile data. */
     val offlinePicksWifiOnly: Boolean = true,
-    /** Show the videos started and not finished at the top of Home; Library always shows them. */
-    val homeContinueWatching: Boolean = true,
+    /**
+     * Show the videos started and not finished at the top of Home; Library always shows them. Off unless
+     * the person turns it on. Kept under a new name, so the on that every phone saved before is let go.
+     */
+    @SerialName("continueOnHome")
+    val homeContinueWatching: Boolean = false,
 ) {
     /** Whether what is watched, and where it was left, is kept now. */
     val keepsHistory: Boolean get() = !pauseHistory && !incognito
