@@ -34,6 +34,8 @@ struct HomeView: View {
     @State private var middle: String?
     @State private var preview: String?
     @State private var subscriptions = false
+    /// The group of followed channels picked over the subscriptions, kept while the app is open; nil is all of them.
+    @State private var group: String?
     @State private var round = 0
 
     private var own: Bool { account.account != nil && topic == nil }
@@ -97,8 +99,19 @@ struct HomeView: View {
                 }
 
                 if local {
-                    ShelfHeader(reason: "Your subscriptions", title: "Latest uploads").padding(.top, 4)
-                    FollowedFeed().id(round)
+                    let chosen = library.state.groups.first { $0.id == group }
+                    ShelfHeader(reason: "Your subscriptions", title: chosen?.name ?? "Latest uploads").padding(.top, 4)
+                    if !library.state.groups.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                Chip(label: "All", selected: chosen == nil) { group = nil }
+                                ForEach(library.state.groups, id: \.id) { each in
+                                    Chip(label: each.name, selected: each.id == chosen?.id) { group = each.id }
+                                }
+                            }
+                        }
+                    }
+                    FollowedFeed(only: chosen?.channelIds).id(round)
                 } else if own {
                     // Signed in, Home is the person's own endless feed, as in the service's app, or their subscriptions.
                     ShelfHeader(reason: subscriptions ? "Your subscriptions" : "Your YouTube", title: subscriptions ? "Latest uploads" : "Recommended for you")
@@ -243,6 +256,8 @@ private struct OwnFeed: View {
 private struct FollowedFeed: View {
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var prefs: PreferencesModel
+    /// The channels of the group picked over the feed; nil for every channel followed.
+    var only: [String]? = nil
     @State private var videos: Loadable<[ItemVideo]> = .loading
     @State private var attempt = 0
 
@@ -260,9 +275,10 @@ private struct FollowedFeed: View {
                 FeedView(items: prefs.current.shortsInFeeds ? list : list.filter { !$0.isShort })
             }
         }
-        .task(id: attempt) {
+        .task(id: "\(attempt)|\(only?.joined(separator: ",") ?? "all")") {
             videos = .loading
-            let channels = library.state.subscriptions
+            let all = library.state.subscriptions
+            let channels = only.map { ids in all.filter { ids.contains($0.id) } } ?? all
             let found = (try? await Services.engine.subscriptionFeed.latest(channels: channels, shorts: true)) ?? []
             videos = found.isEmpty ? .failed : .ready(found)
         }
