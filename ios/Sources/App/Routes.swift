@@ -156,8 +156,19 @@ final class SearchAsk: ObservableObject {
     static let shared = SearchAsk()
     @Published private(set) var asked = 0
     var handled = 0
+    /// The tab a search button switched to Explore from, for the way back out of searching.
+    var cameFrom: AppTab?
+    /// Switches the bar to a tab, set by the app's frame.
+    var select: ((AppTab) -> Void)?
 
     func ask() { asked += 1 }
+
+    /// Back to the tab the search was asked from, when one was.
+    func returnBack() {
+        guard let from = cameFrom else { return }
+        cameFrom = nil
+        select?(from)
+    }
 }
 
 /// Goes to search: the Explore tab, or Explore opened as a screen when its tab is out of the bar.

@@ -901,7 +901,8 @@ struct PlayerBox: View {
                     movePicture(to: drag.location)
                     return
                 }
-                guard !pinchedInDrag else { return }
+                // A finger scrubbing the seek bar sets neither the brightness nor the volume.
+                guard !pinchedInDrag, !SeekScrub.active || swipe != nil else { return }
                 if swipe == nil {
                     let x = drag.startLocation.x
                     let kind = x < width * Self.edge ? "Brightness" : (x > width * (1 - Self.edge) ? "Volume" : "middle")
@@ -1196,6 +1197,14 @@ struct SeekBar: View {
     var buffered: Double = 0
     let onSeek: (Double) -> Void
     @State private var dragging: Double?
+    /// Slid up while dragging, the bar turns into a strip of the video's pictures, moved one picture at a
+    /// time for a precise place, as in the service's app; let go, the video goes there.
+    @State private var precise = false
+    @State private var preciseMs: Int64 = 0
+    /// Where the finger was at the last move in the strip, for how far it moved since.
+    @State private var lastX: CGFloat?
+    /// True while a finger is on the bar, set back by the system too when the drag is taken away.
+    @GestureState private var scrubbing = false
 
     var body: some View {
         let chosen = style ?? appearance.seekBar
@@ -1275,22 +1284,31 @@ struct SeekBar: View {
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
-            // A tap seeks there at once; a drag holds the bar and seeks where it is let go.
-            .gesture(
+            // A tap seeks there at once; a drag holds the bar and seeks where it is let go. It goes ahead of
+            // the picture's taps and holds, and the player's own swipes stand aside while it scrubs.
+            .highPriorityGesture(
                 DragGesture(minimumDistance: 4)
-                    .onChanged { drag in dragging = min(max(drag.location.x / max(width, 1), 0), 1) }
-                    .onEnded { drag in
-                        if duration > 0 { onSeek(min(max(drag.location.x / max(width, 1), 0), 1) * duration) }
-                        dragging = nil
+                    .updating($scrubbing) { _, now, _ in now = true }
+                    .onChanged { drag in moved(drag, width: width) }
+                    .onEnded { _ in
+                        if let dragging, duration > 0 { onSeek(dragging * duration) }
+                        letGo()
                     }
                     .exclusively(before: SpatialTapGesture().onEnded { tap in
                         if duration > 0 { onSeek(min(max(tap.location.x / max(width, 1), 0), 1) * duration) }
                     })
             )
+            // The strip of pictures for a precise place, across the player's whole width, just above the bar.
+            .overlay(alignment: .bottomLeading) {
+                if precise, let storyboard, duration > 0 {
+                    FrameStrip(storyboard: storyboard, durationMs: Int64(duration * 1000), atMs: preciseMs, width: width + inset * 2)
+                        .offset(x: -inset, y: -stripLift)
+                }
+            }
             // While dragging, the picture of where the finger is rides above it, with its time: standing
             // on the bar's foot, lifted clear of the finger, and kept inside the bar's ends.
             .overlay(alignment: .bottomLeading) {
-                if let held = dragging, let storyboard, duration > 0 {
+                if let held = dragging, !precise, let storyboard, duration > 0 {
                     let atMs = Int64(held * duration * 1000)
                     let left = min(max(inset + width * held - previewWidth / 2, 0), max(width + inset * 2 - previewWidth, 0))
                     StoryboardPreview(frame: storyboard.frameAt(positionMs: atMs, durationMs: Int64(duration * 1000)), time: durationText(atMs / 1000))
@@ -1301,8 +1319,112 @@ struct SeekBar: View {
         .frame(height: 28)
         .padding(.horizontal, inset)
         .animation(.easeOut(duration: 0.15), value: dragging == nil)
+        // A drag taken away, as by the system, leaves nothing held and seeks nowhere.
+        .onChange(of: scrubbing) { _, now in if !now { letGo() } }
+    }
+
+    /// The finger moved on the bar: the place under it, or in the strip, the place it moved the pictures to.
+    private func moved(_ drag: DragGesture.Value, width: CGFloat) {
+        SeekScrub.active = true
+        let durationMs = Int64(duration * 1000)
+        if !precise, storyboard != nil, duration > 0, drag.translation.height < -preciseLift {
+            precise = true
+            preciseMs = Int64((dragging ?? 0) * duration * 1000)
+            lastX = drag.location.x
+        }
+        if precise, let storyboard, durationMs > 0 {
+            // Sliding the strip left brings later pictures to the middle line, one picture per its width.
+            let dx = drag.location.x - (lastX ?? drag.location.x)
+            lastX = drag.location.x
+            let step = Double(storyboard.stepMs(durationMs: durationMs))
+            preciseMs = min(max(preciseMs - Int64(Double(dx) / Double(stripFrameWidth) * step), 0), durationMs)
+            dragging = Double(preciseMs) / Double(durationMs)
+        } else {
+            dragging = min(max(drag.location.x / max(width, 1), 0), 1)
+        }
+    }
+
+    private func letGo() {
+        SeekScrub.active = false
+        dragging = nil
+        precise = false
+        lastX = nil
     }
 }
+
+/// True while a finger scrubs a seek bar, so the swipes of the player around it stand aside.
+@MainActor
+enum SeekScrub {
+    static var active = false
+}
+
+/// The video's pictures side by side, the one at `atMs` under a line in the middle with its time over it,
+/// as the service's app shows them for a precise place.
+private struct FrameStrip: View {
+    let storyboard: Storyboard
+    let durationMs: Int64
+    let atMs: Int64
+    let width: CGFloat
+
+    var body: some View {
+        let step = max(storyboard.stepMs(durationMs: durationMs), 1)
+        let at = Double(atMs) / Double(step)
+        let middle = width / 2
+        let half = Double(middle / stripFrameWidth)
+        let first = max(Int((at - half - 1).rounded(.down)), 0)
+        let last = min(Int((at + half + 1).rounded(.down)), Int(storyboard.count) - 1)
+        VStack(spacing: 6) {
+            Text(durationText(atMs / 1000))
+                .font(TextStyle.label)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 3)
+                .background(Color.black.opacity(0.6), in: Capsule())
+            ZStack(alignment: .topLeading) {
+                Color.black.opacity(0.55)
+                if first <= last {
+                    ForEach(first...last, id: \.self) { index in
+                        StripFrame(frame: storyboard.frameAt(positionMs: Int64(index) * step, durationMs: durationMs))
+                            .offset(x: middle + stripFrameWidth * CGFloat(Double(index) - at))
+                    }
+                }
+            }
+            .frame(width: width, height: stripFrameHeight, alignment: .topLeading)
+            .clipped()
+            // The line where the video will go, standing a little above the pictures.
+            .overlay(alignment: .bottomLeading) {
+                Rectangle().fill(Color.white).frame(width: 2, height: stripFrameHeight + 6).offset(x: middle - 1)
+            }
+        }
+        .frame(width: width, alignment: .center)
+        .allowsHitTesting(false)
+    }
+}
+
+/// One picture of the strip, cut from its sheet.
+private struct StripFrame: View {
+    let frame: StoryboardFrame
+
+    var body: some View {
+        let scale = stripFrameWidth / CGFloat(max(frame.width, 1))
+        let sheetWidth = CGFloat(frame.sheetWidth) * scale
+        let sheetHeight = CGFloat(frame.sheetHeight) * scale
+        ZStack(alignment: .topLeading) {
+            RemotePicture(url: URL(string: frame.url), points: max(sheetWidth, sheetHeight), placeholder: .black)
+                .frame(width: sheetWidth, height: sheetHeight)
+                .offset(x: -CGFloat(frame.x) * scale, y: -CGFloat(frame.y) * scale)
+        }
+        .frame(width: stripFrameWidth, height: stripFrameHeight, alignment: .topLeading)
+        .clipped()
+    }
+}
+
+/// How far up the finger slides while dragging to turn the bar into the strip of pictures, the size of
+/// each of its pictures, and how far above the bar's foot the strip stands.
+private let preciseLift: CGFloat = 40
+private let stripFrameWidth: CGFloat = 96
+private let stripFrameHeight: CGFloat = 54
+private let stripLift: CGFloat = 26
 
 /// The categories a practice loop and a marked moment go by among the parts drawn on the seek bar.
 let loopPart = "practice-loop"

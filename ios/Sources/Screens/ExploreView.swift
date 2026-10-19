@@ -19,6 +19,7 @@ struct ExploreView: View {
     @StateObject private var voice = VoiceSearch()
     @ObservedObject private var ask = SearchAsk.shared
     @Environment(\.tabShowing) private var showing
+    @Environment(\.dismiss) private var dismiss
     /// Opened from Home's search, with the Explore tab out of the bar: it has a way back.
     var opened = false
 
@@ -26,7 +27,20 @@ struct ExploreView: View {
         VStack(spacing: 0) {
             if opened { ScreenHeader("Explore") }
             HStack(spacing: 10) {
-                LineIcon(.search, size: 20).foregroundStyle(colors.muted)
+                // While typing or on results, the magnifier gives way to the way back, as in the service's app.
+                if typing || query != nil {
+                    Button(action: leave) {
+                        LineIcon(.back, size: 22)
+                            .foregroundStyle(colors.text)
+                            .frame(width: 32, height: 32)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(PressStyle(pressed: 0.9))
+                    .accessibilityLabel("Back")
+                    .padding(.leading, -6)
+                } else {
+                    LineIcon(.search, size: 20).foregroundStyle(colors.muted)
+                }
                 TextField("", text: $text, prompt: Text("Search videos, channels, playlists").foregroundStyle(colors.faint))
                     .font(TextStyle.body)
                     .foregroundStyle(colors.text)
@@ -62,12 +76,18 @@ struct ExploreView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(32)
-            } else if typing && text.trimmingCharacters(in: .whitespaces) != query {
-                suggestionList
-            } else if let query {
-                ResultsView(query: query, options: $options).id("\(query)|\(options)")
             } else {
-                BrowseView(recent: library.state.searches, pick: search)
+                Group {
+                    if typing && text.trimmingCharacters(in: .whitespaces) != query {
+                        suggestionList
+                    } else if let query {
+                        ResultsView(query: query, options: $options).id("\(query)|\(options)")
+                    } else {
+                        BrowseView(recent: library.state.searches, pick: search)
+                    }
+                }
+                // A tap anywhere below the field puts the keyboard away.
+                .simultaneousGesture(TapGesture().onEnded { if typing { typing = false } })
             }
         }
         .background(colors.ground)
@@ -106,6 +126,26 @@ struct ExploreView: View {
                 }
             }
         }
+        // Dragging the list down takes the keyboard down with the finger.
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    /// The way out of searching, as in the service's app: while typing, the keyboard goes, and with nothing
+    /// searched yet the screen or tab before comes back; on results, back to Explore's pages.
+    private func leave() {
+        if typing {
+            typing = false
+            if query == nil && text.trimmingCharacters(in: .whitespaces).isEmpty { goBack() }
+        } else if query != nil {
+            query = nil
+            text = ""
+        } else {
+            goBack()
+        }
+    }
+
+    private func goBack() {
+        if opened { dismiss() } else { SearchAsk.shared.returnBack() }
     }
 
     private func suggestionRow(_ glyph: Glyph, _ words: String, forget: (() -> Void)?) -> some View {
@@ -200,7 +240,7 @@ private struct ResultsView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
         }
-        .scrollDismissesKeyboard(.immediately)
+        .scrollDismissesKeyboard(.interactively)
         // Results with chapters show them under their card, as Home does and the service's app does in search.
         .environment(\.chapterPeek, true)
         .sheet(isPresented: $narrowing) { FiltersSheet(options: options) { options = $0 } }
