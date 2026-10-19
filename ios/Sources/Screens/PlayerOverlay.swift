@@ -351,7 +351,7 @@ struct PlayerOverlay: View {
         stopCountdown()
         let prefs = prefs.current
         let before = library.state.history.first { $0.id == video.id }
-        if !prefs.pauseHistory, let item = video.item {
+        if prefs.keepsHistory, let item = video.item {
             library.store.watched(video: SavedVideo.Companion.shared.from(video: item), positionSeconds: nil)
         }
         sheet.captions = prefs.captions
@@ -372,7 +372,7 @@ struct PlayerOverlay: View {
     /// Notes where the person is every few seconds, and skips the marked parts once each.
     private func tick(_ video: VideoData, _ seconds: Double) {
         guard playback.id == video.id else { return }
-        if playback.duration > 0, !prefs.current.pauseHistory {
+        if playback.duration > 0, prefs.current.keepsHistory {
             let whole = Int64(seconds)
             if noted.id != video.id || abs(whole - noted.seconds) >= 5 {
                 noted = (video.id, whole)

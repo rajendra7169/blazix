@@ -61,6 +61,14 @@ struct SettingsView: View {
                         ValueRow(glyph: .signal, title: "Quality on mobile data", value: current.qualityOnMobile.label) {
                             picking = Picking("Quality on mobile data", qualities, current.qualityOnMobile) { q in prefs.update { $0.with(qualityOnMobile: q) } }
                         }
+                        ValueRow(
+                            glyph: .signal,
+                            title: "Mobile data budget",
+                            value: current.dataBudgetMb == 0 ? "Off" : "\(sizeText(Services.dataUsage.thisMonth)) of \(budgetText(current.dataBudgetMb))",
+                            help: "Quality steps down as the month's mobile data runs out"
+                        ) {
+                            picking = Picking("Mobile data budget", budgets, current.dataBudgetMb) { mb in prefs.update { $0.with(dataBudgetMb: mb) } }
+                        }
                         ValueRow(glyph: .speed, title: "Speed", value: speedText(current.speed)) {
                             picking = Picking("Speed", speeds.map { Choice(value: $0, title: speedText($0), help: nil) }, current.speed) { s in prefs.update { $0.with(speed: s) } }
                         }
@@ -68,6 +76,7 @@ struct SettingsView: View {
                         toggle(.later, "Pick up where you left off", "Start videos you didn't finish from where you stopped", current.resume) { on in prefs.update { $0.with(resume: on) } }
                         toggle(.globe, "Original audio", "Play videos in the language they were made in, not a dubbed version", current.originalAudio) { on in prefs.update { $0.with(originalAudio: on) } }
                         toggle(.volume, "Even volume", "Quieten videos mastered louder than the rest", current.evenVolume) { on in prefs.update { $0.with(evenVolume: on) } }
+                        toggle(.bolt, "Save battery when low", "Below 20%, or with the battery saver on, and not charging: videos play at 480p at most", current.saveBattery) { on in prefs.update { $0.with(saveBattery: on) } }
                         ValueRow(glyph: .bolt, title: "Hold to speed up", value: speedText(current.holdSpeed)) {
                             picking = Picking("Hold to speed up", [Float(1.5), 2, 2.5, 3, 4].map { Choice(value: $0, title: speedText($0), help: nil) }, current.holdSpeed) { s in prefs.update { $0.with(holdSpeed: s) } }
                         }
@@ -120,6 +129,7 @@ struct SettingsView: View {
                     }
                     SectionHeader(title: "Privacy").padding(.top, 8)
                     CardGroup {
+                        toggle(.eye, "Incognito", "Nothing you watch or search is kept, and no places are saved, until you turn it off", current.incognito) { on in prefs.update { $0.with(incognito: on) } }
                         toggle(.history, "Pause history", "Don't keep what you watch while this is on", current.pauseHistory) { on in prefs.update { $0.with(pauseHistory: on) } }
                         toggle(.search, "Keep searches", "Remember what you search for, to find it again", current.keepSearches) { on in prefs.update { $0.with(keepSearches: on) } }
                         ValueRow(glyph: .trash, title: "Clear history", value: nil) { clearing = "history" }
@@ -201,6 +211,20 @@ struct SettingsView: View {
             clearing = nil
         }
     }
+
+    /// The month's mobile data budgets, in megabytes; 0 is none.
+    private let budgets = [
+        Choice(value: Int32(0), title: "Off", help: "Quality follows your settings, however much data videos use"),
+        Choice(value: Int32(1024), title: "1 GB", help: "About 10 hours of 360p, or 3 of 720p"),
+        Choice(value: Int32(2048), title: "2 GB", help: nil),
+        Choice(value: Int32(5120), title: "5 GB", help: nil),
+        Choice(value: Int32(10240), title: "10 GB", help: nil),
+        Choice(value: Int32(20480), title: "20 GB", help: nil),
+        Choice(value: Int32(51200), title: "50 GB", help: nil),
+    ]
+
+    /// 5120 MB as "5 GB".
+    private func budgetText(_ mb: Int32) -> String { mb % 1024 == 0 ? "\(mb / 1024) GB" : "\(mb) MB" }
 
     private func toggle(_ glyph: Glyph, _ title: String, _ help: String, _ value: Bool, _ change: @escaping (Bool) -> Void) -> some View {
         ToggleRow(title: title, help: help, isOn: Binding(get: { value }, set: change), glyph: glyph)

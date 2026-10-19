@@ -79,6 +79,8 @@ final class PlaybackModel: NSObject, ObservableObject {
     init(engine: Engine) {
         self.engine = engine
         super.init()
+        // The battery's level and charging are read for saving battery when low.
+        UIDevice.current.isBatteryMonitoringEnabled = true
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
         watch(player)
@@ -120,9 +122,64 @@ final class PlaybackModel: NSObject, ObservableObject {
         guard let prefs = preferences?.current else { return baseWish }
         // Auto plays as sharp as this screen shows, no sharper.
         let screen = UIScreen.main.nativeBounds
-        let cap = (expensive ? prefs.qualityOnMobile : prefs.qualityOnWifi).maxHeight?.int32Value
+        var cap = (expensive ? prefs.qualityOnMobile : prefs.qualityOnWifi).maxHeight?.int32Value
             ?? FormatChoiceKt.qualityForScreen(pixels: Int32(min(screen.width, screen.height)))
+        // Low on battery, a smaller picture costs less to fetch and to decode; and on mobile data, the
+        // picture shrinks as the month's data budget runs out.
+        if prefs.saveBattery && Self.savingBattery() { cap = min(cap, Self.batterySavingHeight) }
+        if expensive, let budget = DataBudgetKt.budgetHeight(usedBytes: Services.dataUsage.thisMonth, budgetMb: prefs.dataBudgetMb) {
+            cap = min(cap, budget.int32Value)
+        }
         return baseWish.capped(height: cap).preferringOriginal(on: prefs.originalAudio)
+    }
+
+    /// True while Low Power Mode is on, or the battery is low, and the phone isn't charging.
+    private static func savingBattery() -> Bool {
+        let device = UIDevice.current
+        guard device.batteryState != .charging, device.batteryState != .full else { return false }
+        if ProcessInfo.processInfo.isLowPowerModeEnabled { return true }
+        return device.batteryLevel >= 0 && device.batteryLevel <= lowBattery
+    }
+
+    /// Below this much battery, or in Low Power Mode, videos play at `batterySavingHeight` at most.
+    private static let lowBattery: Float = 0.2
+    private static let batterySavingHeight: Int32 = 480
+
+    // MARK: Mobile data
+
+    /// The item whose fetched bytes were last counted, and how many it showed then. What it loaded can
+    /// shrink, as after a jump, so each count adds only what grew since the one before.
+    private var counted: (item: ObjectIdentifier, bytes: Int64)?
+
+    /// Adds what the video playing fetched since the last count to the month's mobile data, when the
+    /// phone is on mobile data. Downloads played from the phone fetch nothing.
+    private func countData() {
+        guard let item = player.currentItem, nowPlaying != nil || live else {
+            counted = nil
+            return
+        }
+        let key = ObjectIdentifier(item)
+        let before = counted.flatMap { $0.item == key ? $0.bytes : nil } ?? 0
+        let total = fetchedBytes(item)
+        counted = (key, total)
+        if expensive && total > before { Services.dataUsage.add(bytes: total - before) }
+    }
+
+    /// The bytes `item` has fetched: from the player's own log where it keeps one, else worked out
+    /// from how much it has loaded and the bitrates of the streams playing.
+    private func fetchedBytes(_ item: AVPlayerItem) -> Int64 {
+        let logged = (item.accessLog()?.events ?? []).reduce(Int64(0)) { $0 + max($1.numberOfBytesTransferred, 0) }
+        if logged > 0 { return logged }
+        let loaded = item.loadedTimeRanges.map(\.timeRangeValue).reduce(0.0) { $0 + max($1.duration.seconds, 0) }
+        return loaded.isFinite ? Int64(loaded * Double(streamingBitrate) / 8) : 0
+    }
+
+    /// The bits a second of the streams playing, picture and sound together; 0 when not known.
+    private var streamingBitrate: Int {
+        guard let choice = streaming else { return 0 }
+        let separate = choice as? FormatChoiceSeparate
+        let parts = [separate?.video, separate?.audio, (choice as? FormatChoiceCombined)?.stream, (choice as? FormatChoiceAudioOnly)?.audio]
+        return parts.compactMap { $0?.bitrate?.intValue }.reduce(0, +)
     }
 
     /// The volume for a video this loud: lower for one mastered louder than the rest, when the setting asks.
@@ -244,6 +301,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         wanted = nil
         let gone = player
         gone.pause()
+        countData()
         gone.replaceCurrentItem(with: nil)
         unwatch(gone)
         spare = gone
@@ -295,6 +353,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         }
         asked = (id, start, loop)
         finding?.cancel()
+        countData()
         player.replaceCurrentItem(with: nil)
         self.id = id
         title = nil
@@ -357,6 +416,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         }
         guard "\(playable.info.id)" == id else { return }
         resolving = false
+        countData()
         streaming = choice
         player.replaceCurrentItem(with: item)
         level(gain(playable.info.loudnessDb))
@@ -381,6 +441,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         live = true
         resolving = false
         let asset = AVURLAsset(url: url, options: [AVURLAssetHTTPUserAgentKey: broadcast.userAgent])
+        countData()
         player.replaceCurrentItem(with: AVPlayerItem(asset: asset))
         level(gain(broadcast.info.loudnessDb))
         player.isMuted = muted
@@ -525,6 +586,7 @@ final class PlaybackModel: NSObject, ObservableObject {
     func stop() {
         finding?.cancel()
         player.pause()
+        countData()
         player.replaceCurrentItem(with: nil)
         id = nil
         title = nil
@@ -604,6 +666,7 @@ final class PlaybackModel: NSObject, ObservableObject {
             duration = length
         }
         pictureOff(backgrounded)
+        countData()
     }
 
     private func reachedEnd() {
@@ -786,6 +849,9 @@ final class PlaybackModel: NSObject, ObservableObject {
         }
         if preferences?.current.evenVolume ?? true {
             lines.append(("Even volume", "\(Int((loudness * 100).rounded()))%"))
+        }
+        if let budget = preferences?.current.dataBudgetMb, budget > 0 {
+            lines.append(("Mobile data", "\(Services.dataUsage.thisMonth / (1024 * 1024)) MB of \(budget) MB this month"))
         }
         return lines
     }

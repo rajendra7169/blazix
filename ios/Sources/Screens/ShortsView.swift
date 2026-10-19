@@ -258,7 +258,10 @@ struct ShortPage: View {
         .onChange(of: playback.title) { _, title in
             guard mine, let title, !noted else { return }
             noted = true
-            library.store.watched(video: SavedVideo(id: id, title: title, channelName: playback.channelName, channelId: nil, lengthSeconds: nil, picture: picture?.absoluteString, isShort: true, positionSeconds: 0, at: 0), positionSeconds: nil)
+            // Nothing is kept with history paused or incognito on.
+            if prefs.current.keepsHistory {
+                library.store.watched(video: SavedVideo(id: id, title: title, channelName: playback.channelName, channelId: nil, lengthSeconds: nil, picture: picture?.absoluteString, isShort: true, positionSeconds: 0, at: 0), positionSeconds: nil)
+            }
         }
     }
 
