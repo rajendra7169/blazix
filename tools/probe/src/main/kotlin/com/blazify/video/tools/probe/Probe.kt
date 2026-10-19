@@ -56,6 +56,7 @@ import kotlin.system.exitProcess
  * the TV says. With `formats <door> <link>` it lists every format that door gives, with its codec.
  */
 fun main(args: Array<String>) = runBlocking {
+    if (args.firstOrNull() == "tracking") return@runBlocking tracking(args.getOrNull(1) ?: "aqz-KE-bpKQ")
     if (args.firstOrNull() == "formats") return@runBlocking formats(args.getOrNull(1).orEmpty(), args.getOrNull(2).orEmpty())
     if (args.firstOrNull() == "cast") return@runBlocking cast(args.getOrNull(1).orEmpty(), args.getOrNull(2) ?: "aqz-KE-bpKQ")
     if (args.firstOrNull() == "search") return@runBlocking search(args.drop(1).filterNot { it.startsWith("--") }.joinToString(" "), args.toList())
@@ -505,4 +506,27 @@ private suspend fun formats(doorKey: String, link: String) {
         println("${it.itag}\t${it.kind}\t${it.height ?: ""}\t${it.codecs.joinToString()}\t${it.mimeType.substringBefore(';')}")
     }
     http.close()
+}
+
+/** Which doors' answers carry the addresses the service's own players report watching to. */
+private suspend fun tracking(id: String) {
+    val visitor = Visitor(Http()).id()
+    println("visitor ${visitor != null}")
+    val client = java.net.http.HttpClient.newHttpClient()
+    for (door in listOf(ClientProfiles.vision, ClientProfiles.web, ClientProfiles.mweb, ClientProfiles.vr, ClientProfiles.tv, ClientProfiles.phone, ClientProfiles.android)) {
+        val body = """{"context":{"client":{"clientName":"${door.clientName}","clientVersion":"${door.clientVersion}","hl":"en","gl":"US"${visitor?.let { ",\"visitorData\":\"$it\"" } ?: ""}}},"videoId":"$id"}"""
+        val request = java.net.http.HttpRequest.newBuilder(java.net.URI("https://www.youtube.com/youtubei/v1/player?prettyPrint=false"))
+            .header("Content-Type", "application/json")
+            .header("User-Agent", door.userAgent)
+            .header("X-YouTube-Client-Name", door.clientNameId.toString())
+            .header("X-YouTube-Client-Version", door.clientVersion)
+            .apply { visitor?.let { header("X-Goog-Visitor-Id", it) } }
+            .POST(java.net.http.HttpRequest.BodyPublishers.ofString(body))
+            .build()
+        val answer = runCatching { client.send(request, java.net.http.HttpResponse.BodyHandlers.ofString()).body() }.getOrNull().orEmpty()
+        val status = Regex(""""status":\s*"([A-Z_]+)"""").find(answer)?.groupValues?.get(1)
+        val urls = Regex(""""(videostats\w+Url)":\s*\{\s*"baseUrl":\s*"([^"]+)"""").findAll(answer).map { it.groupValues[1] + " " + it.groupValues[2].take(110) }.toList()
+        println("${door.key}: $status")
+        urls.forEach { println("   $it") }
+    }
 }
