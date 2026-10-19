@@ -96,6 +96,8 @@ data class Preferences(
     val uploadAlerts: Boolean = false,
     /** With the battery low or the battery saver on, and not charging, videos play at 480p at most. */
     val saveBattery: Boolean = true,
+    /** A month's mobile data for videos, in megabytes; quality steps down as it runs out. 0 sets none. */
+    val dataBudgetMb: Int = 0,
 )
 
 /** Keeps the person's settings, shared by every platform. */

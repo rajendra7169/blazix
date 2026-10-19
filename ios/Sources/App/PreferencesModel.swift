@@ -58,7 +58,8 @@ extension Preferences {
         holdSpeed: Float? = nil,
         captionLanguage: String?? = nil,
         uploadAlerts: Bool? = nil,
-        saveBattery: Bool? = nil
+        saveBattery: Bool? = nil,
+        dataBudgetMb: Int32? = nil
     ) -> Preferences {
         doCopy(
             autoplay: autoplay ?? self.autoplay,
@@ -90,7 +91,8 @@ extension Preferences {
             holdSpeed: holdSpeed ?? self.holdSpeed,
             captionLanguage: captionLanguage ?? self.captionLanguage,
             uploadAlerts: uploadAlerts ?? self.uploadAlerts,
-            saveBattery: saveBattery ?? self.saveBattery
+            saveBattery: saveBattery ?? self.saveBattery,
+            dataBudgetMb: dataBudgetMb ?? self.dataBudgetMb
         )
     }
 }

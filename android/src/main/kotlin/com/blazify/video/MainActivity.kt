@@ -144,6 +144,7 @@ class MainActivity : ComponentActivity() {
                             popupAllowed = { PopupService.allowed(this) },
                             allowPopup = ::allowPopup,
                             downloads = app.downloads,
+                            dataUsage = app.dataUsage,
                             listen = ::listen,
                             brightness = ::changeBrightness,
                             volume = ::changeVolume,

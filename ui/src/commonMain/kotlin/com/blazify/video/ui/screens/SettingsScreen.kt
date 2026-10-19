@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -25,33 +28,26 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import com.blazify.video.core.browse.SkipKind
 import com.blazify.video.core.library.Backups
 import com.blazify.video.core.library.SavedChannel
-import com.blazify.video.ui.frame.Services
-import com.blazify.video.ui.blocks.NameDialog
-import com.blazify.video.ui.blocks.offScreen
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
-import com.blazify.video.core.browse.SkipKind
-import androidx.compose.foundation.lazy.items
-import com.blazify.video.ui.frame.rememberLibrary
-import androidx.compose.runtime.produceState
-import coil3.compose.AsyncImage
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.PaddingValues
 import com.blazify.video.core.net.Trouble
 import com.blazify.video.core.settings.LeaveAction
 import com.blazify.video.core.settings.MiniPlayer
@@ -61,19 +57,24 @@ import com.blazify.video.ui.blocks.Chip
 import com.blazify.video.ui.blocks.Choice
 import com.blazify.video.ui.blocks.ChoiceCards
 import com.blazify.video.ui.blocks.ConfirmDialog
+import com.blazify.video.ui.blocks.NameDialog
 import com.blazify.video.ui.blocks.PrimaryButton
 import com.blazify.video.ui.blocks.ScreenHeader
 import com.blazify.video.ui.blocks.SectionHeader
 import com.blazify.video.ui.blocks.SettingIcon
 import com.blazify.video.ui.blocks.ToggleRow
+import com.blazify.video.ui.blocks.offScreen
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Screen
+import com.blazify.video.ui.frame.Services
 import com.blazify.video.ui.frame.rememberKept
+import com.blazify.video.ui.frame.rememberLibrary
 import com.blazify.video.ui.frame.rememberPreferences
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
+import kotlinx.coroutines.launch
 
 /** A choice with several answers, picked in a sheet. */
 private class Picker<T>(val title: String, val options: List<Choice<T>>, val selected: T, val onPick: (T) -> Unit)
@@ -110,6 +111,18 @@ fun SettingsScreen(navigator: Navigator) {
                     }
                     ValueRow(BlazixIcons.Signal, "Quality on mobile data", prefs.qualityOnMobile.label) {
                         picker = Picker("Quality on mobile data", QUALITIES, prefs.qualityOnMobile) { q -> update { it.copy(qualityOnMobile = q) } }
+                    }
+                    services.dataUsage?.let { usage ->
+                        val month by usage.usage.collectAsState()
+                        val used = sizeText(usage.thisMonth.takeIf { month.bytes >= 0 } ?: 0)
+                        ValueRow(
+                            BlazixIcons.Signal,
+                            "Mobile data budget",
+                            if (prefs.dataBudgetMb == 0) "Off" else "$used of ${budgetText(prefs.dataBudgetMb)}",
+                            help = "Quality steps down as the month's mobile data runs out",
+                        ) {
+                            picker = Picker("Mobile data budget", BUDGETS, prefs.dataBudgetMb) { mb -> update { it.copy(dataBudgetMb = mb) } }
+                        }
                     }
                     ValueRow(BlazixIcons.Speed, "Speed", speedText(prefs.speed)) {
                         picker = Picker("Speed", SPEEDS.map { Choice(it, speedText(it), null) }, prefs.speed) { s -> update { it.copy(speed = s) } }
@@ -305,6 +318,20 @@ private fun ValueRow(icon: ImageVector, title: String, value: String?, help: Str
         value?.let { Text(it, style = Blazix.type.label.copy(color = Blazix.colors.accent), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp)) }
     }
 }
+
+/** Monthly mobile data budgets, in megabytes. */
+private val BUDGETS = listOf(
+    Choice(0, "Off", "Quality follows your settings, however much data videos use"),
+    Choice(1024, "1 GB", "About 10 hours of 360p, or 3 of 720p"),
+    Choice(2048, "2 GB", null),
+    Choice(5120, "5 GB", null),
+    Choice(10240, "10 GB", null),
+    Choice(20480, "20 GB", null),
+    Choice(51200, "50 GB", null),
+)
+
+/** 5120 MB as "5 GB". */
+private fun budgetText(mb: Int): String = if (mb % 1024 == 0) "${mb / 1024} GB" else "$mb MB"
 
 private val QUALITIES = listOf(
     Choice(Quality.Automatic, "Auto", "The best this device plays smoothly"),

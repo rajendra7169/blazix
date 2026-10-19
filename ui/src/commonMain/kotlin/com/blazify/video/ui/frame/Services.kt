@@ -16,6 +16,7 @@ import com.blazify.video.core.download.Downloads
 import com.blazify.video.core.library.LibraryState
 import com.blazify.video.core.library.LibraryStore
 import com.blazify.video.core.look.AppearanceStore
+import com.blazify.video.core.settings.DataUsageStore
 import com.blazify.video.core.settings.Preferences
 import com.blazify.video.core.settings.PreferencesStore
 import com.blazify.video.ui.play.Playback
@@ -48,6 +49,8 @@ class Services(
     val allowPopup: () -> Unit = {},
     /** True on a network that may cost money, such as mobile data. */
     val meteredNetwork: () -> Boolean = { false },
+    /** What videos fetched over mobile data this month, where the platform counts it, for the data budget. */
+    val dataUsage: DataUsageStore? = null,
     /** Downloads to watch offline, where the platform keeps them. */
     val downloads: Downloads? = null,
     /** Listens for spoken words and hands back what was said, where the platform can. */

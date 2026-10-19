@@ -29,8 +29,10 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
@@ -58,6 +60,7 @@ import com.blazify.video.core.download.LocalMedia
 import com.blazify.video.core.service.Resolution
 import com.blazify.video.core.service.streams
 import com.blazify.video.core.settings.PreferencesStore
+import com.blazify.video.core.settings.budgetHeight
 import com.blazify.video.core.video.FormatChoice
 import com.blazify.video.core.video.PlaybackWish
 import com.blazify.video.core.video.Stream
@@ -273,11 +276,29 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         // Auto plays as sharp as this screen shows, no sharper.
         val screen = context.resources.displayMetrics.let { minOf(it.widthPixels, it.heightPixels) }
         val chosen = (if (metered) prefs.qualityOnMobile else prefs.qualityOnWifi).maxHeight ?: qualityForScreen(screen)
+        // Low on battery, a smaller picture costs less to fetch and to decode; and on mobile data, the
+        // picture shrinks as the month's data budget runs out.
+        val battery = BATTERY_SAVING_HEIGHT.takeIf { prefs.saveBattery && savingBattery() }
+        val budget = if (metered) budgetHeight(context.app.dataUsage.thisMonth, prefs.dataBudgetMb) else null
         return baseWish.copy(
-            // Low on battery, a smaller picture costs less to fetch and to decode.
-            maxHeight = if (prefs.saveBattery && savingBattery()) minOf(chosen, BATTERY_SAVING_HEIGHT) else chosen,
+            maxHeight = listOfNotNull(chosen, battery, budget).min(),
             originalAudio = prefs.originalAudio,
         )
+    }
+
+    // Bytes fetched since they were last counted, added to the month's mobile data when the phone is on it.
+    private val uncounted = java.util.concurrent.atomic.AtomicLong()
+    private val meter = object : TransferListener {
+        override fun onTransferInitializing(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+        override fun onTransferStart(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+        override fun onBytesTransferred(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean, bytesTransferred: Int) {
+            if (isNetwork) uncounted.addAndGet(bytesTransferred.toLong())
+        }
+        override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {
+            val bytes = uncounted.getAndSet(0)
+            val metered = (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
+            if (metered && bytes > 0) synchronized(this) { context.app.dataUsage.add(bytes) }
+        }
     }
 
     /** True while the battery saver is on, or the battery is low, and the phone isn't charging. */
@@ -367,7 +388,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     /** Media through the cache, fetched in ranges with [userAgent] where the cache doesn't have it. */
     private fun cached(userAgent: String): CacheDataSource.Factory = CacheDataSource.Factory()
         .setCache(cache)
-        .setUpstreamDataSourceFactory(ChunkedDataSource.Factory(OkHttpDataSource.Factory(media).setUserAgent(userAgent)))
+        .setUpstreamDataSourceFactory(ChunkedDataSource.Factory(OkHttpDataSource.Factory(media).setUserAgent(userAgent).setTransferListener(meter)))
         .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
 
     private val preloaded = mutableSetOf<String>()
@@ -656,6 +677,8 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         lines += "Dropped frames" to dropped.toString()
         lines += "Connection" to rateText(DefaultBandwidthMeter.getSingletonInstance(context).bitrateEstimate)
         if (preferences.current.evenVolume) lines += "Even volume" to "${(gain * 100).roundToInt()}%"
+        val budget = preferences.current.dataBudgetMb
+        if (budget > 0) lines += "Mobile data" to "${context.app.dataUsage.thisMonth / (1024 * 1024)} MB of $budget MB this month"
         return PlaybackStats(lines)
     }
 

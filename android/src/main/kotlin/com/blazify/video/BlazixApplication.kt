@@ -5,6 +5,7 @@ import com.blazify.video.core.Engine
 import com.blazify.video.core.account.AccountStore
 import com.blazify.video.core.library.LibraryStore
 import com.blazify.video.core.look.AppearanceStore
+import com.blazify.video.core.settings.DataUsageStore
 import com.blazify.video.core.settings.PreferencesStore
 import com.blazify.video.core.video.PlaybackWish
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +24,9 @@ class BlazixApplication : Application() {
     val library by lazy { LibraryStore() }
     val preferences by lazy { PreferencesStore() }
     val playback by lazy { ExoPlayback(this, engine, preferences) }
+
+    /** What videos fetched over mobile data this month, for the data budget. */
+    val dataUsage by lazy { DataUsageStore { java.time.YearMonth.now().toString() } }
 
     /** Downloads, in the app's own folder, at what this device plays and the download settings ask for. */
     val downloads by lazy {
