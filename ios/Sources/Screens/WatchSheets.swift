@@ -196,7 +196,7 @@ struct CommentsBody: View {
                         if list.failed {
                             ProblemView { Task { await list.retry() } }
                         } else if list.loading || list.hasMore {
-                            ProgressView().tint(colors.accent).frame(maxWidth: .infinity)
+                            CommentSkeleton()
                         } else if list.items.isEmpty {
                             Text("No comments yet.").font(TextStyle.caption).foregroundStyle(colors.muted)
                         } else if shown.isEmpty {
@@ -267,6 +267,11 @@ struct CommentRowView: View {
                             .foregroundStyle(colors.accent)
                             .accessibilityLabel("Hearted by the channel")
                     }
+                    if comment.replyKey != nil {
+                        Button("Reply") { replying.toggle() }
+                            .font(TextStyle.label)
+                            .foregroundStyle(colors.muted)
+                    }
                     if let count = comment.replies, let key = comment.repliesKey {
                         Button(open ? "Hide replies" : "\(count) replies") {
                             open.toggle()
@@ -274,11 +279,6 @@ struct CommentRowView: View {
                         }
                         .font(TextStyle.label)
                         .foregroundStyle(colors.accent)
-                    }
-                    if comment.replyKey != nil {
-                        Button("Reply") { replying.toggle() }
-                            .font(TextStyle.label)
-                            .foregroundStyle(colors.muted)
                     }
                 }
                 if replying, let key = comment.replyKey {
@@ -403,7 +403,7 @@ struct RepliesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             ForEach(list.items.filter { !$0.hasBlockedWord(prefs.current.blockedWords) }, id: \.id) { reply in CommentRowView(comment: reply) }
-            if list.loading { ProgressView().tint(colors.accent) }
+            if list.loading { CommentSkeleton() }
             if list.hasMore && !list.loading {
                 Button("More replies") { Task { await list.more() } }
                     .font(TextStyle.label)
@@ -428,7 +428,7 @@ struct DescriptionSheet: View {
                 HStack {
                     stat(likes ?? page.likesText ?? "–", "Likes")
                     stat(page.viewsText?.components(separatedBy: " ").first ?? "–", "Views")
-                    stat(page.dateText ?? page.relativeDateText ?? "–", "Published")
+                    stat((page.dateText ?? page.relativeDateText).map { $0.replacingOccurrences(of: "Premiered ", with: "").replacingOccurrences(of: "Streamed live on ", with: "") } ?? "–", "Published")
                 }
                 Text(linked(page.description_, accent: colors.accent))
                     .font(TextStyle.body)
@@ -531,6 +531,23 @@ struct TranscriptSheet: View {
 
 /// How to download a video: the best it comes in, a smaller size, or the
 /// sound alone. It stays inside the app and plays from Offline with no connection.
+/// A comment still on its way: a round picture and two lines, shimmering.
+struct CommentSkeleton: View {
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Shimmer().frame(width: 32, height: 32).clipShape(Circle())
+            GeometryReader { box in
+                VStack(alignment: .leading, spacing: 6) {
+                    Shimmer().frame(width: box.size.width * 0.4, height: 12).clipShape(Capsule())
+                    Shimmer().frame(width: box.size.width * 0.9, height: 14).clipShape(Capsule())
+                }
+            }
+            .frame(height: 32)
+        }
+        .accessibilityLabel("Loading comments")
+    }
+}
+
 struct DownloadSheet: View {
     @EnvironmentObject private var downloads: DownloadsModel
     @EnvironmentObject private var prefs: PreferencesModel
@@ -540,6 +557,17 @@ struct DownloadSheet: View {
     /// The heights this video really comes in, with their sizes, looked up as the sheet opens;
     /// nil while looking, empty when they couldn't be found, when the usual list stands in.
     @State private var choices: [DownloadChoice]?
+
+    /// What a download already there is up to, as Android says it.
+    static func status(_ item: DownloadItem) -> String {
+        let percent = Int(item.progress * 100)
+        switch item.state {
+        case DownloadState.done: return "Downloaded"
+        case DownloadState.failed: return item.problem ?? "The download stopped"
+        case DownloadState.paused: return "Paused at \(percent)%"
+        default: return "Downloading, \(percent)%"
+        }
+    }
 
     var body: some View {
         let id = "\(video.id)"
@@ -552,7 +580,7 @@ struct DownloadSheet: View {
                 .padding(.bottom, 8)
             if let existing = downloads.item(id) {
                 HStack {
-                    Text(downloads.label(id).0).font(TextStyle.title).foregroundStyle(colors.text)
+                    Text(Self.status(existing)).font(TextStyle.title).foregroundStyle(colors.text)
                     Spacer()
                     Button("Remove") {
                         downloads.downloads.remove(id: existing.id)
@@ -615,7 +643,7 @@ struct DownloadSheet: View {
         let best = prefs.current.downloadQuality.maxHeight?.int32Value
         guard let found = choices, !found.isEmpty else {
             let usual = [
-                Kind(title: best.map { "\($0)p" } ?? "Best available", help: best == nil ? "The highest quality this phone plays" : "From your download settings", maxHeight: best ?? 0),
+                Kind(title: best.map { "\($0)p" } ?? "Best available", help: best == nil ? "The highest quality this device plays" : "From your download settings", maxHeight: best ?? 0),
                 Kind(title: "1080p", help: "Full HD", maxHeight: 1080),
                 Kind(title: "720p", help: "HD, smaller", maxHeight: 720),
                 Kind(title: "480p", help: "Smaller still", maxHeight: 480),
