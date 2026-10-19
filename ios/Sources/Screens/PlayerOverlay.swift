@@ -625,15 +625,19 @@ struct PlayerOverlay: View {
                 Color.black.opacity(0.72)
                 VStack(spacing: compact ? 6 : 12) {
                     Text("Up next in \(left)").font(TextStyle.label).foregroundStyle(.white.opacity(0.8))
-                    if !compact {
-                        Thumbnail(url: next.picture, corner: next.corner).frame(width: 220).aspectRatio(16 / 9, contentMode: .fit)
-                    }
-                    Text(next.title)
-                        .font(TextStyle.title)
-                        .foregroundStyle(.white)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.center)
+                    // The next video's picture with its title and channel, as the service's app shows it:
+                    // beside each other on the video's page, the picture above in full screen.
+                    if compact {
+                        HStack(alignment: .center, spacing: 12) {
+                            Thumbnail(url: next.picture, corner: next.corner, radius: Corners.small, points: 128)
+                                .frame(width: 128, height: 128 * 9 / 16)
+                            upNextWords(next, centred: false)
+                        }
                         .frame(maxWidth: 420)
+                    } else {
+                        Thumbnail(url: next.picture, corner: next.corner, points: 260).frame(width: 260, height: 260 * 9 / 16)
+                        upNextWords(next, centred: true).frame(maxWidth: 420)
+                    }
                     HStack(spacing: 12) {
                         Button { stopCountdown() } label: {
                             Text("Cancel").font(TextStyle.label).foregroundStyle(.white)
@@ -654,6 +658,25 @@ struct PlayerOverlay: View {
             .transition(.opacity)
         }
     }
+}
+
+/// The next video's title, kept small, and its channel under it.
+private func upNextWords(_ video: VideoData, centred: Bool) -> some View {
+    VStack(alignment: centred ? .center : .leading, spacing: 2) {
+        Text(video.title)
+            .font(TextStyle.label)
+            .foregroundStyle(.white)
+            .lineLimit(2)
+            .multilineTextAlignment(centred ? .center : .leading)
+        if let channel = video.channel {
+            Text(channel)
+                .font(TextStyle.caption)
+                .foregroundStyle(.white.opacity(0.7))
+                .lineLimit(1)
+                .multilineTextAlignment(centred ? .center : .leading)
+        }
+    }
+    .fixedSize(horizontal: false, vertical: true)
 }
 
 func lerp(_ from: CGFloat, _ to: CGFloat, _ fraction: CGFloat) -> CGFloat { from + (to - from) * fraction }
