@@ -126,6 +126,17 @@ struct OpenAction {
     }
 }
 
+/// A search button was pressed somewhere: Explore's field takes the focus and the keyboard comes up.
+/// A count, so each ask is seen once.
+@MainActor
+final class SearchAsk: ObservableObject {
+    static let shared = SearchAsk()
+    @Published private(set) var asked = 0
+    var handled = 0
+
+    func ask() { asked += 1 }
+}
+
 /// Goes to search: the Explore tab, or Explore opened as a screen when its tab is out of the bar.
 struct SearchAction {
     var go: () -> Void = {}

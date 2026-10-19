@@ -16,6 +16,8 @@ struct ExploreView: View {
     @State private var suggestions: [String] = []
     @FocusState private var typing: Bool
     @StateObject private var voice = VoiceSearch()
+    @ObservedObject private var ask = SearchAsk.shared
+    @Environment(\.tabShowing) private var showing
     /// Opened from Home's search, with the Explore tab out of the bar: it has a way back.
     var opened = false
 
@@ -68,12 +70,26 @@ struct ExploreView: View {
             }
         }
         .background(colors.ground)
+        // Opened from a search button elsewhere, the field takes the focus and the keyboard comes up.
+        .onChange(of: ask.asked, initial: true) { _, _ in takeSearch() }
+        .onChange(of: showing) { _, _ in takeSearch() }
         .task(id: text) {
             // What was suggested for other words goes at once, as on Android.
             suggestions = []
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled else { return }
             suggestions = (try? await Services.engine.suggestions.of(typed: text)) ?? []
+        }
+    }
+
+    /// Takes a search asked for elsewhere, once, on the Explore in sight.
+    private func takeSearch() {
+        guard showing, ask.asked != ask.handled else { return }
+        ask.handled = ask.asked
+        Task { @MainActor in
+            // After the tab or the screen has come into view, so the field can take the focus.
+            try? await Task.sleep(for: .milliseconds(350))
+            typing = true
         }
     }
 

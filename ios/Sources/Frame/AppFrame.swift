@@ -81,6 +81,7 @@ struct AppFrame: View {
                         .environment(\.open, OpenAction { route in open(route, in: each) })
                         // Search lives in Explore; with Explore out of the bar, it opens as a screen instead.
                         .environment(\.search, SearchAction {
+                            SearchAsk.shared.ask()
                             if AppTab.shown(hiding: appearance.hiddenTabs).contains(.explore) { tab = .explore } else { open(.explore, in: each) }
                         })
                         .environment(\.tabShowing, showing)
@@ -207,6 +208,7 @@ private struct TabRoot: View {
         switch tab {
         // Search lives in Explore; with Explore out of the bar, it opens as a screen instead.
         case .home: HomeView {
+            SearchAsk.shared.ask()
             if AppTab.shown(hiding: appearance.hiddenTabs).contains(.explore) { select(.explore) } else { open(.explore) }
         }
         case .shorts: ShortsView(startId: nil)
