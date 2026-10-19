@@ -2,8 +2,8 @@ package com.blazify.video.ui.screens
 
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalClipboardManager
-import com.blazify.video.core.download.DownloadState
 import com.blazify.video.core.net.Diagnostics
+import com.blazify.video.core.net.ReportAbout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -592,17 +592,11 @@ internal fun rememberProblemReport(): () -> String {
             else -> "Wi-Fi or unmetered"
         }
         about["Signed in"] = if (services.account.current != null) "yes" else "no"
-        about["Settings"] = prefs.copy(blockedWords = List(prefs.blockedWords.size) { "…" }).toString().removePrefix("Preferences")
-        about["Look"] = services.appearance.current.toString().removePrefix("Appearance")
-        about["Library"] = "${library.history.size} watched, ${library.liked.size} liked, ${library.watchLater.size} watch later, " +
-            "${library.subscriptions.size} followed, ${library.playlists.size} saved playlists, ${library.myPlaylists.size} own playlists"
-        about["Downloads"] = "${downloads.count { it.isDone }} ready (${downloads.count { it.isDone && it.picked }} picked), " +
-            "${downloads.count { it.state == DownloadState.Failed }} failed, ${downloads.count { !it.isDone && it.state != DownloadState.Failed }} waiting, " +
-            sizeText(downloads.sumOf { it.bytesDone })
-        casting?.let { cast ->
-            about["Casting"] = "${cast.targets.value.size} TVs and speakers known, " +
-                (cast.connection.value?.let { "connected to ${it.target.name} (${it.link})" } ?: "not connected")
-        }
+        about["Settings"] = ReportAbout.settings(prefs)
+        about["Look"] = ReportAbout.look(services.appearance.current)
+        about["Library"] = ReportAbout.library(library)
+        about["Downloads"] = ReportAbout.downloads(downloads)
+        casting?.let { about["Casting"] = ReportAbout.casting(it) }
         Diagnostics.report(about)
     }
 }
