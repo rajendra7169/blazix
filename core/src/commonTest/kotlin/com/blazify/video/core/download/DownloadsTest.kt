@@ -131,4 +131,22 @@ class DownloadsTest {
             assertEquals(false, SystemFileSystem.exists(Path(local.audioFile)))
         }
     }
+
+    @Test
+    fun downloadsStillPlayAfterTheirFolderMoved() = runTest {
+        withContext(Dispatchers.Default) {
+            // The iPhone moves an app's folder when the app is updated; the files go with it, the kept paths don't.
+            val settings = MapSettings()
+            val before = folder()
+            val downloads = downloads(before, mutableListOf(), settings)
+            downloads.add(playable.info.id.value, "A test video", null, null, 0, false, 0, false)
+            downloads.waitFor("Ab3_dE-6gH9", DownloadState.Done)
+            val after = folder()
+            SystemFileSystem.list(Path(before)).forEach { file -> SystemFileSystem.atomicMove(file, Path(after, file.name)) }
+
+            val local = assertNotNull(downloads(after, mutableListOf(), settings).local("Ab3_dE-6gH9"))
+            assertEquals(after, local.audioFile.substringBeforeLast('/'))
+            assertContentEquals(audioBytes, read(local.audioFile))
+        }
+    }
 }

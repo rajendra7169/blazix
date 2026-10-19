@@ -125,8 +125,19 @@ class Downloads internal constructor(
 
     init {
         SystemFileSystem.createDirectories(Path(folder))
-        // A download cut off by the app closing carries on.
-        kept.change { list -> list.map { if (it.state == DownloadState.Downloading) it.copy(state = DownloadState.Queued) else it } }
+        // A download cut off by the app closing carries on. Files are looked for in the folder as it is now: the
+        // iPhone moves an app's folder when the app is updated, and paths kept from before would point nowhere.
+        kept.change { list ->
+            list.map { item ->
+                val moved = item.copy(
+                    videoFile = item.videoFile?.let(::inFolder),
+                    audioFile = item.audioFile?.let(::inFolder),
+                    pictureFile = item.pictureFile?.let(::inFolder),
+                    channelPictureFile = item.channelPictureFile?.let(::inFolder),
+                )
+                if (moved.state == DownloadState.Downloading) moved.copy(state = DownloadState.Queued) else moved
+            }
+        }
         scope.launch { work() }
     }
 
@@ -398,6 +409,9 @@ class Downloads internal constructor(
     }
 
     private fun exists(file: String) = SystemFileSystem.exists(Path(file))
+
+    /** [file] in the downloads folder as it is now, by its name. */
+    private fun inFolder(file: String): String = "$folder/${file.substringAfterLast('/')}"
 
     private fun sizeOf(file: String): Long = SystemFileSystem.metadataOrNull(Path(file))?.size ?: 0
 
