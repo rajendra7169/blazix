@@ -51,6 +51,11 @@ struct HomeView: View {
     /// The group of followed channels picked over the subscriptions, kept while the app is open; nil is all of them.
     @State private var group: String?
     @State private var round = 0
+    /// The person's own feed failed with nothing in it, as when Wi-Fi has just gone and the phone hasn't said so yet.
+    @State private var ownFailed = false
+    /// Back online, Home says so for a moment.
+    @State private var backOnline = false
+    @State private var wasOffline = !NetworkState.shared.online
 
     private var own: Bool { account.account != nil && topic == nil }
 
@@ -58,6 +63,24 @@ struct HomeView: View {
     private var local: Bool { subscriptions && account.account == nil && topic == nil }
 
     private var key: String { "\(topic?.title ?? "all")|\(attempt)|\(account.account != nil)" }
+
+    /// Home couldn't be reached: its feed or its shelves failed.
+    private var unreachable: Bool {
+        if own { return ownFailed }
+        if local { return false }
+        if case .failed = shelves { return true }
+        return false
+    }
+
+    /// Loads Home afresh, from the library as it is now.
+    private func reload() {
+        if own || local {
+            ownFailed = false
+            round += 1
+        } else {
+            attempt += 1
+        }
+    }
 
     var body: some View {
         ScrollView {
@@ -83,13 +106,25 @@ struct HomeView: View {
                 .padding(.top, 12)
                 .riseIn(0)
 
-                // With no connection, Home says so and shows what is on the phone, the way it shows a feed.
-                if !network.online {
+                if backOnline && network.online {
+                    HStack(spacing: 8) {
+                        LineIcon(.wifi, size: 18).foregroundStyle(colors.accent)
+                        Text("Back online").font(TextStyle.label).foregroundStyle(colors.accent)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(colors.accent.opacity(0.14), in: Capsule())
+                    .transition(.opacity)
+                }
+                // With no connection, or when Home can't be reached, Home says so and shows what is on the
+                // phone, the way it shows a feed.
+                if !network.online || unreachable {
                     let saved = downloads.items.filter { $0.isDone }.compactMap { $0.toItem() }
                     HStack(spacing: 12) {
                         LineIcon(.offline, size: 22).foregroundStyle(colors.accent)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("You're offline").font(TextStyle.title).foregroundStyle(colors.text)
+                            Text(network.online ? "Can't reach YouTube right now" : "You're offline").font(TextStyle.title).foregroundStyle(colors.text)
                             Text(saved.isEmpty
                                 ? "Nothing is downloaded yet. Turn on Offline picks, or download videos, to have something ready next time."
                                 : "\(videosText(saved.count)) ready on this device")
@@ -97,6 +132,17 @@ struct HomeView: View {
                                 .foregroundStyle(colors.muted)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        if network.online {
+                            Button { reload() } label: {
+                                Text("Try again")
+                                    .font(TextStyle.label)
+                                    .foregroundStyle(colors.accent)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .contentShape(Capsule())
+                            }
+                            .buttonStyle(PressStyle())
+                        }
                     }
                     .padding(14)
                     .background(colors.surface, in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
@@ -136,7 +182,6 @@ struct HomeView: View {
 
                 if local {
                     let chosen = library.state.groups.first { $0.id == group }
-                    ShelfHeader(reason: "Your subscriptions", title: chosen?.name ?? "Latest uploads").padding(.top, 4)
                     if !library.state.groups.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
@@ -149,10 +194,9 @@ struct HomeView: View {
                     }
                     FollowedFeed(only: chosen?.channelIds).id(round)
                 } else if own {
-                    // Signed in, Home is the person's own endless feed, as in the service's app, or their subscriptions.
-                    ShelfHeader(reason: subscriptions ? "Your subscriptions" : "Your YouTube", title: subscriptions ? "Latest uploads" : "Recommended for you")
-                        .padding(.top, 4)
-                    OwnFeed(subscriptions: subscriptions).id("\(subscriptions)|\(round)")
+                    // Signed in, Home is the person's own endless feed, as in the service's app, or their subscriptions,
+                    // with the whole screen and no heading over it.
+                    OwnFeed(subscriptions: subscriptions) { failed in ownFailed = failed }.id("\(subscriptions)|\(round)")
                 } else {
                     switch shelves {
                     case .loading: FeedSkeleton()
@@ -177,7 +221,7 @@ struct HomeView: View {
         })
         .refreshable {
             if own || local {
-                round += 1
+                reload()
             } else {
                 loadedKey = nil
                 await load()
@@ -188,7 +232,33 @@ struct HomeView: View {
         // Looked at again when the player closes or the preview settings change, not only on a scroll.
         .task(id: "\(middle ?? "")|\(sheet.video == nil)|\(prefs.current.previews)|\(prefs.current.previewsOnMobile)") { await choosePreview() }
         .onChange(of: preview) { _, id in showPreview(id) }
+        // Back online, Home loads afresh and says so for a moment.
+        .onChange(of: network.online) { _, online in
+            guard online else {
+                wasOffline = true
+                return
+            }
+            guard wasOffline else { return }
+            wasOffline = false
+            reload()
+            withAnimation { backOnline = true }
+        }
+        .task(id: backOnline) {
+            guard backOnline else { return }
+            try? await Task.sleep(for: .seconds(Self.backOnlineSeconds))
+            if !Task.isCancelled { withAnimation { backOnline = false } }
+        }
+        // A feed that failed while the phone says it is online is tried again a little later.
+        .task(id: "\(unreachable)|\(network.online)") {
+            guard unreachable, network.online else { return }
+            try? await Task.sleep(for: .seconds(Self.retryUnreachableSeconds))
+            if !Task.isCancelled { reload() }
+        }
     }
+
+    /// How long Home says it is back online, and how long it waits to try a feed again that failed while online.
+    private static let backOnlineSeconds: Double = 2.5
+    private static let retryUnreachableSeconds: Double = 6
 
     /// Built once per choice from the library as it is now, so liking a video doesn't reshuffle the page.
     private func load() async {
@@ -263,8 +333,11 @@ private struct OwnFeed: View {
     @Environment(\.appearance) private var appearance
     @Environment(\.colors) private var colors
     @StateObject private var model: PagedModel
+    /// Told whether the feed failed with nothing in it, so Home can say it can't be reached.
+    let onFailed: (Bool) -> Void
 
-    init(subscriptions: Bool) {
+    init(subscriptions: Bool, onFailed: @escaping (Bool) -> Void) {
+        self.onFailed = onFailed
         _model = StateObject(wrappedValue: PagedModel(
             first: { (try? await (subscriptions ? Services.engine.home.subscriptions() : Services.engine.home.recommended())) ?? nil },
             more: { next in (try? await Services.engine.home.more(next: next)) ?? nil }
@@ -285,6 +358,7 @@ private struct OwnFeed: View {
             }
         }
         .task { await model.start() }
+        .onChange(of: model.failed && model.items.isEmpty, initial: true) { _, failed in onFailed(failed) }
         .task(id: model.items.count) {
             if model.items.count > 0 && model.items.count <= 40 && sheet.video == nil {
                 for video in model.items.compactMap({ $0 as? ItemVideo }).filter({ !$0.isShort }).prefix(2) {
