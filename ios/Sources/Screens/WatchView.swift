@@ -1270,17 +1270,18 @@ struct ChaptersRow: View {
 
     var body: some View {
         let current = chapters.last { Double($0.startMs) / 1000 <= playback.position }
-        VStack(alignment: .leading, spacing: 8) {
+        // No spacing of its own: the unrolled chapters bring their gap with them, so none is left when they roll up.
+        VStack(alignment: .leading, spacing: 0) {
             // The row the service's app has: how many there are and their pictures side by side, the one
             // playing ringed; it opens into all of them.
             ChapterStrip(chapters: chapters, fallback: picture, open: open, current: current) {
                 withAnimation(.easeInOut(duration: 0.22)) { open.toggle() }
             }
-            if open {
-                cards(current)
-            } else if let from {
+            // The chapters unroll down from the strip, and roll back up into it.
+            Unroll(open: open) { cards(current) }
+            if !open, let from {
                 // Chapters people wrote out say where they came from.
-                Text(from).font(TextStyle.caption).foregroundStyle(colors.muted)
+                Text(from).font(TextStyle.caption).foregroundStyle(colors.muted).padding(.top, 8)
             }
         }
     }
@@ -1316,7 +1317,6 @@ struct ChaptersRow: View {
                 }
             }
         }
-        .transition(.opacity)
     }
 }
 

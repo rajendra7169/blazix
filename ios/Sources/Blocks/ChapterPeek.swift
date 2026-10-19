@@ -83,11 +83,13 @@ struct ChapterPeek: View {
     }
 
     private func peek(_ list: [Chapter]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        // No spacing of its own: the unrolled chapters bring their gap with them, so none is left when they roll up.
+        VStack(alignment: .leading, spacing: 0) {
             ChapterStrip(chapters: list, fallback: video.picture, open: open) {
                 withAnimation(.easeInOut(duration: 0.22)) { open.toggle() }
             }
-            if open {
+            // The chapters unroll down from the strip, and roll back up into it.
+            Unroll(open: open) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 10) {
                         ForEach(Array(list.enumerated()), id: \.offset) { _, chapter in
@@ -112,7 +114,6 @@ struct ChapterPeek: View {
                     }
                     .padding(.trailing, Gutter)
                 }
-                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
     }
@@ -172,4 +173,56 @@ struct ChapterStrip: View {
     /// How wide each chapter's picture is, and how many are drawn at most, more than a screen holds.
     private static let pictureWidth: CGFloat = 46
     private static let most = 20
+}
+
+/// Something that unrolls down from the top edge of its place as it opens, growing from nothing to its
+/// full height with a fade, and rolls back up into it as it closes, as Android's chapters do.
+struct Unroll<Content: View>: View {
+    let open: Bool
+    /// The room between what is above and the content, part of what unrolls.
+    var gap: CGFloat = 8
+    @ViewBuilder let content: () -> Content
+    /// How tall the content is, measured while it is drawn.
+    @State private var height: CGFloat = 0
+    /// Drawn while open, and while it rolls up after closing.
+    @State private var drawn = false
+
+    init(open: Bool, gap: CGFloat = 8, @ViewBuilder content: @escaping () -> Content) {
+        self.open = open
+        self.gap = gap
+        self.content = content
+    }
+
+    var body: some View {
+        Group {
+            if open || drawn {
+                content()
+                    .padding(.top, gap)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .background(GeometryReader { box in
+                        Color.clear
+                            .onAppear { height = box.size.height }
+                            .onChange(of: box.size.height) { _, now in height = now }
+                    })
+            }
+        }
+        .frame(height: open ? height : 0, alignment: .top)
+        .clipped()
+        .opacity(open && height > 0 ? 1 : 0)
+        .animation(.timingCurve(0.4, 0, 0.2, 1, duration: open ? Self.unrollSeconds : Self.unrollSeconds * 0.75), value: open)
+        .animation(.timingCurve(0.4, 0, 0.2, 1, duration: Self.unrollSeconds), value: height)
+        .onChange(of: open, initial: true) { _, now in
+            if now {
+                drawn = true
+            } else {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(Self.unrollSeconds))
+                    if !open { drawn = false }
+                }
+            }
+        }
+    }
+
+    /// How long the chapters take to unroll, as on Android.
+    private static var unrollSeconds: Double { 0.28 }
 }
