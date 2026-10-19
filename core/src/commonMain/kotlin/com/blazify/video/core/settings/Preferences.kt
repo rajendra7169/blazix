@@ -92,6 +92,8 @@ data class Preferences(
     val holdSpeed: Float = 2f,
     /** The language captions are shown in when a video has it, such as "en"; null takes the video's own. */
     val captionLanguage: String? = null,
+    /** A notification when a channel followed on this device puts out a video, where the platform can. */
+    val uploadAlerts: Boolean = false,
 )
 
 /** Keeps the person's settings, shared by every platform. */

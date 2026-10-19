@@ -45,9 +45,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.blazify.video.core.Engine
+import com.blazify.video.core.VideoId
+import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.ShortsPage
 import com.blazify.video.core.browse.VideoPage
 import com.blazify.video.core.library.SavedVideo
+import com.blazify.video.core.video.Image
 import com.blazify.video.ui.blocks.PrimaryButton
 import com.blazify.video.ui.blocks.Thumbnail
 import com.blazify.video.ui.blocks.downloadLabel
@@ -277,6 +280,17 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
                         val best = services.preferences.current.downloadQuality.maxHeight ?: 0
                         downloads.add(id, saved.title, saved.channelName, picture(id), mine.durationMs / 1000, true, best, false)
                     }
+                }
+            }
+            // The short in the usual player, to seek in it, slow it down or read its captions; it carries on from where it is.
+            ShortAction(BlazixIcons.Fullscreen, "Watch in the full player", "Player") {
+                VideoId.of(id)?.let { video ->
+                    navigator.player.open(
+                        Item.Video(
+                            video, saved.title, saved.channelName, page?.channel?.id, mine.durationMs.takeIf { it > 0 }?.div(1000), null, null,
+                            listOf(Image(picture(id), null, null)), isLive = false, isShort = false, badges = emptyList(),
+                        ),
+                    )
                 }
             }
         }

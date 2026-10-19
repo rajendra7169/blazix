@@ -515,7 +515,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         ready.player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         ready.player.setPlaybackSpeed(before.speed)
         gain = if (preferences.current.evenVolume) levelledVolume(info.loudnessDb) else 1f
-        ready.player.volume = if (before.muted) 0f else gain
+        ready.player.volume = if (before.muted) 0f else gain * fade
         current.value = PlayerState(
             id = ready.id,
             title = info.title,
@@ -557,7 +557,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     /** Sets this video's volume from how loud it is, when the setting asks for an even level. */
     private fun level(loudnessDb: Double?) {
         gain = if (preferences.current.evenVolume) levelledVolume(loudnessDb) else 1f
-        if (player.volume != 0f) player.volume = gain
+        if (player.volume != 0f) player.volume = gain * fade
     }
 
     private fun playLocal(id: String, local: LocalMedia, positionMs: Long) {
@@ -699,8 +699,16 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     }
 
     override fun setMuted(muted: Boolean) {
-        player.volume = if (muted) 0f else gain
+        player.volume = if (muted) 0f else gain * fade
         readPlayer()
+    }
+
+    // How far the sleep timer has faded the sound; never quite silent, which would read as muted.
+    private var fade = 1f
+
+    override fun setFade(level: Float) {
+        fade = level.coerceIn(0.02f, 1f)
+        if (player.volume != 0f) player.volume = gain * fade
     }
 
     override fun setLooping(loop: Boolean) {
