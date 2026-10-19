@@ -43,6 +43,9 @@ struct SettingsView: View {
     @State private var pasting = false
     @State private var skipping = false
     @State private var unhiding = false
+    /// What is typed to find a setting.
+    @State private var query = ""
+    @FocusState private var searching: Bool
 
     var body: some View {
         let current = prefs.current
@@ -50,9 +53,11 @@ struct SettingsView: View {
         let leaving = current.onLeave == LeaveAction.popup ? LeaveAction.pictureinpicture : current.onLeave
         VStack(spacing: 0) {
             ScreenHeader("Settings")
+            ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
-                    SectionHeader(title: "Playing")
+                    search(current, proxy)
+                    SectionHeader(title: "Playing").id("playing")
                     CardGroup {
                         toggle(.next, "Autoplay", "Play the next video when one ends", current.autoplay) { on in prefs.update { $0.with(autoplay: on) } }
                         ValueRow(glyph: .wifi, title: "Quality on Wi-Fi", value: current.qualityOnWifi.label) {
@@ -90,7 +95,7 @@ struct SettingsView: View {
                             picking = Picking("Mini player", miniPlayers, current.miniPlayer) { m in prefs.update { $0.with(miniPlayer: m) } }
                         }
                     }
-                    SectionHeader(title: "Feeds").padding(.top, 8)
+                    SectionHeader(title: "Feeds").padding(.top, 8).id("feeds")
                     CardGroup {
                         toggle(.shorts, "Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only", current.shortsInFeeds) { on in prefs.update { $0.with(shortsInFeeds: on) } }
                         toggle(.eye, "Previews", "Play a video silently in the feed when it stops scrolling", current.previews) { on in prefs.update { $0.with(previews: on) } }
@@ -111,7 +116,7 @@ struct SettingsView: View {
                         }
                         ValueRow(glyph: .block, title: "Blocked words", value: current.blockedWords.isEmpty ? "None" : current.blockedWords.joined(separator: ", ")) { blocking = true }
                     }
-                    SectionHeader(title: "Help from the community").padding(.top, 8)
+                    SectionHeader(title: "Help from the community").padding(.top, 8).id("community")
                     CardGroup {
                         toggle(.skip, "Skip sponsors", "Jump over parts that other viewers marked", current.skipSponsors) { on in prefs.update { $0.with(skipSponsors: on) } }
                         if current.skipSponsors {
@@ -119,7 +124,7 @@ struct SettingsView: View {
                         }
                         toggle(.thumbDown, "Dislike counts", "Show how many disliked a video, as other viewers estimate it", current.dislikes) { on in prefs.update { $0.with(dislikes: on) } }
                     }
-                    SectionHeader(title: "Downloads").padding(.top, 8)
+                    SectionHeader(title: "Downloads").padding(.top, 8).id("downloads")
                     CardGroup {
                         ValueRow(glyph: .quality, title: "Download quality", value: current.downloadQuality == Quality.automatic ? "Best available" : current.downloadQuality.label) {
                             let choices = qualities.map { $0.value == Quality.automatic ? Choice(value: Quality.automatic, title: "Best available", help: "The highest quality this phone plays") : $0 }
@@ -127,7 +132,7 @@ struct SettingsView: View {
                         }
                         toggle(.signal, "Download on mobile data", "Off waits for Wi-Fi", current.downloadOnMobile) { on in prefs.update { $0.with(downloadOnMobile: on) } }
                     }
-                    SectionHeader(title: "Privacy").padding(.top, 8)
+                    SectionHeader(title: "Privacy").padding(.top, 8).id("privacy")
                     CardGroup {
                         toggle(.eye, "Incognito", "Nothing you watch or search is kept, and no places are saved, until you turn it off", current.incognito) { on in prefs.update { $0.with(incognito: on) } }
                         toggle(.history, "Pause history", "Don't keep what you watch while this is on", current.pauseHistory) { on in prefs.update { $0.with(pauseHistory: on) } }
@@ -135,13 +140,13 @@ struct SettingsView: View {
                         ValueRow(glyph: .trash, title: "Clear history", value: nil) { clearing = "history" }
                         ValueRow(glyph: .trash, title: "Clear searches", value: nil) { clearing = "searches" }
                     }
-                    SectionHeader(title: "Wellbeing").padding(.top, 8)
+                    SectionHeader(title: "Wellbeing").padding(.top, 8).id("wellbeing")
                     CardGroup {
                         ValueRow(glyph: .timer, title: "Remind me to take a break", value: current.breakMinutes == 0 ? "Off" : "Every \(current.breakMinutes) min") {
                             picking = Picking("Remind me to take a break", breaks, current.breakMinutes) { m in prefs.update { $0.with(breakMinutes: m) } }
                         }
                     }
-                    SectionHeader(title: "Your data").padding(.top, 8)
+                    SectionHeader(title: "Your data").padding(.top, 8).id("data")
                     CardGroup {
                         ValueRow(glyph: .exportFile, title: "Back up everything", value: nil, help: "History, likes, follows, playlists, settings and look, in one file") {
                             let made = Int64(Date().timeIntervalSince1970 * 1000)
@@ -155,7 +160,7 @@ struct SettingsView: View {
                     if let note {
                         Text(note).font(TextStyle.caption).foregroundStyle(colors.accent).padding(.leading, 4)
                     }
-                    SectionHeader(title: "More").padding(.top, 8)
+                    SectionHeader(title: "More").padding(.top, 8).id("more")
                     CardGroup {
                         ValueRow(glyph: .palette, title: "Look & feel", value: nil, help: "Theme, colours, player, seek bar, layout and text") { open(.lookAndFeel) }
                         ValueRow(glyph: .person, title: "Account", value: nil) { open(.account) }
@@ -166,6 +171,8 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 32)
+            }
+            .scrollDismissesKeyboard(.immediately)
             }
         }
         .background(colors.ground)
@@ -210,6 +217,136 @@ struct SettingsView: View {
             if clearing == "history" { library.store.clearHistory() } else { library.store.clearSearches() }
             clearing = nil
         }
+    }
+
+    // MARK: Search
+
+    /// The field that finds a setting, and while something is typed, the settings it matches;
+    /// a tap on one goes to its section.
+    @ViewBuilder private func search(_ current: Preferences, _ proxy: ScrollViewProxy) -> some View {
+        HStack(spacing: 10) {
+            LineIcon(.search, size: 18).foregroundStyle(colors.muted)
+            TextField("", text: $query, prompt: Text("Search settings").foregroundStyle(colors.faint))
+                .font(TextStyle.body)
+                .foregroundStyle(colors.text)
+                .focused($searching)
+                .submitLabel(.search)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            if !query.isEmpty {
+                IconButton(.close, label: "Clear", tint: colors.muted) { query = "" }
+            }
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, query.isEmpty ? 16 : 2)
+        .frame(height: 48)
+        .background(colors.surface, in: Capsule())
+        let asked = query.trimmingCharacters(in: .whitespaces)
+        if !asked.isEmpty {
+            let found = settingsIndex(current).filter { $0.matches(asked) }
+            if found.isEmpty {
+                Text("No setting matches \u{201C}\(asked)\u{201D}.")
+                    .font(TextStyle.caption)
+                    .foregroundStyle(colors.muted)
+                    .padding(4)
+            }
+            ForEach(found, id: \.title) { entry in
+                Button { goTo(entry.section, proxy) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text)
+                        Text([Self.sectionTitles[entry.section] ?? "", entry.help].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(TextStyle.caption)
+                            .foregroundStyle(colors.muted)
+                            .lineLimit(2)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background(colors.surface, in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle(pressed: 0.98))
+            }
+        }
+    }
+
+    /// The search clears, and the list goes to the section the setting is in.
+    private func goTo(_ section: String, _ proxy: ScrollViewProxy) {
+        query = ""
+        searching = false
+        Task { @MainActor in
+            // Once the found settings have gone, so the section is where the list will be.
+            try? await Task.sleep(for: .milliseconds(80))
+            withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(section, anchor: .top) }
+        }
+    }
+
+    /// The sections' titles, by the name each header goes by.
+    private static let sectionTitles = [
+        "playing": "Playing",
+        "feeds": "Feeds",
+        "community": "Help from the community",
+        "downloads": "Downloads",
+        "privacy": "Privacy",
+        "wellbeing": "Wellbeing",
+        "data": "Your data",
+        "more": "More",
+    ]
+
+    /// Every setting on this screen, for search: its section, name and help line as its row has
+    /// them, and other words people may use for it. Rows shown only at times are found only then.
+    private func settingsIndex(_ current: Preferences) -> [SettingEntry] {
+        var all = [
+            SettingEntry("playing", "Autoplay", "Play the next video when one ends"),
+            SettingEntry("playing", "Quality on Wi-Fi"),
+            SettingEntry("playing", "Quality on mobile data"),
+            SettingEntry("playing", "Mobile data budget", "Quality steps down as the month's mobile data runs out", words: "data saver allowance limit"),
+            SettingEntry("playing", "Speed"),
+            SettingEntry("playing", "Captions", "Show captions when a video has them", words: "subtitles"),
+            SettingEntry("playing", "Pick up where you left off", "Start videos you didn't finish from where you stopped"),
+            SettingEntry("playing", "Original audio", "Play videos in the language they were made in, not a dubbed version"),
+            SettingEntry("playing", "Even volume", "Quieten videos mastered louder than the rest"),
+            SettingEntry("playing", "Save battery when low", "Below 20%, or with the battery saver on, and not charging: videos play at 480p at most", words: "power"),
+            SettingEntry("playing", "Hold to speed up"),
+            SettingEntry("playing", "Double tap jumps"),
+            SettingEntry("playing", "When you leave the app", words: "background picture in picture popup"),
+            SettingEntry("playing", "Mini player"),
+            SettingEntry("feeds", "Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only"),
+            SettingEntry("feeds", "Previews", "Play a video silently in the feed when it stops scrolling"),
+            SettingEntry("feeds", "Previews on mobile data", "Off saves data"),
+            SettingEntry("feeds", "Hide members-only videos", "Leave out videos only a channel's paying members can watch"),
+            SettingEntry("feeds", "Hide watched videos", "Leave out videos you have already watched to the end"),
+            SettingEntry("feeds", "Short videos move on", "When a short video ends, the next one plays, instead of the same one again"),
+        ]
+        if NewVideoAlerts.possible {
+            all.append(SettingEntry("feeds", "New video alerts", "A notification when a channel you follow puts out a video, looked for about every hour when the iPhone allows", words: "notifications"))
+        }
+        if library.state.hiddenVideos.count + library.state.hiddenChannels.count > 0 {
+            all.append(SettingEntry("feeds", "Hidden from feeds", "Videos marked not interesting, channels not to recommend"))
+        }
+        all.append(SettingEntry("feeds", "Blocked words"))
+        all.append(SettingEntry("community", "Skip sponsors", "Jump over parts that other viewers marked", words: "sponsorblock ads adverts"))
+        if current.skipSponsors { all.append(SettingEntry("community", "What to skip")) }
+        all += [
+            SettingEntry("community", "Dislike counts", "Show how many disliked a video, as other viewers estimate it"),
+            SettingEntry("downloads", "Download quality"),
+            SettingEntry("downloads", "Download on mobile data", "Off waits for Wi-Fi"),
+            SettingEntry("privacy", "Incognito", "Nothing you watch or search is kept, and no places are saved, until you turn it off", words: "private secret"),
+            SettingEntry("privacy", "Pause history", "Don't keep what you watch while this is on"),
+            SettingEntry("privacy", "Keep searches", "Remember what you search for, to find it again"),
+            SettingEntry("privacy", "Clear history"),
+            SettingEntry("privacy", "Clear searches"),
+            SettingEntry("wellbeing", "Remind me to take a break", words: "wellbeing screen time"),
+            SettingEntry("data", "Back up everything", "History, likes, follows, playlists, settings and look, in one file"),
+            SettingEntry("data", "Restore a backup", "Joined with what is here, so nothing is lost"),
+            SettingEntry("data", "Import subscriptions", "From another app, a feed reader, or the service's own data export", words: "takeout export"),
+            SettingEntry("data", "Follow channels by link", "Paste channel links or @handles"),
+            SettingEntry("more", "Look & feel", "Theme, colours, player, seek bar, layout and text", words: "theme dark light colour color accent captions tabs"),
+            SettingEntry("more", "Account"),
+            SettingEntry("more", "Report a problem", "Share what went wrong lately; nothing is ever sent by itself"),
+        ]
+        return all
     }
 
     /// The month's mobile data budgets, in megabytes; 0 is none.
@@ -513,4 +650,25 @@ func problemReport() -> String {
     report += notes.isEmpty ? "Nothing has gone wrong since the app opened.\n" : notes.map { "• \($0)\n" }.joined()
     report += "\nWhat happened, in your words:\n"
     return report
+}
+
+/// One setting as search finds it: its section, its name, its help line and other words people may use for it.
+private struct SettingEntry {
+    let section: String
+    let title: String
+    let help: String
+    let words: String
+
+    init(_ section: String, _ title: String, _ help: String = "", words: String = "") {
+        self.section = section
+        self.title = title
+        self.help = help
+        self.words = words
+    }
+
+    /// True when every word typed is in its name, help line or other words.
+    func matches(_ query: String) -> Bool {
+        let text = "\(title) \(help) \(words)".lowercased()
+        return query.lowercased().split(separator: " ").allSatisfy { text.contains($0) }
+    }
 }
