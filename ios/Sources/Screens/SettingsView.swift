@@ -680,10 +680,15 @@ private struct HiddenSheet: View {
 }
 
 /// What went wrong lately, as words to share with whoever can help.
+@MainActor
 func problemReport() -> String {
     let notes = Trouble.shared.recent
     var report = "Blazix: a problem report\n\n"
     report += notes.isEmpty ? "Nothing has gone wrong since the app opened.\n" : notes.map { "• \($0)\n" }.joined()
+    let steps = PlaybackModel.timeline
+    if !steps.isEmpty {
+        report += "\nThe last videos opened, step by step:\n" + steps.map { "\($0)\n" }.joined()
+    }
     report += "\nWhat happened, in your words:\n"
     return report
 }

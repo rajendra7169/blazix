@@ -360,6 +360,8 @@ final class PlaybackModel: NSObject, ObservableObject {
             wanted = nil
         }
         asked = (id, start, loop)
+        askedAt = Date()
+        startedNoted = false
         finding?.cancel()
         countData()
         player.replaceCurrentItem(with: nil)
@@ -390,10 +392,13 @@ final class PlaybackModel: NSObject, ObservableObject {
         }
 
         let search = find(id)
+        mark("opened")
         finding = Task { @MainActor in
             let resolution = await search.value
             guard !Task.isCancelled, self.id == id else { return }
+            let tried = resolution?.attempts.map { "\($0.door): \($0.outcome)" }.joined(separator: "; ") ?? ""
             if let playable = resolution as? ResolutionPlayable {
+                mark("found through \(playable.door.key)\(playable.wholeFile ? "" : ", links stop partway")\(tried.isEmpty ? "" : " after \(tried)")")
                 nowPlaying = playable
                 title = playable.info.title
                 channelName = playable.info.channelName
@@ -406,8 +411,10 @@ final class PlaybackModel: NSObject, ObservableObject {
             } else if let broadcast = resolution as? ResolutionLive {
                 startLive(broadcast)
             } else if let refused = resolution as? ResolutionRefused {
+                mark("refused: \(refused.reason); \(tried)")
                 fail(refused.reason)
             } else {
+                mark("nothing worked: \(tried.isEmpty ? "no answer" : tried)")
                 fail("This video can't be played right now.")
             }
         }
@@ -420,8 +427,10 @@ final class PlaybackModel: NSObject, ObservableObject {
         var made = prepared.firstIndex { $0.id == wanted }.map { prepared.remove(at: $0).item }
         if made == nil { made = try? await Self.item(for: choice, userAgent: playable.userAgent, hls: hlsFor(playable)) }
         guard let item = made else {
+            mark("no item could be made from its files")
             return fail("This video can't be played right now.")
         }
+        mark("\(Self.isStream(item) ? "streaming" : "playing files") at \(Self.height(of: choice).map { "\($0)p" } ?? "sound only")")
         watch(item, playable, choice, from: seconds, play: play)
         guard "\(playable.info.id)" == id else { return }
         resolving = false
@@ -589,6 +598,29 @@ final class PlaybackModel: NSObject, ObservableObject {
         return heard?.audioTrack?.id
     }
 
+    // MARK: What happened lately, for Report a problem
+
+    /// The steps of the last videos opened, with their times, newest last, so a slow or failed start can be told apart.
+    private(set) static var timeline: [String] = []
+
+    /// When the video playing was asked for, to time its steps from.
+    private var askedAt = Date()
+    private var startedNoted = false
+
+    private func mark(_ what: String) {
+        let ms = Int(Date().timeIntervalSince(askedAt) * 1000)
+        let clock = Self.clock.string(from: Date())
+        Self.timeline.append("\(clock) +\(ms) ms \(id ?? "-"): \(what)")
+        if Self.timeline.count > Self.timelineKept { Self.timeline.removeFirst(Self.timeline.count - Self.timelineKept) }
+    }
+
+    private static let timelineKept = 40
+    private static let clock: DateFormatter = {
+        let format = DateFormatter()
+        format.dateFormat = "HH:mm:ss"
+        return format
+    }()
+
     /// Videos whose stream of one address didn't play this time: they play from their files instead.
     private var streamRefused = Set<String>()
 
@@ -604,11 +636,16 @@ final class PlaybackModel: NSObject, ObservableObject {
     private func watch(_ item: AVPlayerItem, _ playable: ResolutionPlayable, _ choice: FormatChoice, from seconds: Double, play: Bool) {
         let video = "\(playable.info.id)"
         Task { @MainActor in
-            for _ in 0..<120 {
+            for _ in 0..<240 {
                 if item.status != .unknown { break }
                 try? await Task.sleep(for: .milliseconds(250))
             }
-            guard item.status == .failed, player.currentItem === item, id == video else { return }
+            guard player.currentItem === item, id == video else { return }
+            if item.status == .readyToPlay { mark("ready") }
+            if item.status == .unknown { mark("still not ready after a minute") }
+            guard item.status == .failed else { return }
+            let why = item.error?.localizedDescription ?? item.errorLog()?.events.last?.errorComment ?? "no reason given"
+            mark("\(Self.isStream(item) ? "stream" : "files") failed: \(why)")
             if Self.isStream(item) {
                 streamRefused.insert(video)
                 prepared.removeAll { $0.id == video }
@@ -705,7 +742,16 @@ final class PlaybackModel: NSObject, ObservableObject {
     }
 
     private func readPlayer() {
+        // A video that starts after all, after it was said it couldn't, plays without the old message over it.
+        if problem != nil, id != nil, player.currentItem != nil, player.timeControlStatus == .playing {
+            problem = nil
+            resolving = false
+        }
         guard id != nil, problem == nil else { return }
+        if !startedNoted && player.timeControlStatus == .playing {
+            startedNoted = true
+            mark("playing")
+        }
         let status = player.timeControlStatus
         playing = status == .playing
         // Started: the player keeps as much ahead as it judges best from here on.
