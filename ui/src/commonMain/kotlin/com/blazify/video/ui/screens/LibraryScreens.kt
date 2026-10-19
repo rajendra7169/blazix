@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.core.look.CardLayout
 import com.blazify.video.ui.blocks.StackedThumbnail
 import com.blazify.video.ui.blocks.ShortsGrid
 import com.blazify.video.ui.frame.rememberConnected
@@ -377,7 +378,8 @@ fun OfflineScreen(navigator: Navigator) {
     var removing by remember { mutableStateOf<DownloadItem?>(null) }
     var settings by remember { mutableStateOf(false) }
     val prefs = rememberPreferences()
-    val layout = Blazix.appearance.cards
+    // Home's cards, or a list as the service's app keeps its downloads, as picked in Offline's settings.
+    val layout = if (prefs.offlineList) CardLayout.List else Blazix.appearance.cards
     // Everything ready, newest first; the person's own downloads still coming, with their progress.
     val ready = items.filter { it.isDone }.sortedByDescending { it.at }
     // Everything still coming shows with its progress, the picks too, so it's clear what is on its way.
@@ -463,6 +465,8 @@ private fun OfflineSettingsSheet(onClose: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Saved for offline", style = Blazix.type.heading)
+            Text("Show videos as", style = Blazix.type.label)
+            ChoiceChips(listOf(false, true), prefs.offlineList, { if (it) "List" else "Cards" }) { list -> update { it.copy(offlineList = list) } }
             val picks = services.offlinePicks
             if (picks == null) {
                 Text("Videos you download stay here to watch with no connection.", style = Blazix.type.caption)

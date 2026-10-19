@@ -1,5 +1,9 @@
 package com.blazify.video.ui.screens
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import com.blazify.video.ui.blocks.LocalChapterPeek
 import com.blazify.video.ui.blocks.ChapterPeek
 import androidx.compose.runtime.CompositionLocalProvider
@@ -128,6 +132,15 @@ fun ExploreScreen(navigator: Navigator) {
     var query by rememberKept("query") { mutableStateOf<String?>(null) }
     var options by rememberKept("options") { mutableStateOf(SearchOptions()) }
     var typing by remember { mutableStateOf(false) }
+    // Opened from a search button elsewhere, the field takes the focus and the keyboard comes up.
+    val field = remember { FocusRequester() }
+    LaunchedEffect(navigator.searchAsked) {
+        if (navigator.searchAsked == navigator.searchHandled) return@LaunchedEffect
+        navigator.searchHandled = navigator.searchAsked
+        withFrameNanos { }
+        runCatching { field.requestFocus() }
+        keyboard?.show()
+    }
 
     fun search(words: String) {
         val trimmed = words.trim()
@@ -159,6 +172,7 @@ fun ExploreScreen(navigator: Navigator) {
             },
             Modifier.padding(20.dp, 12.dp, 20.dp, 8.dp),
             onHeard = ::search,
+            focus = field,
         )
         val shown = query
         when {
@@ -178,6 +192,7 @@ private fun SearchField(
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
     onHeard: (String) -> Unit = {},
+    focus: FocusRequester = remember { FocusRequester() },
 ) {
     val colors = Blazix.colors
     val services = services
@@ -197,7 +212,7 @@ private fun SearchField(
                 cursorBrush = SolidColor(colors.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-                modifier = Modifier.fillMaxWidth().onFocusChanged { onFocus(it.isFocused) },
+                modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { onFocus(it.isFocused) },
             )
         }
         if (text.isNotEmpty()) {

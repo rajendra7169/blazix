@@ -1,5 +1,7 @@
 package com.blazify.video.ui.blocks
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -74,7 +76,7 @@ fun ChapterPeek(video: Item.Video, onChapter: (Chapter) -> Unit) {
     var open by remember(id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ChapterStrip(list, video.picture, open, onToggle = { open = !open })
-        AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+        AnimatedVisibility(open, enter = ChaptersOpen, exit = ChaptersClose) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(end = Gutter)) {
                 itemsIndexed(list, key = { index, _ -> index }) { _, chapter ->
                     Column(Modifier.width(150.dp).clip(BlazixShapes.small).clickable { onChapter(chapter) }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -110,6 +112,11 @@ fun ChapterStrip(chapters: List<Chapter>, fallback: String?, open: Boolean, onTo
         Icon(BlazixIcons.Down, if (open) "Hide chapters" else "Show chapters", tint = Blazix.colors.muted, modifier = Modifier.size(22.dp).rotate(if (open) 180f else 0f))
     }
 }
+
+/** The chapters unroll down from the strip, and roll back up into it. */
+val ChaptersOpen = expandVertically(tween(UNROLL_MS, easing = FastOutSlowInEasing), expandFrom = Alignment.Top) + fadeIn(tween(UNROLL_MS))
+val ChaptersClose = shrinkVertically(tween(UNROLL_MS * 3 / 4, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Top) + fadeOut(tween(UNROLL_MS / 2))
+private const val UNROLL_MS = 280
 
 private val STRIP_SHAPE = RoundedCornerShape(14.dp)
 private val STRIP_PICTURE_SHAPE = RoundedCornerShape(4.dp)

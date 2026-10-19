@@ -349,9 +349,7 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
                     }
                 }
                 val hiddenTabs = Blazix.appearance.hiddenTabs
-                TopIcon(BlazixIcons.Search, "Search") {
-                    if (Tab.Explore.name in hiddenTabs) navigator.open(Screen.Root(Tab.Explore)) else navigator.select(Tab.Explore)
-                }
+                TopIcon(BlazixIcons.Search, "Search") { navigator.openSearch(Tab.Explore.name in hiddenTabs) }
                 if (active != null) TopIcon(BlazixIcons.DotsUpright, "More") { menuFor = active }
             }
         }
@@ -404,11 +402,28 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
         sound?.let { navigator.open(Screen.Sound(it.pageKey, it.title, it.picture, id)) }
     }
 
+    // Held down, the short plays faster until let go, as in the service's app.
+    var hurried by remember(id) { mutableStateOf(false) }
     Box(
         Modifier
             .fillMaxSize()
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                if (open) open = false else if (active) playback.toggle()
+            .pointerInput(id, active) {
+                detectTapGestures(
+                    onPress = {
+                        tryAwaitRelease()
+                        if (hurried) {
+                            playback.setSpeed(1f)
+                            hurried = false
+                        }
+                    },
+                    onLongPress = {
+                        if (active && !open) {
+                            playback.setSpeed(services.preferences.current.holdSpeed)
+                            hurried = true
+                        }
+                    },
+                    onTap = { if (open) open = false else if (active) playback.toggle() },
+                )
             },
     ) {
         // The video, already showing its first picture when it was got ready ahead; its own upright
@@ -422,6 +437,13 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
             }
         } else if (active && !mine.loading && !mine.playing && !open) {
             RoundButton(BlazixIcons.Play, "Play", Modifier.align(Alignment.Center), 64) { playback.toggle() }
+        }
+        if (hurried) {
+            Text(
+                "${speedText(services.preferences.current.holdSpeed)}  ▸▸",
+                style = Blazix.type.label.copy(color = WHITE),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp).clip(BlazixShapes.pill).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 16.dp, vertical = 8.dp),
+            )
         }
 
         // The words at the bottom, over a soft shade so they read on any picture; darker while the title is open.
@@ -491,7 +513,7 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
             val saved = SavedVideo(id, title.orEmpty(), channelName, isShort = true, picture = picture(id))
             val liked = library.isLiked(id)
             var disliked by remember(id) { mutableStateOf(false) }
-            ShortAction(if (liked) BlazixIcons.ThumbUpFilled else BlazixIcons.ThumbUp, if (liked) "Liked" else "Like", page?.likesText ?: "Like") {
+            ShortAction(if (liked) BlazixIcons.HeartFilled else BlazixIcons.Heart, if (liked) "Liked" else "Like", page?.likesText ?: "Like", lit = liked) {
                 val now = !liked
                 services.library.toggleLike(saved)
                 if (now) disliked = false
@@ -538,23 +560,23 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
 
 /** One of the buttons down the side of a short video: a plain white icon with its count or name under it. */
 @Composable
-private fun ShortAction(icon: ImageVector, label: String, under: String, onClick: () -> Unit) {
+private fun ShortAction(icon: ImageVector, label: String, under: String, lit: Boolean = false, onClick: () -> Unit) {
     Column(
         Modifier.width(SIDE_ROOM - 8.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        ShadedIcon(icon, label, 30)
+        ShadedIcon(icon, label, 30, tint = if (lit) LOVED else WHITE)
         Text(under, style = Blazix.type.label.copy(color = WHITE, fontSize = 12.sp, shadow = SHADE), maxLines = 1)
     }
 }
 
 /** A white icon with a faint shadow under it, so it reads on a light picture without a background. */
 @Composable
-private fun ShadedIcon(icon: ImageVector, label: String?, size: Int) {
+private fun ShadedIcon(icon: ImageVector, label: String?, size: Int, tint: Color = WHITE) {
     Box {
         Icon(icon, null, tint = Color.Black.copy(alpha = 0.35f), modifier = Modifier.size(size.dp).offset(0.6.dp, 1.dp))
-        Icon(icon, label, tint = WHITE, modifier = Modifier.size(size.dp))
+        Icon(icon, label, tint = tint, modifier = Modifier.size(size.dp))
     }
 }
 
@@ -672,6 +694,9 @@ private val SHADE = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 6f)
 private val SIDE_ROOM = 72.dp
 
 private val SOUND_SHAPE = RoundedCornerShape(8.dp)
+
+/** The heart of a short the person loves. */
+private val LOVED = Color(0xFFFF3B5C)
 
 private fun picture(id: String) = "https://i.ytimg.com/vi/$id/hqdefault.jpg"
 

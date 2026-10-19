@@ -198,9 +198,7 @@ fun HomeScreen(navigator: Navigator) {
                     }
                     Spacer(Modifier.weight(1f))
                     // Search lives in Explore; with Explore out of the bar, it opens here instead.
-                    IconButton(BlazixIcons.Search, "Search", {
-                        if (Tab.Explore.name in hiddenTabs) navigator.open(Screen.Root(Tab.Explore)) else navigator.select(Tab.Explore)
-                    })
+                    IconButton(BlazixIcons.Search, "Search", { navigator.openSearch(Tab.Explore.name in hiddenTabs) })
                     AvatarButton { navigator.open(Screen.Account) }
                 }
             }

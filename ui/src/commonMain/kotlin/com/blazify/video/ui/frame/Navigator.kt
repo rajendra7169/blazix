@@ -135,6 +135,16 @@ class Navigator(start: Tab = Tab.Home) {
     var shortsVisits by mutableStateOf(0)
         private set
 
+    /** Asks for the search field, focused with the keyboard up; a count, so each ask is seen once. */
+    var searchAsked by mutableStateOf(0)
+    var searchHandled = 0
+
+    /** Opens search with the keyboard up, from a search button anywhere: in Explore, or over this tab when Explore is hidden. */
+    fun openSearch(exploreHidden: Boolean) {
+        searchAsked++
+        if (exploreHidden) open(Screen.Root(Tab.Explore)) else select(Tab.Explore)
+    }
+
     /** Opens [tab]. Opening the tab that is already showing returns it to its root. */
     fun select(tab: Tab) {
         if (tab == this.tab) {

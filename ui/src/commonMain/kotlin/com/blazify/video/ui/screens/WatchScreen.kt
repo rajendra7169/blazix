@@ -1,5 +1,8 @@
 package com.blazify.video.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import com.blazify.video.ui.blocks.ChaptersClose
+import com.blazify.video.ui.blocks.ChaptersOpen
 import com.blazify.video.ui.blocks.picture
 import com.blazify.video.ui.blocks.ChapterStrip
 import androidx.compose.ui.layout.layout
@@ -507,7 +510,8 @@ private fun ChaptersRow(chapters: List<Chapter>, from: String?, picture: String?
         // ringed; it opens into all of them. Chapters people wrote out say where they came from.
         ChapterStrip(chapters, picture, open, onToggle = { open = !open }, current = current)
         if (!open) from?.let { Text(it, style = Blazix.type.caption) }
-        if (open) LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        AnimatedVisibility(open, enter = ChaptersOpen, exit = ChaptersClose) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(chapters, key = { it.startMs }) { chapter ->
                 val now = chapter == current
                 Column(
@@ -538,6 +542,7 @@ private fun ChaptersRow(chapters: List<Chapter>, from: String?, picture: String?
                     )
                 }
             }
+        }
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.blazify.video.ui.frame
 
+import kotlin.time.TimeSource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -106,8 +107,24 @@ fun BlazixApp(
         }
         WatchTime()
         var menu by remember { mutableStateOf<Item.Video?>(null) }
-        // Signed in, the account's library joins the device's once each time the app opens.
-        LaunchedEffect(services) { if (services.engine.signedIn) services.engine.syncAccount(services.library) }
+        // Signed in, the account's library joins the device's as the app opens, and again on moving
+        // between tabs every few minutes, so what was watched on another device shows here too.
+        var synced by remember { mutableStateOf<TimeSource.Monotonic.ValueTimeMark?>(null) }
+        LaunchedEffect(services, navigator.tab) {
+            val last = synced
+            if (!services.engine.signedIn || (last != null && last.elapsedNow().inWholeMilliseconds < ACCOUNT_SYNC_MS)) return@LaunchedEffect
+            synced = TimeSource.Monotonic.markNow()
+            services.engine.syncAccount(services.library)
+        }
+        // What plays is told to the account as it plays, as the service's own players do, so its history
+        // and where each video was left are the same on every device: never while history is paused,
+        // in incognito, with the sound off (as for previews in feeds) or on a TV, which tells it itself.
+        LaunchedEffect(services) {
+            services.playback.state.collect { now ->
+                val allowed = services.engine.signedIn && services.preferences.current.keepsHistory && !now.muted && now.castTo == null
+                services.engine.watching.update(now.id, now.positionMs, now.playing, allowed)
+            }
+        }
         // The connection coming and going goes in the problem report, so a failure can be read against it.
         LaunchedEffect(services) {
             var before: Boolean? = null
@@ -203,6 +220,9 @@ private fun NoteProgress(services: Services, navigator: Navigator) {
 }
 
 private const val NOTE_EVERY_SECONDS = 5
+
+/** How often, at most, the account's library is read again on moving between tabs. */
+private const val ACCOUNT_SYNC_MS = 2 * 60_000L
 
 @Composable
 private fun Route(screen: Screen, navigator: Navigator, devTools: (@Composable () -> Unit)?) {
