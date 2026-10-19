@@ -30,6 +30,9 @@ struct WatchPage: View {
     @State private var comments: CommentListModel?
     /// Chapters people wrote out for a video with none of its own, the video they are for, and where they came from.
     @State private var written: (id: String, chapters: [Chapter], from: String)?
+    /// The chip picked over Up next, and what it shows; nil while those videos are found.
+    @State private var chip = NextChip.all
+    @State private var chosen: [any Item]?
     @StateObject private var related = PagedModel(
         first: { nil },
         more: { next in (try? await Services.engine.videos.moreRelated(next: next)) ?? nil }
@@ -104,7 +107,19 @@ struct WatchPage: View {
                 switch page {
                 case .loading: FeedSkeleton(count: 2)
                 case .failed: ProblemView { Task { await loadPage() } }
-                case .ready: PagedFeed(model: related)
+                case .ready:
+                    nextChips
+                    if chip == .all {
+                        PagedFeed(model: related)
+                    } else if let shown = chosen {
+                        if shown.isEmpty {
+                            Text("Nothing here for this video.").font(TextStyle.caption).foregroundStyle(colors.muted)
+                        } else {
+                            FeedView(items: shown)
+                        }
+                    } else {
+                        Text("Finding videos…").font(TextStyle.caption).foregroundStyle(colors.muted)
+                    }
                 }
             }
             .padding(EdgeInsets(top: 12, leading: 16, bottom: 32, trailing: 16))
@@ -122,6 +137,12 @@ struct WatchPage: View {
         }
         .background(colors.ground)
         .task(id: video.id) { await loadPage() }
+        .onChange(of: video.id) { _, _ in chip = .all }
+        .task(id: "\(video.id)|\(chip)|\(relatedVideos.count)|\(channelId ?? "")") {
+            chosen = nil
+            let found = await videos(for: chip)
+            if !Task.isCancelled { chosen = found }
+        }
         .onChange(of: related.items.count) { _, _ in
             // Videos not watched yet come first, so autoplay doesn't go round in circles.
             let seen = Set(library.state.history.map { $0.id })
@@ -325,6 +346,65 @@ struct WatchPage: View {
 
     /// How many of the top comments are read for chapters written out by viewers.
     private static let writtenFromComments = 20
+
+    // MARK: Up next chips
+
+    /// The related videos read so far, without this one.
+    private var relatedVideos: [ItemVideo] {
+        related.items.compactMap { $0 as? ItemVideo }.filter { "\($0.id)" != video.id }
+    }
+
+    private var channelId: String? { page.value?.channel?.id ?? video.item?.channelId }
+
+    /// Chips over Up next, as in the service's app: everything, the channel's own videos, related ones
+    /// from others, picks for the person, recent uploads, and the related ones already watched.
+    private var nextChips: some View {
+        let seen = Set(library.state.history.map { $0.id })
+        let chips = NextChip.allCases.filter { each in
+            switch each {
+            case .fromChannel: channelId != nil
+            case .watched: relatedVideos.contains { seen.contains("\($0.id)") }
+            default: true
+            }
+        }
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(chips, id: \.self) { each in
+                    Chip(label: each.label(channel: page.value?.channel?.name), selected: each == chip) { chip = each }
+                }
+            }
+        }
+    }
+
+    /// The videos a chip shows; All shows the related list itself.
+    private func videos(for chip: NextChip) async -> [any Item] {
+        let seen = Set(library.state.history.map { $0.id })
+        let related = relatedVideos
+        let channel = channelId
+        switch chip {
+        case .all:
+            return []
+        case .fromChannel:
+            guard let channel else { return [] }
+            return ((try? await Services.engine.uploads(channelId: channel)) ?? []).filter { "\($0.id)" != video.id }
+        case .related:
+            return related.filter { $0.channelId == nil || $0.channelId != channel }
+        case .forYou:
+            var picks: [any Item] = ((try? await Services.engine.home.recommended()) ?? nil)?.items ?? []
+            if picks.isEmpty {
+                picks = ((try? await Services.engine.home.build(library: library.state)) ?? []).flatMap { $0.items }
+            }
+            var known = Set<String>()
+            return picks.compactMap { $0 as? ItemVideo }.filter { each in
+                let id = "\(each.id)"
+                return id != video.id && !seen.contains(id) && known.insert(id).inserted
+            }
+        case .recent:
+            return related.filter { $0.publishedText.map(isRecent) == true }
+        case .watched:
+            return related.filter { seen.contains("\($0.id)") }
+        }
+    }
 
     private func loadPage() async {
         if let loaded = page.value, "\(loaded.id)" == video.id { return }
@@ -1102,4 +1182,26 @@ struct ReplayHill: Shape {
         path.closeSubpath()
         return path
     }
+}
+
+/// The chips over Up next.
+private enum NextChip: CaseIterable {
+    case all, fromChannel, related, forYou, recent, watched
+
+    func label(channel: String?) -> String {
+        switch self {
+        case .all: "All"
+        case .fromChannel: "From \(channel ?? "the channel")"
+        case .related: "Related"
+        case .forYou: "For you"
+        case .recent: "Recently uploaded"
+        case .watched: "Watched"
+        }
+    }
+}
+
+/// Whether a published line such as "3 days ago" or "2 weeks ago" is within about a month.
+private func isRecent(_ published: String) -> Bool {
+    let text = published.lowercased()
+    return ["second", "minute", "hour", "day", "week"].contains { text.contains($0) } && !text.contains("month") && !text.contains("year")
 }
