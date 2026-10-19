@@ -1,5 +1,7 @@
 package com.blazify.video.ui.screens
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.Spacer
@@ -290,7 +292,8 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
                             scope.launch { if (followed) services.engine.actions.unsubscribe(owner.id) else services.engine.actions.subscribe(owner.id) }
                         }
                     }
-                    Spacer(Modifier.weight(1f))
+                    // The icons share what room is left, each up to its full size, so all fit on a narrow phone.
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                     PageIcon(if (liked) BlazixIcons.ThumbUpFilled else BlazixIcons.ThumbUp, if (liked) "Liked" else "Like", ::like, on = liked)
                     PageIcon(if (disliked) BlazixIcons.ThumbDownFilled else BlazixIcons.ThumbDown, if (disliked) "Disliked" else "Dislike", ::dislike, on = disliked)
                     PageIcon(BlazixIcons.Share, "Share", {
@@ -304,6 +307,7 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
                         PageIcon(if (lit) BlazixIcons.Check else BlazixIcons.Offline, label, { downloading = true }, on = lit)
                     }
                     PageIcon(BlazixIcons.Dots, "More", { more = true })
+                    }
                 }
             }
         }
@@ -431,8 +435,8 @@ private fun SubscribeButton(followed: Boolean, onClick: () -> Unit) {
 
 /** One of the plain icons on the video's row of actions, warm when on. */
 @Composable
-private fun PageIcon(icon: ImageVector, label: String, onClick: () -> Unit, on: Boolean = false) {
-    Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+private fun RowScope.PageIcon(icon: ImageVector, label: String, onClick: () -> Unit, on: Boolean = false) {
+    Box(Modifier.weight(1f, fill = false).widthIn(max = 40.dp).fillMaxWidth().height(40.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, label, tint = if (on) Blazix.colors.accent else Blazix.colors.text, modifier = Modifier.size(22.dp))
     }
 }

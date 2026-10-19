@@ -67,7 +67,7 @@ private class Shown(val title: String, val about: String, val isMix: Boolean, va
 private fun shownOf(sheet: PlayerSheet): Shown? {
     val list = sheet.list
     val playing = sheet.video
-    val videos = list?.videos ?: (listOfNotNull(playing) + sheet.queue)
+    val videos = (list?.videos ?: (listOfNotNull(playing) + sheet.queue)).distinctBy { it.id }
     if (videos.size < 2 && list == null) return null
     val at = videos.indexOfFirst { it.id == playing?.id }
     val place = if (at >= 0) "${at + 1} / ${videos.size}" else "${videos.size} videos"

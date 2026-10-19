@@ -67,10 +67,11 @@ class PlayerSheet {
     /** Plays [list] from its video at [from], the rest of it after, as a playlist's Play does. */
     fun playList(list: PlayingList, from: Int = 0) {
         val first = list.videos.getOrNull(from) ?: return
-        this.list = list
+        // A video a playlist holds twice plays once, as each place in the list is found by its id.
+        this.list = list.copy(videos = list.videos.distinctBy { it.id })
         loopList = false
         open(first)
-        queue = list.videos.drop(from + 1)
+        queueRestOfList()
     }
 
     /** Plays the list's video [id] now, the list going on from there. */
