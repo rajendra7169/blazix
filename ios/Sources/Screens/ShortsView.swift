@@ -142,7 +142,8 @@ final class ShortsAhead: ObservableObject {
 }
 
 /// Short videos, one screen each, swiped upwards. The one showing plays and
-/// loops; the ones beside it wait as pictures. Black in every theme.
+/// loops; the ones beside it wait as pictures. Black in every theme. Over them, as in the service's
+/// app: back when opened from somewhere, and sound on or off, search and more on the right.
 struct ShortsView: View {
     @EnvironmentObject private var sheet: PlayerSheetModel
     @EnvironmentObject private var playback: PlaybackModel
@@ -152,16 +153,30 @@ struct ShortsView: View {
     @Environment(\.tabShowing) private var showing
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colors) private var colors
+    @Environment(\.search) private var search
     let startId: String?
+    /// Only these short videos, from `startId`, such as a sound's.
+    let fixed: [String]?
     @StateObject private var queue: ShortsQueue
     @State private var current: String?
     /// The tab was left since its short videos started, so the next visit starts somewhere new.
     @State private var away = false
     /// The visit began with no connection, so it shows the short videos downloaded.
     @State private var offline = false
+    /// Sound off stays off from one short to the next, as in the service's app, until turned back on.
+    @State private var muted = ShortsView.mutedInSession
+    /// The short whose menu is open.
+    @State private var menuFor: ShortRef?
+    /// How far into each short the person was when a channel or a sound was opened over them, to carry on from there.
+    @State private var resumeAt: [String: Double] = [:]
+    @State private var covered = false
 
-    init(startId: String?) {
+    /// Sound off, kept for the whole time the app is open.
+    private static var mutedInSession = false
+
+    init(startId: String?, fixed: [String]? = nil) {
         self.startId = startId
+        self.fixed = fixed
         _queue = StateObject(wrappedValue: ShortsQueue(startId: startId))
     }
 
@@ -207,10 +222,7 @@ struct ShortsView: View {
             } else {
                 ShortsSkeleton()
             }
-            if startId != nil {
-                RoundButton(.back, label: "Back", size: 40) { dismiss() }
-                    .padding(12)
-            }
+            topBar
         }
         .toolbar(.hidden, for: .navigationBar)
         .task(id: showing) {
@@ -218,9 +230,12 @@ struct ShortsView: View {
                 away = true
                 return pauseMine()
             }
-            // Opened from the tab, each visit starts somewhere new, on the shorts got ready ahead when there are
-            // some; opened from a short in a feed, that short. With no connection, the short videos downloaded.
-            if startId == nil && (away || queue.ids.isEmpty) {
+            if let fixed, queue.ids.isEmpty {
+                // Opened from a sound's page, only the short videos made with it, from the one tapped.
+                queue.fix(fixed)
+            } else if startId == nil && (away || queue.ids.isEmpty) {
+                // Opened from the tab, each visit starts somewhere new, on the shorts got ready ahead when there are
+                // some; opened from a short in a feed, that short. With no connection, the short videos downloaded.
                 away = false
                 current = nil
                 offline = !NetworkState.shared.online
@@ -242,7 +257,20 @@ struct ShortsView: View {
                 Task { await queue.more() }
             }
         }
-        .onDisappear { pauseMine() }
+        // A channel or a sound opened over the short videos: where the short was is kept, and coming back
+        // carries on from there, on the same short.
+        .onDisappear {
+            if showing, let id = playback.id, queue.ids.contains(id), playback.position > 0 {
+                resumeAt[id] = playback.position
+                covered = true
+            }
+            pauseMine()
+        }
+        .onAppear {
+            guard covered else { return }
+            covered = false
+            play()
+        }
         // The first short plays as soon as it is known; more found later are got ready behind it.
         .onChange(of: queue.ids.count) { _, _ in
             if current == nil, showing, let first = queue.ids.first { current = first } else { getReady() }
@@ -259,6 +287,33 @@ struct ShortsView: View {
             guard closed, let current, playback.id != current else { return }
             play()
         }
+        .sheet(item: $menuFor) { short in
+            ShortMenu(id: short.id) { onToNext() }
+        }
+    }
+
+    /// Back when opened from somewhere, and on the right sound, search and more, as in the service's app.
+    private var topBar: some View {
+        HStack(spacing: 0) {
+            if startId != nil { TopIcon(.back, label: "Back") { dismiss() } }
+            Spacer(minLength: 0)
+            if !queue.ids.isEmpty {
+                TopIcon(muted ? .volumeOff : .volume, label: muted ? "Sound on" : "Sound off") {
+                    muted.toggle()
+                    Self.mutedInSession = muted
+                    playback.setMuted(muted)
+                }
+            }
+            TopIcon(.search, label: "Search") { search() }
+            if let current { TopIcon(.dotsUpright, label: "More") { menuFor = ShortRef(id: current) } }
+        }
+        .padding(4)
+    }
+
+    /// Fewer like it: on to the next short at once.
+    private func onToNext() {
+        guard let current, let index = queue.ids.firstIndex(of: current), index + 1 < queue.ids.count else { return }
+        withAnimation(.easeInOut(duration: 0.35)) { self.current = queue.ids[index + 1] }
     }
 
     /// Start from what the person watches, likes and follows, else from short videos anyone might like.
@@ -268,8 +323,8 @@ struct ShortsView: View {
         guard showing, let current else { return }
         // Short videos take the one player, so the video in the mini player gives way.
         if sheet.video != nil { sheet.close() }
-        playback.load(current, start: 0, loop: !prefs.current.shortsAutoAdvance)
-        playback.setMuted(false)
+        playback.load(current, start: resumeAt.removeValue(forKey: current) ?? 0, loop: !prefs.current.shortsAutoAdvance)
+        playback.setMuted(muted)
         playback.setSpeed(1)
         getReady()
     }
@@ -294,7 +349,14 @@ struct ShortsView: View {
     }
 }
 
-/// One short video filling the screen, with its words and actions over it.
+/// A short video's id, for the sheet of its menu.
+struct ShortRef: Identifiable {
+    let id: String
+}
+
+/// One short video filling the screen, with its words and actions over it, as in the service's app: who
+/// made it with Subscribe, its title on one line that opens in full, and its sound, at the bottom; plain
+/// white buttons down the right, with the sound's picture at their foot.
 struct ShortPage: View {
     @EnvironmentObject private var downloads: DownloadsModel
     @EnvironmentObject private var prefs: PreferencesModel
@@ -302,6 +364,7 @@ struct ShortPage: View {
     @EnvironmentObject private var sheet: PlayerSheetModel
     @EnvironmentObject private var library: LibraryModel
     @Environment(\.colors) private var colors
+    @Environment(\.open) private var open
     let id: String
     let active: Bool
     @State private var noted = false
@@ -309,6 +372,11 @@ struct ShortPage: View {
     @State private var showComments = false
     /// The short's page: how many liked it and commented, and the way to its comments.
     @State private var page: VideoPage?
+    /// Who made it, with their picture, and its sound, as the service shows them over the short.
+    @State private var details: ShortDetails?
+    /// The title open in full with the description.
+    @State private var titleOpen = false
+    @State private var disliked = false
 
     var body: some View {
         let mine = active && playback.id == id
@@ -331,44 +399,25 @@ struct ShortPage: View {
                     PrimaryButton(label: "Try again") { playback.retry() }
                 }
                 .padding(32)
-            } else if mine && !playback.loading && !playback.playing {
+            } else if mine && !playback.loading && !playback.playing && !titleOpen {
                 RoundButton(.play, label: "Play", size: 64) { playback.toggle() }
             } else if active && (!mine || playback.loading) {
                 // Loading shows as a small spinner in the middle, as in the service's app, after a moment.
                 LoadingSpinner()
             }
-            VStack {
-                Spacer()
-                HStack(alignment: .bottom, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        if let name = (mine ? playback.channelName : nil) ?? page?.channel?.name {
-                            Text(name).font(TextStyle.label).foregroundStyle(.white).lineLimit(1).shadow(color: .black.opacity(0.6), radius: 3)
-                        }
-                        if let title = (mine ? playback.title : nil) ?? page?.title {
-                            Text(title).font(TextStyle.body).foregroundStyle(.white).lineLimit(3).shadow(color: .black.opacity(0.6), radius: 3)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                    VStack(spacing: 14) {
-                        let liked = library.state.isLiked(id: id)
-                        sideButton(liked ? .heartFilled : .heart, liked ? "Liked" : "Like", under: page?.likesText ?? "Like") { library.store.toggleLike(video: saved) }
-                        sideButton(.comment, "Comments", under: page?.commentsText ?? "Comments") { Task { await openComments() } }
-                        sideButton(.share, "Share", under: "Share") { openShareSheet(for: "https://youtube.com/shorts/\(id)") }
-                        let later = library.state.isInWatchLater(id: id)
-                        sideButton(later ? .check : .later, "Watch later", under: later ? "Saved" : "Save") { library.store.toggleWatchLater(video: saved) }
-                        let download = downloads.label(id)
-                        sideButton(download.1 ? .check : .offline, download.0, under: download.0) {
-                            if !download.1 {
-                                let best = prefs.current.downloadQuality.maxHeight?.int32Value ?? 0
-                                downloads.downloads.add(id: id, title: shownTitle ?? "", channelName: shownChannel, picture: picture?.absoluteString, lengthSeconds: Int64(playback.duration), isShort: true, maxHeight: best, audioOnly: false)
-                            }
-                        }
-                        // The short in the usual player, to seek in it, slow it down or read its captions; it carries on from where it is.
-                        sideButton(.fullscreen, "Watch in the full player", under: "Player") { watchInPlayer() }
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                ZStack(alignment: .bottom) {
+                    // The words at the bottom, over a soft shade so they read on any picture; darker while the title is open.
+                    words
+                        .padding(EdgeInsets(top: 48, leading: 12, bottom: 20, trailing: Self.sideRoom))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(LinearGradient(colors: [.clear, Color.black.opacity(titleOpen ? 0.85 : 0.6)], startPoint: .top, endPoint: .bottom))
+                    HStack {
+                        Spacer(minLength: 0)
+                        actions.padding(.trailing, 4).padding(.bottom, 22)
                     }
                 }
-                .padding(EdgeInsets(top: 48, leading: 16, bottom: 20, trailing: 12))
-                .background(LinearGradient(colors: [.clear, Color.black.opacity(0.7)], startPoint: .top, endPoint: .bottom))
                 // How far it has played, staying where it is while the video catches up after a jump.
                 if mine && playback.duration > 0 {
                     // The phone's own player, which short videos always use.
@@ -379,9 +428,13 @@ struct ShortPage: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { if mine { playback.toggle() } }
+        // A tap on the page closes the title when it is open, or else plays or pauses.
+        .onTapGesture {
+            if titleOpen { withAnimation(.easeOut(duration: 0.2)) { titleOpen = false } } else if mine { playback.toggle() }
+        }
         // The ones beside it are read too, so the counts are there before a swipe.
         .task(id: id) { page = (try? await Services.engine.videoPage(id: id)) ?? nil }
+        .task(id: id) { details = (try? await Services.engine.shorts.details(id: id)) ?? nil }
         .sheet(isPresented: $showComments) { if let comments { CommentsSheet(list: comments) } }
         .onChange(of: playback.title) { _, title in
             guard mine, let title, !noted else { return }
@@ -393,16 +446,156 @@ struct ShortPage: View {
         }
     }
 
-    private var picture: URL? { URL(string: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg") }
+    // MARK: The words at the bottom
 
-    /// Opens the short in the usual player, as a video rather than a short, carrying on from where it is.
-    private func watchInPlayer() {
-        let playing = playback.id == id
-        let title = (playing ? playback.title : nil) ?? page?.title ?? ""
-        let channel = (playing ? playback.channelName : nil) ?? page?.channel?.name
-        // Its length is noted from the player once it plays there.
-        let video = SavedVideo(id: id, title: title, channelName: channel, channelId: page?.channel?.id, lengthSeconds: nil, picture: picture?.absoluteString, isShort: false, positionSeconds: 0, at: 0)
-        sheet.open(video.toItem().map(VideoData.init) ?? VideoData(id: id, title: title, channel: channel, meta: "", picture: picture, corner: nil, badge: nil))
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            maker
+            if let title = shownTitle, !title.isEmpty {
+                if titleOpen {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(title).font(TextStyle.body).foregroundStyle(.white).shadow(color: .black.opacity(0.6), radius: 3)
+                            let when = [page?.viewsText, page?.relativeDateText].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+                            if !when.isEmpty {
+                                Text(when).font(TextStyle.caption).foregroundStyle(.white.opacity(0.75))
+                            }
+                            if let about = page?.description_, !about.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Text(about).font(TextStyle.caption).foregroundStyle(.white.opacity(0.9))
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: Self.openTitleHeight)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { titleOpen = false } }
+                } else {
+                    Text(title)
+                        .font(TextStyle.body)
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .shadow(color: .black.opacity(0.6), radius: 3)
+                        .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { titleOpen = true } }
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityHint("Shows the whole title and the description")
+                }
+            }
+            if let sound = details?.sound {
+                Button { openSound(sound) } label: {
+                    HStack(spacing: 6) {
+                        LineIcon(.music, size: 14).foregroundStyle(.white)
+                        Marquee(text: sound.title)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Sound: \(sound.title)")
+            }
+        }
+    }
+
+    /// Who made it: their round picture and handle, which open their short videos, and Subscribe.
+    @ViewBuilder private var maker: some View {
+        let name = details?.handle ?? shownChannel
+        HStack(spacing: 8) {
+            Button { openChannel() } label: {
+                HStack(spacing: 8) {
+                    Initial(name: name ?? "", picture: channelPicture.flatMap { URL(string: $0) })
+                        .frame(width: 32, height: 32)
+                    if let name {
+                        Text(name).font(TextStyle.label).foregroundStyle(.white).lineLimit(1).shadow(color: .black.opacity(0.6), radius: 3)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(channelId == nil)
+            if let channel = channelId {
+                let following = library.state.isSubscribed(channelId: channel)
+                Button { toggleSubscription(channel, following: following) } label: {
+                    Text(following ? "Subscribed" : "Subscribe")
+                        .font(Typeface.sans(13, weight: 600))
+                        .foregroundStyle(following ? Color.white : Color.black)
+                        .lineLimit(1)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(following ? Color.white.opacity(0.22) : Color.white, in: Capsule())
+                }
+                .buttonStyle(PressStyle())
+            }
+        }
+    }
+
+    // MARK: The buttons down the right
+
+    private var actions: some View {
+        VStack(spacing: 10) {
+            let liked = library.state.isLiked(id: id)
+            ShortAction(glyph: liked ? .thumbUpFilled : .thumbUp, label: liked ? "Liked" : "Like", under: page?.likesText ?? "Like") {
+                let now = !liked
+                library.store.toggleLike(video: saved)
+                if now { disliked = false }
+                if Services.engine.signedIn { Task { _ = try? await (now ? Services.engine.actions.like(videoId: id) : Services.engine.actions.unrate(videoId: id)) } }
+            }
+            ShortAction(glyph: disliked ? .thumbDownFilled : .thumbDown, label: disliked ? "Disliked" : "Dislike", under: "Dislike") {
+                disliked.toggle()
+                if disliked && liked { library.store.toggleLike(video: saved) }
+                let now = disliked
+                if Services.engine.signedIn { Task { _ = try? await (now ? Services.engine.actions.dislike(videoId: id) : Services.engine.actions.unrate(videoId: id)) } }
+            }
+            ShortAction(glyph: .comment, label: "Comments", under: page?.commentsText ?? "Comments") { Task { await openComments() } }
+            ShortAction(glyph: .share, label: "Share", under: "Share") { openShareSheet(for: "https://youtube.com/shorts/\(id)") }
+            let download = downloads.label(id)
+            ShortAction(glyph: download.1 ? .check : .offline, label: download.0, under: download.0) {
+                if !download.1 {
+                    let best = prefs.current.downloadQuality.maxHeight?.int32Value ?? 0
+                    downloads.downloads.add(id: id, title: shownTitle ?? "", channelName: shownChannel, picture: picture?.absoluteString, lengthSeconds: Int64(playback.duration), isShort: true, maxHeight: best, audioOnly: false)
+                }
+            }
+            // The sound's picture, as the service's app has it at the foot of the column, opening the sound.
+            if let sound = details?.sound {
+                Button { openSound(sound) } label: {
+                    Thumbnail(url: (sound.picture ?? channelPicture).flatMap { URL(string: $0) }, radius: 8)
+                        .frame(width: 38, height: 38)
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.white, lineWidth: 2))
+                }
+                .buttonStyle(PressStyle())
+                .padding(.top, 4)
+                .accessibilityLabel("Sound: \(sound.title)")
+            }
+        }
+    }
+
+    // MARK: What it is
+
+    private var picture: URL? { URL(string: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg") }
+    private var kept: DownloadItem? { downloads.items.first { $0.id == id } }
+
+    /// Its title and channel, from the short's own details and page, else from the player while it plays.
+    private var shownTitle: String? { details?.title ?? page?.title ?? (playback.id == id ? playback.title : nil) }
+    private var shownChannel: String? { (playback.id == id ? playback.channelName : nil) ?? page?.channel?.name ?? kept?.channelName }
+    private var channelId: String? { details?.channelId ?? page?.channel?.id ?? kept?.channelId }
+    private var channelPicture: String? { details?.channelPicture ?? kept?.channelPictureFile.map { "file://\($0)" } ?? kept?.channelPicture }
+
+    private var saved: SavedVideo {
+        SavedVideo(id: id, title: shownTitle ?? "", channelName: shownChannel, channelId: channelId, lengthSeconds: nil, picture: picture?.absoluteString, isShort: true, positionSeconds: 0, at: 0)
+    }
+
+    /// The maker's page, on its short videos.
+    private func openChannel() {
+        guard let channelId else { return }
+        open(.channelTab(id: channelId, name: shownChannel, tab: ChannelTabKind.shorts))
+    }
+
+    private func openSound(_ sound: ShortSound) {
+        open(.sound(key: sound.pageKey, title: sound.title, picture: sound.picture, fromShort: id))
+    }
+
+    private func toggleSubscription(_ channel: String, following: Bool) {
+        library.store.toggleSubscription(channel: SavedChannel(id: channel, name: shownChannel ?? details?.handle ?? "", picture: channelPicture, at: 0))
+        if Services.engine.signedIn {
+            Task { _ = try? await (following ? Services.engine.actions.unsubscribe(channelId: channel) : Services.engine.actions.subscribe(channelId: channel)) }
+        }
     }
 
     /// The comments come from the short's own page, opened the first time they are asked for.
@@ -415,28 +608,216 @@ struct ShortPage: View {
         showComments = comments != nil
     }
 
-    private var saved: SavedVideo {
-        SavedVideo(id: id, title: shownTitle ?? "", channelName: shownChannel, channelId: page?.channel?.id, lengthSeconds: nil, picture: picture?.absoluteString, isShort: true, positionSeconds: 0, at: 0)
+    /// The room kept down the right for the column of buttons.
+    private static let sideRoom: CGFloat = 72
+    /// How tall the title opens to before it scrolls.
+    private static let openTitleHeight: CGFloat = 280
+}
+
+/// One of the buttons down the side of a short video: a plain white icon with its count or name under it.
+private struct ShortAction: View {
+    let glyph: Glyph
+    let label: String
+    let under: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 2) {
+                ShadedIcon(glyph: glyph, size: 30)
+                Text(under)
+                    .font(Typeface.sans(12, weight: 600))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .shadow(color: .black.opacity(0.6), radius: 3)
+            }
+            .frame(width: 64)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(label)
+        .accessibilityValue(under == label ? "" : under)
+    }
+}
+
+/// A white icon with a faint shadow under it, so it reads on a light picture without a background.
+struct ShadedIcon: View {
+    let glyph: Glyph
+    let size: CGFloat
+
+    var body: some View {
+        ZStack {
+            LineIcon(glyph, size: size).foregroundStyle(Color.black.opacity(0.35)).offset(x: 0.6, y: 1)
+            LineIcon(glyph, size: size).foregroundStyle(.white)
+        }
+    }
+}
+
+/// A plain icon button over short videos, at the top: back, sound on or off, search and more.
+struct TopIcon: View {
+    let glyph: Glyph
+    let label: String
+    let action: () -> Void
+
+    init(_ glyph: Glyph, label: String, action: @escaping () -> Void) {
+        self.glyph = glyph
+        self.label = label
+        self.action = action
     }
 
-    /// Its title and channel, from the player while it plays, else from its page.
-    private var shownTitle: String? { (playback.id == id ? playback.title : nil) ?? page?.title }
-    private var shownChannel: String? { (playback.id == id ? playback.channelName : nil) ?? page?.channel?.name }
+    var body: some View {
+        Button(action: action) {
+            ShadedIcon(glyph: glyph, size: 26)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
 
-    /// One of the buttons down the side, with its count or name under it.
-    private func sideButton(_ glyph: Glyph, _ label: String, under: String, action: @escaping () -> Void) -> some View {
-        VStack(spacing: 4) {
-            RoundButton(glyph, label: label, size: 48, action: action)
-            sideLabel(under)
+/// One line of words that scrolls sideways, over and over, when it is longer than its room, as a sound's
+/// name does under a short video; it stands still when it fits.
+struct Marquee: View {
+    let text: String
+    @State private var textWidth: CGFloat = 0
+    @State private var began = Date()
+
+    var body: some View {
+        let line = Text(text).font(TextStyle.caption).foregroundStyle(.white).lineLimit(1).fixedSize()
+            .shadow(color: .black.opacity(0.6), radius: 3)
+        line.hidden()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .leading) {
+                GeometryReader { box in
+                    let room = box.size.width
+                    TimelineView(.animation(paused: textWidth <= room)) { context in
+                        let travel = textWidth + Self.gap
+                        let moving = textWidth > room
+                        let seconds = max(context.date.timeIntervalSince(began) - Self.pause, 0)
+                        let offset = moving ? -CGFloat(seconds * Self.speed).truncatingRemainder(dividingBy: travel) : 0
+                        HStack(spacing: Self.gap) {
+                            line
+                            if moving { line }
+                        }
+                        .offset(x: offset)
+                    }
+                }
+            }
+            .background(line.hidden().background(GeometryReader { box in
+                Color.clear
+                    .onAppear { textWidth = box.size.width }
+                    .onChange(of: box.size.width) { _, now in textWidth = now }
+            }))
+            .clipped()
+            .accessibilityLabel(text)
+            .onChange(of: text) { _, _ in began = Date() }
+    }
+
+    private static let gap: CGFloat = 40
+    private static let speed: Double = 30
+    private static let pause: Double = 1.2
+}
+
+/// More for a short video, as the service's app has under its dots: saving it, watching it in the full
+/// player, downloading it, and fewer like it.
+private struct ShortMenu: View {
+    private enum Step { case menu, save, download }
+
+    @EnvironmentObject private var sheet: PlayerSheetModel
+    @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var downloads: DownloadsModel
+    @EnvironmentObject private var playback: PlaybackModel
+    @Environment(\.colors) private var colors
+    @Environment(\.dismiss) private var dismiss
+    let id: String
+    /// On to the next short, after Not interested or Don't recommend.
+    let onFewer: () -> Void
+    @State private var step = Step.menu
+    @State private var page: VideoPage?
+    @State private var details: ShortDetails?
+    /// How tall its rows are, so the sheet rises only as far as they need.
+    @State private var height: CGFloat = 360
+
+    var body: some View {
+        switch step {
+        case .save:
+            SaveSheet(video: saved)
+        case .download:
+            if let item = saved.toItem() { DownloadSheet(video: item) }
+        case .menu:
+            VStack(alignment: .leading, spacing: 0) {
+                if !title.isEmpty {
+                    Text(title).font(TextStyle.title).foregroundStyle(colors.text).lineLimit(2)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 6)
+                }
+                row(.save, "Save to a playlist") { step = .save }
+                let later = library.state.isInWatchLater(id: id)
+                row(later ? .check : .later, later ? "Remove from Watch later" : "Save to Watch later") {
+                    library.store.toggleWatchLater(video: saved)
+                    dismiss()
+                }
+                if !downloads.items.contains(where: { $0.id == id }) {
+                    row(.offline, "Download") { step = .download }
+                }
+                // The short in the usual player, to seek in it, slow it down or read its captions; it carries on from where it is.
+                row(.fullscreen, "Watch in the full player") {
+                    dismiss()
+                    let video = SavedVideo(id: id, title: title, channelName: channelName, channelId: channelId, lengthSeconds: nil, picture: picture, isShort: false, positionSeconds: 0, at: 0)
+                    sheet.open(video.toItem().map(VideoData.init) ?? VideoData(id: id, title: title, channel: channelName, meta: "", picture: URL(string: picture), corner: nil, badge: nil))
+                }
+                row(.close, "Not interested") {
+                    library.store.notInterested(id: id)
+                    onFewer()
+                    dismiss()
+                }
+                if let channel = channelId {
+                    row(.close, "Don't recommend this channel") {
+                        library.store.dontRecommend(channelId: channel)
+                        onFewer()
+                        dismiss()
+                    }
+                }
+            }
+            .padding(.top, 24)
+            .padding(.bottom, 12)
+            .fixedSize(horizontal: false, vertical: true)
+            .background(GeometryReader { box in
+                Color.clear
+                    .onAppear { height = box.size.height }
+                    .onChange(of: box.size.height) { _, now in height = now }
+            })
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(colors.surface)
+            .presentationDetents([.height(height)])
+            .presentationBackground(colors.surface)
+            .presentationDragIndicator(.visible)
+            .task { page = (try? await Services.engine.videoPage(id: id)) ?? nil }
+            .task { details = (try? await Services.engine.shorts.details(id: id)) ?? nil }
         }
     }
 
-    private func sideLabel(_ text: String) -> some View {
-        Text(text)
-            .font(Typeface.sans(12, weight: 600))
-            .foregroundStyle(.white)
-            .lineLimit(1)
-            .shadow(color: .black.opacity(0.6), radius: 3)
+    private var picture: String { "https://i.ytimg.com/vi/\(id)/hqdefault.jpg" }
+    private var title: String { details?.title ?? page?.title ?? (playback.id == id ? playback.title : nil) ?? "" }
+    private var channelName: String? { page?.channel?.name ?? (playback.id == id ? playback.channelName : nil) }
+    private var channelId: String? { details?.channelId ?? page?.channel?.id }
+    private var saved: SavedVideo {
+        SavedVideo(id: id, title: title, channelName: channelName, channelId: channelId, lengthSeconds: nil, picture: picture, isShort: true, positionSeconds: 0, at: 0)
+    }
+
+    private func row(_ glyph: Glyph, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 16) {
+                LineIcon(glyph, size: 20).foregroundStyle(colors.text)
+                Text(title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 

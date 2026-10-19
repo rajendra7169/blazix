@@ -50,6 +50,11 @@ struct LibraryView: View {
                     ForEach(SavedKind.allCases, id: \.self) { kind in
                         PlaceRow(glyph: savedGlyph(kind), title: kind.rawValue, detail: countText(state, kind)) { open(.saved(kind)) }
                     }
+                    PlaceRow(
+                        glyph: .music,
+                        title: "Saved sounds",
+                        detail: state.sounds.isEmpty ? "Sounds from short videos" : state.sounds.count == 1 ? "1 sound" : "\(state.sounds.count) sounds"
+                    ) { open(.savedSounds) }
                     PlaceRow(glyph: .timer, title: "Fill my time", detail: "A queue that fits the minutes you have") { filling = true }
                     PlaceRow(glyph: .star, title: "Moments", detail: state.moments.isEmpty ? "Seconds you mark in videos, with notes" : "\(state.moments.count) marked") { open(.moments) }
                     // With the Offline tab taken out of the bar, downloads open from here.

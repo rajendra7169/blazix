@@ -17,6 +17,8 @@ struct ChannelView: View {
     @Environment(\.colors) private var colors
     let id: String
     let name: String?
+    /// The tab to start on once the page has loaded, such as its short videos from a short's maker.
+    var startTab: ChannelTabKind? = nil
     @State private var page: Loadable<ChannelPage> = .loading
     @State private var tab: ChannelTab?
     @State private var searching = false
@@ -90,6 +92,8 @@ struct ChannelView: View {
         let started = Date()
         page = ((try? await Services.engine.channels.get(id: id)) ?? nil).map { .ready($0) } ?? .failed
         if case .failed = page { noteEmpty("page", since: started) }
+        // Opened for one tab, the page starts on it.
+        if let startTab, tab == nil, let loaded = page.value, let wanted = loaded.tabs.first(where: { $0.kind == startTab }) { tab = wanted }
     }
 
     /// The channel's link, by its handle when it has one.

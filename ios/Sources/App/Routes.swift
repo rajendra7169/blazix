@@ -7,6 +7,14 @@ enum Route: Hashable {
     /// Short videos one at a time, starting at this id.
     case shorts(String)
     case channel(id: String, name: String?)
+    /// A channel's page on one of its tabs, such as its short videos, from a short's maker.
+    case channelTab(id: String, name: String?, tab: ChannelTabKind)
+    /// Short videos from `start`, only those of `ids`, such as a sound's.
+    case shortsOf(start: String, ids: [String])
+    /// A sound of short videos, with every short made with it; `fromShort` is where it was found.
+    case sound(key: String, title: String, picture: String?, fromShort: String)
+    /// The sounds the person saved.
+    case savedSounds
     case playlist(id: String, title: String?)
     case topic(Topic)
     case shelf(ShelfData)
@@ -40,7 +48,10 @@ enum Route: Hashable {
         switch self {
         case .watch: "Watch"
         case .shorts: "Shorts"
-        case .channel: "Channel"
+        case .channel, .channelTab: "Channel"
+        case .shortsOf: "Shorts"
+        case .sound: "Sound"
+        case .savedSounds: "SavedSounds"
         case .playlist: "Playlist"
         case .topic: "TopicPage"
         case .shelf: "Shelf"
@@ -115,6 +126,16 @@ struct OpenAction {
     }
 }
 
+/// Goes to search: the Explore tab, or Explore opened as a screen when its tab is out of the bar.
+struct SearchAction {
+    var go: () -> Void = {}
+    func callAsFunction() { go() }
+}
+
+private struct SearchKey: EnvironmentKey {
+    static let defaultValue = SearchAction()
+}
+
 private struct OpenKey: EnvironmentKey {
     static let defaultValue = OpenAction()
 }
@@ -124,6 +145,11 @@ private struct ShowingKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
+    var search: SearchAction {
+        get { self[SearchKey.self] }
+        set { self[SearchKey.self] = newValue }
+    }
+
     var open: OpenAction {
         get { self[OpenKey.self] }
         set { self[OpenKey.self] = newValue }

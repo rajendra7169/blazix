@@ -223,10 +223,12 @@ struct ShortTile: View {
     @Environment(\.open) private var open
     let video: VideoData
     var fill = false
+    /// What a tap does, when not opening the short on its own, as a sound's page plays its shorts one after another.
+    var onOpen: (() -> Void)? = nil
     @State private var menuOpen = false
 
     var body: some View {
-        Button { if !menuOpen { open(.shorts(video.id)) } } label: {
+        Button { if !menuOpen { if let onOpen { onOpen() } else { open(.shorts(video.id)) } } } label: {
             Thumbnail(url: video.picture, radius: Corners.small)
                 .frame(width: fill ? nil : 140, height: fill ? nil : 140 * 16 / 9)
                 .frame(maxWidth: fill ? .infinity : nil)

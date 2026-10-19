@@ -55,6 +55,7 @@ struct Glyph: Hashable {
     static let dot = Glyph(stroke: nil, fill: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z")
     static let more = Glyph(stroke: "M9 6l6 6-6 6", fill: nil)
     static let volume = Glyph(stroke: "M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10", fill: nil)
+    static let volumeOff = Glyph(stroke: "M4 9.5h3.5L12 5.5v13l-4.5-4H4zM16 9.5l5 5M21 9.5l-5 5", fill: nil)
     static let speed = Glyph(stroke: "M5 18a8.5 8.5 0 1 1 14 0M12 14l3.5-5", fill: nil)
     static let timer = Glyph(stroke: "M12 21a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM12 10v3.5l2 1.5M9.5 3h5M18.5 6.5l1.5-1.5", fill: nil)
     static let eye = Glyph(stroke: "M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", fill: nil)
@@ -94,6 +95,7 @@ struct Glyph: Hashable {
     static let plus = Glyph(stroke: "M12 5v14M5 12h14", fill: nil)
     static let edit = Glyph(stroke: "M15.5 4.5l4 4L9 19l-5 1 1-5z", fill: nil)
     static let dots = Glyph(stroke: "M5 12h.01M12 12h.01M19 12h.01", fill: nil)
+    static let dotsUpright = Glyph(stroke: "M12 5h.01M12 12h.01M12 19h.01", fill: nil)
 }
 
 /// A line icon in the colour of its surroundings, `size` points square.
