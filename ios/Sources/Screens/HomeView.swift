@@ -5,6 +5,11 @@ import SwiftUI
 enum Services {
     static let accountStore = AccountStore()
     static let engine = Engine(account: accountStore)
+    /// What videos fetched over mobile data this month, such as "2026-10", for the data budget.
+    static let dataUsage = DataUsageStore {
+        let now = Calendar.current.dateComponents([.year, .month], from: Date())
+        return String(format: "%04d-%02d", now.year ?? 0, now.month ?? 0)
+    }
 }
 
 /// The topic pages, in the order the chips and tiles show them.
