@@ -134,3 +134,13 @@ enum class PlaylistOrder(val title: String) {
     Shortest("Shortest first"),
     Longest("Longest first"),
 }
+
+/** A group of the channels a person follows, such as News or Music, shown as a chip on the subscriptions feed. */
+@Serializable
+data class ChannelGroup(
+    val id: String,
+    val name: String,
+    val channelIds: List<String> = emptyList(),
+    /** When it was made or last changed, in milliseconds since 1970. */
+    val at: Long = 0,
+)

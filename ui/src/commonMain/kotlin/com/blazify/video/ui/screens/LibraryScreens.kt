@@ -225,7 +225,17 @@ fun SavedScreen(list: SavedList, navigator: Navigator) {
     val items = itemsOf(library, list)
     val state = rememberKept("list") { LazyListState() }
     Column(Modifier.fillMaxSize()) {
+        var grouping by remember { mutableStateOf(false) }
+        if (grouping) ChannelGroupsSheet(onClose = { grouping = false })
         ScreenHeader(list.title, { navigator.back() }) {
+            // The channels followed can be put in groups, which show as chips over the subscriptions.
+            if (list == SavedList.Subscriptions && items.isNotEmpty()) {
+                Text(
+                    "Groups",
+                    style = Blazix.type.label.copy(color = Blazix.colors.accent),
+                    modifier = Modifier.clip(BlazixShapes.pill).clickable { grouping = true }.padding(12.dp, 8.dp),
+                )
+            }
             if (list == SavedList.History && items.isNotEmpty()) {
                 Text(
                     "Clear",

@@ -86,10 +86,13 @@ fun HomeScreen(navigator: Navigator) {
         first = { if (!own) null else if (subscriptions) services.engine.home.subscriptions() else services.engine.home.recommended() },
         more = { services.engine.home.more(it) },
     )
-    // Not signed in, Subscriptions is the newest from the channels followed on this device.
-    val followed = library.subscriptions
+    // Not signed in, Subscriptions is the newest from the channels followed on this device, or from
+    // one group of them.
+    var group by rememberKept("group") { mutableStateOf<String?>(null) }
+    val chosenGroup = library.groups.firstOrNull { it.id == group }
+    val followed = chosenGroup?.let { picked -> library.subscriptions.filter { it.id in picked.channelIds } } ?: library.subscriptions
     val local = subscriptions && !signedIn && topic == null
-    val latest = rememberLoad("followed", "$round|${followed.size}|$local") {
+    val latest = rememberLoad("followed", "$round|${followed.map { it.id }}|$local") {
         if (!local) null else services.engine.subscriptionFeed.latest(followed, shorts = true).takeIf { it.isNotEmpty() }
     }
     val shelves = rememberLoad("shelves", "$topic|$signedIn") {
@@ -177,7 +180,15 @@ fun HomeScreen(navigator: Navigator) {
             }
         }
         if (local) {
-            item("followed-title") { ShelfHeader("Your subscriptions", "Latest uploads", Modifier.padding(top = 4.dp)) }
+            item("followed-title") { ShelfHeader("Your subscriptions", chosenGroup?.name ?: "Latest uploads", Modifier.padding(top = 4.dp)) }
+            if (library.groups.isNotEmpty()) {
+                item("groups") {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item { Chip("All", chosenGroup == null, { group = null }) }
+                        items(library.groups, key = { it.id }) { each -> Chip(each.name, each.id == group, { group = each.id }) }
+                    }
+                }
+            }
             when (val state = latest.state) {
                 Load.Loading -> item("followed-loading") { FeedSkeleton() }
                 Load.Failed -> item("followed-failed") {

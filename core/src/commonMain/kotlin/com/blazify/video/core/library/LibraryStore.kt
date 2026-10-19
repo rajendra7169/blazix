@@ -31,6 +31,8 @@ data class LibraryState(
     val watchedSeconds: Map<Long, Long> = emptyMap(),
     /** Seconds of videos the person marked, with their notes, newest first. */
     val moments: List<Moment> = emptyList(),
+    /** Groups of the channels followed, such as News or Music, for the subscriptions feed. */
+    val groups: List<ChannelGroup> = emptyList(),
 ) {
     /** The moments marked in the video [id], in the order they come in it. */
     fun momentsOf(id: String): List<Moment> = moments.filter { it.videoId == id }.sortedBy { it.atMs }
@@ -261,6 +263,26 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
         library.copy(moments = listOf(moment.copy(at = now())) + library.moments.filter { it.key != moment.key })
     }
 
+    /** Makes an empty group of channels called [name], last in the list, and gives back its id. */
+    fun createGroup(name: String): String {
+        val id = "group-${now()}-${kept.value.groups.size}"
+        change { it.copy(groups = it.groups + ChannelGroup(id, name.trim().ifEmpty { "My group" }, emptyList(), now())) }
+        return id
+    }
+
+    fun renameGroup(id: String, name: String) = editGroup(id) { it.copy(name = name.trim().ifEmpty { it.name }) }
+
+    fun deleteGroup(id: String) = change { library -> library.copy(groups = library.groups.filter { it.id != id }) }
+
+    /** Puts [channelId] in the group [id], or takes it out when it is there. */
+    fun toggleInGroup(id: String, channelId: String) = editGroup(id) { group ->
+        group.copy(channelIds = if (channelId in group.channelIds) group.channelIds - channelId else group.channelIds + channelId)
+    }
+
+    private fun editGroup(id: String, edit: (ChannelGroup) -> ChannelGroup) = change { library ->
+        library.copy(groups = library.groups.map { if (it.id == id) edit(it).copy(at = now()) else it })
+    }
+
     /** Forgets the moment with [key]. */
     fun forgetMoment(key: String) = change { library -> library.copy(moments = library.moments.filter { it.key != key }) }
 
@@ -317,6 +339,7 @@ internal fun joinedWith(mine: LibraryState, theirs: LibraryState): LibraryState 
             maxOf(mine.watchedSeconds[day] ?: 0, theirs.watchedSeconds[day] ?: 0)
         },
         moments = joined(mine.moments, theirs.moments, { it.key }, { it.at }),
+        groups = (mine.groups + theirs.groups).groupBy { it.id }.values.map { copies -> copies.maxBy { it.at } },
     )
 }
 
