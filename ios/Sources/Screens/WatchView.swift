@@ -26,6 +26,9 @@ struct WatchPage: View {
     @State private var sharingFrom: Int?
     @State private var shareLink: String?
     @State private var reading = false
+    /// The sheet under the row's dots, and what was chosen in it, opened once it has gone.
+    @State private var more = false
+    @State private var moreChoice: MoreChoice?
     @State private var comments: CommentListModel?
     /// Chapters people wrote out for a video with none of its own, the video they are for, and where they came from.
     @State private var written: (id: String, chapters: [Chapter], from: String)?
@@ -43,9 +46,10 @@ struct WatchPage: View {
         ScrollView {
             // The Up next chips stay under the video as the page scrolls, as in the service's app.
             LazyVStack(alignment: .leading, spacing: 14, pinnedViews: [.sectionHeaders]) {
+                // Compact, as the service's app is now: the title on one line, then one line of who and how many,
+                // then the channel and every action on a single row of plain icons, the rest under the dots.
                 details
                 channel
-                actions
                 if let chapters = page.value?.chapters, !chapters.isEmpty {
                     ChaptersRow(chapters: chapters, picture: video.picture)
                 } else if let written, written.id == video.id {
@@ -155,10 +159,8 @@ struct WatchPage: View {
 
     private var details: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(page.value?.title ?? video.title).font(Typeface.sans(17, weight: 600)).foregroundStyle(colors.text).lineLimit(2)
-            (Text(page.value.map { [$0.viewsText, $0.relativeDateText].compactMap { $0 }.joined(separator: " · ") } ?? video.meta)
-                .foregroundColor(colors.muted)
-                + Text("  …more").foregroundColor(colors.text))
+            Text(page.value?.title ?? video.title).font(Typeface.sans(17, weight: 600)).foregroundStyle(colors.text).lineLimit(1)
+            metaLine
                 .font(TextStyle.caption)
                 .lineLimit(1)
         }
@@ -166,29 +168,43 @@ struct WatchPage: View {
         .onTapGesture { if page.value != nil { describing = true } }
     }
 
+    /// The channel's handle, then likes, views and age three spaces apart, and "more" to open the description.
+    private var metaLine: Text {
+        let spaced = "   "
+        guard let loaded = page.value else {
+            return Text([video.channel ?? "", video.meta].filter { !$0.isEmpty }.joined(separator: " · ")).foregroundColor(colors.muted)
+                + Text(spaced + "more").foregroundColor(colors.text)
+        }
+        let likes = votes.map { CommunityKt.compactCount(count: $0.likes) } ?? loaded.likesText
+        let parts = [likes.map { "\($0) likes" }, loaded.viewsText.map(shortViews), loaded.relativeDateText].compactMap { $0 }
+        var line = Text("")
+        if let who = loaded.channel?.handle ?? loaded.channel?.name {
+            line = Text(who).foregroundColor(colors.text) + Text(spaced)
+        }
+        return line + Text(parts.joined(separator: spaced)).foregroundColor(colors.muted) + Text(spaced + "more").foregroundColor(colors.text)
+    }
+
     @ViewBuilder private var channel: some View {
         if let owner = page.value?.channel {
             let followed = library.state.isSubscribed(channelId: owner.id)
-            HStack(spacing: 12) {
+            let liked = library.state.isLiked(id: video.id)
+            let liveNow = video.item?.isLive == true || (playback.id == video.id && playback.live)
+            HStack(spacing: 0) {
                 Button {
                     sheet.minimize()
                     open(.channel(id: owner.id, name: owner.name))
                 } label: {
-                    HStack(spacing: 10) {
-                        ZStack {
-                            Initial(name: owner.name)
-                            RemotePicture(url: owner.thumbnails.first.flatMap { URL(string: $0.url) }, points: 38)
-                                .clipShape(Circle())
-                        }
-                        .frame(width: 38, height: 38)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(owner.name).font(TextStyle.title).foregroundStyle(colors.text).lineLimit(1)
-                            if let subs = owner.subscribersText { Text(subs).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1) }
-                        }
-                        Spacer(minLength: 0)
+                    ZStack {
+                        Initial(name: owner.name)
+                        RemotePicture(url: owner.thumbnails.first.flatMap { URL(string: $0.url) }, points: 38)
+                            .clipShape(Circle())
                     }
+                    .frame(width: 38, height: 38)
+                    .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle(pressed: 0.92))
+                .accessibilityLabel(owner.name)
+                .padding(.trailing, 10)
                 Button {
                     library.store.toggleSubscription(channel: SavedChannel(id: owner.id, name: owner.name, picture: owner.thumbnails.first?.url, at: 0))
                     if Services.engine.signedIn {
@@ -204,41 +220,55 @@ struct WatchPage: View {
                     Text(followed ? "Subscribed" : "Subscribe")
                         .font(TextStyle.label)
                         .foregroundStyle(followed ? colors.text : colors.ground)
+                        .lineLimit(1)
+                        .fixedSize()
                         .padding(.horizontal, 16)
                         .frame(height: 36)
                         .background(followed ? colors.surface : colors.text, in: Capsule())
                 }
                 .buttonStyle(PressStyle())
+                Spacer(minLength: 0)
+                PageIcon(liked ? .thumbUpFilled : .thumbUp, label: liked ? "Liked" : "Like", on: liked, action: like)
+                PageIcon(sheet.disliked ? .thumbDownFilled : .thumbDown, label: sheet.disliked ? "Disliked" : "Dislike", on: sheet.disliked, action: dislike)
+                PageIcon(.share, label: "Share", action: shareVideo)
+                // A broadcast that is live now can only be watched, not kept.
+                if !liveNow {
+                    let state = downloads.label(video.id)
+                    PageIcon(state.1 ? .check : .offline, label: state.0, on: state.1) { downloading = true }
+                }
+                PageIcon(.dots, label: "More") { more = true }
+            }
+            .sheet(isPresented: $more, onDismiss: {
+                guard let choice = moreChoice else { return }
+                moreChoice = nil
+                switch choice {
+                case .save: saving = true
+                case .transcript: reading = true
+                case .description: describing = true
+                }
+            }) {
+                let kept = library.state.isInWatchLater(id: video.id) || library.state.myPlaylists.contains { $0.has(videoId: video.id) }
+                VStack(alignment: .leading, spacing: 0) {
+                    MenuLine(kept ? .saveFilled : .save, kept ? "Saved" : "Save to a playlist") { choose(.save) }
+                    if !liveNow { MenuLine(.lyrics, "Transcript") { choose(.transcript) } }
+                    MenuLine(.info, "Description") { choose(.description) }
+                }
+                .padding(.top, 24)
+                .padding(.bottom, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fitsSheet(colors.surface)
             }
         } else if case .loading = page {
-            Shimmer().frame(height: 44).clipShape(RoundedRectangle(cornerRadius: Corners.small, style: .continuous))
+            Shimmer().frame(height: 40).clipShape(RoundedRectangle(cornerRadius: Corners.small, style: .continuous))
         }
     }
 
-    private var actions: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                RatingPill(
-                    liked: library.state.isLiked(id: video.id),
-                    disliked: sheet.disliked,
-                    likes: votes.map { CommunityKt.compactCount(count: $0.likes) } ?? page.value?.likesText,
-                    dislikes: votes.map { CommunityKt.compactCount(count: $0.dislikes) },
-                    onLike: like,
-                    onDislike: dislike
-                )
-                ActionPill(glyph: .share, label: "Share", action: shareVideo)
-                // A broadcast that is live now can only be watched, not kept.
-                if video.item?.isLive != true && !(playback.id == video.id && playback.live) {
-                    let state = downloads.label(video.id)
-                    ActionPill(glyph: .offline, label: state.0, on: state.1) { downloading = true }
-                }
-                let kept = library.state.isInWatchLater(id: video.id) || library.state.myPlaylists.contains { $0.has(videoId: video.id) }
-                ActionPill(glyph: kept ? .saveFilled : .save, label: kept ? "Saved" : "Save", on: kept) { saving = true }
-                if video.item?.isLive != true && !(playback.id == video.id && playback.live) {
-                    ActionPill(glyph: .lyrics, label: "Transcript") { reading = true }
-                }
-            }
-        }
+    /// What the row's dots hold, each opened once their sheet has gone.
+    private enum MoreChoice { case save, transcript, description }
+
+    private func choose(_ choice: MoreChoice) {
+        moreChoice = choice
+        more = false
     }
 
     /// Partway in, the person can share the moment they are at, as the link's start.
@@ -451,47 +481,40 @@ struct WatchPage: View {
     }
 }
 
-/// Like and dislike in one pill, split by a thin line, the way people know it.
-struct RatingPill: View {
+/// One of the plain icons on the video's row of actions, warm when on; a little narrower when the row is tight.
+private struct PageIcon: View {
     @Environment(\.colors) private var colors
-    let liked: Bool
-    let disliked: Bool
-    let likes: String?
-    let dislikes: String?
-    let onLike: () -> Void
-    let onDislike: () -> Void
+    let glyph: Glyph
+    let label: String
+    var on = false
+    let action: () -> Void
+
+    init(_ glyph: Glyph, label: String, on: Bool = false, action: @escaping () -> Void) {
+        self.glyph = glyph
+        self.label = label
+        self.on = on
+        self.action = action
+    }
 
     var body: some View {
-        HStack(spacing: 0) {
-            Button(action: onLike) {
-                HStack(spacing: 6) {
-                    LineIcon(liked ? .thumbUpFilled : .thumbUp, size: 18)
-                    Text(likes ?? "Like").font(TextStyle.label)
-                }
-                .foregroundStyle(liked ? colors.accent : colors.text)
-                .padding(.leading, 14)
-                .padding(.trailing, 12)
-                .frame(height: 40)
-            }
-            .accessibilityLabel(liked ? "Liked" : "Like")
-            .accessibilityValue(likes ?? "")
-            Rectangle().fill(colors.line).frame(width: 1, height: 22)
-            Button(action: onDislike) {
-                HStack(spacing: 6) {
-                    LineIcon(disliked ? .thumbDownFilled : .thumbDown, size: 18)
-                    if let dislikes { Text(dislikes).font(TextStyle.label) }
-                }
-                .foregroundStyle(disliked ? colors.accent : colors.text)
-                .padding(.leading, 12)
-                .padding(.trailing, 14)
-                .frame(height: 40)
-            }
-            .accessibilityLabel(disliked ? "Disliked" : "Dislike")
-            .accessibilityValue(dislikes ?? "")
+        Button(action: action) {
+            LineIcon(glyph, size: 22)
+                .foregroundStyle(on ? colors.accent : colors.text)
+                .frame(minWidth: 34, idealWidth: 40, maxWidth: 40, minHeight: 40, maxHeight: 40)
+                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
-        .background(colors.surface, in: Capsule())
+        .buttonStyle(PressStyle(pressed: 0.9))
+        .accessibilityLabel(label)
     }
+}
+
+/// "706,123 views" as "706K views", as the compact line under the title words it.
+private func shortViews(_ text: String) -> String {
+    let digits = text.unicodeScalars
+        .filter { $0.properties.generalCategory == .decimalNumber }
+        .compactMap { $0.properties.numericValue.map { Int64($0) } }
+    guard !digits.isEmpty, digits.count < 19, text.range(of: "view", options: .caseInsensitive) != nil else { return text }
+    return "\(CommunityKt.compactCount(count: digits.reduce(0) { $0 * 10 + $1 })) views"
 }
 
 /// What the controls can do, beyond playing and seeking. Each is left out when nil.

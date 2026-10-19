@@ -464,7 +464,7 @@ private struct PlaylistListMenu: View {
 }
 
 /// One line of a menu sheet: its icon and what it does, as the video menu's lines are.
-private struct MenuLine: View {
+struct MenuLine: View {
     @Environment(\.colors) private var colors
     let glyph: Glyph
     let title: String
