@@ -32,6 +32,8 @@ final class ShortsQueue: ObservableObject {
             failed = true
             return
         }
+        // The first one plays as soon as it is known, while the ones after it are found.
+        ids = [seed]
         let page = (try? await Services.engine.shorts.after(seed: seed)) ?? nil
         var all = [seed]
         for id in page?.ids ?? [] where !all.contains(id) { all.append(id) }
@@ -119,7 +121,13 @@ struct ShortsView: View {
             } else if queue.failed {
                 VStack(spacing: 14) {
                     Text("Couldn't find short videos right now.").font(TextStyle.body).foregroundStyle(.white)
-                    PrimaryButton(label: "Try again") { Task { await queue.start(interests: interests, library: library.state) } }
+                    PrimaryButton(label: "Try again") {
+                        Task {
+                            await queue.start(interests: interests, library: library.state)
+                            if current == nil { current = queue.ids.first }
+                            play()
+                        }
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -153,6 +161,10 @@ struct ShortsView: View {
             }
         }
         .onDisappear { pauseMine() }
+        // The first short plays as soon as it is known; more found later are got ready behind it.
+        .onChange(of: queue.ids.count) { _, _ in
+            if current == nil, showing, let first = queue.ids.first { current = first } else { getReady() }
+        }
         // With "Short videos move on", the one that ends gives way to the next; not while it is watched
         // in the full player, which moving on would close.
         .onChange(of: playback.ended) { _, ended in
@@ -183,7 +195,12 @@ struct ShortsView: View {
         playback.load(current, start: 0, loop: !prefs.current.shortsAutoAdvance)
         playback.setMuted(false)
         playback.setSpeed(1)
-        // The next ones are found while this one plays, so a swipe starts at once.
+        getReady()
+    }
+
+    /// The next ones are found while this one plays, so a swipe starts at once.
+    private func getReady() {
+        guard showing, let current else { return }
         if let index = queue.ids.firstIndex(of: current) {
             // The very next one is got ready in a player of its own, its first picture already showing on its
             // page, and the ones after are found and prepared, while this one plays, so a swipe starts at once.
@@ -264,7 +281,7 @@ struct ShortPage: View {
                         sideButton(download.1 ? .check : .offline, download.0, under: download.0) {
                             if !download.1 {
                                 let best = prefs.current.downloadQuality.maxHeight?.int32Value ?? 0
-                                downloads.downloads.add(id: id, title: playback.title ?? "", channelName: playback.channelName, picture: picture?.absoluteString, lengthSeconds: Int64(playback.duration), isShort: true, maxHeight: best, audioOnly: false)
+                                downloads.downloads.add(id: id, title: shownTitle ?? "", channelName: shownChannel, picture: picture?.absoluteString, lengthSeconds: Int64(playback.duration), isShort: true, maxHeight: best, audioOnly: false)
                             }
                         }
                         // The short in the usual player, to seek in it, slow it down or read its captions; it carries on from where it is.
@@ -322,8 +339,12 @@ struct ShortPage: View {
     }
 
     private var saved: SavedVideo {
-        SavedVideo(id: id, title: playback.id == id ? playback.title ?? "" : "", channelName: playback.id == id ? playback.channelName : nil, channelId: nil, lengthSeconds: nil, picture: picture?.absoluteString, isShort: true, positionSeconds: 0, at: 0)
+        SavedVideo(id: id, title: shownTitle ?? "", channelName: shownChannel, channelId: page?.channel?.id, lengthSeconds: nil, picture: picture?.absoluteString, isShort: true, positionSeconds: 0, at: 0)
     }
+
+    /// Its title and channel, from the player while it plays, else from its page.
+    private var shownTitle: String? { (playback.id == id ? playback.title : nil) ?? page?.title }
+    private var shownChannel: String? { (playback.id == id ? playback.channelName : nil) ?? page?.channel?.name }
 
     /// One of the buttons down the side, with its count or name under it.
     private func sideButton(_ glyph: Glyph, _ label: String, under: String, action: @escaping () -> Void) -> some View {

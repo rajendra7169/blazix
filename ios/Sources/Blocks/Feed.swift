@@ -233,8 +233,9 @@ struct ShortTile: View {
                 .overlay(alignment: .bottomLeading) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(video.title).font(TextStyle.label).foregroundStyle(colors.onScrim).lineLimit(2)
-                        if !video.meta.isEmpty {
-                            Text(video.meta).font(TextStyle.caption).foregroundStyle(colors.onScrim.opacity(0.8)).lineLimit(1)
+                        // Only how many watched it, as the service gives it, as on Android.
+                        if let views = video.item?.viewsText, !views.isEmpty {
+                            Text(views).font(TextStyle.caption).foregroundStyle(colors.onScrim.opacity(0.8)).lineLimit(1)
                         }
                     }
                     .multilineTextAlignment(.leading)
