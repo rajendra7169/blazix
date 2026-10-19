@@ -83,7 +83,7 @@ final class NewVideoAlerts: NSObject, ObservableObject, UNUserNotificationCenter
             let parts = entry.split(separator: "|", omittingEmptySubsequences: false)
             if parts.count == 2, let at = Double(parts[1]) { told[String(parts[0])] = at }
         }
-        guard let found = try? await Services.engine.subscriptionFeed.newSince(channels: channels, since: Int64(since), shorts: prefs.shortsInFeeds) else { return }
+        guard let found = try? await Services.engine.subscriptionFeed.uploadsSince(channels: channels, since: Int64(since), shorts: prefs.shortsInFeeds) else { return }
         let fresh: [(video: ItemVideo, at: Double)] = found.compactMap { pair in
             guard let video = pair.first, let at = pair.second else { return nil }
             return told["\(video.id)"] == nil ? (video, Double(at.int64Value)) : nil

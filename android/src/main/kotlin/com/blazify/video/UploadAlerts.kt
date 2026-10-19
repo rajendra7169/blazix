@@ -70,7 +70,7 @@ object UploadAlerts {
         val told = kept.getStringSet(TOLD, emptySet()).orEmpty().mapNotNull { entry ->
             entry.split('|').takeIf { it.size == 2 }?.let { (id, at) -> at.toLongOrNull()?.let { id to it } }
         }.toMap()
-        val fresh = withContext(Dispatchers.Default) { app.engine.subscriptionFeed.newSince(channels, since, shorts = prefs.shortsInFeeds) }
+        val fresh = withContext(Dispatchers.Default) { app.engine.subscriptionFeed.uploadsSince(channels, since, shorts = prefs.shortsInFeeds) }
             .filter { (video, _) -> video.id.value !in told }
         Log.i(LOG_TAG, "new video alerts: ${channels.size} channels, ${fresh.size} new in the last ${(now - since) / 60_000} minutes")
         if (fresh.isEmpty()) Trouble.last?.let { Log.i(LOG_TAG, "new video alerts: last trouble: $it") }

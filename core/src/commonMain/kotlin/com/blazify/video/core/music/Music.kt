@@ -28,7 +28,7 @@ class Music internal constructor(private val api: MusicApi, http: Http) {
     suspend fun charts(): MusicPage? = page { put("browseId", "FEmusic_charts") }
 
     /** New albums and singles. */
-    suspend fun newReleases(): MusicPage? = page { put("browseId", "FEmusic_new_releases_albums") }
+    suspend fun latestReleases(): MusicPage? = page { put("browseId", "FEmusic_new_releases_albums") }
 
     /** Every mood and genre there is, for the chips and tiles. */
     suspend fun moods(): MoodGroups? = api.call("browse") { put("browseId", "FEmusic_moods_and_genres") }?.let(::readMoods)

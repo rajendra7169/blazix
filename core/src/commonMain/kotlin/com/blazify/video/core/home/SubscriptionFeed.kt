@@ -54,7 +54,7 @@ class SubscriptionFeed internal constructor(private val http: Http, private val 
      * came out; short videos only when [shorts]. Read from the channels' news feeds alone, fresh,
      * which is quick: lengths are left out. For telling the person about new videos.
      */
-    suspend fun newSince(channels: List<SavedChannel>, since: Long, shorts: Boolean): List<Pair<Item.Video, Long>> = coroutineScope {
+    suspend fun uploadsSince(channels: List<SavedChannel>, since: Long, shorts: Boolean): List<Pair<Item.Video, Long>> = coroutineScope {
         val gate = Semaphore(PARALLEL)
         channels.distinctBy { it.id }
             .map { channel -> async { gate.withPermit { newsOf(channel) }.orEmpty() } }

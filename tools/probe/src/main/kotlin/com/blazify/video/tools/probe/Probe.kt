@@ -452,7 +452,7 @@ private suspend fun subs(ids: List<String>) {
     println("${latest.size} videos in ${System.currentTimeMillis() - started} ms")
     latest.take(8).forEach { println("  ${it.id} ${it.lengthSeconds ?: "-"}s ${if (it.isShort) "short " else ""}${it.title.take(50)} · ${it.viewsText} · ${it.publishedText}") }
     // What new-video alerts would tell about from the last two days.
-    val fresh = Engine().subscriptionFeed.newSince(channels, System.currentTimeMillis() - 2 * 24 * 3_600_000L, shorts = true)
+    val fresh = Engine().subscriptionFeed.uploadsSince(channels, System.currentTimeMillis() - 2 * 24 * 3_600_000L, shorts = true)
     println("${fresh.size} new in the last two days")
     fresh.take(5).forEach { (video, at) -> println("  ${video.id} at $at ${video.title.take(50)}") }
     com.blazify.video.core.net.Trouble.recent.takeLast(5).forEach { println("  trouble: $it") }
