@@ -160,9 +160,9 @@ struct CompactVideoRow: View {
             Button { if !menuOpen { action() } } label: {
                 HStack(alignment: .center, spacing: 12) {
                     Initial(name: video.channel ?? video.title, picture: video.item?.channelPicture.flatMap { URL(string: $0) })
-                        .frame(width: 40, height: 40)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(video.title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text).lineLimit(2)
+                        .frame(width: 32, height: 32)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(video.title).font(TextStyle.label).foregroundStyle(colors.text).lineLimit(2)
                         Text([video.channel ?? "", video.meta].filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(TextStyle.caption)
                             .foregroundStyle(colors.muted)
@@ -171,7 +171,7 @@ struct CompactVideoRow: View {
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Thumbnail(url: video.picture, corner: video.corner, progress: library.part(video.id), radius: Corners.small)
-                        .frame(width: 112, height: 63)
+                        .frame(width: 96, height: 54)
                 }
                 .contentShape(Rectangle())
             }

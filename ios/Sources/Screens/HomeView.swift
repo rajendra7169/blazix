@@ -31,6 +31,8 @@ let allTopics: [Topic] = [Topic.music, Topic.news, Topic.sports, Topic.live, Top
 /// and follows, and today's topic pages. The chips switch to one topic.
 struct HomeView: View {
     @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var downloads: DownloadsModel
+    @ObservedObject private var network = NetworkState.shared
     @EnvironmentObject private var account: AccountModel
     @EnvironmentObject private var playback: PlaybackModel
     @EnvironmentObject private var prefs: PreferencesModel
@@ -81,6 +83,28 @@ struct HomeView: View {
                 .padding(.top, 12)
                 .riseIn(0)
 
+                // With no connection, Home says so and shows what is on the phone, the way it shows a feed.
+                if !network.online {
+                    let saved = downloads.items.filter { $0.isDone }.compactMap { $0.toItem() }
+                    HStack(spacing: 12) {
+                        LineIcon(.offline, size: 22).foregroundStyle(colors.accent)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("You're offline").font(TextStyle.title).foregroundStyle(colors.text)
+                            Text(saved.isEmpty
+                                ? "Nothing is downloaded yet. Turn on Offline picks, or download videos, to have something ready next time."
+                                : "\(videosText(saved.count)) ready on this device")
+                                .font(TextStyle.caption)
+                                .foregroundStyle(colors.muted)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(14)
+                    .background(colors.surface, in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
+                    if !saved.isEmpty {
+                        ShelfHeader(reason: "On this device", title: "Ready to watch").padding(.top, 4)
+                        DeviceFeed(items: saved)
+                    }
+                } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         Chip(label: "All", selected: topic == nil && !subscriptions) {
@@ -135,6 +159,7 @@ struct HomeView: View {
                     case .failed: ProblemView { attempt += 1 }
                     case .ready(let list): ShelvesView(shelves: list.map { prefs.current.shortsInFeeds ? $0 : $0.withoutShorts() }.filter { !$0.items.isEmpty })
                     }
+                }
                 }
             }
             .scrollTargetLayout()
