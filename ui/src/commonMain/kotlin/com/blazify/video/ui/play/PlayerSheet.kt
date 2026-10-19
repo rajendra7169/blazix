@@ -109,6 +109,9 @@ class PlayerSheet {
     /** Whether the comments fill the page under the video. */
     var commentsOpen by mutableStateOf(false)
 
+    /** Whether the person disliked the video playing, shared by its page and the full-screen buttons. */
+    var disliked by mutableStateOf(false)
+
     /** Whether the queue shows every video on the video's page, or folds away to what plays next. */
     var queueOpen by mutableStateOf(false)
 
@@ -244,6 +247,7 @@ class PlayerSheet {
             replays = emptyList()
             mostReplayedMs = emptyList()
             commentsOpen = false
+            disliked = false
             looping = false
             loopFromMs = null
             loopToMs = null
