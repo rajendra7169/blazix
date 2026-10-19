@@ -64,13 +64,30 @@ struct RemotePicture: View {
             image = kept
             return true
         }
-        guard let (data, response) = try? await URLSession.shared.data(from: address),
-              ((response as? HTTPURLResponse)?.statusCode ?? 200) < 400 else { return false }
+        let fetched: Data?
+        if address.isFileURL {
+            // A picture kept on the phone, as a download's, read straight from its file, with no connection.
+            fetched = await Task.detached(priority: .userInitiated) { Self.readFile(address) }.value
+        } else if let (data, response) = try? await URLSession.shared.data(from: address),
+                  ((response as? HTTPURLResponse)?.statusCode ?? 200) < 400 {
+            fetched = data
+        } else {
+            fetched = nil
+        }
+        guard let data = fetched else { return false }
         let decoded = await Task.detached(priority: .userInitiated) { Self.decode(data, maxPixels: pixels) }.value
         guard let decoded, !Task.isCancelled else { return false }
         PictureCache.store.setObject(decoded, forKey: key, cost: Int(decoded.size.width * decoded.size.height * decoded.scale * decoded.scale * 4))
         image = decoded
         return true
+    }
+
+    /// The bytes of a picture kept on the phone. The app's folder moves when the app is updated, so a
+    /// file not at the address it was kept under is looked for by its name among the downloads.
+    nonisolated private static func readFile(_ address: URL) -> Data? {
+        if let data = try? Data(contentsOf: address) { return data }
+        let moved = Services.downloadsFolder.appendingPathComponent(address.lastPathComponent)
+        return try? Data(contentsOf: moved)
     }
 
     /// Decodes straight to the size needed: the bytes are small, a full-size bitmap isn't.

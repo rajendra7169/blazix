@@ -804,7 +804,10 @@ final class PlaybackModel: NSObject, ObservableObject {
         artwork = (id, nil)
         guard let address = artworkAddress(id) else { return }
         Task { @MainActor in
-            guard let (data, _) = try? await URLSession.shared.data(from: address) else { return }
+            let fetched: Data? = address.isFileURL
+                ? await Task.detached(priority: .utility) { try? Data(contentsOf: address) }.value
+                : (try? await URLSession.shared.data(from: address))?.0
+            guard let data = fetched else { return }
             let decoded = await Task.detached(priority: .utility) { Self.decodeArtwork(data) }.value
             guard let image = decoded, artwork?.id == id else { return }
             artwork = (id, Self.artwork(of: image))
@@ -817,7 +820,14 @@ final class PlaybackModel: NSObject, ObservableObject {
     private func artworkAddress(_ id: String) -> URL? {
         let pictures = nowPlaying.flatMap { "\($0.info.id)" == id ? $0.info.thumbnails : nil } ?? []
         let largest = pictures.max { ($0.width?.intValue ?? 0) * ($0.height?.intValue ?? 0) < ($1.width?.intValue ?? 0) * ($1.height?.intValue ?? 0) }
-        return URL(string: largest?.url ?? downloads?.state(id: id)?.picture ?? "https://i.ytimg.com/vi/\(id)/hqdefault.jpg")
+        if let url = largest?.url { return URL(string: url) }
+        // A download's picture kept on the phone shows with no connection.
+        if let kept = downloads?.state(id: id)?.pictureFile {
+            let file = URL(fileURLWithPath: kept)
+            let here = FileManager.default.fileExists(atPath: file.path) ? file : Services.downloadsFolder.appendingPathComponent(file.lastPathComponent)
+            if FileManager.default.fileExists(atPath: here.path) { return here }
+        }
+        return URL(string: downloads?.state(id: id)?.picture ?? "https://i.ytimg.com/vi/\(id)/hqdefault.jpg")
     }
 
     /// The lock screen's picture. The system asks for it from a thread of its own, so it is made away

@@ -299,6 +299,8 @@ struct OfflineView: View {
                 if Task.isCancelled { return }
                 downloads.downloads.describeChannel(id: item.id, channelId: channel.id, picture: channel.thumbnails.last?.url)
             }
+            // The pictures of downloads made before they were kept are kept now, so their cards show them with no connection.
+            if !Task.isCancelled { try? await downloads.downloads.keepAllPictures() }
         }
         .sheet(isPresented: $settings) { OfflineSettingsSheet() }
         .confirmDialog(

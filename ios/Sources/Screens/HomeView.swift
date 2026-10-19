@@ -5,11 +5,12 @@ import SwiftUI
 enum Services {
     static let accountStore = AccountStore()
     static let engine = Engine(account: accountStore)
+    /// Where downloads and the pictures kept with them live, inside the app.
+    static let downloadsFolder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("downloads", isDirectory: true)
     /// Downloads kept inside the app: the one downloader, for the screens and for Offline picks.
     static let downloads: Downloads = {
-        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("downloads", isDirectory: true)
-        let made = Services.engine.downloads(folder: folder.path) {
+        let made = Services.engine.downloads(folder: downloadsFolder.path) {
             // AVPlayer plays H.264 video and AAC sound everywhere, so downloads are made of those.
             PlaybackWish(maxHeight: nil, videoCodecs: [VideoCodec.h264], audioCodecs: [AudioCodec.aac], allowHdr: false, preferDrc: false, audioTrackId: nil, originalAudio: true, decodeLimits: [:])
         }
