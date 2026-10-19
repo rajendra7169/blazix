@@ -125,3 +125,12 @@ data class Moment(
     /** A link that opens the video at this moment, to share. */
     val link: String get() = "https://youtu.be/$videoId?t=${atMs / 1000}"
 }
+
+/** The orders a person's own playlist can be put in. */
+enum class PlaylistOrder(val title: String) {
+    OldestAdded("Oldest added first"),
+    NewestAdded("Newest added first"),
+    Title("By title"),
+    Shortest("Shortest first"),
+    Longest("Longest first"),
+}

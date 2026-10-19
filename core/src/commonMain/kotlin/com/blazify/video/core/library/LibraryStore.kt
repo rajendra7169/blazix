@@ -173,6 +173,31 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
         }
     }
 
+    /** Puts the person's playlist [id] in [order]; the order stays until changed. */
+    fun sortPlaylist(id: String, order: PlaylistOrder) = editPlaylist(id) { playlist ->
+        playlist.copy(
+            videos = when (order) {
+                PlaylistOrder.OldestAdded -> playlist.videos.sortedBy { it.at }
+                PlaylistOrder.NewestAdded -> playlist.videos.sortedByDescending { it.at }
+                PlaylistOrder.Title -> playlist.videos.sortedBy { it.title.lowercase() }
+                PlaylistOrder.Shortest -> playlist.videos.sortedBy { it.lengthSeconds ?: Long.MAX_VALUE }
+                PlaylistOrder.Longest -> playlist.videos.sortedByDescending { it.lengthSeconds ?: -1 }
+            },
+        )
+    }
+
+    /** Moves [videoId] in the playlist [id] by [steps], earlier when negative, kept within the list. */
+    fun moveInPlaylist(id: String, videoId: String, steps: Int) = editPlaylist(id) { playlist ->
+        val from = playlist.videos.indexOfFirst { it.id == videoId }
+        if (from < 0) return@editPlaylist playlist
+        val to = (from + steps).coerceIn(0, playlist.videos.lastIndex)
+        playlist.copy(videos = playlist.videos.toMutableList().apply { add(to, removeAt(from)) })
+    }
+
+    /** Takes every video in [videoIds] out of the playlist [id]. */
+    fun removeVideosFromPlaylist(id: String, videoIds: Set<String>) =
+        editPlaylist(id) { playlist -> playlist.copy(videos = playlist.videos.filter { it.id !in videoIds }) }
+
     fun removeFromPlaylist(id: String, videoId: String) =
         editPlaylist(id) { playlist -> playlist.copy(videos = playlist.videos.filter { it.id != videoId }) }
 

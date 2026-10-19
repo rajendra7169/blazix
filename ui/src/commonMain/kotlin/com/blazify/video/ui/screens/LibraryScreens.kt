@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,9 +20,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -42,6 +46,7 @@ import com.blazify.video.core.download.DownloadItem
 import com.blazify.video.core.download.DownloadState
 import com.blazify.video.core.library.LibraryState
 import com.blazify.video.core.library.MyPlaylist
+import com.blazify.video.core.library.PlaylistOrder
 import com.blazify.video.ui.blocks.ActionPill
 import com.blazify.video.ui.blocks.ConfirmDialog
 import com.blazify.video.ui.blocks.ContinueRail
@@ -55,6 +60,7 @@ import com.blazify.video.ui.blocks.SectionHeader
 import com.blazify.video.ui.blocks.ShelfHeader
 import com.blazify.video.ui.blocks.Thumbnail
 import com.blazify.video.ui.blocks.VideoRow
+import com.blazify.video.ui.blocks.durationText
 import com.blazify.video.ui.blocks.feed
 import com.blazify.video.ui.blocks.pressScale
 import com.blazify.video.ui.blocks.rememberPress
@@ -446,8 +452,14 @@ fun MyPlaylistScreen(id: String, navigator: Navigator) {
     var editing by rememberKept("editing") { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    var sorting by remember { mutableStateOf(false) }
     val list = rememberKept("list") { LazyListState() }
     val layout = Blazix.appearance.cards
+    // Videos in it already watched to the end, to take out in one go.
+    val finished = remember(library.history, playlist) {
+        val done = library.history.filter { it.lengthSeconds != null && !it.isUnfinished && it.positionSeconds > 0 }.mapTo(HashSet()) { it.id }
+        playlist?.videos.orEmpty().filter { it.id in done }.mapTo(HashSet()) { it.id }
+    }
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(playlist?.name ?: "Playlist", { navigator.back() }) {
@@ -467,29 +479,52 @@ fun MyPlaylistScreen(id: String, navigator: Navigator) {
             item("cover") {
                 Thumbnail(playlist.picture, Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = BlazixShapes.card, corner = videosText(playlist.videos.size))
             }
-            item("name") { Text(playlist.name, style = Blazix.type.heading) }
+            item("name") {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(playlist.name, style = Blazix.type.heading)
+                    // How long it all takes, from the videos whose length is known.
+                    val seconds = playlist.videos.sumOf { it.lengthSeconds ?: 0 }
+                    if (seconds > 0) Text("${videosText(playlist.videos.size)} · ${durationText(seconds)} in all", style = Blazix.type.caption)
+                }
+            }
             item("actions") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (playlist.videos.isNotEmpty()) {
-                        ActionPill(BlazixIcons.Play, "Play all", { navigator.player.playAll(playlist.videos.mapNotNull { it.toItem() }) })
+                        item { ActionPill(BlazixIcons.Play, "Play all", { navigator.player.playAll(playlist.videos.mapNotNull { it.toItem() }) }) }
+                        item { ActionPill(BlazixIcons.Shuffle, "Shuffle", { navigator.player.playAll(playlist.videos.shuffled().mapNotNull { it.toItem() }) }) }
+                        item { ActionPill(BlazixIcons.Tune, "Sort", { sorting = true }) }
                     }
-                    ActionPill(BlazixIcons.Palette, "Rename", { renaming = true })
-                    ActionPill(BlazixIcons.Close, "Delete", { deleting = true })
+                    if (editing && finished.isNotEmpty()) {
+                        item { ActionPill(BlazixIcons.Check, "Take out ${finished.size} watched", { services.library.removeVideosFromPlaylist(id, finished) }) }
+                    }
+                    item { ActionPill(BlazixIcons.Palette, "Rename", { renaming = true }) }
+                    item { ActionPill(BlazixIcons.Close, "Delete", { deleting = true }) }
                 }
             }
             when {
                 playlist.videos.isEmpty() -> item("empty") {
                     EmptyState(BlazixIcons.Save, "Nothing here yet", "Tap Save under any video and pick this playlist.")
                 }
-                editing -> items(playlist.videos, key = { "edit:" + it.id }) { saved ->
+                editing -> itemsIndexed(playlist.videos, key = { _, saved -> "edit:" + saved.id }) { index, saved ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         saved.toItem()?.let { VideoRow(it, {}, Modifier.weight(1f)) }
+                        Column {
+                            // Earlier and later move a video one place at a time.
+                            if (index > 0) IconButton(BlazixIcons.Up, "Move earlier", { services.library.moveInPlaylist(id, saved.id, -1) }, tint = Blazix.colors.muted)
+                            if (index < playlist.videos.lastIndex) IconButton(BlazixIcons.Down, "Move later", { services.library.moveInPlaylist(id, saved.id, 1) }, tint = Blazix.colors.muted)
+                        }
                         IconButton(BlazixIcons.Close, "Take out of this playlist", { services.library.removeFromPlaylist(id, saved.id) }, tint = Blazix.colors.muted)
                     }
                 }
                 else -> feed(playlist.videos.mapNotNull { it.toItem() }, layout, navigator::open)
             }
         }
+    }
+    if (sorting) {
+        SortSheet(onPick = { order ->
+            services.library.sortPlaylist(id, order)
+            sorting = false
+        }, onClose = { sorting = false })
     }
     if (renaming) {
         NameDialog("Rename playlist", playlist?.name.orEmpty(), "Save", onDone = { name ->
@@ -503,5 +538,23 @@ fun MyPlaylistScreen(id: String, navigator: Navigator) {
             services.library.deletePlaylist(id)
             navigator.back()
         }, onDismiss = { deleting = false })
+    }
+}
+
+/** The orders a playlist of the person's own can be put in, to pick one. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SortSheet(onPick: (PlaylistOrder) -> Unit, onClose: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onClose, containerColor = Blazix.colors.surface) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
+            Text("Sort", style = Blazix.type.heading, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            PlaylistOrder.entries.forEach { order ->
+                Text(
+                    order.title,
+                    style = Blazix.type.body,
+                    modifier = Modifier.fillMaxWidth().clickable { onPick(order) }.padding(horizontal = 20.dp, vertical = 14.dp),
+                )
+            }
+        }
     }
 }
