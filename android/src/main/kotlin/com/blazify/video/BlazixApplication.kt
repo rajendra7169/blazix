@@ -11,6 +11,7 @@ import com.blazify.video.core.look.AppearanceStore
 import com.blazify.video.core.settings.DataUsageStore
 import com.blazify.video.core.settings.PreferencesStore
 import com.blazify.video.core.video.PlaybackWish
+import com.blazify.video.ui.play.CastPlayback
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +30,13 @@ class BlazixApplication : Application() {
     val library by lazy { LibraryStore() }
     val preferences by lazy { PreferencesStore() }
     val playback by lazy { ExoPlayback(this, engine, preferences) }
+
+    /** Playing to TVs and speakers, and finding them on the Wi-Fi. */
+    val casting by lazy { engine.casting(CastFinder.remoteName(this), AndroidCastSockets) }
+    val castFinder by lazy { CastFinder(this, casting) }
+
+    /** The player the video's page uses: the phone's own, or a TV or speaker while one is connected. */
+    val pagePlayback by lazy { CastPlayback(playback, casting, MainScope(), autoplay = { preferences.current.autoplay }) }
 
     /** Whether the phone can reach the internet now, followed as networks come and go. */
     val connected: StateFlow<Boolean> by lazy {

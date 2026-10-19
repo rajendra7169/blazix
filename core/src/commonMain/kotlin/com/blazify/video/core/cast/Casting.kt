@@ -182,7 +182,12 @@ class Casting internal constructor(
 
     /** Connects to the target [id], letting go of any other first. */
     fun connect(id: String) {
-        val way = reachable.value.firstOrNull { it.target.id == id } ?: return
+        // A TV linked a moment ago may not be listed yet.
+        val way = reachable.value.firstOrNull { it.target.id == id }
+            ?: linked.value.firstOrNull { "tv:${it.screenId}" == id }?.let { tv ->
+                Reachable(CastTarget(id, tv.name, null, speaker = false, linked = true, online = true), CastRoute.Linked(tv))
+            }
+            ?: return
         val target = way.target
         disconnect(stopPlaying = false)
         connectionNow.value = CastConnection(target, CastLink.Connecting, CastState(), null)

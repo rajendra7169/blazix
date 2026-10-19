@@ -44,6 +44,8 @@ data class PlayerState(
     val audioTracks: List<AudioTrackInfo> = emptyList(),
     /** The audio track playing, by its id. */
     val audioTrack: String? = null,
+    /** The TV or speaker it plays on instead of this device, by name; null while it plays here. */
+    val castTo: String? = null,
 )
 
 /**
@@ -91,6 +93,12 @@ interface Playback {
 
     /** How what plays now is played: where it was found, its formats, the buffer and the connection. Null when nothing plays. */
     fun stats(): PlaybackStats? = null
+
+    /** Tells the player what [id] is called, for where it is shown outside the app, such as a TV or speaker. */
+    fun about(id: String, title: String, channel: String?) {}
+
+    /** The videos queued after the one playing, for a player that keeps its own queue, such as a TV's. */
+    fun setQueue(ids: List<String>) {}
 
     /** Repeats the video when it ends. */
     fun setLooping(loop: Boolean)

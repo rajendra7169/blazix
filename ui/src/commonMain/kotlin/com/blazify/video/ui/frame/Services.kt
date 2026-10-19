@@ -11,6 +11,7 @@ import androidx.compose.ui.geometry.Rect
 import com.blazify.video.core.Engine
 import com.blazify.video.core.account.Account
 import com.blazify.video.core.account.AccountStore
+import com.blazify.video.core.cast.Casting
 import com.blazify.video.core.download.DownloadItem
 import com.blazify.video.core.download.Downloads
 import com.blazify.video.core.library.LibraryState
@@ -57,6 +58,10 @@ class Services(
     val offlinePicks: ((on: Boolean) -> Unit)? = null,
     /** Lets go of watched picks and picks new ones now. */
     val refreshPicks: (() -> Unit)? = null,
+    /** Playing to TVs and speakers, where the platform can find them; null where it can't. */
+    val casting: Casting? = null,
+    /** Looks again for TVs and speakers on the network, as when the cast list opens. */
+    val searchCast: (() -> Unit)? = null,
     /** Opens the system's choice of where the sound plays: speakers, headphones or a TV; null where there is none. */
     val outputPicker: (() -> Unit)? = null,
     /** What videos fetched over mobile data this month, where the platform counts it, for the data budget. */

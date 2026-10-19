@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.play.onThisDevice
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -163,7 +164,7 @@ class ShortsQueue internal constructor(
 @Composable
 fun ShortsScreen(startId: String?, navigator: Navigator) {
     val services = services
-    val playback = services.playback
+    val playback = services.playback.onThisDevice
     // Start from what the person watches, likes and follows, else from short videos anyone might like.
     val interests = remember {
         val library = services.library.current
@@ -437,9 +438,9 @@ private fun rememberLookAhead(): (List<String>, String) -> Unit {
         { ids, id ->
             val after = ids.drop(ids.indexOf(id) + 1).take(PREFETCH)
             // The very next one is got ready in a player of its own, its first picture already showing.
-            services.playback.ready(after.firstOrNull())
+            services.playback.onThisDevice.ready(after.firstOrNull())
             val fetched = if (services.meteredNetwork()) 1 else PRELOAD
-            after.drop(1).forEachIndexed { index, next -> if (index + 1 < fetched) services.playback.preload(next) else services.playback.prefetch(next) }
+            after.drop(1).forEachIndexed { index, next -> if (index + 1 < fetched) services.playback.onThisDevice.preload(next) else services.playback.onThisDevice.prefetch(next) }
         }
     }
 }

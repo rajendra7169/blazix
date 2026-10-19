@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     val services = remember {
                         Services(
-                            app.engine, app.appearance, app.library, app.account, app.preferences, playback,
+                            app.engine, app.appearance, app.library, app.account, app.preferences, app.pagePlayback,
                             wallpaperAvailable = wallpaper != null,
                             signInPage = { onSignedIn, _ -> SignInPage(onSignedIn) },
                             forgetSignIn = ::forgetSignInPage,
@@ -155,6 +155,8 @@ class MainActivity : ComponentActivity() {
                             saveFile = ::saveFile,
                             uploadAlerts = ::uploadAlerts,
                             outputPicker = ::pickOutput,
+                            casting = app.casting,
+                            searchCast = app.castFinder::search,
                             offlinePicks = { on ->
                                 OfflinePicksWork.schedule(this, on)
                                 if (on) lifecycleScope.launch { OfflinePicksWork.refresh(this@MainActivity) }
@@ -309,6 +311,8 @@ class MainActivity : ComponentActivity() {
         // Back in the app: the popup player gives way to the app's own, and the picture comes back.
         PopupService.hide(this)
         playback.soundOnly(false)
+        // TVs and speakers on the Wi-Fi are followed while the app is in front.
+        app.castFinder.start()
         // Connecting to the playback service starts it, so playing carries on when the app is left.
         if (session == null) {
             session = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlaybackService::class.java))).buildAsync()
@@ -421,6 +425,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        app.castFinder.stop()
         if (app.preferences.current.onLeave == LeaveAction.Pause && !isChangingConfigurations) playback.pause()
         // Left to keep playing the sound, with no window showing the picture: only the sound is fetched.
         if (app.preferences.current.onLeave == LeaveAction.Background && !isChangingConfigurations && !isInPictureInPictureMode) playback.soundOnly(true)

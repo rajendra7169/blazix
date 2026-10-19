@@ -72,7 +72,7 @@ fun rememberPreview(list: LazyListState, navigator: Navigator): String? {
     }
     LaunchedEffect(preview) {
         val id = preview
-        val playback = services.playback
+        val playback = services.playback.onThisDevice
         if (id == null) {
             // A preview that ended without being opened lets go of the player.
             val now = playback.state.value
@@ -91,7 +91,7 @@ private fun previewId(key: String): String? = key.substringAfterLast("v:", "").t
 /** The preview playing over a card's picture: the video, a sound button and how far along it is. */
 @Composable
 fun BoxScope.PreviewLayer(id: String) {
-    val playback = services.playback
+    val playback = services.playback.onThisDevice
     val state by playback.state.collectAsState()
     if (state.id != id || !(state.playing || state.positionMs > 0)) return
     playback.Picture(Modifier.fillMaxSize(), fill = true)

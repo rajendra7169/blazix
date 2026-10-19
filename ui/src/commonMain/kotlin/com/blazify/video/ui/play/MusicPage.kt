@@ -192,7 +192,11 @@ internal fun MusicPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigat
         // the sleep timer, and the words.
         Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             PageLabelButton(BlazixIcons.Queue, "Up next") { queue = true }
-            services.outputPicker?.let { pick -> PageLabelButton(BlazixIcons.Cast, "Cast") { pick() } }
+            if (services.casting != null) {
+                PageLabelButton(BlazixIcons.Cast, "Cast") { CastChooser.open = true }
+            } else {
+                services.outputPicker?.let { pick -> PageLabelButton(BlazixIcons.Cast, "Cast") { pick() } }
+            }
             PageLabelButton(BlazixIcons.Moon, if (sheet.sleep.atEnd) "End of song" else sheet.sleep.minutes?.let { "$it min" } ?: "Sleep") { sleeping = true }
             PageLabelButton(BlazixIcons.Lyrics, if (lyrics == null) "No lyrics" else if (words) "Picture" else "Lyrics", enabled = lyrics != null) { words = !words }
         }

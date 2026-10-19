@@ -147,6 +147,7 @@ fun BlazixApp(
             PlayerOverlay(navigator, barHeight, pictureInPicture = pictureInPicture)
         }
         menu?.let { video -> ItemMenu(video, navigator, onClose = { menu = null }) }
+        com.blazify.video.ui.play.CastChooserHost()
         }
     }
 }

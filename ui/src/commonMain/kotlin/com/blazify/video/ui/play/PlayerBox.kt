@@ -332,6 +332,7 @@ internal fun ControlsLayer(
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             actions.onMinimize?.let { Glyph(BlazixIcons.Down, "Minimise", it) }
             Spacer(Modifier.weight(1f))
+            CastButton(WHITE)
             if (style != PlayerStyle.Minimal) {
                 actions.onCaptions?.let { Glyph(BlazixIcons.Captions, if (actions.captionsOn) "Captions off" else "Captions on", it, on = actions.captionsOn) }
             }

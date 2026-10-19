@@ -76,6 +76,9 @@ internal class CastDevice(
     private var socket: CastSocket? = null
     private val framer = CastFramer()
     private val inbox = Channel<ByteArray>(Channel.UNLIMITED)
+
+    // Everything sent goes out in order from one place off the main thread, as sockets block.
+    private val outbox = Channel<ByteArray>(Channel.UNLIMITED)
     private val requestIds = MutableStateFlow(0)
     private val jobs = mutableListOf<Job>()
 
@@ -103,6 +106,17 @@ internal class CastDevice(
         } ?: return false
         socket = opened
         jobs += scope.launch { for (bytes in inbox) framer.feed(bytes).forEach { take(it) } }
+        jobs += scope.launch(Dispatchers.IO) {
+            for (bytes in outbox) {
+                try {
+                    opened.send(bytes)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    closed()
+                }
+            }
+        }
         send(CONNECTION, RECEIVER, CONNECT)
         jobs += scope.launch {
             while (isActive) {
@@ -202,8 +216,8 @@ internal class CastDevice(
         JsonObject(body + ("requestId" to JsonPrimitive(requestIds.updateAndGet { it + 1 }))).toString()
 
     private fun send(namespace: String, destination: String, payload: String) {
-        val out = socket ?: return
-        runCatching { out.send(CastWire.encode(CastMessage(SENDER, destination, namespace, payload))) }
+        if (socket == null) return
+        outbox.trySend(CastWire.encode(CastMessage(SENDER, destination, namespace, payload)))
     }
 
     private fun take(message: CastMessage) {

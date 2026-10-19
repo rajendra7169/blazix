@@ -121,9 +121,22 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         playback.setLooping(false)
         // A link that names a moment starts there; otherwise where the person stopped, if they want that.
         val asked = sheet.startAt.also { sheet.startAt = null }
+        playback.about(id, video.title, video.channelName)
         playback.load(id, asked ?: if (prefs.resume) before?.takeIf { it.isUnfinished }?.let(::resumeAt) ?: 0 else 0, loop = false)
         playback.setMuted(false)
         playback.setSpeed(prefs.speed)
+    }
+    // A TV keeps its own queue, so it plays on with the phone locked or away.
+    LaunchedEffect(sheet.queue) { playback.setQueue(sheet.queue.map { it.id.value }) }
+    // On a TV, what plays may move on by itself, through the TV's queue, its own autoplay or its
+    // remote: the player follows it there.
+    LaunchedEffect(state.id, state.castTo) {
+        val there = state.id ?: return@LaunchedEffect
+        if (state.castTo == null || there == id) return@LaunchedEffect
+        val known = (sheet.queue + sheet.upNext).firstOrNull { it.id.value == there }
+            ?: offScreen { services.engine.videoPage(there) }?.let { page -> page.asVideo() }
+            ?: return@LaunchedEffect
+        sheet.follow(known)
     }
     LaunchedEffect(sheet.expanded) {
         sheet.collapse.animateTo(if (sheet.expanded) 0f else 1f, SettleSpring)
@@ -587,3 +600,10 @@ private const val SLEEP_FADE_STEPS = 30
 
 /** How much faster a practice loop plays each time round, when it speeds up. */
 private const val LOOP_SPEED_STEP = 0.05f
+
+/** The video a page describes, as feeds list it, for following a TV to a video the phone hadn't listed. */
+private fun com.blazify.video.core.browse.VideoPage.asVideo(): Item.Video = Item.Video(
+    id = id, title = title, channelName = channel?.name, channelId = channel?.id, lengthSeconds = null, viewsText = viewsText,
+    publishedText = relativeDateText, thumbnails = emptyList(), isLive = false, isShort = false, badges = emptyList(),
+    channelPicture = channel?.thumbnails?.lastOrNull()?.url,
+)

@@ -132,6 +132,18 @@ class PlayerSheet {
         if (!wasOpen) expanded = false
     }
 
+    /**
+     * Shows [video], which a TV moved on to by itself, keeping the player open or minimised as it
+     * is; the queue drops what the TV played through on its way there.
+     */
+    fun follow(video: Item.Video) {
+        val at = queue.indexOfFirst { it.id == video.id }
+        if (at >= 0) queue = queue.drop(at + 1)
+        val wasOpen = expanded
+        open(video)
+        if (!wasOpen) expanded = false
+    }
+
     /** Where the next video opened should start, in seconds, when a link asked for a moment; taken once. */
     var startAt: Long? = null
 
