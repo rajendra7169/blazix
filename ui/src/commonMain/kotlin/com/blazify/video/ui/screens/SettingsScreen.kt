@@ -185,6 +185,7 @@ fun SettingsScreen(navigator: Navigator) {
             item("feeds") { SectionHeader("Feeds", Modifier.padding(top = 8.dp)) }
             item("feeds-rows") {
                 Card {
+                    ToggleRow("Continue watching on Home", "Show the videos you didn't finish at the top of Home. They're always in Library", prefs.homeContinueWatching, { on -> update { it.copy(homeContinueWatching = on) } }, icon = BlazixIcons.History)
                     ToggleRow("Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only", prefs.shortsInFeeds, { on -> update { it.copy(shortsInFeeds = on) } }, icon = BlazixIcons.Shorts)
                     ToggleRow("Previews", "Play a video silently in the feed when it stops scrolling", prefs.previews, { on -> update { it.copy(previews = on) } }, icon = BlazixIcons.Eye)
                     ToggleRow("Previews on mobile data", "Off saves data", prefs.previewsOnMobile, { on -> update { it.copy(previewsOnMobile = on) } }, icon = BlazixIcons.Signal)
@@ -641,6 +642,7 @@ private val SETTINGS = listOf(
     SettingEntry("playing", "When you leave the app", "", "background picture in picture popup"),
     SettingEntry("playing", "Mini player", "", ""),
     SettingEntry("playing", "Allow the popup player", "", ""),
+    SettingEntry("feeds", "Continue watching on Home", "Show the videos you didn't finish at the top of Home. They're always in Library", ""),
     SettingEntry("feeds", "Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only", ""),
     SettingEntry("feeds", "Previews", "Play a video silently in the feed when it stops scrolling", ""),
     SettingEntry("feeds", "Previews on mobile data", "Off saves data", ""),

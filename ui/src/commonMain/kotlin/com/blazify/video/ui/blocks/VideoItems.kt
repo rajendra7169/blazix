@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,7 +62,7 @@ fun VideoCard(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
         Row(Modifier.padding(horizontal = if (edgeToEdge) Gutter else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             // A channel's own page lists its videos without saying whose they are, so no picture for them.
             if (video.channelName != null) Initial(video.channelName, Modifier.size(36.dp), picture = video.channelPicture)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(video.title, style = Blazix.type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(video.metaLine(), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 why?.let {
@@ -74,8 +75,17 @@ fun VideoCard(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
                     )
                 }
             }
+            MenuDots(video, Modifier.offset(x = 10.dp, y = (-10).dp))
         }
+        LocalChapterPeek.current?.let { peek -> Box(Modifier.padding(horizontal = if (edgeToEdge) Gutter else 0.dp)) { peek(video) } }
     }
+}
+
+/** The three dots that open a video's menu, as a long press does. */
+@Composable
+private fun MenuDots(video: Item.Video, modifier: Modifier = Modifier) {
+    val menu = LocalItemMenu.current ?: return
+    IconButton(BlazixIcons.Dots, "More for this video", { menu(video) }, modifier = modifier, tint = Blazix.colors.muted)
 }
 
 /** A video in a list: picture on the left, words on the right. */
@@ -96,11 +106,12 @@ fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifi
             corner = video.cornerLabel(),
             progress = watchedPart(video.id.value),
         )
-        Column(Modifier.padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Column(Modifier.weight(1f).padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(video.title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
             video.channelName?.let { Text(it, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             Text(video.metaLine(withChannel = false), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        MenuDots(video, Modifier.offset(x = 10.dp, y = (-10).dp))
     }
 }
 

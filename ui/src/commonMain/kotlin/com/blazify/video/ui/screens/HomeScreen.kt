@@ -1,5 +1,7 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.LocalChapterPeek
+import com.blazify.video.ui.blocks.ChapterPeek
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -141,111 +143,120 @@ fun HomeScreen(navigator: Navigator) {
     val online = rememberConnected()
     // What is downloaded, newest first, for Home with no connection.
     val saved = rememberDownloads().filter { it.isDone }.mapNotNull { it.toItem() }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        state = list,
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        item("header") {
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp).riseIn(0), verticalAlignment = Alignment.CenterVertically) {
-                Wordmark()
-                // While incognito, Home says so, so it is never left on by mistake.
-                if (rememberPreferences().incognito) {
-                    Text(
-                        "Incognito",
-                        style = Blazix.type.label.copy(color = Blazix.colors.accent),
-                        modifier = Modifier.padding(start = 10.dp).clip(BlazixShapes.pill).background(Blazix.colors.accent.copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                // Search lives in Explore; with Explore out of the bar, it opens here instead.
-                IconButton(BlazixIcons.Search, "Search", {
-                    if (Tab.Explore.name in hiddenTabs) navigator.open(Screen.Root(Tab.Explore)) else navigator.select(Tab.Explore)
-                })
-                AvatarButton { navigator.open(Screen.Account) }
-            }
+    // A video with chapters shows them under its card, as the service's app does in its feed.
+    val peek: @Composable (Item.Video) -> Unit = { video ->
+        ChapterPeek(video) { chapter ->
+            navigator.player.startAt = chapter.startMs / 1000
+            navigator.open(video)
         }
-        // With no connection, Home says so and shows what is on the device, the way it shows a feed.
-        if (!online) {
-            item("offline") {
-                Row(
-                    Modifier.fillMaxWidth().clip(BlazixShapes.card).background(Blazix.colors.surface).padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Icon(BlazixIcons.Offline, null, tint = Blazix.colors.accent, modifier = Modifier.size(22.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("You're offline", style = Blazix.type.title)
+    }
+    CompositionLocalProvider(LocalChapterPeek provides peek) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            state = list,
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            item("header") {
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp).riseIn(0), verticalAlignment = Alignment.CenterVertically) {
+                    Wordmark()
+                    // While incognito, Home says so, so it is never left on by mistake.
+                    if (rememberPreferences().incognito) {
                         Text(
-                            if (saved.isEmpty()) "Nothing is downloaded yet. Turn on Offline picks, or download videos, to have something ready next time."
-                            else "${videosText(saved.size)} ready on this device",
-                            style = Blazix.type.caption,
+                            "Incognito",
+                            style = Blazix.type.label.copy(color = Blazix.colors.accent),
+                            modifier = Modifier.padding(start = 10.dp).clip(BlazixShapes.pill).background(Blazix.colors.accent.copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 4.dp),
                         )
                     }
-                }
-            }
-            if (saved.isNotEmpty()) {
-                item("offline-title") { ShelfHeader("On this device", "Ready to watch", Modifier.padding(top = 4.dp)) }
-                feed(saved, layout, navigator::open, keyPrefix = "offline:")
-            }
-            return@LazyColumn
-        }
-        item("chips") {
-            LazyRow(Modifier.riseIn(1), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    Chip("All", topic == null && !subscriptions, {
-                        if (topic == null && !subscriptions) {
-                            if (own) round++ else shelves.retry()
-                        }
-                        topic = null
-                        subscriptions = false
+                    Spacer(Modifier.weight(1f))
+                    // Search lives in Explore; with Explore out of the bar, it opens here instead.
+                    IconButton(BlazixIcons.Search, "Search", {
+                        if (Tab.Explore.name in hiddenTabs) navigator.open(Screen.Root(Tab.Explore)) else navigator.select(Tab.Explore)
                     })
+                    AvatarButton { navigator.open(Screen.Account) }
                 }
-                if (signedIn || followed.isNotEmpty()) {
-                    item { Chip("Subscriptions", subscriptions && topic == null, { topic = null; subscriptions = true }) }
-                }
-                items(Topic.entries) { each -> Chip(each.title, topic == each, { topic = each; subscriptions = false }) }
             }
-        }
-        if (topic == null && !subscriptions && library.unfinished.isNotEmpty()) {
-            item("continue") {
-                ContinueRail(library.unfinished.take(12), { saved -> saved.toItem()?.let(navigator::open) }, Modifier.riseIn(2))
-            }
-        }
-        if (local) {
-            item("followed-title") { ShelfHeader("Your subscriptions", chosenGroup?.name ?: "Latest uploads", Modifier.padding(top = 4.dp)) }
-            if (library.groups.isNotEmpty()) {
-                item("groups") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item { Chip("All", chosenGroup == null, { group = null }) }
-                        items(library.groups, key = { it.id }) { each -> Chip(each.name, each.id == group, { group = each.id }) }
+            // With no connection, Home says so and shows what is on the device, the way it shows a feed.
+            if (!online) {
+                item("offline") {
+                    Row(
+                        Modifier.fillMaxWidth().clip(BlazixShapes.card).background(Blazix.colors.surface).padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(BlazixIcons.Offline, null, tint = Blazix.colors.accent, modifier = Modifier.size(22.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("You're offline", style = Blazix.type.title)
+                            Text(
+                                if (saved.isEmpty()) "Nothing is downloaded yet. Turn on Offline picks, or download videos, to have something ready next time."
+                                else "${videosText(saved.size)} ready on this device",
+                                style = Blazix.type.caption,
+                            )
+                        }
                     }
                 }
+                if (saved.isNotEmpty()) {
+                    item("offline-title") { ShelfHeader("On this device", "Ready to watch", Modifier.padding(top = 4.dp)) }
+                    feed(saved, layout, navigator::open, keyPrefix = "offline:")
+                }
+                return@LazyColumn
             }
-            when (val state = latest.state) {
-                Load.Loading -> item("followed-loading") { FeedSkeleton() }
-                Load.Failed -> item("followed-failed") {
-                    if (chosenGroup != null && followed.isEmpty()) {
-                        EmptyState(BlazixIcons.Rows, "No channels in this group yet", "Add some from Groups on your Subscriptions list in the Library.")
-                    } else if (followed.isEmpty()) {
-                        EmptyState(BlazixIcons.Bell, "No channels followed yet", "Tap Subscribe on a channel and its new videos come here.")
-                    } else {
-                        ProblemState(onRetry = latest::retry)
+            item("chips") {
+                LazyRow(Modifier.riseIn(1), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        Chip("All", topic == null && !subscriptions, {
+                            if (topic == null && !subscriptions) {
+                                if (own) round++ else shelves.retry()
+                            }
+                            topic = null
+                            subscriptions = false
+                        })
+                    }
+                    if (signedIn || followed.isNotEmpty()) {
+                        item { Chip("Subscriptions", subscriptions && topic == null, { topic = null; subscriptions = true }) }
+                    }
+                    items(Topic.entries) { each -> Chip(each.title, topic == each, { topic = each; subscriptions = false }) }
+                }
+            }
+            if (topic == null && !subscriptions && prefs.homeContinueWatching && library.unfinished.isNotEmpty()) {
+                item("continue") {
+                    ContinueRail(library.unfinished.take(12), { saved -> saved.toItem()?.let(navigator::open) }, Modifier.riseIn(2))
+                }
+            }
+            if (local) {
+                item("followed-title") { ShelfHeader("Your subscriptions", chosenGroup?.name ?: "Latest uploads", Modifier.padding(top = 4.dp)) }
+                if (library.groups.isNotEmpty()) {
+                    item("groups") {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item { Chip("All", chosenGroup == null, { group = null }) }
+                            items(library.groups, key = { it.id }) { each -> Chip(each.name, each.id == group, { group = each.id }) }
+                        }
                     }
                 }
-                is Load.Ready -> feed(if (prefs.shortsInFeeds) state.value else state.value.withoutShorts(), layout, navigator::open, keyPrefix = "followed:")
-            }
-        } else if (own) {
-            item("feed-title") {
-                ShelfHeader(if (subscriptions) "Your subscriptions" else "Your YouTube", if (subscriptions) "Latest uploads" else "Recommended for you", Modifier.padding(top = 4.dp))
-            }
-            pagedFeed(feed, layout, navigator::open, keyPrefix = "feed:", withShorts = prefs.shortsInFeeds)
-        } else {
-            when (val state = shelves.state) {
-                Load.Loading -> item("loading") { FeedSkeleton() }
-                Load.Failed -> item("failed") { ProblemState(onRetry = shelves::retry) }
-                is Load.Ready -> shelves(state.value, layout, navigator, prefs.shortsInFeeds)
+                when (val state = latest.state) {
+                    Load.Loading -> item("followed-loading") { FeedSkeleton() }
+                    Load.Failed -> item("followed-failed") {
+                        if (chosenGroup != null && followed.isEmpty()) {
+                            EmptyState(BlazixIcons.Rows, "No channels in this group yet", "Add some from Groups on your Subscriptions list in the Library.")
+                        } else if (followed.isEmpty()) {
+                            EmptyState(BlazixIcons.Bell, "No channels followed yet", "Tap Subscribe on a channel and its new videos come here.")
+                        } else {
+                            ProblemState(onRetry = latest::retry)
+                        }
+                    }
+                    is Load.Ready -> feed(if (prefs.shortsInFeeds) state.value else state.value.withoutShorts(), layout, navigator::open, keyPrefix = "followed:")
+                }
+            } else if (own) {
+                item("feed-title") {
+                    ShelfHeader(if (subscriptions) "Your subscriptions" else "Your YouTube", if (subscriptions) "Latest uploads" else "Recommended for you", Modifier.padding(top = 4.dp))
+                }
+                pagedFeed(feed, layout, navigator::open, keyPrefix = "feed:", withShorts = prefs.shortsInFeeds)
+            } else {
+                when (val state = shelves.state) {
+                    Load.Loading -> item("loading") { FeedSkeleton() }
+                    Load.Failed -> item("failed") { ProblemState(onRetry = shelves::retry) }
+                    is Load.Ready -> shelves(state.value, layout, navigator, prefs.shortsInFeeds)
+                }
             }
         }
     }
