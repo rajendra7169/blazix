@@ -1,5 +1,6 @@
 package com.blazify.video.ui.play
 
+import com.blazify.video.ui.frame.rememberAccount
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -84,6 +85,15 @@ class CommentList(private val comments: Comments, private var first: String) {
         private set
     var failed by mutableStateOf(false)
         private set
+
+    /** The key to write a comment here, when the person is signed in. */
+    var writeKey: String? by mutableStateOf(null)
+        private set
+
+    /** Shows what the person just wrote at the top, as the service's app does. */
+    fun addMine(comment: Comment) {
+        items = listOf(comment) + items
+    }
     private var next: String? = null
     private var started = false
 
@@ -119,6 +129,7 @@ class CommentList(private val comments: Comments, private var first: String) {
                 failed = true
             } else {
                 page.countText?.let { countText = it }
+                page.writeKey?.let { writeKey = it }
                 if (page.orders.isNotEmpty()) orders = page.orders
                 items = items + page.comments.filter { new -> items.none { it.id == new.id } }
                 next = page.next
@@ -194,6 +205,7 @@ private fun CommentsBody(list: CommentList, modifier: Modifier, onClose: (() -> 
                 }
             },
         )
+        WriteBox(list, Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp))
         LazyColumn(
             Modifier.weight(1f).navigationBarsPadding(),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
@@ -225,6 +237,8 @@ fun CommentRow(comment: Comment, modifier: Modifier = Modifier, onTime: (Long) -
     val services = services
     var open by remember { mutableStateOf(false) }
     var replies by remember { mutableStateOf<CommentList?>(null) }
+    var replying by remember { mutableStateOf(false) }
+    var sentReplies by remember { mutableStateOf(emptyList<Comment>()) }
     var whole by remember { mutableStateOf(false) }
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(32.dp)) {
@@ -275,6 +289,10 @@ fun CommentRow(comment: Comment, modifier: Modifier = Modifier, onTime: (Long) -
                 }
                 // The channel's own heart.
                 if (comment.hearted) Icon(BlazixIcons.HeartFilled, "Hearted by the channel", tint = Blazix.colors.accent, modifier = Modifier.size(15.dp))
+                val replyKey = comment.replyKey
+                if (replyKey != null) {
+                    Text("Reply", style = Blazix.type.label.copy(color = Blazix.colors.muted), modifier = Modifier.clip(BlazixShapes.pill).clickable { replying = !replying }.padding(vertical = 4.dp))
+                }
                 if (comment.replies != null && comment.repliesKey != null) {
                     Text(
                         if (open) "Hide replies" else "${comment.replies} replies",
@@ -286,6 +304,25 @@ fun CommentRow(comment: Comment, modifier: Modifier = Modifier, onTime: (Long) -
                     )
                 }
             }
+            val replyKey = comment.replyKey
+            if (replying && replyKey != null) {
+                val account = rememberAccount()
+                val scope = rememberCoroutineScope()
+                val services = services
+                Box(Modifier.padding(top = 8.dp)) {
+                    WriteField("Add a reply…", account?.picture) { text, done ->
+                        scope.launch {
+                            val posted = offScreen { services.engine.comments.reply(replyKey, text) }
+                            if (posted) {
+                                replying = false
+                                sentReplies = sentReplies + mine(account?.name, account?.picture, account?.handle, text)
+                            }
+                            done(posted)
+                        }
+                    }
+                }
+            }
+            sentReplies.forEach { reply -> Box(Modifier.padding(top = 8.dp)) { CommentRow(reply, onTime = onTime, onLink = onLink) } }
             val thread = replies
             if (open && thread != null) {
                 LaunchedEffect(thread) { thread.start() }
@@ -404,3 +441,84 @@ fun TranscriptSheet(id: String, onClose: () -> Unit, onTime: (Long) -> Unit) {
 /** True when the comment's words or its author's name hold one of [words], as blocked words in Settings. */
 internal fun Comment.hasBlockedWord(words: List<String>): Boolean =
     words.any { word -> word.isNotBlank() && (text.contains(word, ignoreCase = true) || author.contains(word, ignoreCase = true)) }
+
+/**
+ * Where the signed-in person writes a comment, with the picture of their account, as the service's
+ * app has it over the comments; for someone not signed in, the way to sign in.
+ */
+@Composable
+private fun WriteBox(list: CommentList, modifier: Modifier = Modifier) {
+    val account = rememberAccount()
+    val key = list.writeKey
+    if (account == null) {
+        Text("Sign in under Library, Account, to write comments.", style = Blazix.type.caption, modifier = modifier)
+        return
+    }
+    if (key == null) return
+    val services = services
+    val scope = rememberCoroutineScope()
+    var problem by remember { mutableStateOf<String?>(null) }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        WriteField("Add a comment…", account.picture) { text, done ->
+            scope.launch {
+                val posted = offScreen { services.engine.comments.write(key, text) }
+                if (posted) list.addMine(mine(account.name, account.picture, account.handle, text))
+                problem = if (posted) null else "Your comment couldn't be posted. Try again."
+                done(posted)
+            }
+        }
+        problem?.let { Text(it, style = Blazix.type.caption.copy(color = Blazix.colors.accent)) }
+    }
+}
+
+/** A comment the person just posted, shown before the service lists it. */
+private fun mine(name: String?, picture: String?, handle: String?, text: String) = Comment(
+    id = "mine-${text.hashCode()}-${kotlin.random.Random.nextInt()}",
+    author = handle ?: name ?: "You",
+    authorPicture = picture,
+    authorChannelId = null,
+    text = text,
+    published = "Just now",
+    likes = null,
+    replies = null,
+    repliesKey = null,
+    byCreator = false,
+    verified = false,
+)
+
+/** One line to write in, with the person's picture and a send button that shows while there are words. */
+@Composable
+private fun WriteField(hint: String, picture: String?, onSend: (String, (Boolean) -> Unit) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        com.blazify.video.ui.blocks.Initial("You", Modifier.size(30.dp), picture = picture)
+        BasicTextField(
+            value = text,
+            onValueChange = { text = it },
+            textStyle = Blazix.type.body,
+            cursorBrush = SolidColor(Blazix.colors.accent),
+            maxLines = 5,
+            modifier = Modifier.weight(1f),
+            decorationBox = { field ->
+                Box(Modifier.fillMaxWidth().clip(BlazixShapes.small).background(Blazix.colors.raised).padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    if (text.isEmpty()) Text(hint, style = Blazix.type.body.copy(color = Blazix.colors.faint))
+                    field()
+                }
+            },
+        )
+        if (text.isNotBlank()) {
+            if (sending) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), color = Blazix.colors.accent, strokeWidth = 2.dp)
+            } else {
+                IconButton(BlazixIcons.Forward, "Post", {
+                    sending = true
+                    onSend(text.trim()) { posted ->
+                        sending = false
+                        if (posted) text = ""
+                    }
+                }, tint = Blazix.colors.accent)
+            }
+        }
+    }
+}

@@ -32,6 +32,8 @@ data class Comment(
     val pinned: String? = null,
     /** The video's own channel gave it a heart. */
     val hearted: Boolean = false,
+    /** The key to reply to it, given only to someone signed in. */
+    val replyKey: String? = null,
 )
 
 /** A way to order comments, such as Top or Newest, and the key to the first page in that order. */
@@ -43,6 +45,8 @@ data class CommentsPage(
     val comments: List<Comment>,
     val orders: List<CommentOrder>,
     val next: String?,
+    /** The key to write a comment, given on the first page and only to someone signed in. */
+    val writeKey: String? = null,
 )
 
 /**
@@ -53,6 +57,20 @@ data class CommentsPage(
 class Comments(private val api: WebApi) {
     suspend fun page(key: String): CommentsPage? =
         api.call("next") { put("continuation", key) }?.let(::readCommentsPage)
+
+    /** Posts [text] as a comment with a page's [CommentsPage.writeKey], as the signed-in person; true once it is up. */
+    suspend fun write(writeKey: String, text: String): Boolean =
+        api.call("comment/create_comment") {
+            put("createCommentParams", writeKey)
+            put("commentText", text)
+        }?.find("createCommentAction") != null
+
+    /** Posts [text] as a reply with a comment's [Comment.replyKey]; true once it is up. */
+    suspend fun reply(replyKey: String, text: String): Boolean =
+        api.call("comment/create_comment_reply") {
+            put("createReplyParams", replyKey)
+            put("commentText", text)
+        }?.find("createCommentReplyAction") != null
 }
 
 internal fun readCommentsPage(answer: JsonElement): CommentsPage {
@@ -66,6 +84,8 @@ internal fun readCommentsPage(answer: JsonElement): CommentsPage {
     val table = mutations.mapNotNull { it.obj("payload", "commentEntityPayload") }.associateBy { it.str("key").orEmpty() }
     // Whether the channel hearted each comment sits in a second table, by the comment's toolbar key.
     val states = mutations.mapNotNull { it.obj("payload", "engagementToolbarStateEntityPayload") }.associateBy { it.str("key").orEmpty() }
+    // Where to reply sits in a third, by the comment's surface key, for someone signed in.
+    val surfaces = mutations.mapNotNull { it.obj("payload", "commentSurfaceEntityPayload") }.associateBy { it.str("key").orEmpty() }
 
     val header = entries.firstNotNullOfOrNull { it.obj("commentsHeaderRenderer") }
     val comments = entries.mapNotNull { entry ->
@@ -73,8 +93,13 @@ internal fun readCommentsPage(answer: JsonElement): CommentsPage {
         val view = thread.obj("commentViewModel", "commentViewModel") ?: entry.obj("commentViewModel")
         val repliesKey = thread.obj("replies", "commentRepliesRenderer")?.arr("contents")?.firstNotNullOfOrNull(::readNextKey)
         when {
-            view != null -> readComment(view, table, states, repliesKey)
-            thread.obj("comment", "commentRenderer") != null -> readOlderComment(thread.obj("comment", "commentRenderer")!!, repliesKey)
+            view != null -> readComment(view, table, states, repliesKey)?.let { comment ->
+                val key = (surfaces[view.str("commentSurfaceKey")] ?: view).find("createReplyParams")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+                comment.copy(replyKey = key)
+            }
+            thread.obj("comment", "commentRenderer") != null -> readOlderComment(thread.obj("comment", "commentRenderer")!!, repliesKey).let { comment ->
+                comment.copy(replyKey = thread.find("createReplyParams")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content })
+            }
             entry.obj("commentRenderer") != null -> readOlderComment(entry.obj("commentRenderer")!!, null)
             else -> null
         }
@@ -88,6 +113,7 @@ internal fun readCommentsPage(answer: JsonElement): CommentsPage {
         comments = comments,
         orders = orders,
         next = entries.lastOrNull()?.let(::readNextKey) ?: entries.lastOrNull()?.find("buttonRenderer")?.let(::readNextKey),
+        writeKey = header?.find("createCommentEndpoint")?.str("createCommentParams"),
     )
 }
 
