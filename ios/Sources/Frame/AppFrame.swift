@@ -125,6 +125,8 @@ struct AppFrame: View {
             if now == .active { cast.appActive(true) } else if now == .background { cast.appActive(false) }
         }
         .task { cast.appActive(true) }
+        // Tapped back from the system's floating window, the player opens, as on Android.
+        .task { playback.local.onRestore = { [sheet] in sheet.expand() } }
         // The list of TVs and speakers, over the whole app, whichever cast button opened it.
         .sheet(isPresented: $cast.chooserOpen) { CastSheet() }
         .task {

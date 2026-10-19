@@ -621,10 +621,14 @@ final class PlaybackModel: NSObject, ObservableObject {
         guard AVPictureInPictureController.isPictureInPictureSupported() else { return }
         if pip?.playerLayer !== layer {
             pip = AVPictureInPictureController(playerLayer: layer)
+            pip?.delegate = self
         }
         let leave = preferences?.current.onLeave
         pip?.canStartPictureInPictureAutomaticallyFromInline = leave == LeaveAction.pictureinpicture || leave == LeaveAction.popup
     }
+
+    /// Told when the person taps the system's floating window to come back to the app: the player opens.
+    var onRestore: (() -> Void)?
 
     /// The app went to the background or came back: the sound carries on, or it pauses, as the settings say.
     func leftApp(_ left: Bool) {
@@ -995,5 +999,15 @@ struct VideoSurface: UIViewRepresentable {
     final class PictureView: UIView {
         override class var layerClass: AnyClass { AVPlayerLayer.self }
         var picture: AVPlayerLayer { layer as! AVPlayerLayer }
+    }
+}
+
+extension PlaybackModel: AVPictureInPictureControllerDelegate {
+    /// Back from the system's floating window, the player opens full, as the window showed it.
+    nonisolated func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
+        Task { @MainActor in
+            self.onRestore?()
+            completionHandler(true)
+        }
     }
 }
