@@ -130,6 +130,23 @@ final class PlaybackModel: NSObject, ObservableObject {
         (preferences?.current.evenVolume ?? true) ? LoudnessKt.levelledVolume(loudnessDb: loudnessDb) : 1
     }
 
+    /// The video's own volume, from how loud it is, and how far the sleep timer has faded the sound.
+    private var loudness: Float = 1
+    private var fade: Float = 1
+
+    /// Plays the video playing at `volume`, faded as far as the sleep timer has it.
+    private func level(_ volume: Float) {
+        loudness = volume
+        player.volume = volume * fade
+    }
+
+    /// Plays the sound at `level` of its usual loudness, 1 for all of it: the sleep timer fades out with it.
+    /// Never quite silent, which would read as muted.
+    func setFade(_ level: Float) {
+        fade = min(max(level, 0.02), 1)
+        player.volume = loudness * fade
+    }
+
     /// Finds the streams for `id` once, sharing a search already under way and keeping the answer half an hour.
     private func find(_ id: String) -> Task<(any Resolution)?, Never> {
         if let (playable, at) = found[id], Date().timeIntervalSince(at) < 1800 {
@@ -252,7 +269,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         ended = false
         position = 0
         resolving = false
-        player.volume = gain(playable.info.loudnessDb)
+        level(gain(playable.info.loudnessDb))
         player.isMuted = muted
         player.play()
         player.rate = speed
@@ -342,7 +359,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         resolving = false
         streaming = choice
         player.replaceCurrentItem(with: item)
-        player.volume = gain(playable.info.loudnessDb)
+        level(gain(playable.info.loudnessDb))
         if seconds > 0 { _ = await player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600)) }
         player.isMuted = muted
         if play {
@@ -365,7 +382,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         resolving = false
         let asset = AVURLAsset(url: url, options: [AVURLAssetHTTPUserAgentKey: broadcast.userAgent])
         player.replaceCurrentItem(with: AVPlayerItem(asset: asset))
-        player.volume = gain(broadcast.info.loudnessDb)
+        level(gain(broadcast.info.loudnessDb))
         player.isMuted = muted
         player.play()
         updateNowPlaying()
@@ -392,7 +409,7 @@ final class PlaybackModel: NSObject, ObservableObject {
             guard let made, self.id == id else { return fail("This download can't be played.") }
             resolving = false
             player.replaceCurrentItem(with: made)
-            player.volume = 1
+            level(1)
             if start > 0 { _ = await player.seek(to: CMTime(seconds: start, preferredTimescale: 600)) }
             player.isMuted = muted
             player.play()
@@ -749,7 +766,7 @@ final class PlaybackModel: NSObject, ObservableObject {
             lines.append(("Connection", Self.rateText(Int64(observed))))
         }
         if preferences?.current.evenVolume ?? true {
-            lines.append(("Even volume", "\(Int((player.volume * 100).rounded()))%"))
+            lines.append(("Even volume", "\(Int((loudness * 100).rounded()))%"))
         }
         return lines
     }

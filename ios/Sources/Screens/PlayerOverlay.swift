@@ -68,11 +68,19 @@ struct PlayerOverlay: View {
                 .onChange(of: playback.position) { _, seconds in tick(video, seconds) }
                 .task(id: sheet.sleepStarts) {
                     guard let minutes = sheet.sleep.minutes else { return }
-                    try? await Task.sleep(for: .seconds(Double(minutes) * 60))
-                    if !Task.isCancelled {
-                        playback.pause()
-                        sheet.slept()
+                    try? await Task.sleep(for: .seconds(max(Double(minutes) * 60 - Self.sleepFadeSeconds, 0)))
+                    // The sound fades out over the last half minute instead of stopping all at once, and comes
+                    // back at full loudness for the next play, or when the timer is changed or turned off.
+                    let player = playback
+                    defer { player.setFade(1) }
+                    guard !Task.isCancelled else { return }
+                    for step in 1...Self.sleepFadeSteps {
+                        player.setFade(1 - Float(step) / Float(Self.sleepFadeSteps + 1))
+                        try? await Task.sleep(for: .seconds(Self.sleepFadeSeconds / Double(Self.sleepFadeSteps)))
+                        if Task.isCancelled { return }
                     }
+                    player.pause()
+                    sheet.slept()
                 }
                 // Captions, read once per video while they are on, in the language picked, set or the phone's.
                 .task(id: "\(video.id)|\(sheet.captions)|\(sheet.captionsLanguage(prefs.current))") {
@@ -409,6 +417,10 @@ struct PlayerOverlay: View {
         counting = nil
         countdown = nil
     }
+
+    /// How long the sleep timer takes to fade the sound out at its end, and in how many steps.
+    private static let sleepFadeSeconds: Double = 30
+    private static let sleepFadeSteps = 30
 
     /// Coming back to a video after a while starts it a few seconds before where it was left, more
     /// the longer it has been away, so the thread isn't lost: 5 seconds after an hour, 10 after a day, 15 after a week.
