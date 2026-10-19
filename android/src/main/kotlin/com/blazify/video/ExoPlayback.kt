@@ -1,9 +1,13 @@
 package com.blazify.video
 
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Build
+import android.os.PowerManager
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
@@ -268,10 +272,22 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         val metered = (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
         // Auto plays as sharp as this screen shows, no sharper.
         val screen = context.resources.displayMetrics.let { minOf(it.widthPixels, it.heightPixels) }
+        val chosen = (if (metered) prefs.qualityOnMobile else prefs.qualityOnWifi).maxHeight ?: qualityForScreen(screen)
         return baseWish.copy(
-            maxHeight = (if (metered) prefs.qualityOnMobile else prefs.qualityOnWifi).maxHeight ?: qualityForScreen(screen),
+            // Low on battery, a smaller picture costs less to fetch and to decode.
+            maxHeight = if (prefs.saveBattery && savingBattery()) minOf(chosen, BATTERY_SAVING_HEIGHT) else chosen,
             originalAudio = prefs.originalAudio,
         )
+    }
+
+    /** True while the battery saver is on, or the battery is low, and the phone isn't charging. */
+    private fun savingBattery(): Boolean {
+        val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return false
+        if (battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0) return false
+        if ((context.getSystemService(Context.POWER_SERVICE) as PowerManager).isPowerSaveMode) return true
+        val level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        return level >= 0 && scale > 0 && level * 100 / scale <= LOW_BATTERY_PERCENT
     }
 
     /** The audio track the person picked for the video playing, kept when the quality changes. */
@@ -777,6 +793,10 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
 
     private companion object {
         const val LOG_TAG = "Blazix"
+
+        /** Below this much battery, or with the battery saver on, videos play at [BATTERY_SAVING_HEIGHT] at most. */
+        private const val LOW_BATTERY_PERCENT = 20
+        private const val BATTERY_SAVING_HEIGHT = 480
         const val TICK_MS = 250L
 
         // Playback starts after one second of buffer instead of the default two and a half.
