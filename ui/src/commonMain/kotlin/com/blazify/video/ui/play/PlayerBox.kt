@@ -374,7 +374,10 @@ fun PlayerBox(
         if (state.problem != null) {
             Problem(state.problem, playback::retry)
         } else if (state.loading) {
-            CircularProgressIndicator(Modifier.align(Alignment.Center).size(40.dp), color = Blazix.colors.accent, strokeWidth = 3.dp)
+            // With the controls up the play button's own circle shows the wait, so it isn't drawn twice.
+            val style = Blazix.appearance.player
+            val slotShown = controls && upNext == null && !showMore && !showChapters && (style != PlayerStyle.Cinema || (fullscreen && extras != null))
+            if (!slotShown) CircularProgressIndicator(Modifier.align(Alignment.Center).size(40.dp), color = Blazix.colors.accent, strokeWidth = 3.dp)
         }
         AnimatedVisibility(
             visible = hurried != null,
@@ -497,10 +500,10 @@ internal fun ControlsLayer(
         when (style) {
             PlayerStyle.Classic -> Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
                 actions.onPrevious?.let { RoundButton(BlazixIcons.Previous, "Previous", Modifier, 44, it) }
-                if (!state.loading) RoundButton(playIcon, playLabel, Modifier, 64, onToggle)
+                PlayOrWait(state.loading, playIcon, playLabel, Modifier, 64, onToggle)
                 actions.onNext?.let { RoundButton(BlazixIcons.Next, "Next video", Modifier, 44, it) }
             }
-            PlayerStyle.Minimal -> if (!state.loading) RoundButton(playIcon, playLabel, Modifier.align(Alignment.Center), 56, onToggle)
+            PlayerStyle.Minimal -> PlayOrWait(state.loading, playIcon, playLabel, Modifier.align(Alignment.Center), 56, onToggle)
             PlayerStyle.Cinema -> Unit
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
@@ -508,7 +511,13 @@ internal fun ControlsLayer(
                 // The bar first, then one row of controls under it, as on a big screen.
                 if (state.live) Spacer(Modifier.height(8.dp)) else SeekBar(state, onSeek, segments = segments, chapters = chapters, replays = replays, style = seekStyle, storyboard = storyboard)
                 Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (!state.loading) Glyph(playIcon, playLabel, onToggle)
+                    if (state.loading) {
+                        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(Modifier.size(20.dp), color = Blazix.colors.accent, strokeWidth = 2.dp)
+                        }
+                    } else {
+                        Glyph(playIcon, playLabel, onToggle)
+                    }
                     actions.onPrevious?.let { Glyph(BlazixIcons.Previous, "Previous", it) }
                     actions.onNext?.let { Glyph(BlazixIcons.Next, "Next video", it) }
                     TimeText(state, chapters, Modifier.weight(1f).padding(start = 6.dp))
@@ -850,6 +859,18 @@ fun RoundButton(icon: ImageVector, label: String, modifier: Modifier, size: Int,
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, label, tint = WHITE, modifier = Modifier.size((size * 0.45f).dp))
+    }
+}
+
+/**
+ * The round play button, or while the video loads, the same circle with the spinner turning inside it,
+ * so the buttons beside it stay where they are and nothing is drawn over them.
+ */
+@Composable
+fun PlayOrWait(loading: Boolean, icon: ImageVector, label: String, modifier: Modifier, size: Int, onClick: () -> Unit) {
+    if (!loading) return RoundButton(icon, label, modifier, size, onClick)
+    Box(modifier.size(size.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(Modifier.size((size * 0.5f).dp), color = Blazix.colors.accent, strokeWidth = 3.dp)
     }
 }
 

@@ -111,7 +111,7 @@ internal fun FullscreenControls(
         }
         Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.CenterVertically) {
             if (style != PlayerStyle.Minimal) actions.onPrevious?.let { RoundButton(BlazixIcons.Previous, "Previous", Modifier, 52, it) }
-            if (!state.loading) RoundButton(playIcon, playLabel, Modifier, 72, onToggle)
+            PlayOrWait(state.loading, playIcon, playLabel, Modifier, 72, onToggle)
             if (style != PlayerStyle.Minimal) actions.onNext?.let { RoundButton(BlazixIcons.Next, "Next video", Modifier, 52, it) }
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 8.dp)) {
