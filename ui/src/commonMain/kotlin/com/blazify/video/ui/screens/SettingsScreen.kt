@@ -199,6 +199,7 @@ fun SettingsScreen(navigator: Navigator) {
             item("privacy") { SectionHeader("Privacy", Modifier.padding(top = 8.dp)) }
             item("privacy-rows") {
                 Card {
+                    ToggleRow("Incognito", "Nothing you watch or search is kept, and no places are saved, until you turn it off", prefs.incognito, { on -> update { it.copy(incognito = on) } }, icon = BlazixIcons.Eye)
                     ToggleRow("Pause history", "Don't keep what you watch while this is on", prefs.pauseHistory, { on -> update { it.copy(pauseHistory = on) } }, icon = BlazixIcons.History)
                     ToggleRow("Keep searches", "Remember what you search for, to find it again", prefs.keepSearches, { on -> update { it.copy(keepSearches = on) } }, icon = BlazixIcons.Search)
                     ValueRow(BlazixIcons.Trash, "Clear history", null) { clearing = "history" }

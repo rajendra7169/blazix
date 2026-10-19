@@ -59,7 +59,8 @@ extension Preferences {
         captionLanguage: String?? = nil,
         uploadAlerts: Bool? = nil,
         saveBattery: Bool? = nil,
-        dataBudgetMb: Int32? = nil
+        dataBudgetMb: Int32? = nil,
+        incognito: Bool? = nil
     ) -> Preferences {
         doCopy(
             autoplay: autoplay ?? self.autoplay,
@@ -92,7 +93,8 @@ extension Preferences {
             captionLanguage: captionLanguage ?? self.captionLanguage,
             uploadAlerts: uploadAlerts ?? self.uploadAlerts,
             saveBattery: saveBattery ?? self.saveBattery,
-            dataBudgetMb: dataBudgetMb ?? self.dataBudgetMb
+            dataBudgetMb: dataBudgetMb ?? self.dataBudgetMb,
+            incognito: incognito ?? self.incognito
         )
     }
 }

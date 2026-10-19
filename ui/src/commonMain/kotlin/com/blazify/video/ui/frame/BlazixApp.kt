@@ -176,7 +176,7 @@ private fun NoteProgress(services: Services, navigator: Navigator) {
         var noted = -1L
         services.playback.state.collect { now ->
             val id = navigator.player.video?.id?.value
-            if (id == null || now.id != id || now.durationMs <= 0 || services.preferences.current.pauseHistory) return@collect
+            if (id == null || now.id != id || now.durationMs <= 0 || !services.preferences.current.keepsHistory) return@collect
             val seconds = now.positionMs / 1000
             if (id != notedId || abs(seconds - noted) >= NOTE_EVERY_SECONDS) {
                 notedId = id

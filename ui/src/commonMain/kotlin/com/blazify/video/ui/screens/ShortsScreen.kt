@@ -231,7 +231,9 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
         val title = mine.title
         if (active && title != null && !noted) {
             noted = true
-            services.library.watched(SavedVideo(id, title, mine.channelName, isShort = true, picture = picture(id)))
+            if (services.preferences.current.keepsHistory) {
+                services.library.watched(SavedVideo(id, title, mine.channelName, isShort = true, picture = picture(id)))
+            }
         }
     }
 
