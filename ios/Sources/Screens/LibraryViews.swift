@@ -7,6 +7,7 @@ struct LibraryView: View {
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var account: AccountModel
     @Environment(\.colors) private var colors
+    @Environment(\.appearance) private var appearance
     @Environment(\.open) private var open
     @State private var naming = false
     @State private var newName = ""
@@ -47,6 +48,10 @@ struct LibraryView: View {
                 CardGroup {
                     ForEach(SavedKind.allCases, id: \.self) { kind in
                         PlaceRow(glyph: savedGlyph(kind), title: kind.rawValue, detail: countText(state, kind)) { open(.saved(kind)) }
+                    }
+                    // With the Offline tab taken out of the bar, downloads open from here.
+                    if appearance.hiddenTabs.contains(AppTab.offline.name) {
+                        PlaceRow(glyph: .offline, title: "Downloads", detail: "Videos kept to watch with no connection") { open(.offline) }
                     }
                 }
                 .riseIn(3)
@@ -230,13 +235,34 @@ struct OfflineView: View {
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
     @State private var removing: DownloadItem?
+    /// Opened from the Library, with the Offline tab out of the bar: it has a way back in place of the tab's title.
+    var opened = false
 
     var body: some View {
+        VStack(spacing: 0) {
+            if opened { ScreenHeader("Offline") }
+            list
+        }
+        .background(colors.ground)
+        .confirmDialog(
+            "Remove this download?",
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            message: removing.map { "\"\($0.title)\" goes from this phone. You can download it again any time." } ?? "",
+            confirm: "Remove"
+        ) {
+            if let item = removing { downloads.downloads.remove(id: item.id) }
+            removing = nil
+        }
+    }
+
+    private var list: some View {
         let ready = downloads.items.filter { $0.isDone }
         let waiting = downloads.items.filter { !$0.isDone }
-        ScrollView {
+        return ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
-                Text("Offline").font(TextStyle.display).foregroundStyle(colors.text).padding(.top, 12).riseIn(0)
+                if !opened {
+                    Text("Offline").font(TextStyle.display).foregroundStyle(colors.text).padding(.top, 12).riseIn(0)
+                }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("On this phone").font(TextStyle.title).foregroundStyle(colors.text)
@@ -280,16 +306,6 @@ struct OfflineView: View {
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
-        }
-        .background(colors.ground)
-        .confirmDialog(
-            "Remove this download?",
-            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-            message: removing.map { "\"\($0.title)\" goes from this phone. You can download it again any time." } ?? "",
-            confirm: "Remove"
-        ) {
-            if let item = removing { downloads.downloads.remove(id: item.id) }
-            removing = nil
         }
     }
 

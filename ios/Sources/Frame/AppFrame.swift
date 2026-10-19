@@ -15,6 +15,25 @@ enum AppTab: CaseIterable, Hashable {
         }
     }
 
+    /// The tab's name as the shared look keeps it among the tabs taken out of the bar, such as "Shorts".
+    var name: String {
+        switch self {
+        case .home: "Home"
+        case .shorts: "Shorts"
+        case .explore: "Explore"
+        case .offline: "Offline"
+        case .library: "Library"
+        }
+    }
+
+    /// The tabs that can never be taken out of the bar.
+    static let alwaysShown: Set<AppTab> = [.home, .library]
+
+    /// The tabs in the bar, less any taken out in Look & feel.
+    static func shown(hiding hidden: [String]) -> [AppTab] {
+        allCases.filter { alwaysShown.contains($0) || !hidden.contains($0.name) }
+    }
+
     /// The same line icons as on Android.
     var glyph: Glyph {
         switch self {
@@ -85,6 +104,10 @@ struct AppFrame: View {
             }
         }
         .onAppear { turner.attach(sheet) }
+        // A tab taken out of the bar while open gives way to Home.
+        .onChange(of: appearance.hiddenTabs, initial: true) { _, hidden in
+            if !AppTab.shown(hiding: hidden).contains(tab) { tab = .home }
+        }
         // A tapped new-video notification opens its video in the player.
         .onChange(of: alerts.tapped?.id, initial: true) { _, _ in
             guard let video = alerts.tapped else { return }
@@ -188,11 +211,12 @@ private struct RouteView: View {
         case .musicPlaylist(let id, let title): MusicPlaylistView(id: id, title: title)
         case .musicMood(let mood): MusicMoodView(mood: mood)
         case .musicMore(let browseId, let title): MusicMoreView(browseId: browseId, title: title)
+        case .offline: OfflineView(opened: true)
         }
     }
 }
 
-/// The five tabs. A soft ember pill slides to the chosen one.
+/// The five tabs, less any taken out in Look & feel. A soft ember pill slides to the chosen one.
 struct BottomBar: View {
     @Environment(\.colors) private var colors
     @Environment(\.appearance) private var appearance
@@ -205,7 +229,7 @@ struct BottomBar: View {
         VStack(spacing: 0) {
             Rectangle().fill(colors.raised).frame(height: 1)
             HStack(spacing: 0) {
-                ForEach(AppTab.allCases, id: \.self) { tab in
+                ForEach(AppTab.shown(hiding: appearance.hiddenTabs), id: \.self) { tab in
                     let chosen = tab == selected
                     Button {
                         if chosen { onReselect(tab) }

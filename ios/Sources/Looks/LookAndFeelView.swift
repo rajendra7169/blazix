@@ -233,6 +233,7 @@ private struct MiniPlayerChoices: View {
 /// How lists of videos are laid out everywhere, and what the bottom bar says.
 private struct LayoutChoices: View {
     @EnvironmentObject private var theme: ThemeModel
+    @Environment(\.colors) private var colors
 
     private let options = [
         Choice(value: CardLayout.large, title: "Large cards", help: "One video across the width, picture first"),
@@ -255,8 +256,29 @@ private struct LayoutChoices: View {
             ChoiceCards(options: labels, selected: theme.appearance.tabLabels) { shown in
                 theme.update { $0.with(tabLabels: shown) }
             }
+            SectionHeader(title: "Tabs in the bottom bar")
+            Text("Home and the Library always stay.").font(TextStyle.caption).foregroundStyle(colors.muted)
+            CardGroup {
+                ForEach(tabs, id: \.tab) { each in
+                    ToggleRow(title: each.title, help: each.help, isOn: Binding(
+                        get: { !theme.appearance.hiddenTabs.contains(each.tab.name) },
+                        set: { shown in
+                            theme.update { look in
+                                let hidden = look.hiddenTabs.filter { $0 != each.tab.name }
+                                return look.with(hiddenTabs: shown ? hidden : hidden + [each.tab.name])
+                            }
+                        }
+                    ))
+                }
+            }
         }
     }
+
+    private let tabs: [(tab: AppTab, title: String, help: String)] = [
+        (.shorts, "Shorts", "Short videos in a feed of their own; they still show in Home"),
+        (.explore, "Explore", "Topics, music and what you may like"),
+        (.offline, "Offline", "Your downloads; they also open from the Library"),
+    ]
 }
 
 /// How big the words are everywhere.
