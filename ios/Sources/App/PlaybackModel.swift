@@ -21,6 +21,10 @@ final class PlaybackModel: NSObject, ObservableObject {
     @Published private(set) var player = AVPlayer()
     private let engine: Engine
     private var finding: Task<Void, Never>?
+    /// While a downloaded video plays from the phone, its streams found online, when there is a connection,
+    /// so every quality is offered: picking another one goes on from the same moment by streaming it.
+    private var online: ResolutionPlayable?
+    private var findingOnline: Task<Void, Never>?
     private var asked: (id: String, start: Double, loop: Bool)?
     private var loop = false
     private var resolving = false
@@ -341,6 +345,8 @@ final class PlaybackModel: NSObject, ObservableObject {
         asked = (ready.id, 0, loop)
         id = ready.id
         nowPlaying = playable
+        online = nil
+        findingOnline?.cancel()
         streaming = playable.choice
         title = playable.info.title
         channelName = playable.info.channelName
@@ -412,10 +418,13 @@ final class PlaybackModel: NSObject, ObservableObject {
         live = false
         nowPlaying = nil
         streaming = nil
+        online = nil
+        findingOnline?.cancel()
 
         // Downloaded videos play from the phone, with no connection.
         if let local = downloads?.local(id: id) {
             playLocal(id, local, start: start, paused: paused)
+            findOnline(id)
             return
         }
 
@@ -574,8 +583,33 @@ final class PlaybackModel: NSObject, ObservableObject {
 
     func setLooping(_ value: Bool) { loop = value }
 
+    /// Online, a downloaded video's streams are found as well, quietly, for its other qualities: the list
+    /// becomes the service's qualities and the downloaded one, while it plays on from the phone.
+    private func findOnline(_ id: String) {
+        guard NetworkState.shared.online else { return }
+        let search = find(id)
+        findingOnline = Task { @MainActor in
+            guard let found = await search.value as? ResolutionPlayable, !Task.isCancelled, self.id == id, nowPlaying == nil else { return }
+            online = found
+            let kept = Int(downloads?.state(id: id)?.height ?? 0)
+            let all = FormatChoiceKt.qualitiesFor(streams: found.info.streams, wish: baseWish).map { $0.intValue } + (kept > 0 ? [kept] : [])
+            qualities = Array(Set(all)).sorted(by: >)
+            mark("other qualities found online: \(qualities.map { "\($0)p" }.joined(separator: ", "))")
+        }
+    }
+
     /// Plays at `height` from now on, keeping its place and the sound track picked; nil goes back to what the settings say.
+    /// Playing a download, its own quality stays on the phone's copy; any other streams it from where it is.
     func setQuality(_ height: Int?) {
+        if nowPlaying == nil {
+            let kept = id.flatMap { downloads?.state(id: $0)?.height }.map { Int($0) }
+            guard let height, height != kept, let found = online else { return }
+            mark("streaming \(height)p in place of the downloaded copy")
+            nowPlaying = found
+            online = nil
+            duration = Double(found.info.lengthSeconds)
+            audioTracks = Self.tracks(of: found.info)
+        }
         guard let playable = nowPlaying else { return }
         let wish = wishNow().preferringTrack(audioPicked)
         guard let choice = FormatChoiceKt.chooseFormats(streams: playable.info.streams, wish: height.map { wish.capped(height: Int32($0)) } ?? wish, audioOnly: false) else { return }
@@ -709,6 +743,8 @@ final class PlaybackModel: NSObject, ObservableObject {
     /// Stops and lets go of the video, as when the player is closed.
     func stop() {
         finding?.cancel()
+        findingOnline?.cancel()
+        online = nil
         player.pause()
         countData()
         player.replaceCurrentItem(with: nil)
