@@ -101,11 +101,14 @@ struct DeviceFeed: View {
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var prefs: PreferencesModel
     let items: [any Item]
+    /// The layout to show them in, when not the one the look and feel chose, as Offline's list.
+    var layout: CardLayout? = nil
 
     var body: some View {
         let rules = prefs.current.feedRules()
-        ForEach(feedRows(items.filter { !library.hides($0, rules: rules, hideWatched: prefs.current.hideWatched) }, layout: appearance.cards)) { row in
-            FeedRowView(row: row).id(row.id)
+        let chosen = layout ?? appearance.cards
+        ForEach(feedRows(items.filter { !library.hides($0, rules: rules, hideWatched: prefs.current.hideWatched) }, layout: chosen)) { row in
+            FeedRowView(row: row, layout: layout).id(row.id)
         }
     }
 }
@@ -115,12 +118,15 @@ struct FeedRowView: View {
     @Environment(\.appearance) private var appearance
     @Environment(\.open) private var open
     let row: FeedRow
+    /// The layout to draw it in, when not the one the look and feel chose.
+    var layout: CardLayout? = nil
 
     var body: some View {
+        let cards = layout ?? appearance.cards
         switch row {
         case .video(let video):
             Group {
-                if appearance.cards == CardLayout.large {
+                if cards == CardLayout.large {
                     VideoCard(video: video, edgeToEdge: true) { open(.watch(video)) }
                 } else {
                     VideoRow(video: video) { open(.watch(video)) }
@@ -137,7 +143,7 @@ struct FeedRowView: View {
             .buttonStyle(PressStyle(pressed: 0.98))
         case .playlist(let playlist):
             // A playlist or mix stands out as its own card in the large layout, as in the service's app.
-            if appearance.cards == CardLayout.large {
+            if cards == CardLayout.large {
                 PlaylistCard(playlist: playlist) { open(playlist) }
             } else {
                 Button { open(playlist) } label: {

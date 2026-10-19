@@ -357,7 +357,8 @@ struct OfflineView: View {
                     // Home shows them, every one of them.
                     let saved = ready.compactMap { $0.toItem() }
                     let shorts = saved.filter { $0.isShort }
-                    DeviceFeed(items: saved.filter { !$0.isShort })
+                    // Home's cards, or a list as the service's app keeps its downloads, as picked in Offline's settings.
+                    DeviceFeed(items: saved.filter { !$0.isShort }, layout: current.offlineList ? CardLayout.list : nil)
                     if !shorts.isEmpty {
                         FeedShortsGrid(videos: shorts.map(VideoData.init), limit: .max)
                     }
@@ -419,6 +420,11 @@ private struct OfflineSettingsSheet: View {
         FitScroll {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Saved for offline").font(TextStyle.heading).foregroundStyle(colors.text)
+                Text("Show videos as").font(TextStyle.label).foregroundStyle(colors.text)
+                HStack(spacing: 8) {
+                    Chip(label: "Cards", selected: !current.offlineList) { prefs.update { $0.with(offlineList: false) } }
+                    Chip(label: "List", selected: current.offlineList) { prefs.update { $0.with(offlineList: true) } }
+                }
                 ToggleRow(
                     title: "Offline picks",
                     help: "Videos picked for you that you haven't watched, downloaded ahead so there's always something to watch with no connection",
