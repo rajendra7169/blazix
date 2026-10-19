@@ -35,6 +35,11 @@ final class PlayerSheetModel: ObservableObject {
     /// The language captions are shown in, chosen in the player; nil takes the setting, else the phone's own.
     @Published var captionLanguage: String?
     @Published var looping = false
+    /// A part of the open video played over and over, for practising, from `loopFromMs` to `loopToMs`; both nil when off.
+    @Published var loopFromMs: Int64?
+    @Published var loopToMs: Int64?
+    /// Each time round, the looped part plays a little faster, up to normal speed.
+    @Published var loopSpeedsUp = false
     @Published private(set) var sleep = SleepTimer.off
     @Published private(set) var sleepStarts = 0
 
@@ -89,6 +94,9 @@ final class PlayerSheetModel: ObservableObject {
         replays = []
         mostReplayed = []
         looping = false
+        loopFromMs = nil
+        loopToMs = nil
+        loopSpeedsUp = false
     }
 
     /// Videos the person asked to play next, before anything from up next.

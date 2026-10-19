@@ -455,7 +455,7 @@ struct PlayerSettingsSheet: View {
     @Environment(\.colors) private var colors
     @Environment(\.dismiss) private var dismiss
 
-    private enum Page { case main, quality, speed, captions, audio, sleep, stats }
+    private enum Page { case main, quality, speed, captions, audio, sleep, loop, stats }
     @State private var page: Page = .main
     /// The video's own caption tracks, written ones first, for choosing a language.
     @State private var tracks: [CaptionTrack] = []
@@ -481,6 +481,9 @@ struct PlayerSettingsSheet: View {
                         playback.setLooping(on)
                     }))
                     choiceRow("Sleep timer", sheet.sleep.label) { page = .sleep }
+                    if !playback.live && playback.duration > 0 {
+                        choiceRow("Loop a part", loopText) { page = .loop }
+                    }
                     ToggleRow(title: "Autoplay", help: "Play the next video when this one ends", isOn: Binding(get: { prefs.current.autoplay }, set: { on in
                         prefs.update { $0.with(autoplay: on) }
                     }))
@@ -523,6 +526,40 @@ struct PlayerSettingsSheet: View {
                     header("Sleep timer")
                     ForEach(Array(timers.enumerated()), id: \.offset) { _, timer in
                         pick(timer.label, help: nil, chosen: sheet.sleep == timer) { sheet.startSleep(timer) }
+                    }
+                case .loop:
+                    header("Loop a part")
+                    Text("For practising: the part plays over and over. Set its start, play on to where it should end, then set its end.")
+                        .font(TextStyle.caption)
+                        .foregroundStyle(colors.muted)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 6)
+                    let at = Int64(playback.position * 1000)
+                    let from = sheet.loopFromMs
+                    pick("Start here", help: "At \(clock(at))" + (from.map { ", instead of \(clock($0))" } ?? ""), chosen: false) {
+                        sheet.loopFromMs = at
+                        sheet.loopToMs = sheet.loopToMs.flatMap { $0 > at + minLoopMs ? $0 : nil }
+                    }
+                    if let from, at > from + minLoopMs {
+                        pick("End here", help: "At \(clock(at)): loops \(clock(from)) to \(clock(at))", chosen: false) {
+                            sheet.loopToMs = min(at, Int64(playback.duration * 1000) - endRoomMs)
+                            playback.seek(to: Double(from) / 1000)
+                        }
+                    } else if from != nil {
+                        Text("Play on past the start, then come back here to set the end.")
+                            .font(TextStyle.caption)
+                            .foregroundStyle(colors.muted)
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 8)
+                    }
+                    ToggleRow(title: "Speed up each time", help: "Start slower, and each time round it plays a little faster, up to normal speed", isOn: Binding(get: { sheet.loopSpeedsUp }, set: { on in
+                        sheet.loopSpeedsUp = on
+                    }))
+                    if from != nil {
+                        pick("Stop looping", help: nil, chosen: false) {
+                            sheet.loopFromMs = nil
+                            sheet.loopToMs = nil
+                        }
                     }
                 case .stats:
                     header("Stats for nerds")
@@ -567,6 +604,22 @@ struct PlayerSettingsSheet: View {
             if !Task.isCancelled { tracks = found }
         }
     }
+
+    /// The practice loop as its row says it: from and to, from only, or off.
+    private var loopText: String {
+        switch (sheet.loopFromMs, sheet.loopToMs) {
+        case let (from?, to?): "\(clock(from))–\(clock(to))"
+        case let (from?, nil): "From \(clock(from))"
+        default: "Off"
+        }
+    }
+
+    /// 83000 as "1:23", 3723000 as "1:02:03".
+    private func clock(_ ms: Int64) -> String { durationText(ms / 1000) }
+
+    /// The shortest part worth looping, and the room left before the end so the video never ends while looping.
+    private let minLoopMs: Int64 = 1_000
+    private let endRoomMs: Int64 = 500
 
     /// A setting with its current choice, which opens the choices.
     private func choiceRow(_ title: String, _ value: String, action: @escaping () -> Void) -> some View {

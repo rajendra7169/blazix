@@ -35,6 +35,9 @@ struct PlayerOverlay: View {
     /// Seconds before autoplay starts the next video, while it counts down.
     @State private var countdown: Int?
     @State private var counting: Task<Void, Never>?
+    /// Whether a practice loop has just gone back to its start this time round, and when.
+    @State private var loopJumped = false
+    @State private var loopJumpedAt = Date.distantPast
 
     var body: some View {
         if let video = sheet.video {
@@ -65,7 +68,10 @@ struct PlayerOverlay: View {
                     withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { sheet.collapse = now ? 0 : 1 }
                 }
                 .onChange(of: playback.ended) { _, ended in if ended { atEnd(video) } else { stopCountdown() } }
-                .onChange(of: playback.position) { _, seconds in tick(video, seconds) }
+                .onChange(of: playback.position) { _, seconds in
+                    tick(video, seconds)
+                    practise(video, seconds)
+                }
                 .task(id: sheet.sleepStarts) {
                     guard let minutes = sheet.sleep.minutes else { return }
                     try? await Task.sleep(for: .seconds(max(Double(minutes) * 60 - Self.sleepFadeSeconds, 0)))
@@ -167,7 +173,7 @@ struct PlayerOverlay: View {
             }
             // The video: the same one in every form.
             PlayerBox(
-                id: video.id, actions: actions, fullscreen: whole, segments: segments, seekSeconds: Int(prefs.current.seekSeconds),
+                id: video.id, actions: actions, fullscreen: whole, segments: segments + loopSegment, seekSeconds: Int(prefs.current.seekSeconds),
                 caption: caption, chapters: sheet.chapters, replays: sheet.replays, mostReplayed: sheet.mostReplayed,
                 bare: small, fill: small, storyboard: storyboard
             )
@@ -387,6 +393,28 @@ struct PlayerOverlay: View {
         }
     }
 
+    /// A part looped for practice: at its end the video goes back to its start, once each time round,
+    /// a little faster each time when asked, up to normal speed.
+    private func practise(_ video: VideoData, _ seconds: Double) {
+        guard playback.id == video.id, let from = sheet.loopFromMs, let to = sheet.loopToMs else { return }
+        if Int64(seconds * 1000) < to {
+            loopJumped = false
+            return
+        }
+        // Once per time round, and never twice for one jump while the player catches up with it.
+        guard !loopJumped, Date().timeIntervalSince(loopJumpedAt) > 0.5 else { return }
+        loopJumped = true
+        loopJumpedAt = Date()
+        playback.seek(to: Double(from) / 1000)
+        if sheet.loopSpeedsUp && playback.speed < 1 { playback.setSpeed(min(playback.speed + Self.loopSpeedStep, 1)) }
+    }
+
+    /// The practice loop, drawn on the seek bar as a band from its start to its end, or a mark at its start.
+    private var loopSegment: [Segment] {
+        guard let from = sheet.loopFromMs else { return [] }
+        return [Segment(startMs: from, endMs: sheet.loopToMs ?? from, category: loopPart)]
+    }
+
     /// When it ends: the sleep timer may say stop; otherwise autoplay counts down to what
     /// plays next, which the person can start at once or cancel. Songs follow one another
     /// at once, as in a music player.
@@ -417,6 +445,9 @@ struct PlayerOverlay: View {
         counting = nil
         countdown = nil
     }
+
+    /// How much faster a practice loop plays each time round, when it speeds up.
+    private static let loopSpeedStep: Float = 0.05
 
     /// How long the sleep timer takes to fade the sound out at its end, and in how many steps.
     private static let sleepFadeSeconds: Double = 30
