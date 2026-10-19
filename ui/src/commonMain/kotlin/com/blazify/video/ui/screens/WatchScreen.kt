@@ -1,5 +1,9 @@
 package com.blazify.video.ui.screens
 
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.layout.Spacer
+import com.blazify.video.ui.blocks.MenuRow
 import com.blazify.video.ui.play.PlaylistPanel
 import com.blazify.video.ui.play.PlaylistBar
 import androidx.compose.animation.AnimatedVisibility
@@ -207,6 +211,7 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
     var saving by remember { mutableStateOf(false) }
     var sharingFrom by remember { mutableStateOf<Long?>(null) }
     var downloading by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
     val saved = SavedVideo.from(video)
     val list = rememberKept("list") { LazyListState() }
     val liked = library.isLiked(id)
@@ -234,14 +239,30 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
         contentPadding = PaddingValues(start = PAGE_MARGIN, top = 12.dp, end = PAGE_MARGIN, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        // Compact, as the service's app is now: the title on one line, then one line of who and how many,
+        // then the channel and every action on a single row of plain icons, the rest under the dots.
         item("title") {
+            val owner = loaded?.channel
             Column(Modifier.clip(BlazixShapes.small).clickable(enabled = loaded != null) { describing = true }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(loaded?.title ?: video.title, style = Blazix.type.title.copy(fontSize = Blazix.type.heading.fontSize * 0.9f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val meta = loaded?.let { listOfNotNull(it.viewsText, it.relativeDateText).joinToString(" · ") } ?: video.metaLine(withChannel = false)
+                Text(loaded?.title ?: video.title, style = Blazix.type.title.copy(fontSize = Blazix.type.heading.fontSize * 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val likes = votes?.let { compactCount(it.likes) } ?: loaded?.likesText
+                val parts = if (loaded == null) {
+                    listOf(video.metaLine(withChannel = true))
+                } else {
+                    listOfNotNull(
+                        likes?.let { "$it likes" },
+                        loaded.viewsText?.let(::shortViews),
+                        loaded.relativeDateText,
+                    )
+                }
                 Text(
                     buildAnnotatedString {
-                        append(meta)
-                        withStyle(SpanStyle(color = Blazix.colors.text)) { append("  …more") }
+                        (owner?.handle ?: owner?.name)?.let {
+                            withStyle(SpanStyle(color = Blazix.colors.text)) { append(it) }
+                            append("   ")
+                        }
+                        append(parts.joinToString("   "))
+                        withStyle(SpanStyle(color = Blazix.colors.text)) { append("   more") }
                     },
                     style = Blazix.type.caption,
                     maxLines = 1,
@@ -252,65 +273,37 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
         item("channel") {
             val owner = loaded?.channel
             if (owner == null) {
-                Shimmer(Modifier.fillMaxWidth().height(44.dp).clip(BlazixShapes.small))
+                Shimmer(Modifier.fillMaxWidth().height(40.dp).clip(BlazixShapes.small))
             } else {
                 val followed = library.isSubscribed(owner.id)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        Modifier.weight(1f).clip(BlazixShapes.pill).clickable { navigator.open(Screen.Channel(owner.id, owner.name)); sheet.minimize() },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(38.dp).clip(CircleShape).clickable { navigator.open(Screen.Channel(owner.id, owner.name)); sheet.minimize() },
                     ) {
-                        Box(Modifier.size(38.dp)) {
-                            Initial(owner.name, Modifier.size(38.dp))
-                            AsyncImage(owner.thumbnails.firstOrNull()?.url, null, Modifier.size(38.dp).clip(CircleShape))
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text(owner.name, style = Blazix.type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            owner.subscribersText?.let { Text(it, style = Blazix.type.caption, maxLines = 1) }
-                        }
+                        Initial(owner.name, Modifier.size(38.dp))
+                        AsyncImage(owner.thumbnails.firstOrNull()?.url, owner.name, Modifier.size(38.dp).clip(CircleShape))
                     }
+                    Spacer(Modifier.width(10.dp))
                     SubscribeButton(followed) {
                         services.library.toggleSubscription(SavedChannel.from(owner))
                         if (services.engine.signedIn) {
                             scope.launch { if (followed) services.engine.actions.unsubscribe(owner.id) else services.engine.actions.subscribe(owner.id) }
                         }
                     }
-                }
-            }
-        }
-        item("actions") {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    RatingPill(
-                        liked = liked,
-                        disliked = disliked,
-                        likes = votes?.let { compactCount(it.likes) } ?: loaded?.likesText,
-                        dislikes = votes?.let { compactCount(it.dislikes) },
-                        onLike = ::like,
-                        onDislike = ::dislike,
-                    )
-                }
-                item {
-                    ActionPill(BlazixIcons.Share, "Share", {
+                    Spacer(Modifier.weight(1f))
+                    PageIcon(if (liked) BlazixIcons.ThumbUpFilled else BlazixIcons.ThumbUp, if (liked) "Liked" else "Like", ::like, on = liked)
+                    PageIcon(if (disliked) BlazixIcons.ThumbDownFilled else BlazixIcons.ThumbDown, if (disliked) "Disliked" else "Dislike", ::dislike, on = disliked)
+                    PageIcon(BlazixIcons.Share, "Share", {
                         // Partway in, the person can share the moment they are at, as the link's start.
                         val now = services.playback.state.value.takeIf { it.id == id && !it.live }?.positionMs ?: 0
                         if (now >= SHARE_FROM_MS) sharingFrom = now / 1000 else services.share("https://youtu.be/$id")
                     })
-                }
-                // A broadcast that is live now can only be watched, not kept.
-                if (services.downloads != null && !video.isLive && !liveNow) {
-                    item {
+                    // A broadcast that is live now can only be watched, not kept.
+                    if (services.downloads != null && !video.isLive && !liveNow) {
                         val (label, lit) = downloadLabel(id)
-                        ActionPill(BlazixIcons.Offline, label, { downloading = true }, on = lit)
+                        PageIcon(if (lit) BlazixIcons.Check else BlazixIcons.Offline, label, { downloading = true }, on = lit)
                     }
-                }
-                item {
-                    val kept = library.isInWatchLater(id) || library.myPlaylists.any { it.has(id) }
-                    ActionPill(if (kept) BlazixIcons.SaveFilled else BlazixIcons.Save, if (kept) "Saved" else "Save", { saving = true }, on = kept)
-                }
-                if (!video.isLive && !liveNow) {
-                    item { ActionPill(BlazixIcons.Lyrics, "Transcript", { reading = true }) }
+                    PageIcon(BlazixIcons.Dots, "More", { more = true })
                 }
             }
         }
@@ -385,6 +378,17 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
         )
     }
     if (downloading) DownloadSheet(video, onClose = { downloading = false })
+    if (more) {
+        val kept = library.isInWatchLater(id) || library.myPlaylists.any { it.has(id) }
+        MoreSheet(
+            kept = kept,
+            canRead = !video.isLive && !liveNow,
+            onSave = { more = false; saving = true },
+            onRead = { more = false; reading = true },
+            onDescribe = { more = false; describing = true },
+            onClose = { more = false },
+        )
+    }
     // A time tapped in the words jumps the video there, with the sheet put away so it shows;
     // a link to the service's own pages opens here, any other in the browser.
     val uris = LocalUriHandler.current
@@ -405,30 +409,6 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
     }
 }
 
-/** Like and dislike in one pill, split by a thin line, the way people know it. */
-@Composable
-private fun RatingPill(liked: Boolean, disliked: Boolean, likes: String?, dislikes: String?, onLike: () -> Unit, onDislike: () -> Unit) {
-    val colors = Blazix.colors
-    Row(Modifier.height(40.dp).clip(BlazixShapes.pill).background(colors.surface), verticalAlignment = Alignment.CenterVertically) {
-        Row(
-            Modifier.clickable(onClick = onLike).padding(start = 14.dp, end = 12.dp).height(40.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(if (liked) BlazixIcons.ThumbUpFilled else BlazixIcons.ThumbUp, if (liked) "Liked" else "Like", tint = if (liked) colors.accent else colors.text, modifier = Modifier.size(18.dp))
-            Text(likes ?: "Like", style = Blazix.type.label.copy(color = if (liked) colors.accent else colors.text))
-        }
-        Box(Modifier.width(1.dp).height(22.dp).background(colors.line))
-        Row(
-            Modifier.clickable(onClick = onDislike).padding(start = 12.dp, end = 14.dp).height(40.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(if (disliked) BlazixIcons.ThumbDownFilled else BlazixIcons.ThumbDown, if (disliked) "Disliked" else "Dislike", tint = if (disliked) colors.accent else colors.text, modifier = Modifier.size(18.dp))
-            dislikes?.let { Text(it, style = Blazix.type.label.copy(color = if (disliked) colors.accent else colors.text)) }
-        }
-    }
-}
 
 /** Subscribe as a filled pill, Subscribed as a quiet one. */
 @Composable
@@ -448,6 +428,31 @@ private fun SubscribeButton(followed: Boolean, onClick: () -> Unit) {
         Text(if (followed) "Subscribed" else "Subscribe", style = Blazix.type.label.copy(color = if (followed) colors.text else colors.ground))
     }
 }
+
+/** One of the plain icons on the video's row of actions, warm when on. */
+@Composable
+private fun PageIcon(icon: ImageVector, label: String, onClick: () -> Unit, on: Boolean = false) {
+    Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, label, tint = if (on) Blazix.colors.accent else Blazix.colors.text, modifier = Modifier.size(22.dp))
+    }
+}
+
+/** What the row of icons leaves out, under its dots: saving, the transcript and the description. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MoreSheet(kept: Boolean, canRead: Boolean, onSave: () -> Unit, onRead: () -> Unit, onDescribe: () -> Unit, onClose: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
+            MenuRow(if (kept) BlazixIcons.SaveFilled else BlazixIcons.Save, if (kept) "Saved" else "Save to a playlist", onSave)
+            if (canRead) MenuRow(BlazixIcons.Lyrics, "Transcript", onRead)
+            MenuRow(BlazixIcons.Info, "Description", onDescribe)
+        }
+    }
+}
+
+/** "706,123 views" as "706K views", as the compact line under the title words it. */
+private fun shortViews(text: String): String =
+    text.filter(Char::isDigit).toLongOrNull()?.takeIf { text.contains("view", ignoreCase = true) }?.let { "${compactCount(it)} views" } ?: text
 
 /** The comments, folded: how many, and the first one, opening the whole list on a tap. */
 @Composable
