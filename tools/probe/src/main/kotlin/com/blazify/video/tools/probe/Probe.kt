@@ -57,6 +57,7 @@ import kotlin.system.exitProcess
  */
 fun main(args: Array<String>) = runBlocking {
     if (args.firstOrNull() == "tracking") return@runBlocking tracking(args.getOrNull(1) ?: "aqz-KE-bpKQ")
+    if (args.firstOrNull() == "raw") return@runBlocking raw(args.getOrNull(1).orEmpty(), args.drop(2).dropLast(1).joinToString(",") { pair -> "\"${pair.substringBefore('=')}\":\"${pair.substringAfter('=')}\"" }, args.last())
     if (args.firstOrNull() == "formats") return@runBlocking formats(args.getOrNull(1).orEmpty(), args.getOrNull(2).orEmpty())
     if (args.firstOrNull() == "cast") return@runBlocking cast(args.getOrNull(1).orEmpty(), args.getOrNull(2) ?: "aqz-KE-bpKQ")
     if (args.firstOrNull() == "search") return@runBlocking search(args.drop(1).filterNot { it.startsWith("--") }.joinToString(" "), args.toList())
@@ -529,4 +530,22 @@ private suspend fun tracking(id: String) {
         println("${door.key}: $status")
         urls.forEach { println("   $it") }
     }
+}
+
+/** Asks the web endpoint [endpoint] with the [fields] (given on the command line as name=value pairs, before the file), as the app does with a visitor id, and saves the answer to [file]. */
+private suspend fun raw(endpoint: String, fields: String, file: String) {
+    val visitor = Visitor(Http()).id()
+    val web = ClientProfiles.web
+    val body = """{"context":{"client":{"clientName":"${web.clientName}","clientVersion":"${web.clientVersion}","hl":"en","gl":"US"${visitor?.let { ",\"visitorData\":\"$it\"" } ?: ""}}},${fields.trim().removePrefix("{").removeSuffix("}")}}"""
+    val request = java.net.http.HttpRequest.newBuilder(java.net.URI("https://www.youtube.com/youtubei/v1/$endpoint?prettyPrint=false"))
+        .header("Content-Type", "application/json")
+        .header("User-Agent", web.userAgent)
+        .header("X-YouTube-Client-Name", web.clientNameId.toString())
+        .header("X-YouTube-Client-Version", web.clientVersion)
+        .apply { visitor?.let { header("X-Goog-Visitor-Id", it) } }
+        .POST(java.net.http.HttpRequest.BodyPublishers.ofString(body))
+        .build()
+    val answer = java.net.http.HttpClient.newHttpClient().send(request, java.net.http.HttpResponse.BodyHandlers.ofString()).body()
+    java.io.File(file).writeText(answer)
+    println("${answer.length} characters to $file")
 }
