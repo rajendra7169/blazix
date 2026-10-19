@@ -5,6 +5,9 @@ import com.blazify.video.core.account.AccountInfo
 import com.blazify.video.core.account.AccountStore
 import com.blazify.video.core.account.Accounts
 import com.blazify.video.core.browse.CaptionService
+import com.blazify.video.core.cast.CastAudio
+import com.blazify.video.core.cast.CastSockets
+import com.blazify.video.core.cast.Casting
 import com.blazify.video.core.browse.Channels
 import com.blazify.video.core.browse.Comments
 import com.blazify.video.core.browse.Community
@@ -34,7 +37,10 @@ import com.blazify.video.core.service.StreamCheck
 import com.blazify.video.core.service.StreamResolver
 import com.blazify.video.core.service.Visitor
 import com.blazify.video.core.service.WebApi
+import com.blazify.video.core.video.AudioCodec
+import com.blazify.video.core.video.FormatChoice
 import com.blazify.video.core.video.PlaybackWish
+import com.blazify.video.core.video.StreamLink
 import com.russhwolf.settings.Settings
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -145,6 +151,22 @@ class Engine internal constructor(private val http: Http, private val account: A
     /** What to play for a pasted [link] or id, or null when it isn't a video. */
     suspend fun resolve(link: String, wish: PlaybackWish, audioOnly: Boolean = false): Resolution? =
         VideoId.fromLink(link)?.let { resolver.resolve(it, wish, audioOnly) }
+
+    /**
+     * Playing to TVs and speakers. A TV shows this phone as [remoteName]; [sockets] reaches cast
+     * devices where the platform can, and without it only TVs with YouTube are played to.
+     */
+    fun casting(remoteName: String, sockets: CastSockets?): Casting =
+        Casting(http, Settings(), sockets, remoteName, findAudio = ::castAudio, now = ::nowMillis)
+
+    /** A link to [id]'s sound that a speaker can fetch by itself, in a format every speaker plays. */
+    private suspend fun castAudio(id: String): CastAudio? {
+        val video = VideoId.of(id) ?: return null
+        val found = resolver.resolve(video, PlaybackWish(audioCodecs = listOf(AudioCodec.AAC, AudioCodec.OPUS)), audioOnly = true)
+        val audio = ((found as? Resolution.Playable)?.choice as? FormatChoice.AudioOnly)?.audio ?: return null
+        val link = (audio.link as? StreamLink.Plain)?.url ?: return null
+        return CastAudio(link, audio.mimeType.substringBefore(';').trim())
+    }
 
     fun close() {
         runner.close()

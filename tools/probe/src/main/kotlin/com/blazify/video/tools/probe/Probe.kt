@@ -51,9 +51,12 @@ import kotlin.system.exitProcess
  * With `time <ids…>` it times finding each video the way the app does.
  * With `comments <id>` it shows the first comments, a reply page, the dislike
  * count and the marked sponsor parts. With `live` it takes a video that is live
- * now and shows which doors hand out its live stream.
+ * now and shows which doors hand out its live stream. With `cast <TV code> [id]` it links the TV
+ * showing the code, plays the video there and pauses, seeks and sets the loudness, printing what
+ * the TV says.
  */
 fun main(args: Array<String>) = runBlocking {
+    if (args.firstOrNull() == "cast") return@runBlocking cast(args.getOrNull(1).orEmpty(), args.getOrNull(2) ?: "aqz-KE-bpKQ")
     if (args.firstOrNull() == "search") return@runBlocking search(args.drop(1).filterNot { it.startsWith("--") }.joinToString(" "), args.toList())
     if (args.firstOrNull() == "page") return@runBlocking page(args.getOrNull(1).orEmpty())
     if (args.firstOrNull() == "challenge") return@runBlocking challenge()
@@ -464,4 +467,29 @@ private suspend fun storyboard(id: String) {
     val board = Engine().captions.storyboard(id)
     println("storyboard: $board")
     board?.let { println("at 1:00 -> ${it.frameAt(60_000, 600_000)}") }
+}
+
+
+private suspend fun cast(code: String, id: String) {
+    val casting = Engine().casting("Blazix probe", sockets = null)
+    val linked = casting.linkWithCode(code)
+    println("link: $linked")
+    if (linked !is com.blazify.video.core.cast.CodeAnswer.Linked) exitProcess(1)
+    casting.checkLinked()
+    println("targets: ${casting.targets.value}")
+    val target = "tv:${linked.tv.screenId}"
+    casting.connect(target)
+    val watch = casting.watch { _, now -> now?.let { println("  ${it.link} ${it.state.videoId} playing=${it.state.playing} loading=${it.state.loading} at=${it.state.positionMs} of ${it.state.durationMs} vol=${it.state.volume} queue=${it.state.queue} ${it.problem ?: ""}") } }
+    kotlinx.coroutines.delay(4_000)
+    casting.play(com.blazify.video.core.cast.CastVideo(id, "Test", null, null), 20, listOf("eRsGyueVLvQ"))
+    kotlinx.coroutines.delay(10_000)
+    println("pause"); casting.pause(); kotlinx.coroutines.delay(4_000)
+    println("seek 100s"); casting.seekTo(100_000); kotlinx.coroutines.delay(4_000)
+    println("resume"); casting.resume(); kotlinx.coroutines.delay(4_000)
+    println("volume 30"); casting.setVolume(30); kotlinx.coroutines.delay(4_000)
+    println("now at ${casting.connection.value?.state?.positionAt(System.currentTimeMillis())}")
+    watch.close()
+    casting.disconnect(stopPlaying = false)
+    kotlinx.coroutines.delay(1_000)
+    exitProcess(0)
 }
