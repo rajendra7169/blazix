@@ -148,6 +148,7 @@ fun BlazixApp(
         }
         menu?.let { video -> ItemMenu(video, navigator, onClose = { menu = null }) }
         com.blazify.video.ui.play.CastChooserHost()
+        com.blazify.video.ui.screens.ShortsAheadLoader(navigator)
         }
     }
 }

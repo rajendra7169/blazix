@@ -1,5 +1,10 @@
 package com.blazify.video.ui.screens
 
+import androidx.compose.material3.Icon
+import androidx.compose.ui.text.style.TextAlign
+import com.blazify.video.ui.frame.Tab
+import com.blazify.video.ui.frame.rememberDownloads
+import com.blazify.video.ui.frame.rememberConnected
 import kotlinx.coroutines.delay
 import com.blazify.video.ui.blocks.durationText
 import androidx.compose.foundation.layout.offset
@@ -86,6 +91,8 @@ class ShortsQueue internal constructor(
     private val startId: String?,
     private val interests: List<String>,
     private val library: LibraryState = LibraryState(),
+    /** A set list to swipe through and nothing more, such as the short videos downloaded, with no connection. */
+    private val fixed: List<String>? = null,
 ) {
     var ids: List<String> by mutableStateOf(emptyList())
         private set
@@ -96,6 +103,11 @@ class ShortsQueue internal constructor(
 
     internal suspend fun start() {
         if (ids.isNotEmpty() || busy) return
+        fixed?.let { list ->
+            ids = list
+            failed = list.isEmpty()
+            return
+        }
         busy = true
         failed = false
         try {
@@ -163,6 +175,39 @@ class ShortsQueue internal constructor(
     }
 }
 
+/** What to look for short videos about: what the person watches, likes and follows, then what anyone might like. */
+private fun interestsOf(library: LibraryState): List<String> =
+    (library.history.mapNotNull { it.channelName } + library.liked.mapNotNull { it.channelName } + library.subscriptions.map { it.name })
+        .distinct().shuffled().take(INTEREST_COUNT) + DEFAULT_INTERESTS
+
+/** The short videos got ready for the next visit to the Shorts tab, the first one's start already fetched. */
+private object ShortsAhead {
+    var queue: ShortsQueue? by mutableStateOf(null)
+}
+
+/**
+ * Gets the next visit to the Shorts tab ready while the person is elsewhere: a few seconds after the app
+ * opens, and again after each visit, the first short is picked and its start fetched, so the tab opens
+ * on a short that plays at once. On mobile data only its streams are found, not the video itself.
+ */
+@Composable
+fun ShortsAheadLoader(navigator: Navigator) {
+    val services = services
+    val online = rememberConnected()
+    val away = navigator.tab != Tab.Shorts
+    LaunchedEffect(ShortsAhead.queue, online, away) {
+        if (ShortsAhead.queue != null || !online || !away) return@LaunchedEffect
+        delay(AHEAD_DELAY_MS)
+        val queue = ShortsQueue(services.engine, null, interestsOf(services.library.current), services.library.current)
+        queue.start()
+        val first = queue.ids.firstOrNull() ?: return@LaunchedEffect
+        ShortsAhead.queue = queue
+        val playback = services.playback.onThisDevice
+        if (services.meteredNetwork()) playback.prefetch(first) else playback.preload(first)
+        queue.ids.getOrNull(1)?.let(playback::prefetch)
+    }
+}
+
 /**
  * Short videos, one screen each, swiped upwards. The one showing plays and
  * loops; the ones beside it wait as pictures. Shown on black in every theme.
@@ -171,15 +216,22 @@ class ShortsQueue internal constructor(
 fun ShortsScreen(startId: String?, navigator: Navigator) {
     val services = services
     val playback = services.playback.onThisDevice
-    // Start from what the person watches, likes and follows, else from short videos anyone might like.
-    val interests = remember {
-        val library = services.library.current
-        (library.history.mapNotNull { it.channelName } + library.liked.mapNotNull { it.channelName } + library.subscriptions.map { it.name })
-            .distinct().shuffled().take(INTEREST_COUNT) + DEFAULT_INTERESTS
-    }
-    // Opened from the tab, each visit starts somewhere new; opened from a short in a feed, that short.
+    // Opened from the tab, each visit starts somewhere new, on the shorts got ready ahead when there are some;
+    // opened from a short in a feed, that short. With no connection, the short videos downloaded.
     val visit = if (startId == null) navigator.shortsVisits else 0
-    val queue = rememberKept("queue", startId, visit) { ShortsQueue(services.engine, startId, interests, services.library.current) }
+    val online = rememberConnected()
+    val downloads = rememberDownloads()
+    val queue = rememberKept("queue", startId, visit) {
+        val library = services.library.current
+        when {
+            startId == null && !services.connected.value ->
+                ShortsQueue(services.engine, null, emptyList(), library, fixed = downloads.filter { it.isDone && it.isShort }.map { it.id }.shuffled())
+            startId == null -> ShortsAhead.queue?.takeIf { it.ids.isNotEmpty() }?.also { ShortsAhead.queue = null }
+                ?: ShortsQueue(services.engine, null, interestsOf(library), library)
+            else -> ShortsQueue(services.engine, startId, interestsOf(library), library)
+        }
+    }
+    val offline = remember(queue) { !online }
     LaunchedEffect(queue) { queue.start() }
     val pager = rememberPagerState { queue.ids.size }
     // The short video swiped to plays as the finger lifts, while it slides in, not once it has come to rest.
@@ -242,6 +294,11 @@ fun ShortsScreen(startId: String?, navigator: Navigator) {
                 userScrollEnabled = !inWindow,
             ) { index ->
                 ShortPage(queue.ids[index], index == showing, playback, navigator)
+            }
+            queue.failed && offline -> Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(BlazixIcons.Offline, null, tint = Blazix.colors.accent, modifier = Modifier.size(32.dp))
+                Text("You're offline", style = Blazix.type.title.copy(color = WHITE))
+                Text("Short videos you download show here, to watch with no connection.", style = Blazix.type.body.copy(color = WHITE.copy(alpha = 0.7f)), textAlign = TextAlign.Center)
             }
             queue.failed -> Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("Couldn't find short videos right now.", style = Blazix.type.body.copy(color = WHITE))
@@ -502,3 +559,6 @@ private fun LoadingSpinner(modifier: Modifier = Modifier) {
 
 /** How long a load takes before its spinner shows. */
 private const val SPINNER_DELAY_MS = 400L
+
+/** How long after the app opens, or a visit ends, the next visit's short videos are got ready. */
+private const val AHEAD_DELAY_MS = 3_000L
