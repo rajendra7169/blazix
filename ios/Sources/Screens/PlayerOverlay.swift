@@ -144,7 +144,10 @@ struct PlayerOverlay: View {
         let p = sheet.collapse
         let whole = sheet.fullscreen
         let floating = prefs.current.miniPlayer == MiniPlayer.floating
-        let top = geometry.safeAreaInsets.top
+        // The window's own insets as well, since the stage reaches under the status bar and the
+        // Dynamic Island, so nothing rests beneath them on any iPhone.
+        let insets = windowInsets()
+        let top = max(geometry.safeAreaInsets.top, insets.top)
         let width = geometry.size.width
         let height = geometry.size.height
         let open = CGRect(x: 0, y: top, width: width, height: width * 9 / 16)
@@ -204,22 +207,27 @@ struct PlayerOverlay: View {
         }
     }
 
-    /// Where the floating mini player rests: a corner, clear of the status bar and the tabs.
+    /// Where the floating mini player rests: a corner, clear of the status bar, the Dynamic Island,
+    /// the tabs and the home indicator.
     private func floatSpot(width: CGFloat, height: CGFloat, top: CGFloat) -> CGRect {
         let floatWidth = min(max(width * 0.46, 150), 280)
         let floatHeight = floatWidth * 9 / 16
         return CGRect(
             x: sheet.floatAtStart ? floatMargin : width - floatWidth - floatMargin,
-            y: sheet.floatAtTop ? top + floatMargin : height - bottomInset - floatHeight - floatMargin,
+            y: sheet.floatAtTop ? top + floatGap : height - floatBottom - floatHeight - floatGap,
             width: floatWidth,
             height: floatHeight
         )
     }
 
+    /// The room the tabs take at the foot, or the home indicator's when the tabs are shorter.
+    private var floatBottom: CGFloat { max(bottomInset, windowInsets().bottom) }
+
     /// Moves the floating window with the finger. Let go over the tabs or past an edge it
     /// goes away; anywhere else it glides to the nearest corner.
     private func floatDrag(_ rest: CGRect, width: CGFloat, height: CGFloat, top: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 6)
+        // Far enough before it counts as a drag that a tap stays a tap.
+        DragGesture(minimumDistance: 10)
             .onChanged { drag in nudge = drag.translation }
             .onEnded { drag in
                 let here = CGPoint(x: rest.minX + drag.translation.width, y: rest.minY + drag.translation.height)
@@ -234,7 +242,7 @@ struct PlayerOverlay: View {
                 let atTop = middle.y < height / 2
                 let target = CGPoint(
                     x: atStart ? floatMargin : width - rest.width - floatMargin,
-                    y: atTop ? top + floatMargin : height - bottomInset - rest.height - floatMargin
+                    y: atTop ? top + floatGap : height - floatBottom - rest.height - floatGap
                 )
                 var instant = Transaction()
                 instant.disablesAnimations = true
@@ -250,6 +258,14 @@ struct PlayerOverlay: View {
     /// Play and close on the floating window, and how far the video has got along its foot.
     private var floatControls: some View {
         ZStack {
+            // A tap anywhere on the window but its buttons opens the player, as on Android; a drag moves it.
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture { sheet.expand() }
+                .accessibilityElement()
+                .accessibilityLabel("Open the player")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { sheet.expand() }
             VStack {
                 HStack {
                     Spacer()
@@ -561,3 +577,11 @@ func lerp(_ from: CGRect, _ to: CGRect, _ fraction: CGFloat) -> CGRect {
 
 /// The gap between the floating mini player and the edges it rests against.
 let floatMargin: CGFloat = 12
+
+/// The gap between the floating mini player and the safe area above or below it.
+let floatGap: CGFloat = 8
+
+/// The key window's safe-area insets: the status bar or Dynamic Island, and the home indicator.
+@MainActor func windowInsets() -> UIEdgeInsets {
+    UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets ?? .zero
+}
