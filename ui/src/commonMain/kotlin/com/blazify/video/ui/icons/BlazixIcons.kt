@@ -106,6 +106,7 @@ object BlazixIcons {
     val Edit = line("M15.5 4.5l4 4L9 19l-5 1 1-5z")
     val Dots = line("M5 12h.01M12 12h.01M19 12h.01")
     val DotsUpright = line("M12 5h.01M12 12h.01M12 19h.01")
+    val Mix = line("M12 12h.01M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8")
 
     private fun line(path: String, filled: String? = null, strokeless: Boolean = false): ImageVector =
         ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)

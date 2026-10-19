@@ -27,6 +27,11 @@ internal val SAMPLE_CHANNEL = Item.Channel(
     description = null, thumbnails = emptyList(),
 )
 
+internal val SAMPLE_MIX = Item.Playlist(
+    id = "RDeRsGyueVLvQ", title = "Mix – Open films and more", channelName = "Open Film Studio, Free Cinema Club, and more", sizeText = null,
+    thumbnails = samplePicture("YE7VzlLtp-4"),
+)
+
 internal val SAMPLE_PLAYLIST = Item.Playlist(
     id = "PL_sample", title = "Open films, oldest first", channelName = "Open Film Studio", sizeText = "17 videos",
     thumbnails = samplePicture("eRsGyueVLvQ"),

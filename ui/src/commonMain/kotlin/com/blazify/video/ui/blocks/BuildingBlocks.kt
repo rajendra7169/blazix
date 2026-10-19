@@ -51,6 +51,8 @@ fun BuildingBlocks() {
         { VideoRow(SAMPLE_VIDEOS[2], onClick = {}) },
         { ChannelRow(SAMPLE_CHANNEL, onClick = {}) { PrimaryButton("Subscribe", onClick = {}) } },
         { PlaylistRow(SAMPLE_PLAYLIST, onClick = {}) },
+        { PlaylistCard(SAMPLE_PLAYLIST, onClick = {}) },
+        { PlaylistCard(SAMPLE_MIX, onClick = {}) },
         { SectionHeader("Continue") },
         { Thumbnail(SAMPLE_VIDEOS[1].picture, Modifier.fillMaxWidth().aspectRatio(16f / 9f), corner = "14 min left", progress = 0.62f) },
         {

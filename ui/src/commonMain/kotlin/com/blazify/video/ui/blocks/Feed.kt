@@ -112,7 +112,9 @@ fun FeedRowView(row: FeedRow, onOpen: (Item) -> Unit, modifier: Modifier = Modif
                     VideoRow(item, { onOpen(item) }, modifier)
                 }
             is Item.Channel -> ChannelRow(item, { onOpen(item) }, modifier)
-            is Item.Playlist -> PlaylistRow(item, { onOpen(item) }, modifier)
+            // A playlist or mix stands out as its own card in the large layout, as in the service's app.
+            is Item.Playlist ->
+                if (Blazix.appearance.cards == CardLayout.Large) PlaylistCard(item, { onOpen(item) }, modifier) else PlaylistRow(item, { onOpen(item) }, modifier)
         }
         is FeedRow.Two -> Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             row.videos.forEach { video -> VideoTile(video, { onOpen(video) }, Modifier.weight(1f)) }
