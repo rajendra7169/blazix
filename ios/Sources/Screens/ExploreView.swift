@@ -69,6 +69,8 @@ struct ExploreView: View {
         }
         .background(colors.ground)
         .task(id: text) {
+            // What was suggested for other words goes at once, as on Android.
+            suggestions = []
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled else { return }
             suggestions = (try? await Services.engine.suggestions.of(typed: text)) ?? []
@@ -133,6 +135,7 @@ private let filters: [(SearchFilter, String)] = [
 /// Search results, page after page, narrowed by the chips and the filters sheet.
 private struct ResultsView: View {
     @Environment(\.colors) private var colors
+    @EnvironmentObject private var prefs: PreferencesModel
     @Binding var options: SearchOptions
     @StateObject private var results: PagedModel
     @State private var narrowing = false
@@ -170,7 +173,8 @@ private struct ResultsView: View {
                         }
                     }
                 }
-                PagedFeed(model: results) {
+                // Shorts in the All results only when the settings mix them into feeds.
+                PagedFeed(model: results, withShorts: options.kind != SearchFilter.all || prefs.current.shortsInFeeds) {
                     EmptyStateView(glyph: .search, title: "Nothing found", help: "Try other words, fewer of them, or fewer filters.")
                 }
             }
@@ -231,9 +235,8 @@ private struct FiltersSheet: View {
 
     @ViewBuilder private func section<Content: View>(_ title: String, @ViewBuilder chips: () -> Content) -> some View {
         Text(title).font(TextStyle.title).foregroundStyle(colors.text)
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) { chips() }
-        }
+        // Every chip in sight at once, wrapping onto more lines, as on Android.
+        FlowRows(spacing: 8) { chips() }
     }
 }
 

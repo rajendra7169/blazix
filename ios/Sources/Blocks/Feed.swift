@@ -82,7 +82,12 @@ struct FeedView: View {
         let rows = feedRows(items.filter { !library.hides($0, rules: rules, hideWatched: prefs.current.hideWatched) }, layout: layout)
         LazyVStack(alignment: .leading, spacing: layout == CardLayout.large ? 22 : 14) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                FeedRowView(row: row).riseIn(min(startIndex + index, 6))
+                // Only the first rows rise in, so later ones and scrolling back don't replay it.
+                if startIndex + index < 6 {
+                    FeedRowView(row: row).riseIn(startIndex + index)
+                } else {
+                    FeedRowView(row: row)
+                }
             }
         }
     }

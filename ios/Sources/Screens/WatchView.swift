@@ -104,23 +104,7 @@ struct WatchPage: View {
                         .labelsHidden()
                         .tint(colors.accent)
                 }
-                // The chips show at once, while the page is still on its way, as on Android.
-                nextChips
-                if chip == .all {
-                    switch page {
-                    case .loading: FeedSkeleton(count: 2)
-                    case .failed: ProblemView { Task { await loadPage() } }
-                    case .ready: PagedFeed(model: related)
-                    }
-                } else if let shown = chosen {
-                        if shown.isEmpty {
-                            Text("Nothing here for this video.").font(TextStyle.caption).foregroundStyle(colors.muted)
-                        } else {
-                            FeedView(items: shown)
-                        }
-                } else {
-                    Text("Finding videos…").font(TextStyle.caption).foregroundStyle(colors.muted)
-                }
+                upNextList
             }
             .padding(EdgeInsets(top: 12, leading: 16, bottom: 32, trailing: 16))
         }
@@ -355,6 +339,27 @@ struct WatchPage: View {
     /// How many of the top comments are read for chapters written out by viewers.
     private static let writtenFromComments = 20
 
+    /// Up next: its chips, and the related videos or what the chip picked.
+    @ViewBuilder private var upNextList: some View {
+        // The chips show at once, while the page is still on its way, as on Android.
+        nextChips
+        if chip == .all {
+            switch page {
+            case .loading: FeedSkeleton(count: 2)
+            case .failed: ProblemView { Task { await loadPage() } }
+            case .ready: PagedFeed(model: related, withShorts: prefs.current.shortsInFeeds)
+            }
+        } else if let shown = chosen {
+            if shown.isEmpty {
+                Text("Nothing here for this video.").font(TextStyle.caption).foregroundStyle(colors.muted)
+            } else {
+                FeedView(items: withoutShortsIfAsked(shown))
+            }
+        } else {
+            Text("Finding videos…").font(TextStyle.caption).foregroundStyle(colors.muted)
+        }
+    }
+
     // MARK: Up next chips
 
     /// The related videos read so far, without this one.
@@ -382,6 +387,11 @@ struct WatchPage: View {
                 }
             }
         }
+    }
+
+    /// `items` without short videos when the settings keep them out of feeds.
+    private func withoutShortsIfAsked(_ items: [any Item]) -> [any Item] {
+        prefs.current.shortsInFeeds ? items : items.filter { !(($0 as? ItemVideo)?.isShort ?? false) }
     }
 
     /// The videos a chip shows; All shows the related list itself.
