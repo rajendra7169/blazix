@@ -48,6 +48,7 @@ import com.blazify.video.core.library.LibraryState
 import com.blazify.video.core.library.MyPlaylist
 import com.blazify.video.core.library.PlaylistOrder
 import com.blazify.video.ui.blocks.ActionPill
+import com.blazify.video.ui.blocks.Chip
 import com.blazify.video.ui.blocks.ConfirmDialog
 import com.blazify.video.ui.blocks.ContinueRail
 import com.blazify.video.ui.blocks.EmptyState
@@ -58,6 +59,7 @@ import com.blazify.video.ui.blocks.PlaceRow
 import com.blazify.video.ui.blocks.ScreenHeader
 import com.blazify.video.ui.blocks.SectionHeader
 import com.blazify.video.ui.blocks.ShelfHeader
+import com.blazify.video.ui.blocks.ShortTile
 import com.blazify.video.ui.blocks.Thumbnail
 import com.blazify.video.ui.blocks.VideoRow
 import com.blazify.video.ui.blocks.durationText
@@ -247,8 +249,21 @@ fun SavedScreen(list: SavedList, navigator: Navigator) {
         // A long list can be searched, by title or channel.
         var typed by rememberKept("typed") { mutableStateOf("") }
         val videos = list == SavedList.History || list == SavedList.Liked || list == SavedList.WatchLater
-        val shown = if (typed.isBlank()) items else items.filter { item -> words(item).any { it.contains(typed.trim(), ignoreCase = true) } }
+        // History keeps videos and short videos apart, with a switch between them at the top.
+        val split = list == SavedList.History && items.any { it is Item.Video && it.isShort }
+        var shortsShown by rememberKept("shorts") { mutableStateOf(false) }
+        val part = if (!split) items else items.filter { (it is Item.Video && it.isShort) == shortsShown }
+        val shown = if (typed.isBlank()) part else part.filter { item -> words(item).any { it.contains(typed.trim(), ignoreCase = true) } }
         LazyColumn(Modifier.weight(1f), state = state, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (split) {
+                item("switch") {
+                    val shortCount = items.count { it is Item.Video && it.isShort }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Chip("Videos · ${items.size - shortCount}", !shortsShown, { shortsShown = false })
+                        Chip("Shorts · $shortCount", shortsShown, { shortsShown = true })
+                    }
+                }
+            }
             if (items.size > SEARCHABLE) {
                 item("search") { ListSearch(typed, { typed = it }) }
             }
@@ -256,6 +271,15 @@ fun SavedScreen(list: SavedList, navigator: Navigator) {
                 item("empty") { EmptyState(icon(list), emptyTitle(list), emptyHelp(list)) }
             } else if (shown.isEmpty()) {
                 item("none") { EmptyState(BlazixIcons.Search, "Nothing here matches", "Try other words.") }
+            } else if (split && shortsShown) {
+                // Short videos stand upright, three to a row; each opens in the short-video player.
+                val shorts = shown.filterIsInstance<Item.Video>()
+                items(shorts.chunked(3), key = { row -> "shorts:" + row.first().id.value }) { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { short -> ShortTile(short, { navigator.open(short) }, Modifier.weight(1f), fill = true) }
+                        repeat(3 - row.size) { Box(Modifier.weight(1f)) }
+                    }
+                }
             } else if (videos) {
                 // Each video can be taken out of the list on its own.
                 items(shown.filterIsInstance<Item.Video>(), key = { it.id.value }) { video ->
