@@ -93,8 +93,27 @@ object Palettes {
         return Score.score(counts, 1, null, true).firstOrNull()
     }
 
+    /**
+     * The soft colours a playlist card takes from its picture's [seed], as the service's app tints
+     * them: the card behind its words, and the two layers of the stack above the picture, the back
+     * one lighter. With no colour worth using, the same tones in a quiet grey.
+     */
+    fun cardTints(seed: Int?, dark: Boolean): CardTints {
+        val source = seed?.let(Hct::fromInt)
+        val hue = source?.hue ?: 0.0
+        fun at(tone: Double, chroma: Double) = Hct.from(hue, if (source == null) 0.0 else minOf(source.chroma, chroma), tone).toInt()
+        return if (dark) {
+            CardTints(card = at(12.0, 36.0), back = at(36.0, 10.0), front = at(26.0, 10.0))
+        } else {
+            CardTints(card = at(92.0, 20.0), back = at(74.0, 10.0), front = at(82.0, 10.0))
+        }
+    }
+
     private const val BLACK = 0xFF000000.toInt()
     private const val SCRIM = 0xD90A0A0B.toInt()
     private const val GOOD_DARK = 0xFF4CC38A.toInt()
     private const val GOOD_LIGHT = 0xFF1E8A57.toInt()
 }
+
+/** A playlist card's colours, as ARGB: the card under its words and the back and front layers of its stack. */
+data class CardTints(val card: Int, val back: Int, val front: Int)
