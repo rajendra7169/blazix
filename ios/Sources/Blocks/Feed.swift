@@ -91,10 +91,12 @@ final class FeedRowsMemo {
         return rows
     }
 
-    /// What the rows are made from, cheaply: how many items, a few of them by key, and what else decides.
+    /// What the rows are made from, cheaply: every item by its key, so a list whose videos moved, as History
+    /// after a video is watched again, is made afresh, and what else decides.
     static func key(_ items: [any Item], layout: CardLayout, library: LibraryModel, prefs: Preferences, withShorts: Bool) -> String {
-        let marks = [items.first, items.isEmpty ? nil : items[items.count / 2], items.last].map { $0?.key ?? "" }.joined(separator: ",")
-        return "\(items.count)|\(marks)|\(ObjectIdentifier(layout))|\(ObjectIdentifier(prefs))|\(library.hiddenKey)|\(withShorts)"
+        var hasher = Hasher()
+        for item in items { hasher.combine(item.key) }
+        return "\(items.count)|\(hasher.finalize())|\(ObjectIdentifier(layout))|\(ObjectIdentifier(prefs))|\(library.hiddenKey)|\(withShorts)"
     }
 }
 
