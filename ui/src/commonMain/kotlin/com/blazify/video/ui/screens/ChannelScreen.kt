@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.play.PlayingList
 import com.blazify.video.ui.blocks.StackedThumbnail
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -287,12 +288,12 @@ private fun LazyListScope.channelHead(channel: ChannelPage, navigator: Navigator
         }
     }
     item("subscribe") { SubscribeButton(channel) }
-    item("play") { PlayUploads(channel.id, navigator) }
+    item("play") { PlayUploads(channel.id, channel.name, navigator) }
 }
 
 /** Play the channel's videos from the newest, or all of them in a mixed order. */
 @Composable
-private fun PlayUploads(id: String, navigator: Navigator) {
+private fun PlayUploads(id: String, name: String, navigator: Navigator) {
     val services = services
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -302,7 +303,7 @@ private fun PlayUploads(id: String, navigator: Navigator) {
         scope.launch {
             val videos = offScreen { services.engine.uploads(id) }
             busy = false
-            if (videos.isNotEmpty()) navigator.player.playAll(if (shuffle) videos.shuffled() else videos)
+            if (videos.isNotEmpty()) navigator.player.playList(PlayingList("Videos from $name", if (shuffle) videos.shuffled() else videos, owner = name))
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

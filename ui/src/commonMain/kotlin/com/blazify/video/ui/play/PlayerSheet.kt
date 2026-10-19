@@ -54,17 +54,84 @@ class PlayerSheet {
     var queue: List<Item.Video> by mutableStateOf(emptyList())
         private set
 
-    /** What plays when this one ends or Next is pressed. */
-    val next: Item.Video? get() = queue.firstOrNull() ?: upNext.firstOrNull()
+    /** What plays when this one ends or Next is pressed: the queue, the list again from the top when it loops, then up next. */
+    val next: Item.Video? get() = queue.firstOrNull() ?: list?.takeIf { loopList }?.videos?.firstOrNull() ?: upNext.firstOrNull()
 
-    /** Plays [video] after the one playing, or now when nothing is. */
-    fun playNext(video: Item.Video) {
-        if (this.video == null) open(video) else queue = listOf(video) + queue.filter { it.id != video.id }
+    /** The playlist or mix being played through, every video of it in order; null while single videos play. */
+    var list: PlayingList? by mutableStateOf(null)
+        private set
+
+    /** Starts the list again from the top after its last video. */
+    var loopList by mutableStateOf(false)
+
+    /** Plays [list] from its video at [from], the rest of it after, as a playlist's Play does. */
+    fun playList(list: PlayingList, from: Int = 0) {
+        val first = list.videos.getOrNull(from) ?: return
+        this.list = list
+        loopList = false
+        open(first)
+        queue = list.videos.drop(from + 1)
     }
 
-    /** Puts [video] at the end of the queue, or plays it now when nothing is playing. */
+    /** Plays the list's video [id] now, the list going on from there. */
+    fun playInList(id: String) {
+        val now = list ?: return playFromQueue(id)
+        val chosen = now.videos.firstOrNull { it.id.value == id } ?: return
+        open(chosen)
+        queueRestOfList()
+    }
+
+    /** Moves the list's video at [from] to [to], as dragged; what plays next follows the new order. */
+    fun moveInList(from: Int, to: Int) {
+        val now = list ?: return
+        if (from !in now.videos.indices || to !in now.videos.indices || from == to) return
+        list = now.copy(videos = now.videos.toMutableList().apply { add(to, removeAt(from)) })
+        queueRestOfList()
+    }
+
+    /** Takes [id] out of the list, unless it is the one playing. */
+    fun removeFromList(id: String) {
+        val now = list ?: return removeFromQueue(id)
+        if (id == video?.id?.value) return
+        list = now.copy(videos = now.videos.filter { it.id.value != id })
+        queueRestOfList()
+    }
+
+    /** Mixes the list's videos after the one playing into a random order. */
+    fun shuffleList() {
+        val now = list ?: return shuffleUpNext(!shuffled)
+        val at = now.videos.indexOfFirst { it.id == video?.id }
+        list = now.copy(videos = now.videos.take(at + 1) + now.videos.drop(at + 1).shuffled())
+        queueRestOfList()
+    }
+
+    /** With a list playing, what plays next is the rest of the list after the video playing. */
+    private fun queueRestOfList() {
+        val now = list ?: return
+        val at = now.videos.indexOfFirst { it.id == video?.id }
+        if (at >= 0) queue = now.videos.drop(at + 1)
+    }
+
+    /** Plays [video] after the one playing, or now when nothing is; with a list playing, it joins the list there. */
+    fun playNext(video: Item.Video) {
+        if (this.video == null) return open(video)
+        list?.let { now ->
+            val rest = now.videos.filter { it.id != video.id }
+            val at = rest.indexOfFirst { it.id == this.video?.id }
+            list = now.copy(videos = rest.take(at + 1) + video + rest.drop(at + 1))
+            return queueRestOfList()
+        }
+        queue = listOf(video) + queue.filter { it.id != video.id }
+    }
+
+    /** Puts [video] at the end of the queue, or plays it now when nothing is playing; with a list playing, at its end. */
     fun addToQueue(video: Item.Video) {
-        if (this.video == null) open(video) else queue = queue.filter { it.id != video.id } + video
+        if (this.video == null) return open(video)
+        list?.let { now ->
+            list = now.copy(videos = now.videos.filter { it.id != video.id } + video)
+            return queueRestOfList()
+        }
+        queue = queue.filter { it.id != video.id } + video
     }
 
     /** Takes [id] out of the queue. */
@@ -72,10 +139,9 @@ class PlayerSheet {
         queue = queue.filter { it.id.value != id }
     }
 
-    /** Moves the queued video at [from] one place up, or down when [up] is false. */
-    fun moveInQueue(from: Int, up: Boolean) {
-        val to = if (up) from - 1 else from + 1
-        if (from !in queue.indices || to !in queue.indices) return
+    /** Moves the queued video at [from] to [to], as dragged. */
+    fun moveInQueue(from: Int, to: Int) {
+        if (from !in queue.indices || to !in queue.indices || from == to) return
         queue = queue.toMutableList().apply { add(to, removeAt(from)) }
     }
 
@@ -84,13 +150,6 @@ class PlayerSheet {
         val chosen = queue.firstOrNull { it.id.value == id } ?: return
         queue = queue.filter { it.id.value != id }
         open(chosen)
-    }
-
-    /** Plays [videos] in order from the first, as a playlist's Play does. */
-    fun playAll(videos: List<Item.Video>) {
-        val first = videos.firstOrNull() ?: return
-        open(first)
-        queue = videos.drop(1)
     }
 
     /**
@@ -133,6 +192,8 @@ class PlayerSheet {
         queue = queue.filter { it.id != coming.id }
         val wasOpen = expanded
         open(coming)
+        // In a list, what comes after is the list from there, which also starts it again when it loops.
+        if (list?.videos?.any { it.id == coming.id } == true) queueRestOfList()
         if (!wasOpen) expanded = false
     }
 
@@ -223,6 +284,7 @@ class PlayerSheet {
         show(back)
         expanded = expanded || current == null
         current?.let { queue = listOf(it) + queue.filter { queued -> queued.id != it.id } }
+        if (list?.videos?.any { it.id == back.id } == true) queueRestOfList()
     }
 
     fun open(video: Item.Video) {
@@ -232,6 +294,8 @@ class PlayerSheet {
             // Videos and songs never share a queue, as in the service's own apps: a video starts with the
             // songs left from an album taken out, so a video is followed by videos, and a song by songs.
             queue = queue.filter { it.isSong == video.isSong }
+            // A video from outside the list playing ends the list, as in the service's app.
+            if (list?.videos?.none { it.id == video.id } == true) list = null
             show(video)
         }
         expanded = true
@@ -273,12 +337,18 @@ class PlayerSheet {
         entry = null
         upNext = emptyList()
         before = emptyList()
+        list = null
+        queueOpen = false
     }
 
     /** One step back: out of full screen, then down to the mini player. False when there was nothing to do. */
     fun back(): Boolean = when {
         commentsOpen && expanded -> {
             commentsOpen = false
+            true
+        }
+        queueOpen && expanded -> {
+            queueOpen = false
             true
         }
         fullscreen -> {
@@ -292,6 +362,18 @@ class PlayerSheet {
         else -> false
     }
 }
+
+/**
+ * A playlist or mix played through, as its panel shows it: its name, its id when it is the service's,
+ * who made it, whether it is one of the service's mixes, and its videos in the order they play.
+ */
+data class PlayingList(
+    val title: String,
+    val videos: List<Item.Video>,
+    val id: String? = null,
+    val owner: String? = null,
+    val isMix: Boolean = id?.startsWith("RD") == true,
+)
 
 /** How many earlier videos Previous can go back through. */
 private const val HISTORY_KEPT = 50

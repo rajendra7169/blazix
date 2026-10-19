@@ -1,5 +1,7 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.play.PlaylistPanel
+import com.blazify.video.ui.play.PlaylistBar
 import androidx.compose.animation.AnimatedVisibility
 import com.blazify.video.ui.blocks.ChaptersClose
 import com.blazify.video.ui.blocks.ChaptersOpen
@@ -320,39 +322,9 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
                 CommentsTeaser(comments) { sheet.commentsOpen = true }
             }
         }
-        if (sheet.queue.isNotEmpty()) {
-            // The queue folds away, saying what plays next, and opens with a tap to rearrange it.
-            item("queue-title") {
-                Row(
-                    Modifier.fillMaxWidth().clip(BlazixShapes.small).clickable { sheet.queueOpen = !sheet.queueOpen }.padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Your queue", style = Blazix.type.heading)
-                        if (!sheet.queueOpen) Text("Next: ${sheet.queue.first().title}", style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Text("${sheet.queue.size}", style = Blazix.type.label.copy(color = Blazix.colors.muted))
-                    Icon(
-                        BlazixIcons.Down,
-                        if (sheet.queueOpen) "Fold the queue" else "Open the queue",
-                        tint = Blazix.colors.muted,
-                        modifier = Modifier.size(22.dp).rotate(if (sheet.queueOpen) 180f else 0f),
-                    )
-                }
-            }
-            if (sheet.queueOpen) sheet.queue.forEachIndexed { index, queued ->
-                item("queue:" + queued.id.value) {
-                    Row(Modifier.animateItem(), verticalAlignment = Alignment.CenterVertically) {
-                        VideoRow(queued, { sheet.playFromQueue(queued.id.value) }, Modifier.weight(1f))
-                        Column {
-                            if (index > 0) IconButton(BlazixIcons.Down, "Earlier", { sheet.moveInQueue(index, up = true) }, Modifier.rotate(180f), tint = Blazix.colors.muted)
-                            if (index < sheet.queue.lastIndex) IconButton(BlazixIcons.Down, "Later", { sheet.moveInQueue(index, up = false) }, tint = Blazix.colors.muted)
-                        }
-                        IconButton(BlazixIcons.Close, "Take out of the queue", { sheet.removeFromQueue(queued.id.value) }, tint = Blazix.colors.muted)
-                    }
-                }
-            }
+        // The playlist or queue playing, folded to its name and what plays next; it opens over the page.
+        if (sheet.list != null || sheet.queue.isNotEmpty()) {
+            item("playlist") { PlaylistBar(sheet) }
         }
         item("next") {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -393,6 +365,7 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
             }
         }
     }
+    if (sheet.queueOpen && !commentsShown) PlaylistPanel(sheet, onClose = { sheet.queueOpen = false })
     if (commentsShown) {
         CommentsPanel(comments!!, onClose = { sheet.commentsOpen = false }, onTime = { ms -> services.playback.seekTo(ms) }, onLink = { link ->
             if (!navigator.openLink(link)) runCatching { uriHandler.openUri(link) }

@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.play.PlayingList
 import com.blazify.video.core.look.CardLayout
 import com.blazify.video.ui.blocks.StackedThumbnail
 import com.blazify.video.ui.blocks.ShortsGrid
@@ -113,7 +114,7 @@ fun LibraryScreen(navigator: Navigator, devTools: (@Composable () -> Unit)?) {
         }, onDismiss = { naming = false })
     }
     var filling by remember { mutableStateOf(false) }
-    if (filling) FillTimeSheet(onPlay = { videos -> navigator.player.playAll(videos) }, onClose = { filling = false })
+    if (filling) FillTimeSheet(onPlay = { videos -> navigator.player.playList(PlayingList("Fill my time", videos)) }, onClose = { filling = false })
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item("title") { Text("Library", style = Blazix.type.display, modifier = Modifier.padding(top = 12.dp).riseIn(0)) }
         if (library.unfinished.isNotEmpty()) {
@@ -623,8 +624,8 @@ fun MyPlaylistScreen(id: String, navigator: Navigator) {
             item("actions") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (playlist.videos.isNotEmpty()) {
-                        item { ActionPill(BlazixIcons.Play, "Play all", { navigator.player.playAll(playlist.videos.mapNotNull { it.toItem() }) }) }
-                        item { ActionPill(BlazixIcons.Shuffle, "Shuffle", { navigator.player.playAll(playlist.videos.shuffled().mapNotNull { it.toItem() }) }) }
+                        item { ActionPill(BlazixIcons.Play, "Play all", { navigator.player.playList(PlayingList(playlist.name, playlist.videos.mapNotNull { it.toItem() })) }) }
+                        item { ActionPill(BlazixIcons.Shuffle, "Shuffle", { navigator.player.playList(PlayingList(playlist.name, playlist.videos.shuffled().mapNotNull { it.toItem() })) }) }
                         item { ActionPill(BlazixIcons.Tune, "Sort", { sorting = true }) }
                     }
                     if (editing && finished.isNotEmpty()) {

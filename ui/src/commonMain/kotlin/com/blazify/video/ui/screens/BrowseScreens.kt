@@ -1,5 +1,7 @@
 package com.blazify.video.ui.screens
 
+import androidx.compose.runtime.LaunchedEffect
+import com.blazify.video.ui.play.PlayingList
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,6 +68,19 @@ fun PlaylistScreen(id: String, title: String?, navigator: Navigator) {
     val loaded = (page.state as? Load.Ready)?.value
     val videos = rememberPaged("videos", loaded?.id, first = { loaded?.items }, more = { services.engine.playlists.more(it) })
     val list = rememberKept("list") { LazyListState() }
+    fun playing(from: Item.Video? = null, shuffle: Boolean = false) {
+        val playlist = loaded ?: return
+        val all = videos.items.filterIsInstance<Item.Video>()
+        val order = if (shuffle) all.shuffled() else all
+        navigator.player.playList(PlayingList(playlist.title, order, id = playlist.id, owner = playlist.ownerName), from = from?.let { order.indexOf(it) }?.coerceAtLeast(0) ?: 0)
+    }
+    // A mix plays as soon as it opens, as in the service's app, its page staying under the player.
+    var started by rememberKept("started") { mutableStateOf(false) }
+    LaunchedEffect(loaded, videos.items.size) {
+        if (started || loaded == null || !id.startsWith("RD") || videos.items.none { it is Item.Video }) return@LaunchedEffect
+        started = true
+        playing()
+    }
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(loaded?.title ?: title.orEmpty(), { navigator.back() })
@@ -90,7 +105,8 @@ fun PlaylistScreen(id: String, title: String?, navigator: Navigator) {
                     item("actions") {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (videos.items.any { it is Item.Video }) {
-                                ActionPill(BlazixIcons.Play, "Play all", { navigator.player.playAll(videos.items.filterIsInstance<Item.Video>()) })
+                                ActionPill(BlazixIcons.Play, "Play all", { playing() })
+                                ActionPill(BlazixIcons.Shuffle, "Shuffle", { playing(shuffle = true) })
                             }
                             val saved = library.isSaved(playlist.id)
                             ActionPill(
@@ -101,7 +117,8 @@ fun PlaylistScreen(id: String, title: String?, navigator: Navigator) {
                             )
                         }
                     }
-                    pagedFeed(videos, layout, navigator::open, keyPrefix = "videos:")
+                    // A video tapped plays from there in the list, with the list after it.
+                    pagedFeed(videos, layout, { item -> if (item is Item.Video && !item.isShort) playing(from = item) else navigator.open(item) }, keyPrefix = "videos:")
                 }
             }
         }
