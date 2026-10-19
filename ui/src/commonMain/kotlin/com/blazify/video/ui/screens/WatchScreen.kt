@@ -1,5 +1,7 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.feed
+import com.blazify.video.ui.blocks.Chip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -130,6 +132,33 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
         sheet.chapters = loaded?.chapters.orEmpty()
         sheet.replays = loaded?.replays.orEmpty()
         sheet.mostReplayedMs = loaded?.mostReplayedMs.orEmpty()
+    }
+    // Chips over Up next, as in the service's app: everything, the channel's own videos, related ones
+    // from others, picks for the person, recent uploads, and the related ones already watched.
+    var chip by remember(id) { mutableStateOf(NextChip.All) }
+    val relatedVideos = related.items.filterIsInstance<Item.Video>().filter { it.id != video.id }
+    val seenIds = library.history.mapTo(HashSet()) { it.id }
+    val channelId = loaded?.channel?.id ?: video.channelId
+    val chips = NextChip.entries.filter { each ->
+        when (each) {
+            NextChip.FromChannel -> channelId != null
+            NextChip.Watched -> relatedVideos.any { it.id.value in seenIds }
+            else -> true
+        }
+    }
+    val chosen by produceState<List<Item>?>(null, chip, relatedVideos.size, channelId) {
+        value = when (chip) {
+            NextChip.All -> emptyList()
+            NextChip.FromChannel -> channelId?.let { channel -> offScreen { services.engine.uploads(channel) }.filter { it.id != video.id } }.orEmpty()
+            NextChip.Related -> relatedVideos.filter { it.channelId == null || it.channelId != channelId }
+            NextChip.ForYou -> {
+                val own = offScreen { runCatching { services.engine.home.recommended()?.items }.getOrNull() }.orEmpty()
+                val picks = own.ifEmpty { offScreen { runCatching { services.engine.home.build(services.library.current).flatMap { it.items } }.getOrDefault(emptyList()) } }
+                picks.filterIsInstance<Item.Video>().filter { it.id != video.id && it.id.value !in seenIds }.distinctBy { it.id }
+            }
+            NextChip.Recent -> relatedVideos.filter { it.publishedText?.let(::isRecent) == true }
+            NextChip.Watched -> relatedVideos.filter { it.id.value in seenIds }
+        }
     }
     LaunchedEffect(related.items) {
         // Videos not watched yet come first, so autoplay doesn't go round in circles.
@@ -328,7 +357,23 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
                 }
             }
         }
-        pagedFeed(related, layout, navigator::open, keyPrefix = "related:", withShorts = prefs.shortsInFeeds)
+        item("next-chips") {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(chips, key = { it.name }) { each ->
+                    Chip(each.label(loaded?.channel?.name), each == chip, { chip = each })
+                }
+            }
+        }
+        if (chip == NextChip.All) {
+            pagedFeed(related, layout, navigator::open, keyPrefix = "related:", withShorts = prefs.shortsInFeeds)
+        } else {
+            val shown = chosen
+            when {
+                shown == null -> item("chip-loading") { Text("Finding videos…", style = Blazix.type.caption) }
+                shown.isEmpty() -> item("chip-empty") { Text("Nothing here for this video.", style = Blazix.type.caption) }
+                else -> feed(shown, layout, navigator::open, keyPrefix = "chip-${chip.name}:", withShorts = prefs.shortsInFeeds)
+            }
+        }
     }
     if (commentsShown) {
         CommentsPanel(comments!!, onClose = { sheet.commentsOpen = false }, onTime = { ms -> services.playback.seekTo(ms) }, onLink = { link ->
@@ -499,4 +544,24 @@ private fun ShareSheet(seconds: Long, onShare: (fromNow: Boolean) -> Unit, onClo
             ChoiceCard("From the start", "The video's own link", selected = false, onClick = { onShare(false) }, modifier = Modifier.fillMaxWidth())
         }
     }
+}
+
+/** The chips over Up next. */
+private enum class NextChip {
+    All, FromChannel, Related, ForYou, Recent, Watched;
+
+    fun label(channel: String?): String = when (this) {
+        All -> "All"
+        FromChannel -> "From ${channel ?: "the channel"}"
+        Related -> "Related"
+        ForYou -> "For you"
+        Recent -> "Recently uploaded"
+        Watched -> "Watched"
+    }
+}
+
+/** Whether a published line such as "3 days ago" or "2 weeks ago" is within about a month. */
+private fun isRecent(published: String): Boolean {
+    val text = published.lowercase()
+    return listOf("second", "minute", "hour", "day", "week").any { it in text } && "month" !in text && "year" !in text
 }
