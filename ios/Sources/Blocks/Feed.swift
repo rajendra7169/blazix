@@ -117,6 +117,7 @@ struct DeviceFeed: View {
 struct FeedRowView: View {
     @Environment(\.appearance) private var appearance
     @Environment(\.open) private var open
+    @Environment(\.videoTap) private var videoTap
     let row: FeedRow
     /// The layout to draw it in, when not the one the look and feel chose.
     var layout: CardLayout? = nil
@@ -127,9 +128,9 @@ struct FeedRowView: View {
         case .video(let video):
             Group {
                 if cards == CardLayout.large {
-                    VideoCard(video: video, edgeToEdge: true) { open(.watch(video)) }
+                    VideoCard(video: video, edgeToEdge: true) { play(video) }
                 } else {
-                    VideoRow(video: video) { open(.watch(video)) }
+                    VideoRow(video: video) { play(video) }
                 }
             }
         case .channel(let channel):
@@ -160,13 +161,18 @@ struct FeedRowView: View {
         case .two(let videos):
             HStack(alignment: .top, spacing: 12) {
                 ForEach(videos) { video in
-                    VideoTile(video: video) { open(.watch(video)) }
+                    VideoTile(video: video) { play(video) }
                 }
                 if videos.count == 1 { Color.clear.frame(maxWidth: .infinity) }
             }
         case .shorts(let videos, let grid):
             if grid { FeedShortsGrid(videos: videos) } else { ShortsStrip(videos: videos) }
         }
+    }
+
+    /// A video tapped: what the screen around it asks, such as playing on in a playlist, or else its page.
+    private func play(_ video: VideoData) {
+        if let videoTap { videoTap(video) } else { open(.watch(video)) }
     }
 }
 
@@ -611,5 +617,17 @@ private struct HoldsMenu: ViewModifier {
                     open = false
                 }
             }
+    }
+}
+
+private struct VideoTapKey: EnvironmentKey {
+    static let defaultValue: ((VideoData) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    /// What a tap on a video in a feed does, when the screen wants other than opening its page.
+    var videoTap: ((VideoData) -> Void)? {
+        get { self[VideoTapKey.self] }
+        set { self[VideoTapKey.self] = newValue }
     }
 }

@@ -15,6 +15,26 @@ struct SleepTimer: Equatable {
     }
 }
 
+/// A playlist or mix played through, as its panel shows it: its name, its id when it is the service's,
+/// who made it, whether it is one of the service's mixes, and its videos in the order they play.
+struct PlayingList: Equatable {
+    let title: String
+    var videos: [VideoData]
+    var id: String? = nil
+    var owner: String? = nil
+    var isMix: Bool
+
+    init(title: String, videos: [VideoData], id: String? = nil, owner: String? = nil) {
+        self.title = title
+        // A video in a playlist twice is kept once, where it first comes, as every place in the list is found by its video.
+        var seen = Set<String>()
+        self.videos = videos.filter { seen.insert($0.id).inserted }
+        self.id = id
+        self.owner = owner
+        isMix = id?.hasPrefix("RD") == true
+    }
+}
+
 /// The player that sits over the whole app: open, it fills the screen with the
 /// video and its page; pulled down, it shrinks into the mini player over the
 /// tabs; swiped up, it goes full screen. One video at a time.
@@ -79,6 +99,8 @@ final class PlayerSheetModel: ObservableObject {
             // Videos and songs never share a queue, as in the service's own apps: a video starts with the
             // songs left from an album taken out, so a video is followed by videos, and a song by songs.
             queue = queue.filter { $0.isSong == video.isSong }
+            // A video from outside the list playing ends the list, as in the service's app.
+            if let list, !list.videos.contains(where: { $0.id == video.id }) { self.list = nil }
             show(video)
         }
         expanded = true
@@ -91,6 +113,7 @@ final class PlayerSheetModel: ObservableObject {
         before.removeLast()
         show(back)
         if let current { queue = [current] + queue.filter { $0.id != current.id } }
+        if list?.videos.contains(where: { $0.id == back.id }) == true { queueRestOfList() }
     }
 
     /// Fills in what a video opened from a link didn't say, once its page has been read.
@@ -121,17 +144,86 @@ final class PlayerSheetModel: ObservableObject {
     /// Videos the person asked to play next, before anything from up next.
     @Published private(set) var queue: [VideoData] = []
 
-    /// What plays when this one ends or Next is pressed.
-    var next: VideoData? { queue.first ?? upNext.first }
+    /// What plays when this one ends or Next is pressed: the queue, the list again from the top when it loops, then up next.
+    var next: VideoData? { queue.first ?? (loopList ? list?.videos.first : nil) ?? upNext.first }
 
-    /// Plays `video` after the one playing, or now when nothing is.
-    func playNext(_ video: VideoData) {
-        if self.video == nil { open(video) } else { queue = [video] + queue.filter { $0.id != video.id } }
+    /// The playlist or mix being played through, every video of it in order; nil while single videos play.
+    @Published private(set) var list: PlayingList?
+
+    /// Starts the list again from the top after its last video.
+    @Published var loopList = false
+
+    /// Plays `list` from its video at `from`, the rest of it after, as a playlist's Play does.
+    func playList(_ list: PlayingList, from: Int = 0) {
+        guard list.videos.indices.contains(from) else { return }
+        self.list = list
+        loopList = false
+        open(list.videos[from])
+        queue = Array(list.videos.dropFirst(from + 1))
     }
 
-    /// Puts `video` at the end of the queue, or plays it now when nothing is playing.
+    /// Plays the list's video `id` now, the list going on from there.
+    func playInList(_ id: String) {
+        guard let now = list else { return playFromQueue(id) }
+        guard let chosen = now.videos.first(where: { $0.id == id }) else { return }
+        open(chosen)
+        queueRestOfList()
+    }
+
+    /// Moves the list's video at `from` to `to`, as dragged; what plays next follows the new order.
+    func moveInList(from: Int, to: Int) {
+        guard var now = list, now.videos.indices.contains(from), now.videos.indices.contains(to), from != to else { return }
+        now.videos.insert(now.videos.remove(at: from), at: to)
+        list = now
+        queueRestOfList()
+    }
+
+    /// Takes `id` out of the list, unless it is the one playing.
+    func removeFromList(_ id: String) {
+        guard var now = list else { return removeFromQueue(id) }
+        guard id != video?.id else { return }
+        now.videos.removeAll { $0.id == id }
+        list = now
+        queueRestOfList()
+    }
+
+    /// Mixes the list's videos after the one playing into a random order.
+    func shuffleList() {
+        guard var now = list else { return shuffleUpNext(!shuffled) }
+        let at = now.videos.firstIndex { $0.id == video?.id } ?? -1
+        now.videos = Array(now.videos.prefix(at + 1)) + now.videos.dropFirst(at + 1).shuffled()
+        list = now
+        queueRestOfList()
+    }
+
+    /// With a list playing, what plays next is the rest of the list after the video playing.
+    private func queueRestOfList() {
+        guard let now = list, let at = now.videos.firstIndex(where: { $0.id == video?.id }) else { return }
+        queue = Array(now.videos.dropFirst(at + 1))
+    }
+
+    /// Plays `video` after the one playing, or now when nothing is; with a list playing, it joins the list there.
+    func playNext(_ video: VideoData) {
+        guard self.video != nil else { return open(video) }
+        if var now = list {
+            let rest = now.videos.filter { $0.id != video.id }
+            let at = rest.firstIndex { $0.id == self.video?.id } ?? -1
+            now.videos = Array(rest.prefix(at + 1)) + [video] + rest.dropFirst(at + 1)
+            list = now
+            return queueRestOfList()
+        }
+        queue = [video] + queue.filter { $0.id != video.id }
+    }
+
+    /// Puts `video` at the end of the queue, or plays it now when nothing is playing; with a list playing, at its end.
     func addToQueue(_ video: VideoData) {
-        if self.video == nil { open(video) } else { queue = queue.filter { $0.id != video.id } + [video] }
+        guard self.video != nil else { return open(video) }
+        if var now = list {
+            now.videos = now.videos.filter { $0.id != video.id } + [video]
+            list = now
+            return queueRestOfList()
+        }
+        queue = queue.filter { $0.id != video.id } + [video]
     }
 
     /// Takes `id` out of the queue.
@@ -139,10 +231,9 @@ final class PlayerSheetModel: ObservableObject {
         queue = queue.filter { $0.id != id }
     }
 
-    /// Moves the queued video at `from` one place up, or down when `up` is false.
-    func moveInQueue(from: Int, up: Bool) {
-        let to = up ? from - 1 : from + 1
-        guard queue.indices.contains(from), queue.indices.contains(to) else { return }
+    /// Moves the queued video at `from` to `to`, as dragged.
+    func moveInQueue(from: Int, to: Int) {
+        guard queue.indices.contains(from), queue.indices.contains(to), from != to else { return }
         var moved = queue
         moved.insert(moved.remove(at: from), at: to)
         queue = moved
@@ -153,13 +244,6 @@ final class PlayerSheetModel: ObservableObject {
         guard let chosen = queue.first(where: { $0.id == id }) else { return }
         queue = queue.filter { $0.id != id }
         open(chosen)
-    }
-
-    /// Plays `videos` in order from the first, as a playlist's Play does.
-    func playAll(_ videos: [VideoData]) {
-        guard let first = videos.first else { return }
-        open(first)
-        queue = Array(videos.dropFirst())
     }
 
     /// Plays `songs` from the one at `from`, the rest after it, as an album or a list of
@@ -200,6 +284,8 @@ final class PlayerSheetModel: ObservableObject {
         queue.removeAll { $0.id == coming.id }
         let wasOpen = expanded
         open(coming)
+        // In a list, what comes after is the list from there, which also starts it again when it loops.
+        if list?.videos.contains(where: { $0.id == coming.id }) == true { queueRestOfList() }
         if !wasOpen { expanded = false }
     }
 
@@ -218,6 +304,8 @@ final class PlayerSheetModel: ObservableObject {
         video = nil
         upNext = []
         before = []
+        list = nil
+        queueOpen = false
     }
 
     func startSleep(_ timer: SleepTimer) {

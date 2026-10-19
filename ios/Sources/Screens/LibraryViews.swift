@@ -530,8 +530,8 @@ struct MyPlaylistView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             if !playlist.videos.isEmpty {
-                                ActionPill(glyph: .play, label: "Play all") { sheet.playAll(playlist.videos.compactMap { $0.toItem() }.map(VideoData.init)) }
-                                ActionPill(glyph: .shuffle, label: "Shuffle") { sheet.playAll(playlist.videos.shuffled().compactMap { $0.toItem() }.map(VideoData.init)) }
+                                ActionPill(glyph: .play, label: "Play all") { sheet.playList(PlayingList(title: playlist.name, videos: playlist.videos.compactMap { $0.toItem() }.map(VideoData.init))) }
+                                ActionPill(glyph: .shuffle, label: "Shuffle") { sheet.playList(PlayingList(title: playlist.name, videos: playlist.videos.shuffled().compactMap { $0.toItem() }.map(VideoData.init))) }
                                 ActionPill(glyph: .tune, label: "Sort") { sorting = true }
                             }
                             if editing && !finished.isEmpty {
@@ -758,12 +758,12 @@ struct FillTimeSheet: View {
                         .foregroundStyle(colors.text)
                     ForEach(Array(videos.enumerated()), id: \.element.id) { index, video in
                         VideoRow(video: video) {
-                            sheet.playAll(Array(videos.dropFirst(index)))
+                            sheet.playList(PlayingList(title: "Fill my time", videos: videos), from: index)
                             dismiss()
                         }
                     }
                     Button {
-                        sheet.playAll(videos)
+                        sheet.playList(PlayingList(title: "Fill my time", videos: videos))
                         dismiss()
                     } label: {
                         Text("Play them")

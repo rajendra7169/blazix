@@ -11,6 +11,8 @@ struct PlaylistView: View {
     let id: String
     let title: String?
     @State private var page: Loadable<PlaylistPage> = .loading
+    /// A mix started playing as it opened.
+    @State private var started = false
     @StateObject private var videos = PagedModel(
         name: "videos",
         first: { nil },
@@ -48,14 +50,31 @@ struct PlaylistView: View {
         }
         HStack(spacing: 8) {
             if videos.items.contains(where: { $0 is ItemVideo }) {
-                ActionPill(glyph: .play, label: "Play all") { sheet.playAll(videos.items.compactMap { $0 as? ItemVideo }.map(VideoData.init)) }
+                ActionPill(glyph: .play, label: "Play all") { playing(playlist) }
+                ActionPill(glyph: .shuffle, label: "Shuffle") { playing(playlist, shuffle: true) }
             }
             let saved = library.state.isSaved(playlistId: playlist.id)
             ActionPill(glyph: saved ? .saveFilled : .save, label: saved ? "Saved" : "Save", on: saved) {
                 library.store.togglePlaylist(playlist: SavedPlaylist.Companion.shared.from(page: playlist))
             }
         }
+        // A video tapped plays from there in the list, with the list after it.
         PagedFeed(model: videos)
+            .environment(\.videoTap, { video in playing(playlist, from: video) })
+            // A mix plays as soon as it opens, as in the service's app, its page staying under the player.
+            .task(id: videos.items.count) {
+                guard !started, id.hasPrefix("RD"), videos.items.contains(where: { $0 is ItemVideo }) else { return }
+                started = true
+                playing(playlist)
+            }
+    }
+
+    /// Plays the list from `from`, or from its first video; with `shuffle`, in a mixed order.
+    private func playing(_ playlist: PlaylistPage, from: VideoData? = nil, shuffle: Bool = false) {
+        let all = videos.items.compactMap { $0 as? ItemVideo }.map(VideoData.init)
+        let list = PlayingList(title: playlist.title, videos: shuffle ? all.shuffled() : all, id: playlist.id, owner: playlist.ownerName)
+        let at = from.flatMap { chosen in list.videos.firstIndex { $0.id == chosen.id } } ?? 0
+        sheet.playList(list, from: at)
     }
 
     private func load() async {

@@ -54,48 +54,9 @@ struct WatchPage: View {
                 if let comments {
                     CommentsTeaser(list: comments) { withAnimation(appearance.moving(Motion.change)) { sheet.commentsOpen = true } }
                 }
-                if !sheet.queue.isEmpty {
-                    // The queue folds away, saying what plays next, and opens with a tap to rearrange it.
-                    Button { withAnimation(appearance.moving(Motion.change)) { sheet.queueOpen.toggle() } } label: {
-                        HStack(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Your queue").font(TextStyle.heading).foregroundStyle(colors.text)
-                                if !sheet.queueOpen, let first = sheet.queue.first {
-                                    Text("Next: \(first.title)").font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            Text("\(sheet.queue.count)").font(TextStyle.label).foregroundStyle(colors.muted)
-                            LineIcon(.down, size: 22)
-                                .foregroundStyle(colors.muted)
-                                .rotationEffect(.degrees(sheet.queueOpen ? 180 : 0))
-                        }
-                        .padding(.vertical, 4)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(sheet.queueOpen ? "Fold the queue" : "Open the queue")
-                    // Each one plays now on a tap, moves earlier or later, or is taken out.
-                    if sheet.queueOpen {
-                    ForEach(Array(sheet.queue.enumerated()), id: \.element.id) { index, queued in
-                        HStack(spacing: 0) {
-                            VideoRow(video: queued) { sheet.playFromQueue(queued.id) }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            VStack(spacing: 0) {
-                                if index > 0 {
-                                    IconButton(.down, label: "Earlier", tint: colors.muted) { moveInQueue(index, up: true) }
-                                        .rotationEffect(.degrees(180))
-                                }
-                                if index < sheet.queue.count - 1 {
-                                    IconButton(.down, label: "Later", tint: colors.muted) { moveInQueue(index, up: false) }
-                                }
-                            }
-                            IconButton(.close, label: "Take out of the queue", tint: colors.muted) {
-                                withAnimation(appearance.moving(Motion.change)) { sheet.removeFromQueue(queued.id) }
-                            }
-                        }
-                    }
-                    }
+                // The playlist or queue playing, folded to its name and what plays next; it opens over the page.
+                if sheet.list != nil || !sheet.queue.isEmpty {
+                    PlaylistBar()
                 }
                 HStack {
                     Text("Up next").font(TextStyle.heading).foregroundStyle(colors.text)
@@ -113,6 +74,17 @@ struct WatchPage: View {
             }
             .padding(EdgeInsets(top: 12, leading: Self.pageMargin, bottom: 32, trailing: Self.pageMargin))
         }
+            // The whole list opens over the page the same way, unless the comments are showing.
+            if sheet.queueOpen && !(sheet.commentsOpen && comments != nil) {
+                PlaylistPanel(
+                    liked: library.state.isLiked(id: video.id),
+                    onLike: like,
+                    onDislike: dislike
+                ) { withAnimation(appearance.moving(Motion.change)) { sheet.queueOpen = false } }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .background(colors.ground)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             // The comments open over the page, under the video, which goes on playing above them.
             if sheet.commentsOpen, let comments {
                 CommentsBody(list: comments) { withAnimation(appearance.moving(Motion.change)) { sheet.commentsOpen = false } }
@@ -267,10 +239,6 @@ struct WatchPage: View {
                 }
             }
         }
-    }
-
-    private func moveInQueue(_ index: Int, up: Bool) {
-        withAnimation(appearance.moving(Motion.change)) { sheet.moveInQueue(from: index, up: up) }
     }
 
     /// Partway in, the person can share the moment they are at, as the link's start.

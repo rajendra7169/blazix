@@ -174,7 +174,7 @@ private struct ChannelHead: View {
             .background(following ? colors.surface : colors.text, in: Capsule())
         }
         .buttonStyle(PressStyle(pressed: 0.98))
-        PlayUploads(id: channel.id)
+        PlayUploads(id: channel.id, name: channel.name)
     }
 }
 
@@ -182,6 +182,7 @@ private struct ChannelHead: View {
 private struct PlayUploads: View {
     @EnvironmentObject private var sheet: PlayerSheetModel
     let id: String
+    let name: String
     @State private var busy = false
 
     var body: some View {
@@ -197,7 +198,7 @@ private struct PlayUploads: View {
         Task {
             let videos = ((try? await Services.engine.uploads(channelId: id)) ?? []).map(VideoData.init)
             busy = false
-            if !videos.isEmpty { sheet.playAll(shuffle ? videos.shuffled() : videos) }
+            if !videos.isEmpty { sheet.playList(PlayingList(title: "Videos from \(name)", videos: shuffle ? videos.shuffled() : videos, owner: name)) }
         }
     }
 }
