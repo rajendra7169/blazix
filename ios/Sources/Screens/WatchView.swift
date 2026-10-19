@@ -29,6 +29,8 @@ struct WatchPage: View {
     @State private var showComments = false
     @State private var reading = false
     @State private var comments: CommentListModel?
+    /// Chapters people wrote out for a video with none of its own, the video they are for, and where they came from.
+    @State private var written: (id: String, chapters: [Chapter], from: String)?
     @StateObject private var related = PagedModel(
         first: { nil },
         more: { next in (try? await Services.engine.videos.moreRelated(next: next)) ?? nil }
@@ -42,6 +44,8 @@ struct WatchPage: View {
                 actions
                 if let chapters = page.value?.chapters, !chapters.isEmpty {
                     ChaptersRow(chapters: chapters)
+                } else if let written, written.id == video.id {
+                    ChaptersRow(chapters: written.chapters, from: written.from)
                 }
                 if let comments { CommentsTeaser(list: comments) { showComments = true } }
                 if !sheet.queue.isEmpty {
@@ -272,6 +276,32 @@ struct WatchPage: View {
         }
     }
 
+    /// A video with no chapters of its own gets the ones people wrote out: in its description, else in
+    /// one of the top comments, as viewers often list the moments of long videos. They are kept for the
+    /// video, and the seek bar shows them too.
+    private func findWrittenChapters(_ found: VideoPage, comments: [Comment]) {
+        guard found.chapters.isEmpty, written?.id != video.id else { return }
+        let seconds = video.item?.lengthSeconds?.int64Value ?? (playback.id == video.id ? Int64(playback.duration) : 0)
+        let lengthMs = seconds * 1000
+        var result: (chapters: [Chapter], from: String)?
+        if let chapters = WrittenChaptersKt.chaptersIn(text: found.description_, lengthMs: lengthMs) {
+            result = (chapters, "From the description")
+        } else {
+            for comment in comments.prefix(Self.writtenFromComments) {
+                if let chapters = WrittenChaptersKt.chaptersIn(text: comment.text, lengthMs: lengthMs) {
+                    result = (chapters, "From a viewer's comment")
+                    break
+                }
+            }
+        }
+        guard let result else { return }
+        written = (video.id, result.chapters, result.from)
+        if sheet.video?.id == video.id { sheet.chapters = result.chapters }
+    }
+
+    /// How many of the top comments are read for chapters written out by viewers.
+    private static let writtenFromComments = 20
+
     private func loadPage() async {
         if let loaded = page.value, "\(loaded.id)" == video.id { return }
         page = .loading
@@ -290,10 +320,12 @@ struct WatchPage: View {
         sheet.replays = found.replays.map { $0.floatValue }
         sheet.mostReplayed = found.mostReplayedMs.map { Double($0.int64Value) / 1000 }
         disliked = found.likeStatus == "DISLIKE"
+        findWrittenChapters(found, comments: [])
         if let key = found.commentsKey {
             let list = CommentListModel(first: key)
             comments = list
             await list.start()
+            findWrittenChapters(found, comments: list.items)
         }
         if prefs.current.dislikes {
             votes = (try? await Services.engine.community.votes(videoId: video.id)) ?? nil
@@ -963,19 +995,33 @@ struct ChaptersRow: View {
     @EnvironmentObject private var playback: PlaybackModel
     @Environment(\.colors) private var colors
     let chapters: [Chapter]
+    /// Where chapters people wrote out came from, said beside the heading; nil for the video's own.
+    var from: String? = nil
 
     var body: some View {
         let current = chapters.last { Double($0.startMs) / 1000 <= playback.position }
         VStack(alignment: .leading, spacing: 8) {
-            Text("Chapters").font(TextStyle.title).foregroundStyle(colors.text)
+            HStack(alignment: .lastTextBaseline, spacing: 8) {
+                Text("Chapters").font(TextStyle.title).foregroundStyle(colors.text)
+                if let from { Text(from).font(TextStyle.caption).foregroundStyle(colors.muted) }
+            }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     ForEach(Array(chapters.enumerated()), id: \.offset) { _, chapter in
                         let now = chapter == current
                         Button { playback.seek(to: Double(chapter.startMs) / 1000) } label: {
                             VStack(alignment: .leading, spacing: 6) {
-                                Thumbnail(url: chapter.picture.flatMap { URL(string: $0) }, corner: durationText(chapter.startMs / 1000), radius: Corners.small)
-                                    .frame(width: 150, height: 150 * 9 / 16)
+                                if let picture = chapter.picture {
+                                    Thumbnail(url: URL(string: picture), corner: durationText(chapter.startMs / 1000), radius: Corners.small)
+                                        .frame(width: 150, height: 150 * 9 / 16)
+                                } else {
+                                    // A chapter written out by hand has no picture: its time stands in its place.
+                                    Text(durationText(chapter.startMs / 1000))
+                                        .font(TextStyle.label)
+                                        .foregroundStyle(colors.accent)
+                                        .padding(.leading, 8)
+                                        .padding(.top, 10)
+                                }
                                 Text(chapter.title).font(TextStyle.label).foregroundStyle(now ? colors.accent : colors.text).lineLimit(2)
                                     .multilineTextAlignment(.leading)
                                     .padding(.horizontal, 8)
