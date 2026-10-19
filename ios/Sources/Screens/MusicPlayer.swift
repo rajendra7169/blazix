@@ -1,3 +1,4 @@
+import AVKit
 import BlazixCore
 import SwiftUI
 
@@ -24,7 +25,9 @@ struct MusicPlayerPage<Pull: Gesture>: View {
     @State private var lyrics: Lyrics?
     @State private var queueOpen = false
     @State private var menuOpen = false
-    @State private var sharing = false
+    @State private var sleeping = false
+    /// What to do once the song's menu has gone: share it, open the artist, or the player's settings.
+    @State private var afterMenu: (() -> Void)?
 
     var body: some View {
         let showWords = words && lyrics != nil
@@ -86,14 +89,15 @@ struct MusicPlayerPage<Pull: Gesture>: View {
             if !Task.isCancelled { lyrics = found }
         }
         .sheet(isPresented: $queueOpen) { UpNextSheet() }
-        // The share sheet opens once the menu has gone, so it isn't put away with it.
+        .sheet(isPresented: $sleeping) { SleepTimerSheet() }
+        // What the menu asks for happens once it has gone, so a share sheet or another screen isn't put away with it.
         .sheet(isPresented: $menuOpen, onDismiss: {
-            guard sharing else { return }
-            sharing = false
-            openShareSheet(for: "https://youtu.be/\(video.id)")
+            let next = afterMenu
+            afterMenu = nil
+            next?()
         }) {
-            ItemMenuSheet(video: video) {
-                sharing = true
+            MusicMenuSheet(video: video, onSettings: onSettings) { action in
+                afterMenu = action
                 menuOpen = false
             }
         }
@@ -185,13 +189,17 @@ struct MusicPlayerPage<Pull: Gesture>: View {
                 }
             }
             Spacer().frame(height: 18)
+            // The same four keys as Blazify's player: what plays next, sending the sound elsewhere,
+            // the sleep timer, and the words.
             HStack(spacing: 0) {
                 Spacer(minLength: 0)
                 LabelButton(glyph: .queue, label: "Up next") { queueOpen = true }
                 Spacer(minLength: 0)
-                LabelButton(glyph: .lyrics, label: lyrics == nil ? "No words" : (words ? "Picture" : "Words"), enabled: lyrics != nil) { words.toggle() }
+                CastLabelButton()
                 Spacer(minLength: 0)
-                LabelButton(glyph: .moon, label: sheet.sleep.label == "Off" ? "Sleep" : sheet.sleep.label, action: onSettings)
+                LabelButton(glyph: .moon, label: sheet.sleep.atEnd ? "End of song" : sheet.sleep.minutes.map { "\($0) min" } ?? "Sleep") { sleeping = true }
+                Spacer(minLength: 0)
+                LabelButton(glyph: .lyrics, label: lyrics == nil ? "No lyrics" : (words ? "Picture" : "Lyrics"), enabled: lyrics != nil) { words.toggle() }
                 Spacer(minLength: 0)
             }
             .padding(.bottom, 12)
@@ -251,6 +259,38 @@ private struct LabelButton: View {
         .buttonStyle(PressStyle())
         .disabled(!enabled)
     }
+}
+
+/// Cast, with its word under it: the system's own choice of where the sound plays, such as AirPlay
+/// speakers and TVs. The system's picker lies over the label, unseen, and takes the tap.
+private struct CastLabelButton: View {
+    @Environment(\.colors) private var colors
+
+    var body: some View {
+        VStack(spacing: 4) {
+            LineIcon(.cast, size: 22)
+            Text("Cast").font(TextStyle.caption)
+        }
+        .foregroundStyle(colors.text)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .overlay { RoutePicker() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Cast")
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// The system's AirPlay picker with its own icon hidden, to lie over a label of the app's.
+private struct RoutePicker: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let picker = AVRoutePickerView()
+        picker.tintColor = .clear
+        picker.activeTintColor = .clear
+        return picker
+    }
+
+    func updateUIView(_ view: AVRoutePickerView, context: Context) {}
 }
 
 /// Lines light up a moment early, so the eye is there as the word is sung.
