@@ -26,6 +26,7 @@ struct LookAndFeelView: View {
                         switch part {
                         case .player, .seekBar: PlayerPreview(style: appearance.player, seek: appearance.seekBar)
                         case .miniPlayer: PhonePreview(mini: prefs.current.miniPlayer)
+                        case .captions: CaptionPreview()
                         default: PhonePreview(mini: nil)
                         }
                     }
@@ -45,6 +46,7 @@ struct LookAndFeelView: View {
                         case .miniPlayer: MiniPlayerChoices()
                         case .layout: LayoutChoices()
                         case .text: TextChoices()
+                        case .captions: CaptionChoices()
                         case .motion: MotionChoices()
                         }
                     }
@@ -59,7 +61,7 @@ struct LookAndFeelView: View {
 }
 
 private enum HubPart: String, CaseIterable {
-    case theme, player, seekBar, miniPlayer, layout, text, motion
+    case theme, player, seekBar, miniPlayer, layout, text, captions, motion
 
     var title: String {
         switch self {
@@ -69,6 +71,7 @@ private enum HubPart: String, CaseIterable {
         case .miniPlayer: "Mini player"
         case .layout: "Layout"
         case .text: "Text"
+        case .captions: "Captions"
         case .motion: "Motion"
         }
     }
@@ -277,6 +280,36 @@ private struct TextChoices: View {
     }
 }
 
+/// How big captions are, and how they stand out from the picture.
+private struct CaptionChoices: View {
+    @EnvironmentObject private var theme: ThemeModel
+
+    private let sizes = [
+        Choice(value: CaptionSize.small, title: "Small", help: "Covers less of the picture"),
+        Choice(value: CaptionSize.standard, title: "Standard", help: "The usual size"),
+        Choice(value: CaptionSize.large, title: "Large", help: "Easier to read from the sofa"),
+        Choice(value: CaptionSize.largest, title: "Largest", help: "The biggest captions"),
+    ]
+    private let looks = [
+        Choice(value: CaptionLook.box, title: "Dark box", help: "White words on a soft dark box"),
+        Choice(value: CaptionLook.shadow, title: "Shadow", help: "White words with a shadow, no box"),
+        Choice(value: CaptionLook.yellow, title: "Yellow", help: "Yellow words on a dark box, the easiest to read"),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "Size of captions")
+            ChoiceCards(options: sizes, selected: theme.appearance.captionSize) { size in
+                theme.update { $0.with(captionSize: size) }
+            }
+            SectionHeader(title: "How captions look")
+            ChoiceCards(options: looks, selected: theme.appearance.captionLook) { look in
+                theme.update { $0.with(captionLook: look) }
+            }
+        }
+    }
+}
+
 /// How much things move.
 private struct MotionChoices: View {
     @EnvironmentObject private var theme: ThemeModel
@@ -400,6 +433,22 @@ private struct PlayerPreview: View {
         .clipShape(RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture { controls.toggle() }
+    }
+}
+
+/// A video with a caption on it, drawn in the chosen size and look.
+private struct CaptionPreview: View {
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Color.black
+            Thumbnail(url: Samples.videos[0].picture, radius: 0)
+            CaptionText(text: "This is how captions will look on your videos.", fullscreen: false)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 16)
+        }
+        .aspectRatio(16 / 9, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
 
