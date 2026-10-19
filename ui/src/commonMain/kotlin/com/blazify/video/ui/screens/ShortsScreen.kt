@@ -1,94 +1,102 @@
 package com.blazify.video.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
-import com.blazify.video.core.browse.ChannelTabKind
-import com.blazify.video.core.browse.ShortDetails
-import com.blazify.video.core.library.SavedChannel
-import com.blazify.video.ui.blocks.DownloadSheet
-import com.blazify.video.ui.blocks.MenuRow
-import com.blazify.video.ui.blocks.SaveSheet
-import com.blazify.video.ui.frame.Screen
-import androidx.compose.material3.Icon
-import androidx.compose.ui.text.style.TextAlign
-import com.blazify.video.ui.frame.Tab
-import com.blazify.video.ui.frame.rememberDownloads
-import com.blazify.video.ui.frame.rememberConnected
-import kotlinx.coroutines.delay
-import com.blazify.video.ui.blocks.durationText
-import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import com.blazify.video.ui.play.onThisDevice
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.blazify.video.core.Engine
 import com.blazify.video.core.VideoId
+import com.blazify.video.core.browse.ChannelTabKind
 import com.blazify.video.core.browse.Item
+import com.blazify.video.core.browse.ShortDetails
 import com.blazify.video.core.browse.ShortsPage
 import com.blazify.video.core.browse.VideoPage
 import com.blazify.video.core.library.LibraryState
+import com.blazify.video.core.library.SavedChannel
 import com.blazify.video.core.library.SavedVideo
 import com.blazify.video.core.video.Image
+import com.blazify.video.ui.blocks.DownloadSheet
+import com.blazify.video.ui.blocks.MenuRow
 import com.blazify.video.ui.blocks.PrimaryButton
+import com.blazify.video.ui.blocks.SaveSheet
 import com.blazify.video.ui.blocks.Thumbnail
 import com.blazify.video.ui.blocks.downloadLabel
+import com.blazify.video.ui.blocks.durationText
 import com.blazify.video.ui.blocks.offScreen
 import com.blazify.video.ui.frame.LocalPictureInPicture
 import com.blazify.video.ui.frame.Navigator
+import com.blazify.video.ui.frame.Screen
+import com.blazify.video.ui.frame.Tab
 import com.blazify.video.ui.frame.note
+import com.blazify.video.ui.frame.rememberConnected
+import com.blazify.video.ui.frame.rememberDownloads
 import com.blazify.video.ui.frame.rememberKept
 import com.blazify.video.ui.frame.rememberLibrary
 import com.blazify.video.ui.frame.services
@@ -98,8 +106,11 @@ import com.blazify.video.ui.play.CommentsSheet
 import com.blazify.video.ui.play.Playback
 import com.blazify.video.ui.play.PlayerState
 import com.blazify.video.ui.play.RoundButton
+import com.blazify.video.ui.play.onThisDevice
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
+import kotlin.random.Random
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -402,8 +413,22 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
         sound?.let { navigator.open(Screen.Sound(it.pageKey, it.title, it.picture, id)) }
     }
 
+    val saved = SavedVideo(id, title.orEmpty(), channelName, isShort = true, picture = picture(id))
+    val liked = library.isLiked(id)
+    var disliked by remember(id) { mutableStateOf(false) }
+    fun setLiked(now: Boolean) {
+        if (now == liked) return
+        services.library.toggleLike(saved)
+        if (now) disliked = false
+        if (services.engine.signedIn) scope.launch { if (now) services.engine.actions.like(id) else services.engine.actions.unrate(id) }
+    }
+
     // Held down, the short plays faster until let go, as in the service's app.
     var hurried by remember(id) { mutableStateOf(false) }
+    // Tapped twice, the short is liked, never unliked, with a heart rising where the finger was.
+    val hearts = remember(id) { mutableStateListOf<HeartTap>() }
+    // The tap watcher outlives this drawing, so it likes through the latest state, not the one it started with.
+    val likeIt by rememberUpdatedState { setLiked(true) }
     Box(
         Modifier
             .fillMaxSize()
@@ -422,6 +447,12 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
                             hurried = true
                         }
                     },
+                    onDoubleTap = { at ->
+                        if (active && !open) {
+                            likeIt()
+                            hearts += HeartTap(at, Random.nextInt(-HEART_TILT, HEART_TILT + 1).toFloat())
+                        }
+                    },
                     onTap = { if (open) open = false else if (active) playback.toggle() },
                 )
             },
@@ -438,6 +469,7 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
         } else if (active && !mine.loading && !mine.playing && !open) {
             RoundButton(BlazixIcons.Play, "Play", Modifier.align(Alignment.Center), 64) { playback.toggle() }
         }
+        hearts.forEach { heart -> key(heart) { HeartBurst(heart) { hearts.remove(heart) } } }
         if (hurried) {
             Text(
                 "${speedText(services.preferences.current.holdSpeed)}  ▸▸",
@@ -510,15 +542,7 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
             verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val saved = SavedVideo(id, title.orEmpty(), channelName, isShort = true, picture = picture(id))
-            val liked = library.isLiked(id)
-            var disliked by remember(id) { mutableStateOf(false) }
-            ShortAction(if (liked) BlazixIcons.HeartFilled else BlazixIcons.Heart, if (liked) "Liked" else "Like", page?.likesText ?: "Like", lit = liked) {
-                val now = !liked
-                services.library.toggleLike(saved)
-                if (now) disliked = false
-                if (services.engine.signedIn) scope.launch { if (now) services.engine.actions.like(id) else services.engine.actions.unrate(id) }
-            }
+            ShortAction(if (liked) BlazixIcons.HeartFilled else BlazixIcons.Heart, if (liked) "Liked" else "Like", page?.likesText ?: "Like", lit = liked) { setLiked(!liked) }
             ShortAction(if (disliked) BlazixIcons.ThumbDownFilled else BlazixIcons.ThumbDown, if (disliked) "Disliked" else "Dislike", "Dislike") {
                 disliked = !disliked
                 if (disliked && liked) services.library.toggleLike(saved)
@@ -692,6 +716,44 @@ private val SHADE = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 6f)
 
 /** The room kept down the right for the column of buttons. */
 private val SIDE_ROOM = 72.dp
+
+/** A double tap on a short: where on it, and how far its heart leans. */
+private class HeartTap(val where: Offset, val tilt: Float)
+
+/** The heart a double tap leaves: it pops up where the finger was, rises a little and fades. */
+@Composable
+private fun HeartBurst(heart: HeartTap, onDone: () -> Unit) {
+    val time = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        time.animateTo(1f, tween(HEART_MS, easing = LinearEasing))
+        onDone()
+    }
+    val half = with(LocalDensity.current) { (HEART_SIZE / 2).roundToPx() }
+    val rise = with(LocalDensity.current) { HEART_RISE.toPx() }
+    Icon(
+        BlazixIcons.HeartFilled,
+        null,
+        tint = LOVED,
+        modifier = Modifier
+            .offset { IntOffset(heart.where.x.toInt() - half, heart.where.y.toInt() - half) }
+            .size(HEART_SIZE)
+            .graphicsLayer {
+                val t = time.value
+                // Pops past its size and settles in the first fifth, then floats up and fades in the last half.
+                val pop = if (t < 0.2f) 0.5f + 0.7f * (t / 0.2f) else maxOf(1f, 1.2f - (t - 0.2f))
+                scaleX = pop
+                scaleY = pop
+                rotationZ = heart.tilt
+                alpha = if (t < 0.5f) 1f else 1f - (t - 0.5f) / 0.5f
+                translationY = -rise * maxOf(0f, (t - 0.3f) / 0.7f)
+            },
+    )
+}
+
+private const val HEART_MS = 800
+private const val HEART_TILT = 15
+private val HEART_SIZE = 96.dp
+private val HEART_RISE = 40.dp
 
 private val SOUND_SHAPE = RoundedCornerShape(8.dp)
 
