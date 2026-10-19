@@ -1,5 +1,8 @@
 package com.blazify.video.ui.play
 
+import com.blazify.video.ui.blocks.LocalItemMenu
+import com.blazify.video.core.browse.VideoPage
+import com.blazify.video.ui.blocks.SaveSheet
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
@@ -286,13 +289,53 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         onDispose { playback.setSkips(null, null) }
     }
 
+    // Full screen has the video's own buttons too, as in the service's app: like, dislike, comments,
+    // save, share and more, with autoplay along the top and more videos to go on to.
+    val library = rememberLibrary()
+    val itemMenu = LocalItemMenu.current
+    var fullComments by remember { mutableStateOf(false) }
+    var fullSaving by remember { mutableStateOf(false) }
+    val page by produceState<VideoPage?>(null, id, sheet.fullscreen) { if (sheet.fullscreen) value = offScreen { services.engine.videoPage(id) } }
+    val liked = library.isLiked(id)
+    val extras = if (!sheet.fullscreen) null else FullscreenExtras(
+        title = video.title,
+        channel = video.channelName ?: page?.channel?.name,
+        liked = liked,
+        disliked = sheet.disliked,
+        saved = library.isInWatchLater(id) || library.myPlaylists.any { list -> list.videos.any { it.id == id } },
+        autoplay = prefs.autoplay,
+        onLike = {
+            val now = !liked
+            services.library.toggleLike(SavedVideo.from(video))
+            if (now) sheet.disliked = false
+            if (services.engine.signedIn) scope.launch { if (now) services.engine.actions.like(id) else services.engine.actions.unrate(id) }
+        },
+        onDislike = {
+            sheet.disliked = !sheet.disliked
+            if (sheet.disliked && liked) services.library.toggleLike(SavedVideo.from(video))
+            if (services.engine.signedIn) scope.launch { if (sheet.disliked) services.engine.actions.dislike(id) else services.engine.actions.unrate(id) }
+        },
+        onComments = { fullComments = true },
+        onSave = { fullSaving = true },
+        onShare = { services.share("https://youtu.be/$id") },
+        onMenu = { itemMenu?.invoke(video) },
+        onAutoplay = { services.preferences.update { it.copy(autoplay = !it.autoplay) } },
+        more = (sheet.queue + sheet.upNext).filter { it.id != video.id }.distinctBy { it.id }.take(MORE_VIDEOS),
+        onOpen = { next -> sheet.open(next) },
+    )
+    if (sheet.fullscreen && fullComments) {
+        val list = remember(page?.commentsKey) { page?.commentsKey?.let { CommentList(services.engine.comments, it) } }
+        if (list != null) CommentsSheet(list, onClose = { fullComments = false }) else fullComments = false
+    }
+    if (sheet.fullscreen && fullSaving) SaveSheet(SavedVideo.from(video), onDismiss = { fullSaving = false })
+
     CompositionLocalProvider(LocalEntry provides entry) {
         Stage(navigator, bottomInset, mine, prefs.miniPlayer == MiniPlayer.Floating, pictureInPicture, modifier, onMore = { settings = true }) { videoModifier, bare, fill ->
             PlayerBox(
                 mine, playback, videoModifier, actions,
                 fullscreen = sheet.fullscreen, segments = segments + listOfNotNull(loopPart) + moments, seekSeconds = prefs.seekSeconds, caption = caption,
                 chapters = sheet.chapters, upNext = upNext, replays = sheet.replays, mostReplayedMs = sheet.mostReplayedMs,
-                bare = bare, fill = fill, holdSpeed = prefs.holdSpeed, storyboard = storyboard,
+                bare = bare, fill = fill, holdSpeed = prefs.holdSpeed, storyboard = storyboard, extras = extras,
             )
         }
         if (!pictureInPicture) {
@@ -318,6 +361,9 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
 
 /** Past this far into a video, Previous starts it again rather than going back. */
 private const val RESTART_MS = 3_000L
+
+/** How many videos full screen offers to go on to. */
+private const val MORE_VIDEOS = 20
 
 /** Where something sits on the stage, and how big it is. */
 private data class Spot(val x: Dp, val y: Dp, val width: Dp, val height: Dp) {

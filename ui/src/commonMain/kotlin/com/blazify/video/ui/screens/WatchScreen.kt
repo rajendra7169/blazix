@@ -195,7 +195,7 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
             services.library.toggleLike(SavedVideo.from(video))
         }
     }
-    var disliked by rememberKept("disliked") { mutableStateOf(false) }
+    var disliked by sheet::disliked
     LaunchedEffect(loaded?.likeStatus) { if (loaded?.likeStatus == "DISLIKE") disliked = true }
     var describing by remember { mutableStateOf(false) }
     var reading by remember { mutableStateOf(false) }

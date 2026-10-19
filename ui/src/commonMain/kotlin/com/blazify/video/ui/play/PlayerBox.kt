@@ -9,6 +9,10 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -133,8 +137,19 @@ fun PlayerBox(
     fill: Boolean = false,
     holdSpeed: Float = 2f,
     storyboard: Storyboard? = null,
+    extras: FullscreenExtras? = null,
 ) {
     var controls by remember { mutableStateOf(true) }
+    // In full screen, more videos risen from the foot on a swipe up, and the chapters down the right.
+    var showMore by remember { mutableStateOf(false) }
+    var showChapters by remember { mutableStateOf(false) }
+    LaunchedEffect(fullscreen) {
+        if (!fullscreen) {
+            showMore = false
+            showChapters = false
+        }
+    }
+    val canShowMore = fullscreen && !extras?.more.isNullOrEmpty()
     // In full screen, two fingers spread fill the screen with the picture, cropping its edges; pinched, it fits again.
     var zoomed by remember { mutableStateOf(false) }
     // In full screen, what a vertical swipe is changing and its level now, for the marker.
@@ -175,7 +190,13 @@ fun PlayerBox(
                             controls = false
                         }
                     },
-                    onTap = { controls = !controls },
+                    onTap = {
+                        when {
+                            showMore -> showMore = false
+                            showChapters -> showChapters = false
+                            else -> controls = !controls
+                        }
+                    },
                     onDoubleTap = { at ->
                         if (state.durationMs > 0) {
                             val seconds = if (at.x < size.width / 2) -seekSeconds.toLong() else seekSeconds.toLong()
@@ -202,8 +223,8 @@ fun PlayerBox(
                             } while (event.changes.any { it.pressed })
                         }
                     }.pointerInput(Unit) {
-                        // As in the service's app, a swipe down leaves full screen, from anywhere but the outer
-                        // edges: the left quarter sets the brightness and the right quarter the volume.
+                        // As in the service's app, a swipe down leaves full screen and a swipe up shows more videos,
+                        // from anywhere but the outer edges: the left fifth sets the brightness and the right fifth the volume.
                         var kind: String? = null
                         var pulled = 0f
                         detectVerticalDragGestures(
@@ -212,7 +233,7 @@ fun PlayerBox(
                                 kind = when {
                                     at.x < size.width * EDGE && services.brightness != null -> "Brightness"
                                     at.x > size.width * (1 - EDGE) && services.volume != null -> "Volume"
-                                    else -> "leave"
+                                    else -> "middle"
                                 }
                             },
                             onVerticalDrag = { change, amount ->
@@ -225,7 +246,17 @@ fun PlayerBox(
                                 change.consume()
                             },
                             onDragEnd = {
-                                if (kind == "leave" && pulled > 64.dp.toPx()) actions.onFullscreen?.invoke()
+                                if (kind == "middle") {
+                                    when {
+                                        // Down closes more videos first, then leaves full screen.
+                                        pulled > SWIPE.toPx() -> if (showMore) showMore = false else actions.onFullscreen?.invoke()
+                                        pulled < -SWIPE.toPx() && canShowMore -> {
+                                            showMore = true
+                                            showChapters = false
+                                            controls = false
+                                        }
+                                    }
+                                }
                                 kind = null
                                 level = null
                             },
@@ -288,9 +319,9 @@ fun PlayerBox(
                 modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }
-        upNext?.let { card -> UpNext(card, compact = !fullscreen) }
+        if (!showMore) upNext?.let { card -> UpNext(card, compact = !fullscreen) }
         AnimatedVisibility(
-            visible = controls && state.problem == null && upNext == null,
+            visible = controls && state.problem == null && upNext == null && !showMore && !showChapters,
             enter = fadeIn(tween(BlazixMotion.QUICK_MS)),
             exit = fadeOut(tween(BlazixMotion.ENTER_MS / 2)),
             modifier = Modifier.fillMaxSize(),
@@ -300,7 +331,44 @@ fun PlayerBox(
                 onToggle = playback::toggle,
                 onSeek = playback::seekTo,
                 storyboard = storyboard,
+                extras = extras.takeIf { fullscreen },
+                onMoreVideos = {
+                    showMore = true
+                    controls = false
+                },
+                onChapters = {
+                    showChapters = true
+                    controls = false
+                },
             )
+        }
+        if (fullscreen && extras != null) {
+            AnimatedVisibility(
+                visible = showMore,
+                enter = slideInVertically(tween(BlazixMotion.ENTER_MS)) { it } + fadeIn(),
+                exit = slideOutVertically(tween(BlazixMotion.ENTER_MS / 2)) { it } + fadeOut(),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    MoreVideosPanel(extras.more, onOpen = { video ->
+                        showMore = false
+                        extras.onOpen(video)
+                    }, onClose = { showMore = false })
+                }
+            }
+            AnimatedVisibility(
+                visible = showChapters,
+                enter = slideInHorizontally(tween(BlazixMotion.ENTER_MS)) { it } + fadeIn(),
+                exit = slideOutHorizontally(tween(BlazixMotion.ENTER_MS / 2)) { it } + fadeOut(),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    ChaptersPanel(chapters, state.positionMs, state.id?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }, onSeek = { ms ->
+                        playback.seekTo(ms)
+                        showChapters = false
+                    }, onClose = { showChapters = false })
+                }
+            }
         }
     }
 }
@@ -326,7 +394,13 @@ internal fun ControlsLayer(
     style: PlayerStyle = Blazix.appearance.player,
     seekStyle: SeekBarStyle = Blazix.appearance.seekBar,
     storyboard: Storyboard? = null,
+    extras: FullscreenExtras? = null,
+    onMoreVideos: () -> Unit = {},
+    onChapters: () -> Unit = {},
 ) {
+    if (fullscreen && extras != null) {
+        return FullscreenControls(state, actions, extras, chapters, segments, replays, style, seekStyle, storyboard, onToggle, onSeek, onMoreVideos, onChapters)
+    }
     val playIcon = if (state.playing) BlazixIcons.Pause else BlazixIcons.Play
     val playLabel = if (state.playing) "Pause" else "Play"
     Box(modifier.fillMaxSize().background(Color.Black.copy(alpha = if (style == PlayerStyle.Minimal) 0.26f else 0.38f))) {
@@ -673,7 +747,7 @@ private const val CONTROLS_SHOWN_MS = 3000L
 
 /** Marks a broadcast that is live now, where the time would be. */
 @Composable
-private fun LivePill(modifier: Modifier = Modifier) {
+internal fun LivePill(modifier: Modifier = Modifier) {
     Box(modifier) {
         Row(
             Modifier.clip(BlazixShapes.pill).background(LIVE_RED).padding(horizontal = 8.dp, vertical = 3.dp),
@@ -734,4 +808,7 @@ private const val PEAK_AHEAD_MS = 5_000L
 private const val PEAK_LEAD_MS = 2_000L
 
 /** How much of each side of the full-screen picture sets the brightness or the volume, rather than leaving. */
-private const val EDGE = 0.25f
+private const val EDGE = 0.2f
+
+/** How far a finger must travel up or down the middle of the full-screen picture to count as a swipe. */
+private val SWIPE = 64.dp
