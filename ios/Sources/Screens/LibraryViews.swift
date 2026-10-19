@@ -78,7 +78,10 @@ struct LibraryView: View {
                 CardGroup {
                     PlaceRow(glyph: .music, title: "Music", detail: "Songs, albums, artists and the words to songs") { open(.music) }
                     PlaceRow(glyph: .person, title: "Account", detail: account.account.map { $0.name ?? "Signed in" } ?? "Not signed in") { open(.account) }
-                    PlaceRow(glyph: .palette, title: "Look & feel", detail: "Theme, colours, layout and motion") { open(.lookAndFeel) }
+                    PlaceRow(glyph: .palette, title: "Look & feel", detail: "Theme, colours, layout and motion") {
+                        LookAndFeelView.opening()
+                        open(.lookAndFeel)
+                    }
                     PlaceRow(glyph: .settings, title: "Settings", detail: "Playing, feeds, downloads and privacy") { open(.settings) }
                     PlaceRow(
                         glyph: .later,

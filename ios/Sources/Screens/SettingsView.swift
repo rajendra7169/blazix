@@ -183,7 +183,10 @@ struct SettingsView: View {
                     }
                     SectionHeader(title: "More").padding(.top, 8).id("more")
                     CardGroup {
-                        ValueRow(glyph: .palette, title: "Look & feel", value: nil, help: "Theme, colours, player, seek bar, layout and text") { open(.lookAndFeel) }
+                        ValueRow(glyph: .palette, title: "Look & feel", value: nil, help: "Theme, colours, player, seek bar, layout and text") {
+                        LookAndFeelView.opening()
+                        open(.lookAndFeel)
+                    }
                         ValueRow(glyph: .person, title: "Account", value: nil) { open(.account) }
                         ValueRow(glyph: .info, title: "Report a problem", value: nil, help: "Share what went wrong lately; nothing is ever sent by itself") {
                             openShareSheet(text: problemReport())
