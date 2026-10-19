@@ -484,7 +484,12 @@ fun SeekBar(
                 segments.forEach { part ->
                     val start = size.width * (part.startMs.toFloat() / duration).coerceIn(0f, 1f)
                     val end = size.width * (part.endMs.toFloat() / duration).coerceIn(0f, 1f)
-                    drawRect(SEGMENT, Offset(start, top), Size((end - start).coerceAtLeast(2f), thickness))
+                    if (part.category == LOOP_PART) {
+                        // A part looped for practice: a band over the bar, from its start to its end, or a mark at its start.
+                        drawRect(accent.copy(alpha = 0.45f), Offset(start, top - thickness), Size((end - start).coerceAtLeast(3f), thickness * 3))
+                    } else {
+                        drawRect(SEGMENT, Offset(start, top), Size((end - start).coerceAtLeast(2f), thickness))
+                    }
                 }
                 val played = size.width * shown
                 if (style == SeekBarStyle.Wave && swell > 0f) {
@@ -510,6 +515,14 @@ fun SeekBar(
                     chapters.drop(1).forEach { chapter ->
                         val at = size.width * (chapter.startMs.toFloat() / duration).coerceIn(0f, 1f)
                         drawRect(Color.Black, Offset(at - 1.dp.toPx(), top), Size(2.dp.toPx(), thickness))
+                    }
+                }
+                // A practice loop's ends stand over the bar as two upright marks, in the ink colour.
+                segments.firstOrNull { it.category == LOOP_PART }?.let { part ->
+                    val mark = Size(3.dp.toPx(), thickness + 10.dp.toPx())
+                    listOfNotNull(part.startMs, part.endMs.takeIf { it > part.startMs }).forEach { at ->
+                        val x = size.width * (at.toFloat() / duration).coerceIn(0f, 1f)
+                        drawRoundRect(ink, Offset(x - mark.width / 2, top + thickness / 2 - mark.height / 2), mark, CornerRadius(mark.width / 2))
                     }
                 }
                 val dot = (if (active) look.dotHeld else look.dotRest).toPx()
@@ -647,6 +660,9 @@ internal fun CaptionText(
 }
 
 private val CAPTION_YELLOW = Color(0xFFFFE14D)
+
+/** The category a practice loop goes by among the parts drawn on the seek bar. */
+internal const val LOOP_PART = "practice-loop"
 private const val CONTROLS_SHOWN_MS = 3000L
 
 /** Marks a broadcast that is live now, where the time would be. */

@@ -213,6 +213,26 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         }
     }
 
+    // A part looped for practice: at its end the video goes back to its start, a little faster each
+    // time round when asked, up to normal speed.
+    LaunchedEffect(sheet.loopFromMs, sheet.loopToMs) {
+        val from = sheet.loopFromMs ?: return@LaunchedEffect
+        val to = sheet.loopToMs ?: return@LaunchedEffect
+        var jumped = false
+        playback.state.collect { now ->
+            if (now.id != id) return@collect
+            if (now.positionMs < to) {
+                jumped = false
+                return@collect
+            }
+            if (jumped) return@collect
+            jumped = true
+            playback.seekTo(from)
+            if (sheet.loopSpeedsUp && now.speed < 1f) playback.setSpeed((now.speed + LOOP_SPEED_STEP).coerceAtMost(1f))
+        }
+    }
+    val loopPart = sheet.loopFromMs?.let { from -> Segment(from, sheet.loopToMs ?: from, LOOP_PART) }
+
     // Captions, read once per video while they are on.
     val language = sheet.captionLanguage ?: prefs.captionLanguage ?: Locale.current.language
     val lines by produceState<List<CaptionLine>?>(null, id, sheet.captions, language) {
@@ -254,7 +274,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         Stage(navigator, bottomInset, mine, prefs.miniPlayer == MiniPlayer.Floating, pictureInPicture, modifier, onMore = { settings = true }) { videoModifier, bare, fill ->
             PlayerBox(
                 mine, playback, videoModifier, actions,
-                fullscreen = sheet.fullscreen, segments = segments, seekSeconds = prefs.seekSeconds, caption = caption,
+                fullscreen = sheet.fullscreen, segments = segments + listOfNotNull(loopPart), seekSeconds = prefs.seekSeconds, caption = caption,
                 chapters = sheet.chapters, upNext = upNext, replays = sheet.replays, mostReplayedMs = sheet.mostReplayedMs,
                 bare = bare, fill = fill, holdSpeed = prefs.holdSpeed, storyboard = storyboard,
             )
@@ -561,3 +581,6 @@ private const val DAY_MS = 24 * HOUR_MS
 /** How long the sleep timer takes to fade the sound out at its end, and in how many steps. */
 private const val SLEEP_FADE_MS = 30_000L
 private const val SLEEP_FADE_STEPS = 30
+
+/** How much faster a practice loop plays each time round, when it speeds up. */
+private const val LOOP_SPEED_STEP = 0.05f

@@ -144,6 +144,13 @@ class PlayerSheet {
     /** Repeat what is playing. */
     var looping by mutableStateOf(false)
 
+    /** A part of the open video played over and over, for practising, from [loopFromMs] to [loopToMs]; both null when off. */
+    var loopFromMs by mutableStateOf<Long?>(null)
+    var loopToMs by mutableStateOf<Long?>(null)
+
+    /** Each time round, the looped part plays a little faster, up to normal speed. */
+    var loopSpeedsUp by mutableStateOf(false)
+
     var sleep by mutableStateOf(SleepTimer.Off)
         private set
 
@@ -206,6 +213,9 @@ class PlayerSheet {
             replays = emptyList()
             mostReplayedMs = emptyList()
             looping = false
+            loopFromMs = null
+            loopToMs = null
+            loopSpeedsUp = false
         }
     }
 

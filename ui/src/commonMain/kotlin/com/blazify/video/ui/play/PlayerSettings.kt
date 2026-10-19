@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.blazify.video.core.video.CaptionTrack
 import com.blazify.video.ui.blocks.ToggleRow
+import com.blazify.video.ui.blocks.durationText
 import com.blazify.video.ui.blocks.offScreen
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
@@ -46,7 +47,7 @@ data class SleepTimer(val minutes: Int?, val atEnd: Boolean) {
     }
 }
 
-private enum class Page { Main, Quality, Speed, Captions, Audio, Sleep, Stats }
+private enum class Page { Main, Quality, Speed, Captions, Audio, Sleep, Loop, Stats }
 
 /**
  * The player's own settings for what is playing now: quality, speed,
@@ -87,6 +88,18 @@ fun PlayerSettingsSheet(
                         playback.setLooping(on)
                     })
                     ChoiceRow("Sleep timer", sheet.sleep.label) { page = Page.Sleep }
+                    if (!state.live && state.durationMs > 0) {
+                        val from = sheet.loopFromMs
+                        val to = sheet.loopToMs
+                        ChoiceRow(
+                            "Loop a part",
+                            when {
+                                from != null && to != null -> "${clock(from)}–${clock(to)}"
+                                from != null -> "From ${clock(from)}"
+                                else -> "Off"
+                            },
+                        ) { page = Page.Loop }
+                    }
                     ToggleRow("Autoplay", "Play the next video when this one ends", autoplay, onAutoplay)
                     ChoiceRow("Stats for nerds", "") { page = Page.Stats }
                 }
@@ -133,6 +146,38 @@ fun PlayerSettingsSheet(
                     state.audioTracks.forEach { track ->
                         Pick(track.name ?: track.id.orEmpty(), null, state.audioTrack == track.id) {
                             playback.setAudioTrack(track.id)
+                            onClose()
+                        }
+                    }
+                }
+                Page.Loop -> {
+                    Header("Loop a part") { page = Page.Main }
+                    Text(
+                        "For practising: the part plays over and over. Set its start, play on to where it should end, then set its end.",
+                        style = Blazix.type.caption,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                    )
+                    val at = state.positionMs
+                    val from = sheet.loopFromMs
+                    Pick("Start here", "At ${clock(at)}${from?.let { ", instead of ${clock(it)}" }.orEmpty()}", false) {
+                        sheet.loopFromMs = at
+                        sheet.loopToMs = sheet.loopToMs?.takeIf { it > at + MIN_LOOP_MS }
+                        onClose()
+                    }
+                    if (from != null && at > from + MIN_LOOP_MS) {
+                        Pick("End here", "At ${clock(at)}: loops ${clock(from)} to ${clock(at)}", false) {
+                            sheet.loopToMs = at.coerceAtMost(state.durationMs - END_ROOM_MS)
+                            playback.seekTo(from)
+                            onClose()
+                        }
+                    } else if (from != null) {
+                        Text("Play on past the start, then come back here to set the end.", style = Blazix.type.caption, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                    }
+                    ToggleRow("Speed up each time", "Start slower, and each time round it plays a little faster, up to normal speed", sheet.loopSpeedsUp, { on -> sheet.loopSpeedsUp = on })
+                    if (from != null) {
+                        Pick("Stop looping", null, false) {
+                            sheet.loopFromMs = null
+                            sheet.loopToMs = null
                             onClose()
                         }
                     }
@@ -214,6 +259,13 @@ private fun qualityText(state: PlayerState): String {
     val now = state.quality?.let { "${it}p" } ?: "…"
     return if (state.qualityPicked) now else "Auto · $now"
 }
+
+/** 83000 as "1:23", 3723000 as "1:02:03". */
+private fun clock(ms: Long): String = durationText(ms / 1000)
+
+/** The shortest part worth looping, and the room left before the end so the video never ends while looping. */
+private const val MIN_LOOP_MS = 1_000L
+private const val END_ROOM_MS = 500L
 
 /** What a picture height is called, such as "Full HD" for 1080; null below HD. */
 internal fun qualityName(height: Int): String? = when {
