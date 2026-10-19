@@ -70,6 +70,7 @@ struct PlaylistView: View {
 
 struct TopicView: View {
     @Environment(\.colors) private var colors
+    @EnvironmentObject private var prefs: PreferencesModel
     let topic: Topic
     @State private var shelves: Loadable<[HomeShelf]> = .loading
 
@@ -81,7 +82,8 @@ struct TopicView: View {
                     switch shelves {
                     case .loading: FeedSkeleton()
                     case .failed: ProblemView { Task { await load() } }
-                    case .ready(let list): ShelvesView(shelves: list)
+                    // Short videos only when the settings mix them into feeds, as on Home.
+                    case .ready(let list): ShelvesView(shelves: list.map { prefs.current.shortsInFeeds ? $0 : $0.withoutShorts() }.filter { !$0.items.isEmpty })
                     }
                 }
                 .padding(.horizontal, 20)
