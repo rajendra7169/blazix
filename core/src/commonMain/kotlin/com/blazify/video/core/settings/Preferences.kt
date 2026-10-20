@@ -120,6 +120,8 @@ data class Preferences(
     val buttonsJump: Boolean = false,
     /** Leaving the app keeps the sound playing only while headphones, a car or a speaker are connected; otherwise it pauses. */
     val backgroundOnlyWithHeadphones: Boolean = false,
+    /** Channels whose videos always start at their own speed, by channel id. */
+    val channelSpeeds: Map<String, Float> = emptyMap(),
 ) {
     /** Whether what is watched, and where it was left, is kept now. */
     val keepsHistory: Boolean get() = !pauseHistory && !incognito

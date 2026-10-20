@@ -35,6 +35,7 @@ import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.theme.Blazix
 import kotlinx.coroutines.delay
+import com.blazify.video.ui.frame.rememberPreferences
 
 /** When the sleep timer stops playing: after some minutes, or when this video ends. */
 data class SleepTimer(val minutes: Int?, val atEnd: Boolean) {
@@ -140,7 +141,25 @@ fun PlayerSettingsSheet(
                 }
                 Page.Speed -> {
                     Header("Speed") { page = Page.Main }
-                    SpeedControl(state.speed, playback::setSpeed, Modifier.padding(bottom = 12.dp))
+                    val channel = sheet.video?.channelId
+                    val speeds = rememberPreferences().channelSpeeds
+                    SpeedControl(state.speed, { speed ->
+                        playback.setSpeed(speed)
+                        // A channel kept at its own speed keeps the one set now.
+                        if (channel != null && channel in speeds) services.preferences.update { it.copy(channelSpeeds = it.channelSpeeds + (channel to speed)) }
+                    }, Modifier.padding(bottom = 4.dp))
+                    if (channel != null) {
+                        ToggleRow(
+                            "Always this speed for ${sheet.video?.channelName ?: "this channel"}",
+                            "Their videos start at ${speedShort(state.speed)}",
+                            channel in speeds,
+                            { on ->
+                                services.preferences.update {
+                                    it.copy(channelSpeeds = if (on) it.channelSpeeds + (channel to state.speed) else it.channelSpeeds - channel)
+                                }
+                            },
+                        )
+                    }
                 }
                 Page.Captions -> {
                     Header("Captions") { page = Page.Main }
