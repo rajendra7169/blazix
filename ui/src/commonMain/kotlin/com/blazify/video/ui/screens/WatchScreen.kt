@@ -255,8 +255,8 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
                     listOf(video.metaLine(withChannel = true))
                 } else {
                     listOfNotNull(
-                        likes?.let { "$it likes" },
-                        loaded.viewsText?.let(::shortViews),
+                        likes?.takeIf { !prefs.hideCounts }?.let { "$it likes" },
+                        loaded.viewsText?.takeIf { !prefs.hideCounts }?.let(::shortViews),
                         loaded.relativeDateText,
                     )
                 }
@@ -317,7 +317,7 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
         (loaded?.chapters?.takeIf { it.isNotEmpty() }?.let { it to null } ?: written)?.let { (chapters, from) ->
             item("chapters") { ChaptersRow(chapters, from, video.picture) { services.playback.seekTo(it.startMs) } }
         }
-        if (comments != null) {
+        if (comments != null && !prefs.hideComments) {
             item("comments") {
                 CommentsTeaser(comments) { sheet.commentsOpen = true }
             }
@@ -326,6 +326,8 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
         if (sheet.list != null || sheet.queue.isNotEmpty()) {
             item("playlist") { PlaylistBar(sheet) }
         }
+        // Focus in Settings can leave the list of videos to watch next out; autoplay still goes on to one.
+        if (!prefs.hideUpNext) {
         item("next") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Up next", style = Blazix.type.heading, modifier = Modifier.weight(1f))
@@ -363,6 +365,7 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
                 shown.isEmpty() -> item("chip-empty") { Text("Nothing here for this video.", style = Blazix.type.caption) }
                 else -> feed(shown, layout, navigator::open, keyPrefix = "chip-${chip.name}:", withShorts = prefs.shortsInFeeds)
             }
+        }
         }
     }
     if (sheet.queueOpen && !commentsShown) PlaylistPanel(sheet, onClose = { sheet.queueOpen = false })

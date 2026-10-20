@@ -140,6 +140,7 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                         PageRow(BlazixIcons.Home, "feeds", "Home, Shorts, previews, new video alerts and what's hidden", navigator)
                         PageRow(BlazixIcons.Offline, "downloads", "Download quality, mobile data and Offline picks", navigator)
                         PageRow(BlazixIcons.Shield, "community", "Skipping sponsors, dislike counts and clickbait-free titles", navigator)
+                        PageRow(BlazixIcons.Eye, "focus", "Hide counts, comments and Up next", navigator)
                     }
                 }
                 item("you") { SectionHeader("You", Modifier.padding(top = 8.dp)) }
@@ -320,6 +321,14 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                             }, icon = BlazixIcons.Wifi)
                         }
                     }
+                }
+            }
+            // Focus: what can be left out, so a video is watched for itself.
+            if (section == "focus") item("focus-rows") {
+                Card {
+                    ToggleRow("Hide counts", "No view, like or subscriber numbers, in feeds, on videos or on channels", prefs.hideCounts, { on -> update { it.copy(hideCounts = on) } }, icon = BlazixIcons.Chart)
+                    ToggleRow("Hide comments", "No comments under videos", prefs.hideComments, { on -> update { it.copy(hideComments = on) } }, icon = BlazixIcons.Comment)
+                    ToggleRow("Hide Up next", "No list of videos to watch next under a video; autoplay still goes on to one", prefs.hideUpNext, { on -> update { it.copy(hideUpNext = on) } }, icon = BlazixIcons.Queue)
                 }
             }
             if (section == "privacy") item("privacy-rows") {
@@ -753,7 +762,7 @@ private fun SearchSettings(query: String, onQuery: (String) -> Unit) {
 }
 
 /** The sections, in the order they come, each a header and then its rows. */
-private val SECTIONS = listOf("playing", "feeds", "community", "downloads", "privacy", "wellbeing", "data", "more")
+private val SECTIONS = listOf("playing", "feeds", "community", "focus", "downloads", "privacy", "wellbeing", "data", "more")
 
 /** The sections that are pages of their own; the rest sit on the first page. */
 private val PAGES = SECTIONS - "more"
@@ -768,6 +777,7 @@ private val SECTION_TITLES = mapOf(
     "playing" to "Playing",
     "feeds" to "Feeds",
     "community" to "Help from the community",
+    "focus" to "Focus",
     "downloads" to "Downloads",
     "privacy" to "Privacy",
     "wellbeing" to "Wellbeing",
@@ -810,6 +820,9 @@ private val SETTINGS = listOf(
     SettingEntry("community", "Dislike counts", "Show how many disliked a video, as other viewers estimate it", ""),
     SettingEntry("community", "Clickbait-free titles and pictures", "Titles other viewers gave videos in place of the uploader's, from DeArrow", "dearrow thumbnails"),
     SettingEntry("community", "Calm ALL-CAPS titles", "Titles shouting in capitals written normally", "capitals uppercase"),
+    SettingEntry("focus", "Hide counts", "No view, like or subscriber numbers", "views likes subscribers numbers distraction"),
+    SettingEntry("focus", "Hide comments", "No comments under videos", "distraction"),
+    SettingEntry("focus", "Hide Up next", "No list of videos to watch next", "related recommendations distraction"),
     SettingEntry("downloads", "Download quality", "", ""),
     SettingEntry("downloads", "Offline picks", "Videos picked for you that you haven't watched, downloaded ahead so there's always something to watch with no connection", "smart auto downloads offline cache train bus"),
     SettingEntry("downloads", "Download on mobile data", "Off waits for Wi-Fi", ""),

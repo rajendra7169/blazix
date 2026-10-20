@@ -14,7 +14,7 @@ fun durationText(seconds: Long): String {
 
 /** The line under a video's title: channel, views and when, whichever are known. */
 fun Item.Video.metaLine(withChannel: Boolean = true): String =
-    listOfNotNull(channelName.takeIf { withChannel }, viewsText?.let(::viewsWords), publishedText)
+    listOfNotNull(channelName.takeIf { withChannel }, viewsText?.takeIf { !countsHidden.value }?.let(::viewsWords), publishedText)
         .filter { it.isNotBlank() }
         .joinToString(" · ")
 
@@ -37,3 +37,6 @@ fun nameColor(name: String?): Color {
     val index = (name ?: "").sumOf { it.code } % palette.size
     return Color(palette[index])
 }
+
+/** No view, like or subscriber counts anywhere, as Focus in Settings asks. Kept in step by the app frame. */
+val countsHidden = androidx.compose.runtime.mutableStateOf(false)

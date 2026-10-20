@@ -72,6 +72,7 @@ import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixMotion
 import com.blazify.video.core.music.isSong
 import com.blazify.video.ui.screens.PlaylistsScreen
+import com.blazify.video.ui.blocks.countsHidden
 
 /**
  * The whole app inside its frame: the screen for the current tab, with the
@@ -105,6 +106,7 @@ fun BlazixApp(
         val prefs = rememberPreferences()
         LaunchedEffect(prefs.blockedWords, prefs.hideMembersOnly) { feedRules.value = prefs.feedRules() }
         LaunchedEffect(prefs.hideWatched) { hideWatched.value = prefs.hideWatched }
+        LaunchedEffect(prefs.hideCounts) { countsHidden.value = prefs.hideCounts }
         LaunchedEffect(library.history) {
             watchedProgress.value = library.history.mapNotNull { saved -> saved.progress?.let { saved.id to it.toFloat() } }.toMap()
         }

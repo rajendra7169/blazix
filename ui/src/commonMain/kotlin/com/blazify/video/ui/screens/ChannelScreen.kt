@@ -104,6 +104,7 @@ import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 import kotlinx.coroutines.launch
 import com.blazify.video.ui.blocks.DownloadManySheet
+import com.blazify.video.ui.blocks.countsHidden
 
 /** The tabs a channel's page shows; a store and the like are left out. */
 private val SHOWN_TABS = setOf(
@@ -260,7 +261,7 @@ private fun LazyListScope.channelHead(channel: ChannelPage, navigator: Navigator
                     if (channel.verified) VerifiedTick()
                 }
                 channel.handle?.let { Text(it, style = Blazix.type.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                listOfNotNull(channel.subscribersText, channel.videosText).takeIf { it.isNotEmpty() }?.let {
+                listOfNotNull(channel.subscribersText?.takeIf { !countsHidden.value }, channel.videosText).takeIf { it.isNotEmpty() }?.let {
                     Text(it.joinToString(" · "), style = Blazix.type.caption, maxLines = 1)
                 }
             }

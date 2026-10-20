@@ -134,6 +134,12 @@ data class Preferences(
     val calmTitles: Boolean = false,
     /** Silent stretches, pauses and gaps between words go by quicker, as podcast players do. */
     val skipSilence: Boolean = false,
+    /** No view, like or subscriber counts anywhere, so a video is judged on itself. */
+    val hideCounts: Boolean = false,
+    /** No comments under videos. */
+    val hideComments: Boolean = false,
+    /** No list of videos to watch next under a video; autoplay still goes on to one. */
+    val hideUpNext: Boolean = false,
 ) {
     /** Whether what is watched, and where it was left, is kept now. */
     val keepsHistory: Boolean get() = !pauseHistory && !incognito

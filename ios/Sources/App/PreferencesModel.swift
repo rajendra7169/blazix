@@ -75,7 +75,10 @@ extension Preferences {
         sponsorOffChannels: [String]? = nil,
         dearrow: Bool? = nil,
         calmTitles: Bool? = nil,
-        skipSilence: Bool? = nil
+        skipSilence: Bool? = nil,
+        hideCounts: Bool? = nil,
+        hideComments: Bool? = nil,
+        hideUpNext: Bool? = nil
     ) -> Preferences {
         doCopy(
             autoplay: autoplay ?? self.autoplay,
@@ -124,7 +127,10 @@ extension Preferences {
             sponsorOffChannels: sponsorOffChannels ?? self.sponsorOffChannels,
             dearrow: dearrow ?? self.dearrow,
             calmTitles: calmTitles ?? self.calmTitles,
-            skipSilence: skipSilence ?? self.skipSilence
+            skipSilence: skipSilence ?? self.skipSilence,
+            hideCounts: hideCounts ?? self.hideCounts,
+            hideComments: hideComments ?? self.hideComments,
+            hideUpNext: hideUpNext ?? self.hideUpNext
         )
     }
 }
