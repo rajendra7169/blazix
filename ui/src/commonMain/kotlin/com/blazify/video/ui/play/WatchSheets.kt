@@ -35,6 +35,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -68,6 +69,7 @@ import com.blazify.video.ui.blocks.Shimmer
 import com.blazify.video.ui.blocks.durationText
 import com.blazify.video.ui.blocks.linkedText
 import com.blazify.video.ui.blocks.offScreen
+import com.blazify.video.ui.frame.LocalSignIn
 import com.blazify.video.ui.frame.rememberAccount
 import com.blazify.video.ui.frame.rememberPreferences
 import com.blazify.video.ui.frame.services
@@ -287,6 +289,14 @@ fun CommentRow(comment: Comment, modifier: Modifier = Modifier, onTime: (Long) -
     var replying by remember { mutableStateOf(false) }
     var sentReplies by remember { mutableStateOf(emptyList<Comment>()) }
     var whole by remember { mutableStateOf(false) }
+    var askingSignIn by remember { mutableStateOf(false) }
+    var likeProblem by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(likeProblem) {
+        if (likeProblem != null) {
+            delay(LIKE_PROBLEM_MS)
+            likeProblem = null
+        }
+    }
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(32.dp)) {
             Initial(comment.author.removePrefix("@"), Modifier.size(32.dp))
@@ -330,10 +340,7 @@ fun CommentRow(comment: Comment, modifier: Modifier = Modifier, onTime: (Long) -
             )
             if (copied) Text("Copied", style = Blazix.type.caption.copy(color = accent))
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(BlazixIcons.ThumbUp, null, tint = Blazix.colors.muted, modifier = Modifier.size(15.dp))
-                    comment.likes?.let { Text(it, style = Blazix.type.caption) }
-                }
+                LikeButton(comment, onSignInAsked = { askingSignIn = !askingSignIn }, onFailed = { likeProblem = it })
                 // The channel's own heart.
                 if (comment.hearted) Icon(BlazixIcons.HeartFilled, "Hearted by the channel", tint = Blazix.colors.accent, modifier = Modifier.size(15.dp))
                 val replyKey = comment.replyKey
@@ -351,6 +358,8 @@ fun CommentRow(comment: Comment, modifier: Modifier = Modifier, onTime: (Long) -
                     )
                 }
             }
+            likeProblem?.let { Text(it, style = Blazix.type.caption.copy(color = Blazix.colors.accent)) }
+            if (askingSignIn) SignInToLike()
             val replyKey = comment.replyKey
             if (replying && replyKey != null) {
                 val account = rememberAccount()
@@ -383,6 +392,67 @@ fun CommentRow(comment: Comment, modifier: Modifier = Modifier, onTime: (Long) -
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * What the person liked and unliked on comments while the app is open, by comment, over what the page
+ * said when it was read: a row scrolled away and back, or the comments opened again, keeps the like.
+ */
+private val likedHere = mutableStateMapOf<String, Boolean>()
+
+/** How long a like that didn't go through is said under its comment. */
+private const val LIKE_PROBLEM_MS = 3000L
+
+/**
+ * A comment's thumb and its likes. Signed in, a tap likes it at once, the thumb filling and the count
+ * going up by one, and tells the account; a second tap takes the like back. Should the service not take
+ * it, the like goes back to how it was and [onFailed] hears why. Not signed in, a tap asks to sign in.
+ */
+@Composable
+private fun LikeButton(comment: Comment, onSignInAsked: () -> Unit, onFailed: (String) -> Unit) {
+    val services = services
+    val account = rememberAccount()
+    val scope = rememberCoroutineScope()
+    val liked = likedHere[comment.id] ?: comment.liked
+    var sending by remember { mutableStateOf(false) }
+    // Signed in, only a comment the service gave the keys for can be liked, which a comment just posted can't yet.
+    val canTap = account == null || (if (liked) comment.unlikeKey else comment.likeKey) != null
+    val tint = if (liked) Blazix.colors.accent else Blazix.colors.muted
+    Row(
+        Modifier.clip(BlazixShapes.pill)
+            .clickable(enabled = canTap && !sending) {
+                if (account == null) return@clickable onSignInAsked()
+                val now = !liked
+                likedHere[comment.id] = now
+                sending = true
+                scope.launch {
+                    val done = offScreen { services.engine.comments.like(comment, now) }
+                    sending = false
+                    if (!done) {
+                        likedHere[comment.id] = !now
+                        onFailed(if (now) "Your like couldn't be sent. Try again." else "Your like couldn't be taken back. Try again.")
+                    }
+                }
+            }
+            .padding(vertical = 4.dp, horizontal = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (liked) BlazixIcons.ThumbUpFilled else BlazixIcons.ThumbUp, if (liked) "Unlike" else "Like", tint = tint, modifier = Modifier.size(15.dp))
+        comment.likesShown(liked)?.let { Text(it, style = Blazix.type.caption.copy(color = tint)) }
+    }
+}
+
+/** Said under a comment when someone not signed in tapped its thumb, with the way to sign in. */
+@Composable
+private fun SignInToLike() {
+    val signIn = LocalSignIn.current
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(if (signIn != null) "Sign in to like comments" else "Sign in under Library, Account, to like comments.", style = Blazix.type.caption)
+        if (signIn != null) {
+            Text("Sign in", style = Blazix.type.label.copy(color = Blazix.colors.accent), modifier = Modifier.clip(BlazixShapes.pill).clickable(onClick = signIn).padding(vertical = 4.dp))
         }
     }
 }

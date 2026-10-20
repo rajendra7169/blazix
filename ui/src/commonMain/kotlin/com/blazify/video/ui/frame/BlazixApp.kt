@@ -86,6 +86,13 @@ import com.blazify.video.ui.blocks.picturesBlurred
 /** True while the app is the system's picture-in-picture window, where only the video shows. */
 val LocalPictureInPicture = compositionLocalOf { false }
 
+/**
+ * Takes the person to the service's sign-in page, from wherever they were asked to sign in, such as a
+ * comment's thumb: the player steps down to its small size, so the page shows. Null where the platform
+ * has no sign-in page.
+ */
+val LocalSignIn = compositionLocalOf<(() -> Unit)?> { null }
+
 @Composable
 fun BlazixApp(
     services: Services,
@@ -151,10 +158,21 @@ fun BlazixApp(
         var barHeight by remember { mutableStateOf(0.dp) }
         // A short video in the window is its own screen, without the tabs; anything else is the player's.
         val shortInWindow = pictureInPicture && navigator.player.video == null && navigator.shortPlaying != null
+        val signIn: (() -> Unit)? = remember(services, navigator) {
+            if (services.signInPage == null) {
+                null
+            } else {
+                {
+                    navigator.player.minimize()
+                    navigator.open(Screen.SignIn)
+                }
+            }
+        }
         CompositionLocalProvider(
             LocalItemMenu provides { menu = it },
             LocalOpenChannel provides { id, name -> navigator.open(Screen.Channel(id, name)) },
             LocalPictureInPicture provides pictureInPicture,
+            LocalSignIn provides signIn,
         ) {
         Box(Modifier.fillMaxSize().background(Blazix.colors.ground)) {
             HiddenWhile(pictureInPicture && !shortInWindow) {
