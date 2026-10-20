@@ -35,6 +35,13 @@ data class LibraryState(
     val groups: List<ChannelGroup> = emptyList(),
     /** Sounds of short videos the person saved, newest first. */
     val sounds: List<SavedSound> = emptyList(),
+    /**
+     * Seconds spent watching in each hour of the last eight days, by the hour's
+     * number: the day's number times 24, plus the hour of the day from 0 to 23.
+     */
+    val watchedHours: Map<Long, Long> = emptyMap(),
+    /** Seconds of [watchedSeconds] that were short videos, by day, for their own daily limit. */
+    val shortsSeconds: Map<Long, Long> = emptyMap(),
 ) {
     fun isSoundSaved(key: String): Boolean = sounds.any { it.key == key }
 
@@ -46,6 +53,26 @@ data class LibraryState(
 
     /** Seconds watched in the seven days that end with [day]. */
     fun watchedInWeekTo(day: Long): Long = (day - 6..day).sumOf { watchedOn(it) }
+
+    /** Seconds watched in each of the 24 hours of [day], from midnight. */
+    fun watchedByHour(day: Long): List<Long> = (0 until 24).map { watchedHours[day * 24 + it] ?: 0 }
+
+    /** Seconds watched on each of the [count] days that end with [day], the oldest first. */
+    fun watchedDays(day: Long, count: Int = 7): List<Long> = (day - count + 1..day).map { watchedOn(it) }
+
+    /** Seconds of short videos watched on [day]. */
+    fun shortsOn(day: Long): Long = shortsSeconds[day] ?: 0
+
+    /**
+     * Seconds watched on an average day of the [days] days that end with [day].
+     * Days before watching was first counted, such as before the app was put
+     * on, don't pull the average down.
+     */
+    fun dailyAverage(day: Long, days: Int = 7): Long {
+        val first = watchedSeconds.keys.minOrNull() ?: return 0
+        val counted = (day - first + 1).coerceIn(1, days.toLong())
+        return (day - counted + 1..day).sumOf { watchedOn(it) } / counted
+    }
 
     /** Whether a feed should leave out the video [id] from the channel [channelId]. */
     fun isHidden(id: String, channelId: String?): Boolean = id in hiddenVideos || (channelId != null && channelId in hiddenChannels)
@@ -130,9 +157,20 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
     }
 
     /** Counts [seconds] more of watching on [day], the local day's number from 1970, letting go of days over five weeks old. */
-    fun addWatchTime(day: Long, seconds: Long) = change { library ->
-        val kept = library.watchedSeconds.filterKeys { it > day - WATCH_DAYS_KEPT }
-        library.copy(watchedSeconds = kept + (day to (kept[day] ?: 0) + seconds))
+    fun addWatchTime(day: Long, seconds: Long) = countWatching(day, hour = -1, seconds = seconds, short = false)
+
+    /**
+     * Counts [seconds] more of watching on [day], in its [hour] from 0 to 23 (or
+     * no hour, at -1), and among short videos too when [short]. Days over five
+     * weeks old are let go of, and hours over eight days old.
+     */
+    fun countWatching(day: Long, hour: Int, seconds: Long, short: Boolean) = change { library ->
+        fun Map<Long, Long>.plus(key: Long, oldest: Long) = filterKeys { it > oldest }.let { kept -> kept + (key to (kept[key] ?: 0) + seconds) }
+        library.copy(
+            watchedSeconds = library.watchedSeconds.plus(day, day - WATCH_DAYS_KEPT),
+            watchedHours = if (hour in 0..23) library.watchedHours.plus(day * 24 + hour, (day - HOUR_DAYS_KEPT) * 24 + 23) else library.watchedHours,
+            shortsSeconds = if (short) library.shortsSeconds.plus(day, day - WATCH_DAYS_KEPT) else library.shortsSeconds,
+        )
     }
 
     /** Leaves the video [id] out of feeds from now on. */
@@ -346,6 +384,8 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
         const val HISTORY_SIZE = 500
         const val SEARCHES_SIZE = 20
         const val WATCH_DAYS_KEPT = 35
+        // Hours, for the chart of a day, are kept for the last eight days.
+        const val HOUR_DAYS_KEPT = 8
         const val HIDDEN_SIZE = 1000
     }
 }
@@ -370,6 +410,12 @@ internal fun joinedWith(mine: LibraryState, theirs: LibraryState): LibraryState 
         hiddenChannels = (mine.hiddenChannels + theirs.hiddenChannels).distinct(),
         watchedSeconds = (mine.watchedSeconds.keys + theirs.watchedSeconds.keys).associateWith { day ->
             maxOf(mine.watchedSeconds[day] ?: 0, theirs.watchedSeconds[day] ?: 0)
+        },
+        watchedHours = (mine.watchedHours.keys + theirs.watchedHours.keys).associateWith { hour ->
+            maxOf(mine.watchedHours[hour] ?: 0, theirs.watchedHours[hour] ?: 0)
+        },
+        shortsSeconds = (mine.shortsSeconds.keys + theirs.shortsSeconds.keys).associateWith { day ->
+            maxOf(mine.shortsSeconds[day] ?: 0, theirs.shortsSeconds[day] ?: 0)
         },
         moments = joined(mine.moments, theirs.moments, { it.key }, { it.at }),
         groups = (mine.groups + theirs.groups).groupBy { it.id }.values.map { copies -> copies.maxBy { it.at } },

@@ -156,7 +156,7 @@ fun videosText(count: Int): String = if (count == 1) "1 video" else "$count vide
 
 /** Asks before something that can't be undone, such as deleting a playlist. */
 @Composable
-fun ConfirmDialog(title: String, message: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+fun ConfirmDialog(title: String, message: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, dismiss: String = "Cancel") {
     Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier.fillMaxWidth().clip(BlazixShapes.card).background(Blazix.colors.surface).padding(20.dp),
@@ -165,7 +165,7 @@ fun ConfirmDialog(title: String, message: String, confirm: String, onConfirm: ()
             Text(title, style = Blazix.type.heading)
             Text(message, style = Blazix.type.body.copy(color = Blazix.colors.muted))
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                Text("Cancel", style = Blazix.type.label.copy(color = Blazix.colors.muted), modifier = Modifier.clip(BlazixShapes.pill).clickable(onClick = onDismiss).padding(14.dp, 10.dp))
+                Text(dismiss, style = Blazix.type.label.copy(color = Blazix.colors.muted), modifier = Modifier.clip(BlazixShapes.pill).clickable(onClick = onDismiss).padding(14.dp, 10.dp))
                 PrimaryButton(confirm, onClick = onConfirm)
             }
         }

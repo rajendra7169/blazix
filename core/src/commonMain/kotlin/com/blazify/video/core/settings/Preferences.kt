@@ -144,6 +144,10 @@ data class Preferences(
     val thumbnails: String = "normal",
     /** The tab the app opens on: Home, Shorts, Explore, Offline or Library, by name. */
     val startTab: String = "Home",
+    /** Minutes of short videos a day before they pause and ask; 0 has no limit. */
+    val shortsLimitMinutes: Int = 0,
+    /** The hour of the evening, 0 to 23, from which watching pauses once to say it's bedtime; -1 never does. */
+    val bedtime: Int = -1,
 ) {
     /** Whether what is watched, and where it was left, is kept now. */
     val keepsHistory: Boolean get() = !pauseHistory && !incognito

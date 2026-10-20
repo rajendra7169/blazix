@@ -80,7 +80,9 @@ extension Preferences {
         hideComments: Bool? = nil,
         hideUpNext: Bool? = nil,
         thumbnails: String? = nil,
-        startTab: String? = nil
+        startTab: String? = nil,
+        shortsLimitMinutes: Int32? = nil,
+        bedtime: Int32? = nil
     ) -> Preferences {
         doCopy(
             autoplay: autoplay ?? self.autoplay,
@@ -134,7 +136,9 @@ extension Preferences {
             hideComments: hideComments ?? self.hideComments,
             hideUpNext: hideUpNext ?? self.hideUpNext,
             thumbnails: thumbnails ?? self.thumbnails,
-            startTab: startTab ?? self.startTab
+            startTab: startTab ?? self.startTab,
+            shortsLimitMinutes: shortsLimitMinutes ?? self.shortsLimitMinutes,
+            bedtime: bedtime ?? self.bedtime
         )
     }
 }

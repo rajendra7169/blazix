@@ -193,7 +193,7 @@ fun LibraryScreen(navigator: Navigator) {
                     BlazixIcons.Later,
                     "Time watched",
                     "Today ${watchedText(library.watchedOn(today))} · this week ${watchedText(library.watchedInWeekTo(today))}",
-                    { navigator.open(Screen.Settings) },
+                    { navigator.open(Screen.SettingsPage("wellbeing")) },
                 )
             }
         }
