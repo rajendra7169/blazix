@@ -2,6 +2,7 @@ package com.blazify.video.ui.screens
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -44,12 +45,13 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,10 +65,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -106,9 +112,11 @@ import com.blazify.video.ui.play.CommentsSheet
 import com.blazify.video.ui.play.Playback
 import com.blazify.video.ui.play.PlayerState
 import com.blazify.video.ui.play.RoundButton
+import com.blazify.video.ui.play.ShortCommentsSheet
 import com.blazify.video.ui.play.onThisDevice
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
+import kotlin.math.roundToInt
 import kotlin.random.Random
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
@@ -325,6 +333,9 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
 
     // In the picture-in-picture window only the short video playing shows, and it can't be swiped.
     val inWindow = LocalPictureInPicture.current
+    // A short's comments open: the icons along the top fade, leaving the shrunk short alone above them.
+    var commentsOpen by remember { mutableStateOf(false) }
+    val topIcons by animateFloatAsState(if (commentsOpen) 0f else 1f, label = "top icons")
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         when {
             queue.ids.isNotEmpty() -> VerticalPager(
@@ -334,7 +345,7 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
                 beyondViewportPageCount = 1,
                 userScrollEnabled = !inWindow,
             ) { index ->
-                ShortPage(queue.ids[index], index == showing, playback, navigator)
+                ShortPage(queue.ids[index], index == showing, playback, navigator, onComments = { open -> if (index == showing) commentsOpen = open })
             }
             queue.failed && offline -> Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(BlazixIcons.Offline, null, tint = Blazix.colors.accent, modifier = Modifier.size(32.dp))
@@ -350,7 +361,7 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
         }
         if (!inWindow) {
             // Back when opened from somewhere, and on the right sound, search and more, as in the service's app.
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().graphicsLayer { alpha = topIcons }.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (startId != null) TopIcon(BlazixIcons.Back, "Back") { navigator.back() }
                 Spacer(Modifier.weight(1f))
                 if (queue.ids.isNotEmpty()) {
@@ -374,7 +385,7 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
 }
 
 @Composable
-private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator: Navigator) {
+private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator: Navigator, onComments: (Boolean) -> Unit = {}) {
     val services = services
     val library = rememberLibrary()
     val scope = rememberCoroutineScope()
@@ -391,7 +402,13 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
     val details by produceState<ShortDetails?>(null, id) { value = offScreen { services.engine.shorts.details(id) } }
     val kept = rememberDownloads().firstOrNull { it.id == id }
     val comments = remember(page?.commentsKey) { page?.commentsKey?.let { CommentList(services.engine.comments, it) } }
-    if (showComments) comments?.let { list -> CommentsSheet(list, onClose = { showComments = false }) }
+    // While the comments are open the short shrinks into the room above them, still playing, and its
+    // words and buttons fade away, as in the service's app.
+    var commentsTop by remember(id) { mutableStateOf<Float?>(null) }
+    var pageTop by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(showComments) { onComments(showComments) }
+    val chrome by animateFloatAsState(if (showComments) 0f else 1f, label = "short words")
+    if (showComments) comments?.let { list -> ShortCommentsSheet(list, onClose = { showComments = false }, onTop = { commentsTop = it }) }
     LaunchedEffect(active, mine.title) {
         val title = mine.title
         if (active && title != null && !noted) {
@@ -432,6 +449,7 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
     Box(
         Modifier
             .fillMaxSize()
+            .onGloballyPositioned { pageTop = it.positionOnScreen().y }
             .pointerInput(id, active) {
                 detectTapGestures(
                     onPress = {
@@ -459,7 +477,18 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
     ) {
         // The video, already showing its first picture when it was got ready ahead; its own upright
         // picture until then, so swiping never shows a black screen.
-        playback.PictureOf(id, Modifier.fillMaxSize(), fill = true) { Poster(id, Modifier.fillMaxSize()) }
+        Box(
+            Modifier.fillMaxSize().layout { measurable, constraints ->
+                // The same shape, as tall as the room between the page's top and the comments' top edge.
+                val full = constraints.maxHeight
+                val height = commentsTop?.let { top -> (top - pageTop).roundToInt().coerceIn(0, full) } ?: full
+                val width = (constraints.maxWidth.toLong() * height / full.coerceAtLeast(1)).toInt()
+                val picture = measurable.measure(Constraints.fixed(width, height))
+                layout(constraints.maxWidth, full) { picture.place((constraints.maxWidth - width) / 2, 0) }
+            },
+        ) {
+            playback.PictureOf(id, Modifier.fillMaxSize(), fill = true) { Poster(id, Modifier.fillMaxSize()) }
+        }
         if (LocalPictureInPicture.current) return@Box
         if (active && mine.problem != null) {
             Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -483,6 +512,7 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
             Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
+                .graphicsLayer { alpha = chrome }
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = if (open) 0.85f else 0.6f))))
                 .padding(start = 12.dp, top = 48.dp, end = SIDE_ROOM, bottom = 20.dp),
         ) {
@@ -538,7 +568,7 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
         }
 
         Column(
-            Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 22.dp),
+            Modifier.align(Alignment.BottomEnd).graphicsLayer { alpha = chrome }.padding(end = 4.dp, bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

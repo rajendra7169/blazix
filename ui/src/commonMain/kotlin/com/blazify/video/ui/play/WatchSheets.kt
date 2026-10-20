@@ -1,7 +1,5 @@
 package com.blazify.video.ui.play
 
-import com.blazify.video.core.net.Diagnostics
-import com.blazify.video.ui.frame.rememberAccount
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,6 +31,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -44,7 +43,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +57,7 @@ import com.blazify.video.core.browse.Comment
 import com.blazify.video.core.browse.CommentOrder
 import com.blazify.video.core.browse.Comments
 import com.blazify.video.core.browse.VideoPage
+import com.blazify.video.core.net.Diagnostics
 import com.blazify.video.ui.blocks.Chip
 import com.blazify.video.ui.blocks.EmptyState
 import com.blazify.video.ui.blocks.IconButton
@@ -65,6 +68,7 @@ import com.blazify.video.ui.blocks.Shimmer
 import com.blazify.video.ui.blocks.durationText
 import com.blazify.video.ui.blocks.linkedText
 import com.blazify.video.ui.blocks.offScreen
+import com.blazify.video.ui.frame.rememberAccount
 import com.blazify.video.ui.frame.rememberPreferences
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
@@ -149,6 +153,37 @@ fun CommentsSheet(list: CommentList, onClose: () -> Unit, onTime: (Long) -> Unit
         CommentsBody(list, Modifier.fillMaxWidth().fillMaxHeight(0.9f), onClose = null, onTime = onTime, onLink = onLink)
     }
 }
+
+/**
+ * A short's comments, as the service's app shows them: a panel over the lower two thirds with nothing
+ * dimmed behind it, so the short goes on playing, shrunk into the room above. [onTop] hears where the
+ * panel's top edge is on the screen as it opens, is dragged and closes, and null once it has gone.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ShortCommentsSheet(list: CommentList, onClose: () -> Unit, onTop: (Float?) -> Unit) {
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    DisposableEffect(Unit) { onDispose { onTop(null) } }
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = state,
+        containerColor = Blazix.colors.surface,
+        scrimColor = Color.Transparent,
+        dragHandle = null,
+    ) {
+        // Its own handle, so the content's top is the panel's top, which the short shrinks to meet.
+        Column(Modifier.fillMaxWidth().fillMaxHeight(SHORT_COMMENTS_HEIGHT).onGloballyPositioned { onTop(it.positionOnScreen().y) }) {
+            Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(width = 36.dp, height = 4.dp).clip(CircleShape).background(Blazix.colors.muted.copy(alpha = 0.5f)))
+            }
+            CommentsBody(list, Modifier.fillMaxWidth().weight(1f), onClose = { scope.launch { state.hide() }.invokeOnCompletion { onClose() } }, onTime = {}, onLink = {})
+        }
+    }
+}
+
+/** How much of the screen a short's comments take, as in the service's app. */
+private const val SHORT_COMMENTS_HEIGHT = 0.66f
 
 /**
  * Comments in the page under the video, as the service's own app shows them: the video goes on
