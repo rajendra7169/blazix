@@ -20,6 +20,7 @@ struct VideoData: Identifiable, Hashable {
 /// labels on top. `progress` (0 to 1) draws how much has been watched.
 struct Thumbnail: View {
     @Environment(\.colors) private var colors
+    @Environment(\.selection) private var selection
     let url: URL?
     var corner: String?
     var badge: String?
@@ -31,6 +32,8 @@ struct Thumbnail: View {
     /// The longer side it is drawn at, in points, so a small picture is decoded small: a row's is a
     /// seventh of the pixels of a full-width card's.
     var points: CGFloat = 430
+    /// The video picked or not by this picture, where videos can be picked together; the watched one when nil.
+    var pickId: String? = nil
 
     var body: some View {
         // A still placeholder while the picture loads: a quickly scrolled feed has many at
@@ -49,6 +52,7 @@ struct Thumbnail: View {
                 WatchedLine(part: progress)
             }
         }
+        .overlay { if let selection, let id = pickId ?? watchedId { PickedMark(selection: selection, id: id) } }
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 }

@@ -280,7 +280,7 @@ struct ShortTile: View {
 
     var body: some View {
         Button { if !menuOpen { if let onOpen { onOpen() } else { open(.shorts(video.id)) } } } label: {
-            Thumbnail(url: video.picture, radius: Corners.small)
+            Thumbnail(url: video.picture, radius: Corners.small, pickId: video.id)
                 .frame(width: fill ? nil : 140, height: fill ? nil : 140 * 16 / 9)
                 .frame(maxWidth: fill ? .infinity : nil)
                 .aspectRatio(9 / 16, contentMode: .fit)
@@ -739,16 +739,13 @@ extension View {
 }
 
 private struct HoldsMenu: ViewModifier {
+    @Environment(\.selection) private var selection
     let video: VideoData
     @Binding var open: Bool
     @State private var sharing = false
 
     func body(content: Content) -> some View {
-        content
-            .simultaneousGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                open = true
-            })
+        held(content)
             .accessibilityAction(named: "More") { open = true }
             // The share sheet opens once the menu has gone, so it isn't put away with it.
             .sheet(isPresented: $open, onDismiss: {
@@ -761,6 +758,26 @@ private struct HoldsMenu: ViewModifier {
                     open = false
                 }
             }
+    }
+
+    /// A hold opens the menu; where videos can be picked together it starts picking instead, and wins over
+    /// the tap, so the video doesn't open as the finger lifts; while picking, a tap picks.
+    @ViewBuilder private func held(_ content: Content) -> some View {
+        if let selection {
+            content
+                .overlay { PickTap(selection: selection, id: video.id) }
+                .highPriorityGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    // Told on the main thread, as every gesture is.
+                    MainActor.assumeIsolated { selection.toggle(video.id) }
+                })
+        } else {
+            content
+                .simultaneousGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    open = true
+                })
+        }
     }
 }
 

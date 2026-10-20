@@ -147,6 +147,8 @@ struct SavedListView: View {
     @State private var grouping = false
     /// In history, the short videos rather than the others.
     @State private var shortsShown = false
+    /// Videos in History, Liked and Watch later can be picked together with a hold, to act on at once.
+    @StateObject private var selection = Selection()
 
     var body: some View {
         let list = savedItems(library.state, kind)
@@ -157,7 +159,13 @@ struct SavedListView: View {
         let words = typed.trimmingCharacters(in: .whitespaces)
         let shown = words.isEmpty ? part : part.filter { item in searchWords(item).contains { $0.localizedCaseInsensitiveContains(words) } }
         let videos = kind == .history || kind == .liked || kind == .watchLater
+        let pickable = videos && !(split && shortsShown)
         VStack(spacing: 0) {
+            if pickable && selection.active {
+                SelectionBar(selection: selection, videos: shown.compactMap { ($0 as? ItemVideo).map(VideoData.init) }, removeLabel: "Take these out of \(kind.rawValue)") { picked in
+                    for video in picked { remove(video.id) }
+                }
+            } else {
             ScreenHeader(kind.rawValue) {
                 // The channels followed can be put in groups, which show as chips over the subscriptions.
                 if kind == .subscriptions && !list.isEmpty {
@@ -166,6 +174,7 @@ struct SavedListView: View {
                 if kind == .history && !list.isEmpty {
                     HeaderTextButton("Clear") { library.store.clearHistory() }
                 }
+            }
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
@@ -209,7 +218,10 @@ struct SavedListView: View {
                             HStack(alignment: .center, spacing: 4) {
                                 // A short video opens in the short-video player, as everywhere.
                                 VideoRow(video: data) { if let item = data.item { open(item) } else { open(.watch(data)) } }
-                                IconButton(.close, label: "Take out of \(kind.rawValue)", tint: colors.muted) { remove(data.id) }
+                                    .environment(\.selection, selection)
+                                if !selection.active {
+                                    IconButton(.close, label: "Take out of \(kind.rawValue)", tint: colors.muted) { remove(data.id) }
+                                }
                             }
                         }
                     } else {
@@ -223,6 +235,8 @@ struct SavedListView: View {
         }
         .background(colors.ground)
         .sheet(isPresented: $grouping) { ChannelGroupsSheet() }
+        // Switching between videos and short videos lets go of what was picked.
+        .onChange(of: shortsShown) { _, _ in selection.clear() }
         // History opened looks at the account's history again, so another device's videos show here.
         .onAppear { if kind == .history { AccountSync.shared.look(library.store) } }
     }
@@ -275,6 +289,10 @@ struct OfflineView: View {
     @Environment(\.open) private var open
     @State private var removing: DownloadItem?
     @State private var settings = false
+    /// Downloads can be picked together with a hold, to play, add to a playlist or delete at once.
+    @StateObject private var selection = Selection()
+    /// The picked downloads to delete, once asked.
+    @State private var deletingPicked: [VideoData] = []
     /// Opened from the Library, with the Offline tab out of the bar: it has a way back in place of the tab's title.
     var opened = false
 
@@ -302,6 +320,23 @@ struct OfflineView: View {
             if !Task.isCancelled { try? await downloads.downloads.keepAllPictures() }
         }
         .sheet(isPresented: $settings) { OfflineSettingsSheet() }
+        // While downloads are picked, their bar lies over the top.
+        .overlay(alignment: .top) {
+            if selection.active {
+                SelectionBar(selection: selection, videos: ready.compactMap { $0.toItem() }.map(VideoData.init), canDownload: false, removeLabel: "Delete these from this device") { picked in
+                    deletingPicked = picked
+                }
+            }
+        }
+        .confirmDialog(
+            "Delete \(videosText(deletingPicked.count))?",
+            isPresented: Binding(get: { !deletingPicked.isEmpty }, set: { if !$0 { deletingPicked = [] } }),
+            message: "They go from this device. You can download them again any time.",
+            confirm: "Delete"
+        ) {
+            for video in deletingPicked { downloads.downloads.remove(id: video.id) }
+            deletingPicked = []
+        }
         .confirmDialog(
             "Remove this download?",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
@@ -352,10 +387,13 @@ struct OfflineView: View {
                     let saved = ready.compactMap { $0.toItem() }
                     let shorts = saved.filter { $0.isShort }
                     // Home's cards, or a list as the service's app keeps its downloads, as picked in Offline's settings.
-                    DeviceFeed(items: saved.filter { !$0.isShort }, layout: current.offlineList ? CardLayout.list : nil)
-                    if !shorts.isEmpty {
-                        FeedShortsGrid(videos: shorts.map(VideoData.init), limit: .max)
+                    Group {
+                        DeviceFeed(items: saved.filter { !$0.isShort }, layout: current.offlineList ? CardLayout.list : nil)
+                        if !shorts.isEmpty {
+                            FeedShortsGrid(videos: shorts.map(VideoData.init), limit: .max)
+                        }
                     }
+                    .environment(\.selection, selection)
                 }
             }
             .padding(.horizontal, 20)
@@ -496,15 +534,26 @@ struct MyPlaylistView: View {
     @State private var deleting = false
     @State private var sorting = false
     @State private var newName = ""
+    /// Its videos can be picked together with a hold, to play, download, add elsewhere or take out at once.
+    @StateObject private var selection = Selection()
 
     var body: some View {
         let playlist = library.state.myPlaylist(id: id)
         let finished = playlist.map(watched) ?? []
         VStack(spacing: 0) {
+        if let playlist, selection.active, !editing {
+            SelectionBar(selection: selection, videos: playlist.videos.compactMap { $0.toItem() }.map(VideoData.init), removeLabel: "Take these out of this playlist") { picked in
+                library.store.removeVideosFromPlaylist(id: id, videoIds: Set(picked.map(\.id)))
+            }
+        } else {
         ScreenHeader(playlist?.name ?? "Playlist") {
             if let playlist, !playlist.videos.isEmpty {
-                HeaderTextButton(editing ? "Done" : "Edit") { editing.toggle() }
+                HeaderTextButton(editing ? "Done" : "Edit") {
+                    editing.toggle()
+                    selection.clear()
+                }
             }
+        }
         }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
@@ -566,6 +615,7 @@ struct MyPlaylistView: View {
                         }
                     } else {
                         FeedView(items: playlist.videos.compactMap { $0.toItem() })
+                            .environment(\.selection, selection)
                     }
                 } else {
                     EmptyStateView(glyph: .save, title: "This playlist is gone", help: "It was deleted.")
