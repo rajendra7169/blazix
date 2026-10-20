@@ -723,7 +723,7 @@ struct PlayerSettingsSheet: View {
                 switch page {
                 case .main:
                     choiceRow("Quality", playback.qualityPicked ? (playback.quality.map { "\($0)p" } ?? "…") : "Auto · \(playback.quality.map { "\($0)p" } ?? "…")") { page = .quality }
-                    choiceRow("Speed", speedText(playback.speed)) { page = .speed }
+                    choiceRow("Speed", prefs.current.autoSpeed ? "Auto · \(speedShort(playback.speed))" : speedText(playback.speed)) { page = .speed }
                     choiceRow("Captions", !sheet.captions ? "Off" : tracks.first { $0.languageCode == language }?.name ?? "On") { page = .captions }
                     // Dubbed videos come with their sound in more than one language.
                     if playback.audioTracks.count > 1 {
@@ -761,8 +761,39 @@ struct PlayerSettingsSheet: View {
                     }
                 case .speed:
                     header("Speed")
-                    SpeedControl(speed: playback.speed) { playback.setSpeed($0) }
-                        .padding(.bottom, 12)
+                    let channel = sheet.video?.item?.channelId
+                    let speeds = prefs.current.channelSpeeds
+                    SpeedControl(speed: playback.speed) { speed in
+                        playback.setSpeed(speed)
+                        // A speed picked by hand takes over from auto speed.
+                        if prefs.current.autoSpeed { prefs.update { $0.with(autoSpeed: false) } }
+                        // A channel kept at its own speed keeps the one set now.
+                        if let channel, speeds[channel] != nil {
+                            prefs.update { $0.with(channelSpeeds: $0.channelSpeeds.merging([channel: KotlinFloat(value: speed)]) { $1 }) }
+                        }
+                    }
+                    .padding(.bottom, channel == nil ? 12 : 4)
+                    if let channel {
+                        ToggleRow(
+                            title: "Always this speed for \(sheet.video?.channel ?? "this channel")",
+                            help: "Their videos start at \(speedShort(playback.speed))",
+                            isOn: Binding(get: { speeds[channel] != nil }, set: { on in
+                                let speed = playback.speed
+                                prefs.update { now in
+                                    var all = now.channelSpeeds
+                                    all[channel] = on ? KotlinFloat(value: speed) : nil
+                                    return now.with(channelSpeeds: all)
+                                }
+                            })
+                        )
+                        .padding(.bottom, 8)
+                    }
+                    ToggleRow(
+                        title: "Auto speed",
+                        help: "Faster while they talk slowly, up to 2×, worked out from what's said in the captions",
+                        isOn: Binding(get: { prefs.current.autoSpeed }, set: { on in prefs.update { $0.with(autoSpeed: on) } })
+                    )
+                    .padding(.bottom, 8)
                 case .captions:
                     header("Captions")
                     pick("Off", help: nil, chosen: !sheet.captions) { sheet.captions = false }

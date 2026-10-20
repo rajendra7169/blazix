@@ -55,6 +55,9 @@ struct PlayerOverlay: View {
         if let video = sheet.video {
             content(video)
                 .task(id: video.id) { await open(video) }
+                // A channel given its own speed: its videos start there as soon as the video's channel is known,
+                // which for a link opened from elsewhere is once its page has been read.
+                .onChange(of: video.item?.channelId) { _, channel in channelSpeed(channel) }
                 .task(id: video.id) { await fillUpNext(after: video) }
                 // The lock screen, Control Center and headphones get the same Next and Previous as the player.
                 .task(id: "\(sheet.next != nil)|\(playback.live)") {
@@ -450,6 +453,13 @@ struct PlayerOverlay: View {
         playback.load(video.id, start: start)
         playback.setMuted(false)
         playback.setSpeed(prefs.speed)
+        channelSpeed(video.item?.channelId)
+    }
+
+    /// Plays at the speed the channel was given, when it was given one.
+    private func channelSpeed(_ channel: String?) {
+        guard let channel, let speed = prefs.current.channelSpeeds[channel] else { return }
+        playback.setSpeed(speed.floatValue)
     }
 
     /// Opens the video the TV moved on to, from the queue or Up next when it is there, or else from its page.
