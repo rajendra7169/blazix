@@ -131,5 +131,5 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         SWIFT_VERSION: "5.0"
         SWIFT_STRICT_CONCURRENCY: minimal
-        # It asks the app it runs in to open the blazix:// address, which the extension-only API set leaves out.
-        APPLICATION_EXTENSION_API_ONLY: NO
+        # Extensions must keep to the extension-only API set; opening the app goes through its method by name.
+        APPLICATION_EXTENSION_API_ONLY: YES

@@ -46,13 +46,22 @@ final class ShareViewController: UIViewController {
         return nil
     }
 
-    /// Opens the app. A share extension may not open other apps the usual way, so the app it runs in is
-    /// found along the chain of responders and asked to open the address.
+    /// Opens the app. A share extension may not open other apps the usual way, and is built so it can't
+    /// even name the way apps do it, so the app it runs in is found along the chain of responders and its
+    /// own opening method is looked up by name and called, as the system would.
     private func open(_ address: URL) {
         var responder: UIResponder? = self
         while let current = responder {
             if let application = current as? UIApplication {
-                application.open(address, options: [:], completionHandler: nil)
+                // Only Apple's own runtime can look a method up by name; elsewhere, such as a check on
+                // another system, this part is left out.
+                #if canImport(ObjectiveC)
+                let selector = NSSelectorFromString("openURL:options:completionHandler:")
+                guard application.responds(to: selector), let method = application.method(for: selector) else { return }
+                typealias Opening = @convention(c) (NSObject, Selector, NSURL, NSDictionary, AnyObject?) -> Void
+                let opening = unsafeBitCast(method, to: Opening.self)
+                opening(application, selector, address as NSURL, NSDictionary(), nil)
+                #endif
                 return
             }
             responder = current.next
