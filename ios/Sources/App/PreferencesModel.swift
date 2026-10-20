@@ -74,7 +74,8 @@ extension Preferences {
         sponsorAsk: [String]? = nil,
         sponsorOffChannels: [String]? = nil,
         dearrow: Bool? = nil,
-        calmTitles: Bool? = nil
+        calmTitles: Bool? = nil,
+        skipSilence: Bool? = nil
     ) -> Preferences {
         doCopy(
             autoplay: autoplay ?? self.autoplay,
@@ -122,7 +123,8 @@ extension Preferences {
             sponsorAsk: sponsorAsk ?? self.sponsorAsk,
             sponsorOffChannels: sponsorOffChannels ?? self.sponsorOffChannels,
             dearrow: dearrow ?? self.dearrow,
-            calmTitles: calmTitles ?? self.calmTitles
+            calmTitles: calmTitles ?? self.calmTitles,
+            skipSilence: skipSilence ?? self.skipSilence
         )
     }
 }

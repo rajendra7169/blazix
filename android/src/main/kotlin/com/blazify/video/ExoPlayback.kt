@@ -100,6 +100,8 @@ import okhttp3.OkHttpClient
 import com.blazify.video.core.video.allQualitiesFor
 import com.blazify.video.core.video.smoothestFor
 import com.blazify.video.core.video.anySize
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * The Android player behind the shared screens, for the whole app: the engine
@@ -270,6 +272,10 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     }
 
     init {
+        // Skip silence follows its setting at once, for the video playing too.
+        scope.launch {
+            preferences.preferences.map { it.skipSilence }.distinctUntilChanged().collect { on -> player.skipSilenceEnabled = on }
+        }
         scope.launch {
             while (isActive) {
                 readPlayer()

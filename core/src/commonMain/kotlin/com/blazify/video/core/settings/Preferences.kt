@@ -132,6 +132,8 @@ data class Preferences(
     val dearrow: Boolean = false,
     /** Titles written in capitals shown normally, keeping well-known initials. */
     val calmTitles: Boolean = false,
+    /** Silent stretches, pauses and gaps between words go by quicker, as podcast players do. */
+    val skipSilence: Boolean = false,
 ) {
     /** Whether what is watched, and where it was left, is kept now. */
     val keepsHistory: Boolean get() = !pauseHistory && !incognito
