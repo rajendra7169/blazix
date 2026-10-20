@@ -734,6 +734,11 @@ struct PlayerSettingsSheet: View {
                         playback.setLooping(on)
                     }))
                     choiceRow("Sleep timer", sheet.sleep.label) { page = .sleep }
+                    // Big buttons and the sound only, for listening on the move.
+                    choiceRow("On-the-go mode", "Big buttons, sound only") {
+                        sheet.onTheGo = true
+                        dismiss()
+                    }
                     // As in the service's app: full screen with every touch ignored until unlocked.
                     choiceRow("Lock the screen", sheet.fullscreen ? "" : "Goes full screen") {
                         sheet.fullscreen = true

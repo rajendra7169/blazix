@@ -434,6 +434,9 @@ final class PagePlayer: ObservableObject {
         if onTv != nil { cast.casting.setMuted(muted: value) } else { local.setMuted(value) }
     }
 
+    /// Only the sound on the phone, as on-the-go mode asks; a TV shows what it shows.
+    func setSoundOnly(_ on: Bool) { local.setSoundOnly(on) }
+
     func retry() {
         guard let tv = onTv else { return local.retry() }
         if let id = tv.state.videoId { send(id, start: tv.state.positionMs / 1000) }

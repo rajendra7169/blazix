@@ -55,6 +55,8 @@ final class PlayerSheetModel: ObservableObject {
     }
     /// In full screen, every touch on the picture is ignored until it is unlocked, as in the service's app.
     @Published var locked = false
+    /// On-the-go mode: big buttons, sound only, over everything.
+    @Published var onTheGo = false
     /// How far it is pulled down: 0 is the full page, 1 is the mini player.
     @Published var collapse: CGFloat = 1
     @Published var upNext: [VideoData] = []
@@ -311,6 +313,7 @@ final class PlayerSheetModel: ObservableObject {
         before = []
         list = nil
         queueOpen = false
+        onTheGo = false
     }
 
     func startSleep(_ timer: SleepTimer) {

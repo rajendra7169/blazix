@@ -149,6 +149,8 @@ struct AppFrame: View {
         .onChange(of: sheet.expanded) { _, _ in turner.turnScreen() }
         .onChange(of: sheet.video?.id) { _, _ in turner.turnScreen() }
         // The player keeps the place of the video open in it as it plays, here or in the background.
+        // On-the-go mode plays the sound only, until it is left, by its cross or by the player closing.
+        .onChange(of: sheet.onTheGo, initial: true) { _, on in models.page?.setSoundOnly(on) }
         .onChange(of: sheet.video?.id, initial: true) { _, now in
             models.playback?.keepsPlaceOf = now
             models.playback?.openIsSong = sheet.video?.isSong ?? false
