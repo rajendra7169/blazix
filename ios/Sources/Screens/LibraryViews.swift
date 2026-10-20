@@ -87,6 +87,7 @@ struct LibraryView: View {
                 SectionHeader(title: "Make it yours").padding(.top, 4)
                 CardGroup {
                     PlaceRow(glyph: .music, title: "Music", detail: "Songs, albums, artists and the words to songs") { open(.music) }
+                    PlaceRow(glyph: .person, title: "Watch together", detail: "Watch with friends at the same moment, one choosing what plays") { TogetherModel.shared.open() }
                     PlaceRow(glyph: .person, title: "Account", detail: account.account.map { $0.name ?? "Signed in" } ?? "Not signed in") { open(.account) }
                     PlaceRow(glyph: .palette, title: "Look & feel", detail: "Theme, colours, layout and motion") {
                         LookAndFeelView.opening()

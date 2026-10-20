@@ -132,6 +132,8 @@ struct AppFrame: View {
                 tab = start
             }
         }
+        // Watching together: the player kept in step with the room, and the room's sheet.
+        .background(TogetherRunner())
         // What plays is told to the account as it plays, by a part that observes the player on its own.
         .background(WatchingReporter())
         // A link from another app: the share sheet's "Open in Blazix", Shortcuts, or a blazix:// address.
@@ -283,6 +285,12 @@ struct AppFrame: View {
     private func openIncoming(_ url: URL) {
         // Only where it came from is noted: never the link itself, which can say what was watched.
         Diagnostics.shared.info(area: "links", text: "a link was handed over (\(url.scheme ?? "?")://\(url.host ?? ""))")
+        // A watch-together room's link opens its sheet with the code filled in.
+        if url.scheme?.lowercased() == "blazix", url.host?.lowercased() == "together" {
+            let room = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "room" }?.value
+            TogetherModel.shared.open(code: room)
+            return
+        }
         // The places the app's own addresses open: search, the Shorts and Offline tabs, and the channels followed.
         if url.scheme?.lowercased() == "blazix", let place = url.host?.lowercased(), ["search", "shorts", "offline", "subscriptions"].contains(place) {
             sheet.minimize()

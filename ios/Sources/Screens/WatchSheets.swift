@@ -894,6 +894,14 @@ struct PlayerSettingsSheet: View {
                         playback.setLooping(on)
                     }))
                     choiceRow("Sleep timer", sheet.sleep.label) { page = .sleep }
+                    choiceRow("Watch together", "With friends, at the same moment") {
+                        dismiss()
+                        Task { @MainActor in
+                            // Once this sheet has gone, so the room's can open.
+                            try? await Task.sleep(for: .milliseconds(400))
+                            TogetherModel.shared.open()
+                        }
+                    }
                     // The picture the video shows now, without the controls, kept in the phone's photos; with
                     // the sound only there is no picture to take.
                     if !sheet.soundOnly {

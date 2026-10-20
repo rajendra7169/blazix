@@ -5,6 +5,8 @@ import SwiftUI
 enum Services {
     static let accountStore = AccountStore()
     static let engine = Engine(account: accountStore)
+    /// Watching together: the one room this phone can be in.
+    static let together = WatchTogether()
     /// Where downloads and the pictures kept with them live, inside the app.
     static let downloadsFolder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("downloads", isDirectory: true)

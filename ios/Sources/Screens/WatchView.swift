@@ -56,6 +56,8 @@ struct WatchPage: View {
         ScrollView {
             // The Up next chips stay under the video as the page scrolls, as in the service's app.
             LazyVStack(alignment: .leading, spacing: 14, pinnedViews: [.sectionHeaders]) {
+                // In a watch-together room, a pill says so, and opens the room.
+                TogetherPill()
                 // Compact, as the service's app is now: the title on one line, then one line of who and how many,
                 // then the channel and every action on a single row of plain icons, the rest under the dots.
                 details
