@@ -512,9 +512,10 @@ struct PlayerOverlay: View {
     /// How many videos full screen offers to go on to.
     private static let moreVideos = 20
 
-    /// Notes where the person is every few seconds. The marked parts are skipped by the player's own skipper.
+    /// Notes where the person is every few seconds while a TV plays the video. On the phone, the player keeps
+    /// the place itself, as it plays, so it goes on in the background; it skips the marked parts too.
     private func tick(_ video: VideoData, _ seconds: Double) {
-        guard playback.id == video.id else { return }
+        guard playback.id == video.id, playback.castTo != nil else { return }
         if playback.duration > 0, prefs.current.keepsHistory {
             let whole = Int64(seconds)
             if noted.id != video.id || abs(whole - noted.seconds) >= 5 {
