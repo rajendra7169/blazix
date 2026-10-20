@@ -168,6 +168,8 @@ struct AppFrame: View {
             sheet.open(video)
         }
         .onChange(of: sheet.fullscreen) { _, now in turner.fullscreen(now) }
+        // A video closed: the home screen widgets show where it was left, or what is next to continue.
+        .onChange(of: sheet.video == nil) { _, closed in if closed { WidgetNotes.leave(library.state, appearance: appearance) } }
         .onChange(of: sheet.expanded) { _, _ in turner.turnScreen() }
         .onChange(of: sheet.video?.id) { _, _ in turner.turnScreen() }
         // The player keeps the place of the video open in it as it plays, here or in the background.
@@ -202,6 +204,8 @@ struct AppFrame: View {
             if now == .background { Diagnostics.shared.left() } else if now == .active { Diagnostics.shared.back() }
             // The icon's Continue follows the video last left part way through.
             if now == .background { AppShortcuts.refresh(library.state) }
+            // The home screen widgets show where the video was left, as the person goes back to them.
+            if now == .background { WidgetNotes.leave(library.state, appearance: appearance) }
             // Lock Blazix: away long enough, the app is covered again until it is unlocked.
             if now == .background { lock.left() } else if now == .active { lock.cameBack(prefs.current) }
             // Back in front, the account's history is looked at again.
@@ -274,13 +278,16 @@ struct AppFrame: View {
     private func openIncoming(_ url: URL) {
         // Only where it came from is noted: never the link itself, which can say what was watched.
         Diagnostics.shared.info(area: "links", text: "a link was handed over (\(url.scheme ?? "?")://\(url.host ?? ""))")
-        // The places the app's own addresses open: search, and the Shorts and Offline tabs.
-        if url.scheme?.lowercased() == "blazix", let place = url.host?.lowercased(), ["search", "shorts", "offline"].contains(place) {
+        // The places the app's own addresses open: search, the Shorts and Offline tabs, and the channels followed.
+        if url.scheme?.lowercased() == "blazix", let place = url.host?.lowercased(), ["search", "shorts", "offline", "subscriptions"].contains(place) {
             sheet.minimize()
             let shown = AppTab.shown(hiding: appearance.hiddenTabs)
             switch place {
             case "search": router.search(tab)
             case "shorts": if shown.contains(.shorts) { tab = .shorts }
+            case "subscriptions":
+                tab = .library
+                open(.saved(.subscriptions), in: .library)
             default: if shown.contains(.offline) { tab = .offline } else { open(.offline, in: tab) }
             }
             return

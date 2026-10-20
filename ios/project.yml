@@ -30,6 +30,16 @@ targets:
       # "Open in Blazix" in the share sheet, inside the app as its own small extension.
       - target: BlazixShare
         embed: true
+      # The home screen widgets, Continue watching and Quick actions, inside the app as their own extension.
+      - target: BlazixWidgets
+        embed: true
+    # The App Group the app shares with its widgets, where it leaves them the video to continue. A build
+    # signed without it still installs and runs; the widgets then offer their quick actions only.
+    entitlements:
+      path: Sources/Blazix.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.blazify.video
     info:
       path: Sources/Generated-Info.plist
       properties:
@@ -130,3 +140,42 @@ targets:
         SWIFT_STRICT_CONCURRENCY: minimal
         # It asks the app it runs in to open the blazix:// address, which the extension-only API set leaves out.
         APPLICATION_EXTENSION_API_ONLY: NO
+
+  # The home screen widgets: Continue watching (small and wide) and Quick actions (wide), in WidgetKit. Small
+  # on purpose: no engine, only the note the app leaves in the group they share, with the app's own line
+  # icons and typeface, so they look like the app.
+  BlazixWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widgets
+      # The note the app leaves, and the line icons: the app's own files, built into the widgets too.
+      - path: Sources/App/WidgetShelf.swift
+      - path: Sources/Design/LineIcons.swift
+      - path: ../ui/src/commonMain/composeResources/font
+        buildPhase: resources
+    entitlements:
+      path: Widgets/BlazixWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.blazify.video
+    info:
+      path: Widgets/Generated-Info.plist
+      properties:
+        CFBundleDisplayName: Blazix
+        CFBundleShortVersionString: "0.0.1"
+        CFBundleVersion: "1"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        UIAppFonts:
+          - bricolage_grotesque.ttf
+          - instrument_sans.ttf
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.blazify.video.widgets
+        MARKETING_VERSION: "0.0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_VERSION: "5.0"
+        SWIFT_STRICT_CONCURRENCY: minimal
