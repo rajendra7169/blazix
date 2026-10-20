@@ -48,6 +48,12 @@ final class PlaybackModel: NSObject, ObservableObject {
     var keepsPlaceOf: String?
     /// Whether the video open in the player is a song, which auto speed leaves alone.
     var openIsSong = false
+    /// Whether the video open in the player is a Short, which skip silence leaves alone.
+    var openIsShort = false
+    /// While a hold on the picture plays it at its own speed, which skip silence leaves alone.
+    var speedHeld = false
+    /// Whether skip silence has the player going at twice the speed through a pause now.
+    private var silenceHurried = false
     /// The channel of the video open in the player, whose marked parts may be left to play.
     var openChannel: String?
     /// The place last kept, so it is kept every few seconds rather than at every reading.
@@ -959,6 +965,23 @@ final class PlaybackModel: NSObject, ObservableObject {
         Diagnostics.shared.info(area: "player", text: on ? "sound only: the picture is off" : "the picture is back")
     }
 
+    /// Plays at twice the speed picked through a pause, or back at that speed once it is over, leaving the
+    /// speed picked as it is, so the menus show it and a hold or a pause comes back to it.
+    private func hurrySilence(_ on: Bool) {
+        let was = silenceHurried
+        silenceHurried = on
+        // Paused, the player has no rate to change; playing on, it comes back to the speed picked by itself.
+        guard player.rate != 0 else { return }
+        if on {
+            let hurried = min(speed * 2, Self.mostSilenceRate)
+            if player.rate != hurried { player.rate = hurried }
+        } else if was, player.rate != speed {
+            player.rate = speed
+        }
+    }
+
+    private static let mostSilenceRate: Float = 4
+
     /// Keeps where the video open in the player is, every few seconds, while history is kept.
     private func keepPlace() {
         guard let id, id == keepsPlaceOf, !live, duration > 0, let library, preferences?.current.keepsHistory == true else { return }
@@ -1037,6 +1060,11 @@ final class PlaybackModel: NSObject, ObservableObject {
         if let id, !live {
             AutoSpeedRunner.shared.moved(id: id, open: id == keepsPlaceOf && !openIsSong, positionMs: Int64(position * 1000), speed: speed, preferences: preferences?.current) { setSpeed($0) }
         }
+        // Skip silence hurries through the pauses between caption lines of the video open in the player.
+        let hurry = id.map { id in
+            !live && SkipSilenceRunner.shared.hurry(id: id, open: id == keepsPlaceOf && !openIsSong && !openIsShort, held: speedHeld, positionMs: Int64(position * 1000), preferences: preferences?.current)
+        } ?? false
+        hurrySilence(hurry)
         let loaded = player.currentItem?.loadedTimeRanges.map(\.timeRangeValue).first { $0.start.seconds <= position + 0.5 && $0.end.seconds >= position }
         buffered = loaded.map { max($0.end.seconds, position) } ?? position
         if let length = player.currentItem?.duration.seconds, length.isFinite, length > 0, length != duration {

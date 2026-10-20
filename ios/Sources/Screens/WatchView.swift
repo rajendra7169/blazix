@@ -795,11 +795,13 @@ struct PlayerBox: View {
         .onLongPressGesture(minimumDuration: 0.45, maximumDistance: 10, perform: {
             guard !bare, !locked, hurried == nil, playback.id == id, !playback.live, !pinching else { return }
             hurried = playback.speed
+            playback.local.speedHeld = true
             playback.setSpeed(prefs.current.holdSpeed)
             withAnimation(.easeOut(duration: 0.2)) { controls = false }
         }, onPressingChanged: { pressing in
             guard !pressing, let before = hurried else { return }
             playback.setSpeed(before)
+            playback.local.speedHeld = false
             hurried = nil
             heldJustNow = true
         })
