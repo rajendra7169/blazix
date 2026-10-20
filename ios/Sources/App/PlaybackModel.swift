@@ -6,6 +6,7 @@ import MediaPlayer
 import Network
 import SwiftUI
 import UIKit
+import VideoToolbox
 
 /// The one player for the whole app: the engine finds the streams, AVPlayer
 /// plays them, and the screens draw their own controls from what is published
@@ -889,6 +890,28 @@ final class PlaybackModel: NSObject, ObservableObject {
 
     /// Told when the person taps the system's floating window to come back to the app: the player opens.
     var onRestore: (() -> Void)?
+
+    /// The picture the video shows now, from the player's own output, with nothing over it; nil when none is drawn.
+    func currentFrame() async -> CGImage? {
+        guard let item = player.currentItem else { return nil }
+        let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+        item.add(output)
+        defer { item.remove(output) }
+        // Paused, the player draws no new picture by itself: a seek to where it is draws this one again.
+        if player.timeControlStatus != .playing {
+            _ = await player.seek(to: item.currentTime(), toleranceBefore: .zero, toleranceAfter: .zero)
+        }
+        for _ in 0..<40 {
+            let now = item.currentTime()
+            if output.hasNewPixelBuffer(forItemTime: now), let buffer = output.copyPixelBuffer(forItemTime: now, itemTimeForDisplay: nil) {
+                var image: CGImage?
+                _ = VTCreateCGImageFromCVPixelBuffer(buffer, options: nil, imageOut: &image)
+                return image
+            }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return nil
+    }
 
     /// Ends picture in picture, as when the app is opened again while it shows: the picture comes back into the app.
     func endPictureInPicture() {

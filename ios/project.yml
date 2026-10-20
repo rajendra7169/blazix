@@ -47,6 +47,7 @@ targets:
           - com.blazify.video.offline-picks
         NSMicrophoneUsageDescription: "Blazix listens only while you search by voice."
         NSSpeechRecognitionUsageDescription: "Blazix turns what you say into a search."
+        NSPhotoLibraryAddUsageDescription: "Saves frames you pick from videos."
         # Casting: TVs and speakers are found on the Wi-Fi by the names they announce.
         NSLocalNetworkUsageDescription: "Blazix finds TVs and speakers on your Wi-Fi to play videos on them."
         NSBonjourServices:

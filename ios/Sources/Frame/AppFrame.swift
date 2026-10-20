@@ -68,8 +68,6 @@ struct AppFrame: View {
     @ObservedObject private var shortsAhead = ShortsAhead.shared
     @ObservedObject private var network = NetworkState.shared
     @State private var router = TabRouter()
-    /// Said for a moment when a link handed over by another app has no video, playlist or channel in it.
-    @State private var linkNote: String?
 
     var body: some View {
         let _ = wire()
@@ -111,23 +109,8 @@ struct AppFrame: View {
         .background(WatchingReporter())
         // A link from another app: the share sheet's "Open in Blazix", Shortcuts, or a blazix:// address.
         .onOpenURL { url in openIncoming(url) }
-        .overlay(alignment: .top) {
-            if let linkNote {
-                Text(linkNote)
-                    .font(TextStyle.label)
-                    .foregroundStyle(colors.text)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(colors.raised, in: Capsule())
-                    .padding(.top, 8)
-                    .transition(.opacity)
-            }
-        }
-        .task(id: linkNote) {
-            guard linkNote != nil else { return }
-            try? await Task.sleep(for: .seconds(2.5))
-            if !Task.isCancelled { withAnimation { linkNote = nil } }
-        }
+        // A short word over the app for a moment, from wherever it is said.
+        .overlay(alignment: .top) { ToastLayer() }
         // The screen turns only on a video's page and in full screen, as on Android.
         .background {
             GeometryReader { box in
@@ -220,7 +203,7 @@ struct AppFrame: View {
         Diagnostics.shared.info(area: "links", text: "a link was handed over (\(url.scheme ?? "?")://\(url.host ?? ""))")
         if let text = IncomingLink.text(of: url), OpenAction(router: router, tab: nil).link(text, sheet: sheet) { return }
         Diagnostics.shared.warn(area: "links", text: "the link handed over had no video, playlist or channel in it")
-        withAnimation { linkNote = "There's no video link in that" }
+        AppToast.shared.say("There's no video link in that")
     }
 
     /// Points the lasting router at this frame as it is now, so every tab's actions reach it.

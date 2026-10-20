@@ -760,6 +760,17 @@ struct PlayerSettingsSheet: View {
                         playback.setLooping(on)
                     }))
                     choiceRow("Sleep timer", sheet.sleep.label) { page = .sleep }
+                    // The picture the video shows now, without the controls, kept in the phone's photos.
+                    choiceRow("Save this frame", "To your photos") {
+                        let title = sheet.video?.title ?? ""
+                        let local = playback.local
+                        dismiss()
+                        Task { @MainActor in
+                            // Once the sheet has gone.
+                            try? await Task.sleep(for: .milliseconds(350))
+                            await FrameSaver.save(from: local, title: title)
+                        }
+                    }
                     // Big buttons and the sound only, for listening on the move.
                     choiceRow("On-the-go mode", "Big buttons, sound only") {
                         sheet.onTheGo = true
