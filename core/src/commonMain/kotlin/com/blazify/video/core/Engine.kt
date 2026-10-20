@@ -27,6 +27,10 @@ import com.blazify.video.core.home.HomeFeed
 import com.blazify.video.core.home.SubscriptionFeed
 import com.blazify.video.core.library.LibraryState
 import com.blazify.video.core.library.LibraryStore
+import com.blazify.video.core.library.FromLinks
+import com.blazify.video.core.library.PlaylistLinks
+import com.blazify.video.core.library.SavedVideo
+import com.blazify.video.core.browse.VideoNames
 import com.blazify.video.core.music.Music
 import com.blazify.video.core.music.MusicApi
 import com.blazify.video.core.net.Http
@@ -161,6 +165,42 @@ class Engine internal constructor(private val http: Http, private val account: A
         return playlists.get(list)?.items?.items.orEmpty().filterIsInstance<com.blazify.video.core.browse.Item.Video>()
     }
 
+    private val names = VideoNames(http)
+
+    /**
+     * The videos [text] names, to make a playlist of. When its one link is a playlist's, that playlist's
+     * videos, up to [FROM_PLAYLIST_MOST], with its title; otherwise every video it links to, in order and
+     * each once, with the name on its first line when it has one, as a playlist shared as links does.
+     * Null when it names no video and no playlist.
+     */
+    suspend fun videosFrom(text: String): FromLinks? {
+        PlaylistLinks.playlistIn(text)?.let { list ->
+            val page = playlists.get(list) ?: return FromLinks(null, emptyList(), fromPlaylist = true)
+            val videos = page.items.items.filterIsInstance<Item.Video>().toMutableList()
+            var next = page.items.next
+            while (next != null && videos.size < FROM_PLAYLIST_MOST) {
+                val more = playlists.more(next) ?: break
+                videos += more.items.filterIsInstance<Item.Video>()
+                next = more.next
+            }
+            return FromLinks(page.title.ifBlank { null }, videos.distinctBy { it.id }.take(FROM_PLAYLIST_MOST).map(SavedVideo::from), fromPlaylist = true)
+        }
+        val ids = PlaylistLinks.videosIn(text).ifEmpty { return null }
+        return FromLinks(PlaylistLinks.nameIn(text), ids.map { SavedVideo(it, "", picture = "https://i.ytimg.com/vi/$it/mqdefault.jpg") }, fromPlaylist = false)
+    }
+
+    /**
+     * Fills in the titles and channels of the videos in [ids] that [library] keeps without them, such as a
+     * playlist made from links, a few at a time, up to [NAMED_MOST], from the service's light description of
+     * a link to each. What isn't found stays as it was, to try again another time.
+     */
+    suspend fun nameVideos(ids: List<String>, library: LibraryStore) {
+        ids.distinct().take(NAMED_MOST).chunked(NAMED_TOGETHER).forEach { group ->
+            val named = coroutineScope { group.map { id -> async { names.of(id) } }.map { it.await() } }.filterNotNull()
+            if (named.isNotEmpty()) library.describeVideos(named)
+        }
+    }
+
     /** The page under the player for the video [id], for apps that hold ids as text. */
     suspend fun videoPage(id: String): VideoPage? = VideoId.of(id)?.let { videos.get(it) }
 
@@ -202,3 +242,10 @@ private fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()
 
 /** How many followed channels are read for Offline picks each time. */
 private const val FOLLOWED_FOR_PICKS = 30
+
+/** The most videos a playlist made from a playlist's link takes. */
+private const val FROM_PLAYLIST_MOST = 500
+
+/** The most videos named at once after a playlist is made from links, and how many are asked about together. */
+private const val NAMED_MOST = 200
+private const val NAMED_TOGETHER = 4

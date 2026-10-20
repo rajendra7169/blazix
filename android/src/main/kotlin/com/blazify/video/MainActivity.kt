@@ -200,6 +200,7 @@ class MainActivity : ComponentActivity() {
                             pictureMoved = ::pictureMoved,
                             openFile = ::openFile,
                             saveFile = ::saveFile,
+                            say = { words -> Toast.makeText(this, words, Toast.LENGTH_SHORT).show() },
                             appIcon = app.appIcons,
                             unlock = ::unlock,
                             canLock = { getSystemService(KeyguardManager::class.java).isDeviceSecure },

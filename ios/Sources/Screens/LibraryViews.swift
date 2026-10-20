@@ -12,6 +12,7 @@ struct LibraryView: View {
     @State private var naming = false
     @State private var newName = ""
     @State private var filling = false
+    @State private var linking = false
 
     var body: some View {
         let state = library.state
@@ -71,10 +72,10 @@ struct LibraryView: View {
                 }
                 .riseIn(3)
                 // The playlists, made or saved, as the service's app shows them: stacked cards in a row.
-                PlaylistsShelf(playlists: shelfPlaylists(state)) {
+                PlaylistsShelf(playlists: shelfPlaylists(state), onNew: {
                     newName = ""
                     naming = true
-                }
+                }, onLinks: { linking = true })
                 .padding(.top, 4)
                 SectionHeader(title: "Make it yours").padding(.top, 4)
                 CardGroup {
@@ -100,6 +101,9 @@ struct LibraryView: View {
             open(.myPlaylist(library.store.createPlaylist(name: name, first: nil)))
         }
         .sheet(isPresented: $filling) { FillTimeSheet() }
+        .sheet(isPresented: $linking) {
+            MakeFromLinksSheet { id in open(.myPlaylist(id)) }
+        }
     }
 }
 
@@ -534,6 +538,8 @@ struct MyPlaylistView: View {
     @State private var deleting = false
     @State private var sorting = false
     @State private var newName = ""
+    /// The playlist as a text file, while the system's save dialog is open for it.
+    @State private var linksFile: TextFile?
     /// Its videos can be picked together with a hold, to play, download, add elsewhere or take out at once.
     @StateObject private var selection = Selection()
 
@@ -582,6 +588,11 @@ struct MyPlaylistView: View {
                                     library.store.removeVideosFromPlaylist(id: id, videoIds: finished)
                                 }
                             }
+                            if !playlist.videos.isEmpty {
+                                // As words: its name, then a link to each video, one a line, which Make from links reads back.
+                                ActionPill(glyph: .share, label: "Share as links") { openShareSheet(text: PlaylistLinks.shared.asText(playlist: playlist)) }
+                                ActionPill(glyph: .exportFile, label: "Save as a text file") { linksFile = TextFile(text: PlaylistLinks.shared.asText(playlist: playlist)) }
+                            }
                             ActionPill(glyph: .palette, label: "Rename") {
                                 newName = playlist.name
                                 renaming = true
@@ -629,6 +640,19 @@ struct MyPlaylistView: View {
         .nameDialog("Rename playlist", isPresented: $renaming, initial: newName, confirm: "Save") { name in
             library.store.renamePlaylist(id: id, name: name)
         }
+        .fileExporter(
+            isPresented: Binding(get: { linksFile != nil }, set: { if !$0 { linksFile = nil } }),
+            document: linksFile,
+            contentType: .plainText,
+            defaultFilename: playlist.map { String(PlaylistLinks.shared.fileName(playlist: $0).dropLast(4)) }
+        ) { result in
+            if case .success = result, let playlist { AppToast.shared.say("Saved \(playlist.name) as a text file") }
+        }
+        // Videos known only by their links, as in a playlist made from links, get their titles while it is open.
+        .task(id: "\(id)|\(playlist.map(unnamed).map(\.isEmpty) ?? true)") {
+            guard let playlist, case let ids = unnamed(playlist), !ids.isEmpty else { return }
+            try? await Services.engine.nameVideos(ids: ids, library: library.store)
+        }
         .confirmDialog("Delete this playlist?", isPresented: $deleting, message: "The videos stay on the service; only this list goes.", confirm: "Delete") {
             library.store.deletePlaylist(id: id)
             dismiss()
@@ -639,6 +663,11 @@ struct MyPlaylistView: View {
                 sorting = false
             }
         }
+    }
+
+    /// The videos in `playlist` known only by their links, with no title yet.
+    private func unnamed(_ playlist: MyPlaylist) -> [String] {
+        playlist.videos.filter { $0.title.trimmingCharacters(in: .whitespaces).isEmpty }.map(\.id)
     }
 
     /// The videos in `playlist` already watched to the end, to take out in one go.
