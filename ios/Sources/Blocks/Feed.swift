@@ -649,6 +649,21 @@ struct ItemMenuSheet: View {
                         open(.channel(id: channel, name: video.channel))
                     }
                 }
+                // Watched or not, by hand, for the bar under its picture, Continue watching and Hide watched.
+                if let length = video.item?.lengthSeconds?.int64Value, length > 0 {
+                    if (library.watched[video.id] ?? 0) >= Self.watchedShare {
+                        row(.refresh, "Mark as not watched") {
+                            library.store.progress(id: video.id, positionSeconds: 0, lengthSeconds: length)
+                            dismiss()
+                        }
+                    } else if let item = whole {
+                        row(.check, "Mark as watched") {
+                            library.store.watched(video: SavedVideo.Companion.shared.from(video: item), positionSeconds: KotlinLong(value: length))
+                            library.store.progress(id: video.id, positionSeconds: length, lengthSeconds: length)
+                            dismiss()
+                        }
+                    }
+                }
                 row(.share, "Share", action: onShare)
                 row(.close, "Not interested") {
                     library.store.notInterested(id: video.id)
@@ -681,6 +696,9 @@ struct ItemMenuSheet: View {
     private var whole: ItemVideo? {
         video.item ?? SavedVideo(id: video.id, title: video.title, channelName: video.channel, channelId: nil, lengthSeconds: nil, picture: video.picture?.absoluteString, isShort: false, positionSeconds: 0, at: 0).toItem()
     }
+
+    /// Watched this far, a video counts as watched, as History has it.
+    private static let watchedShare = 0.95
 
     /// The video's download, done or under way, when there is one.
     private var kept: DownloadItem? { downloads.items.first { $0.id == video.id } }
