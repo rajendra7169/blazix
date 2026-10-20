@@ -100,6 +100,12 @@ data class Appearance(
     val tabOrder: List<String> = emptyList(),
 ) {
 
+    /**
+     * The tabs named in [all], in the person's order: those they placed first, as placed, then
+     * any they never placed, such as a tab newer than their choice, in the standard order.
+     */
+    fun tabsInOrder(all: List<String>): List<String> = tabOrder.filter { it in all }.distinct() + all.filter { it !in tabOrder }
+
     companion object {
         /** Every choice at its default, for platforms that cannot use Kotlin's default arguments. */
         val standard = Appearance()

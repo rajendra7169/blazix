@@ -44,4 +44,12 @@ class AppearanceStoreTest {
         val storage = MapSettings("appearance" to """{"mode":"Dark","somethingNewer":42}""")
         assertEquals(ThemeMode.Dark, AppearanceStore(storage).current.mode)
     }
+
+    @Test
+    fun tabsFollowThePersonsOrderWithNewOnesAfter() {
+        val all = listOf("Home", "Shorts", "Explore", "Offline", "Library")
+        assertEquals(all, Appearance().tabsInOrder(all))
+        val moved = Appearance(tabOrder = listOf("Library", "Home", "Gone", "Home"))
+        assertEquals(listOf("Library", "Home", "Shorts", "Explore", "Offline"), moved.tabsInOrder(all))
+    }
 }
