@@ -4,6 +4,11 @@ import com.blazify.video.ui.frame.AppFront
 import com.blazify.video.core.net.Diagnostics
 import android.Manifest
 import android.app.PictureInPictureParams
+import com.blazify.video.ui.frame.AppLock
+import android.os.CancellationSignal
+import android.hardware.biometrics.BiometricPrompt
+import android.hardware.biometrics.BiometricManager
+import android.app.KeyguardManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -117,6 +122,7 @@ class MainActivity : ComponentActivity() {
         }
         // Opened from a link: the video, playlist or channel opens over Home. Only once, not again after a rotation.
         if (savedInstanceState == null) openLinkIn(intent)
+        AppLock.opened(app.preferences.current)
         val app = app
         lifecycleScope.launch(Dispatchers.Default) { app.engine.warmUp() }
         // Whether leaving opens the picture-in-picture window depends on something playing.
@@ -149,6 +155,8 @@ class MainActivity : ComponentActivity() {
             BlazixTheme(appearance = look, artworkSeed = artwork, wallpaperSeed = wallpaper) {
                 SystemBarIcons(dark = Blazix.colors.isDark)
                 BackHandler(enabled = navigator.canGoBack) { navigator.back() }
+                // Locked, going back leaves the app rather than moving about under the cover.
+                BackHandler(enabled = AppLock.locked) { moveTaskToBack(true) }
                 run {
                     val services = remember {
                         Services(
@@ -193,6 +201,8 @@ class MainActivity : ComponentActivity() {
                             openFile = ::openFile,
                             saveFile = ::saveFile,
                             appIcon = app.appIcons,
+                            unlock = ::unlock,
+                            canLock = { getSystemService(KeyguardManager::class.java).isDeviceSecure },
                             uploadAlerts = ::uploadAlerts,
                             outputPicker = ::pickOutput,
                             casting = app.casting,
@@ -212,6 +222,44 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * Asks for the phone's own lock: face or fingerprint where it has them, the screen lock
+     * otherwise, and says whether it was passed.
+     */
+    private fun unlock(onDone: (Boolean) -> Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            val ask = getSystemService(KeyguardManager::class.java).createConfirmDeviceCredentialIntent("Unlock Blazix", null)
+                ?: return onDone(true)
+            unlocking = onDone
+            confirmLock.launch(ask)
+            return
+        }
+        val prompt = BiometricPrompt.Builder(this).setTitle("Unlock Blazix")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            prompt.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+        } else {
+            @Suppress("DEPRECATION")
+            prompt.setDeviceCredentialAllowed(true)
+        }
+        // Should the phone refuse to ask at all, the app stays as it was rather than closing.
+        runCatching {
+            prompt.build().authenticate(
+                CancellationSignal(),
+                mainExecutor,
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onDone(true)
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = onDone(false)
+                },
+            )
+        }.onFailure { onDone(false) }
+    }
+
+    private var unlocking: ((Boolean) -> Unit)? = null
+    private val confirmLock = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        unlocking?.invoke(result.resultCode == RESULT_OK)
+        unlocking = null
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -238,6 +286,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // With the lock on, the list of recent apps shows the app blank rather than what was on screen.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(!app.preferences.current.appLock)
         // Back in the app, all of it shows again, should a window it asked for never have opened.
         if (!isInPictureInPictureMode) inPictureInPicture = false
         // The popup permission or the setting may have changed while away.
@@ -351,6 +401,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        AppLock.cameBack(app.preferences.current, System.currentTimeMillis())
         // Back in the app: the popup player gives way to the app's own, and the picture comes back, unless
         // on-the-go mode is open, which plays the sound only.
         // Back from the popup player, the video carries on in the full player too.
@@ -494,6 +545,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         app.castFinder.stop()
+        if (!isChangingConfigurations) AppLock.left(System.currentTimeMillis())
         // A new home screen icon goes on only once the app is out of sight, as changing it closes the app.
         if (!isChangingConfigurations && !isInPictureInPictureMode) app.appIcons.applyChosen()
         if (!isChangingConfigurations) AppShortcuts.refresh(this, app.library.current)

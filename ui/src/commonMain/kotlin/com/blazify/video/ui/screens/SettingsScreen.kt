@@ -342,6 +342,24 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                     ToggleRow("Keep searches", "Remember what you search for, to find it again", prefs.keepSearches, { on -> update { it.copy(keepSearches = on) } }, icon = BlazixIcons.Search)
                     ValueRow(BlazixIcons.Trash, "Clear history", null) { clearing = "history" }
                     ValueRow(BlazixIcons.Trash, "Clear searches", null) { clearing = "searches" }
+                    services.unlock?.let { unlock ->
+                        val canLock = services.canLock()
+                        ToggleRow(
+                            "Lock Blazix",
+                            if (canLock) "Ask for your face, fingerprint or screen lock to open the app" else "Set a screen lock on this phone first",
+                            prefs.appLock && canLock,
+                            { on ->
+                                // Turning it on asks once first, so it is never turned on by someone who can't open it.
+                                if (!on) update { it.copy(appLock = false) } else if (canLock) unlock { ok -> if (ok) update { it.copy(appLock = true) } }
+                            },
+                            icon = BlazixIcons.Lock,
+                        )
+                        if (prefs.appLock) {
+                            ValueRow(BlazixIcons.Timer, "Lock again after", LOCK_AFTER.first { it.value == prefs.lockAfter }.title) {
+                                picker = Picker("Lock again after", LOCK_AFTER, prefs.lockAfter) { m -> update { it.copy(lockAfter = m) } }
+                            }
+                        }
+                    }
                 }
             }
             if (section == "wellbeing") {
@@ -563,6 +581,14 @@ private fun BlockedWordsSheet(words: List<String>, onChange: (List<String>) -> U
 
 private val BREAKS = listOf(Choice(0, "Off", "Never pause for a break")) +
     listOf(15, 30, 45, 60, 90, 120).map { Choice(it, "Every $it minutes", "Pause and ask after $it minutes of watching") }
+
+/** How long the app can be away before it asks to be unlocked again, in minutes. */
+private val LOCK_AFTER = listOf(
+    Choice(0, "Right away", "Every time the app is opened or comes back"),
+    Choice(1, "1 minute", null),
+    Choice(5, "5 minutes", null),
+    Choice(15, "15 minutes", null),
+)
 
 /** Daily limits for short videos, in minutes. */
 private val SHORTS_LIMITS = listOf(Choice(0, "Off", "Short videos play for as long as you like")) +
@@ -876,6 +902,7 @@ private val SETTINGS = listOf(
     SettingEntry("wellbeing", "Time watched", "Charts of each day and week", "wellbeing screen time chart"),
     SettingEntry("wellbeing", "Daily limit for short videos", "", "wellbeing shorts limit"),
     SettingEntry("wellbeing", "Bedtime reminder", "", "wellbeing sleep night"),
+    SettingEntry("privacy", "Lock Blazix", "Ask for your face, fingerprint or screen lock", "app lock password pin biometric"),
     SettingEntry("data", "Back up everything", "History, likes, follows, playlists, settings and look, in one file", ""),
     SettingEntry("data", "Restore a backup", "Joined with what is here, so nothing is lost", ""),
     SettingEntry("data", "Import subscriptions", "From another app, a feed reader, or the service's own data export", "takeout export"),
