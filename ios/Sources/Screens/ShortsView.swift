@@ -361,6 +361,7 @@ struct ShortsView: View {
         }
         // Short videos take the one player, so the video in the mini player gives way.
         if sheet.video != nil { sheet.close() }
+        ShortsNow.id = current
         playback.load(current, start: resumeAt.removeValue(forKey: current) ?? 0, loop: !prefs.current.shortsAutoAdvance)
         playback.setMuted(muted)
         playback.setSpeed(1)
@@ -385,6 +386,12 @@ struct ShortsView: View {
         if let id = playback.id, queue.ids.contains(id) { playback.pause() }
         playback.ready(nil)
     }
+}
+
+/// The short video the Shorts screen last started, so what follows the player knows a short from a video.
+@MainActor
+enum ShortsNow {
+    static var id: String?
 }
 
 /// A short video's id, for the sheet of its menu.

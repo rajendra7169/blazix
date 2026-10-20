@@ -59,6 +59,8 @@ private struct ThemedRoot: View {
     var body: some View {
         let colors = theme.colors(systemIsDark: scheme == .dark)
         AppFrame()
+            // The colours from what's playing follow the player from a part of their own.
+            .background(ArtworkWatch())
             .environment(\.colors, colors)
             .environment(\.appearance, theme.appearance)
             .preferredColorScheme(forcedScheme)
