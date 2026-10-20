@@ -167,6 +167,8 @@ struct ShortsView: View {
     @State private var offline = false
     /// Sound off stays off from one short to the next, as in the service's app, until turned back on.
     @State private var muted = ShortsView.mutedInSession
+    /// A clean screen: nothing over the shorts but the button that brings it all back, from one to the next.
+    @State private var clean = ShortsView.cleanInSession
     /// The short whose menu is open.
     @State private var menuFor: ShortRef?
     /// How far into each short the person was when a channel or a sound was opened over them, to carry on from there.
@@ -177,6 +179,8 @@ struct ShortsView: View {
 
     /// Sound off, kept for the whole time the app is open.
     private static var mutedInSession = false
+    /// A clean screen, kept for the whole time the app is open.
+    private static var cleanInSession = false
 
     init(startId: String?, fixed: [String]? = nil) {
         self.startId = startId
@@ -191,7 +195,7 @@ struct ShortsView: View {
                 ScrollView(.vertical) {
                     LazyVStack(spacing: 0) {
                         ForEach(queue.ids, id: \.self) { id in
-                            ShortPage(id: id, active: id == current && showing) { open in if id == current { commentsOpen = open } }
+                            ShortPage(id: id, active: id == current && showing, clean: clean) { open in if id == current { commentsOpen = open } }
                                 .containerRelativeFrame([.horizontal, .vertical])
                         }
                     }
@@ -318,18 +322,26 @@ struct ShortsView: View {
     /// Back when opened from somewhere, and on the right sound, search and more, as in the service's app.
     private var topBar: some View {
         HStack(spacing: 0) {
-            if startId != nil { TopIcon(.back, label: "Back") { dismiss() } }
+            if startId != nil && !clean { TopIcon(.back, label: "Back") { dismiss() } }
             Spacer(minLength: 0)
-            if !queue.ids.isEmpty {
+            // A clean screen: everything over the shorts goes, until this is tapped again; it stays as shorts are
+            // swiped, and only this stays, faintly, to bring the rest back.
+            TopIcon(clean ? .eyeOff : .eye, label: clean ? "Show everything" : "Clean screen") {
+                clean.toggle()
+                Self.cleanInSession = clean
+            }
+            .opacity(clean ? 0.55 : 1)
+            if !queue.ids.isEmpty && !clean {
                 TopIcon(muted ? .volumeOff : .volume, label: muted ? "Sound on" : "Sound off") {
                     muted.toggle()
                     Self.mutedInSession = muted
                     playback.setMuted(muted)
                 }
             }
-            TopIcon(.search, label: "Search") { search() }
-            if let current { TopIcon(.dotsUpright, label: "More") { menuFor = ShortRef(id: current) } }
+            if !clean { TopIcon(.search, label: "Search") { search() } }
+            if let current, !clean { TopIcon(.dotsUpright, label: "More") { menuFor = ShortRef(id: current) } }
         }
+        .animation(.easeOut(duration: 0.2), value: clean)
         // As on Android: 4 points around the row, each icon in its own 44-point box.
         .padding(4)
         .frame(maxWidth: .infinity, alignment: .top)
@@ -414,6 +426,8 @@ struct ShortPage: View {
     @Environment(\.open) private var open
     let id: String
     let active: Bool
+    /// A clean screen: the words, buttons and line fade and go, so no tap lands on them unseen.
+    var clean = false
     /// Hears when this short's comments open or close.
     var onComments: (Bool) -> Void = { _ in }
     @State private var noted = false
@@ -468,6 +482,7 @@ struct ShortPage: View {
                 // Loading shows as a small spinner in the middle, as in the service's app, after a moment.
                 LoadingSpinner()
             }
+            if !clean {
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
                 ZStack(alignment: .bottom) {
@@ -492,7 +507,10 @@ struct ShortPage: View {
             .opacity(showComments ? 0 : 1)
             .allowsHitTesting(!showComments)
             .animation(.easeOut(duration: 0.2), value: showComments)
+            .transition(.opacity)
+            }
         }
+        .animation(.easeOut(duration: 0.2), value: clean)
         .background(GeometryReader { box in
             Color.clear
                 .onAppear { pageFrame = box.frame(in: .global) }

@@ -59,6 +59,7 @@ struct Glyph: Hashable {
     static let speed = Glyph(stroke: "M5 18a8.5 8.5 0 1 1 14 0M12 14l3.5-5", fill: nil)
     static let timer = Glyph(stroke: "M12 21a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM12 10v3.5l2 1.5M9.5 3h5M18.5 6.5l1.5-1.5", fill: nil)
     static let eye = Glyph(stroke: "M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", fill: nil)
+    static let eyeOff = Glyph(stroke: "M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 4l16 16", fill: nil)
     static let lock = Glyph(stroke: "M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1zM8 11V7.5a4 4 0 0 1 8 0V11", fill: nil)
     static let block = Glyph(stroke: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM5.6 5.6l12.8 12.8", fill: nil)
     static let trash = Glyph(stroke: "M4 7h16M9.5 7V4.5h5V7M6.5 7l.9 12.1a1 1 0 0 0 1 .9h7.2a1 1 0 0 0 1-.9L17.5 7M10 11v5M14 11v5", fill: nil)
