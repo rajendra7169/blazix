@@ -31,7 +31,11 @@ import androidx.compose.ui.unit.dp
 import com.blazify.video.core.library.LibraryState
 import com.blazify.video.ui.blocks.Chip
 import com.blazify.video.ui.blocks.IconButton
-import com.blazify.video.ui.blocks.NameDialog
+import com.blazify.video.ui.blocks.NewPlaylistAsk
+import com.blazify.video.ui.blocks.offScreen
+import com.blazify.video.ui.frame.rememberAccount
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import com.blazify.video.ui.blocks.ScreenHeader
 import com.blazify.video.ui.blocks.videosText
 import com.blazify.video.ui.blocks.StackedThumbnail
@@ -58,8 +62,11 @@ internal class ShelfPlaylist(
     val open: (Navigator) -> Unit,
 )
 
-/** The person's own playlists and the ones they saved, newest first. */
-internal fun shelfPlaylists(library: LibraryState): List<ShelfPlaylist> =
+/**
+ * The person's own playlists and the ones they saved, newest first. [own] says which of the saved ones
+ * are the person's own on their account, which count among theirs.
+ */
+internal fun shelfPlaylists(library: LibraryState, own: (String) -> Boolean = { false }): List<ShelfPlaylist> =
     (library.myPlaylists.map { playlist ->
         ShelfPlaylist(
             "mine:" + playlist.id, playlist.name, "Playlist · ${videosText(playlist.videos.size)}", playlist.picture,
@@ -70,7 +77,7 @@ internal fun shelfPlaylists(library: LibraryState): List<ShelfPlaylist> =
         val music = saved.id.startsWith("OLAK5uy") || saved.id.startsWith("RDCLAK") || saved.id.startsWith("MPRE")
         ShelfPlaylist(
             "saved:" + saved.id, saved.title, listOfNotNull(saved.channelName ?: "Playlist", saved.sizeText).joinToString(" · "), saved.picture,
-            saved.sizeText?.filter { it.isDigit() }?.takeIf { it.isNotEmpty() }, saved.at, mine = false, music = music,
+            saved.sizeText?.filter { it.isDigit() }?.takeIf { it.isNotEmpty() }, saved.at, mine = own(saved.id), music = music,
         ) { it.open(Screen.Playlist(saved.id, saved.title)) }
     }).sortedByDescending { it.at }
 
@@ -141,14 +148,21 @@ fun PlaylistsScreen(navigator: Navigator) {
     var order by rememberKept("order") { mutableStateOf(PlaylistOrder.Recent) }
     var kind by rememberKept("kind") { mutableStateOf(PlaylistKind.All) }
     var stacks by rememberKept("stacks") { mutableStateOf(true) }
+    val account = rememberAccount()
+    val scope = rememberCoroutineScope()
     var naming by remember { mutableStateOf(false) }
-    if (naming) {
-        NameDialog("New playlist", "", "Create", onDone = { name ->
-            navigator.open(Screen.MyPlaylist(services.library.createPlaylist(name, null)))
-            naming = false
-        }, onDismiss = { naming = false })
+    var problem by remember { mutableStateOf<String?>(null) }
+    if (naming) NewPlaylistAsk(navigator, scope, onClose = { naming = false }, onProblem = { problem = it })
+    // Signed in, which saved playlists are the person's own is asked of the account once, so Yours holds them.
+    var ownRead by remember { mutableStateOf(false) }
+    LaunchedEffect(account != null) {
+        if (account == null) return@LaunchedEffect
+        val probe = library.history.firstOrNull()?.id ?: library.liked.firstOrNull()?.id ?: return@LaunchedEffect
+        offScreen { services.engine.accountPlaylists.forVideo(probe) }
+        ownRead = true
     }
-    val shown = shelfPlaylists(library)
+    val own: (String) -> Boolean = if (account != null && ownRead) services.engine.accountPlaylists::isOwn else { _ -> false }
+    val shown = shelfPlaylists(library, own)
         .filter {
             when (kind) {
                 PlaylistKind.All -> true
@@ -177,10 +191,13 @@ fun PlaylistsScreen(navigator: Navigator) {
             verticalArrangement = Arrangement.spacedBy(if (stacks) 18.dp else 14.dp),
         ) {
             item("chips", span = { GridItemSpan(maxLineSpan) }) {
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PlaylistOrder.entries.forEach { way -> Chip(way.title, order == way, { order = way }) }
-                    Spacer(Modifier.width(6.dp))
-                    PlaylistKind.entries.forEach { each -> Chip(each.title, kind == each, { kind = each }) }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PlaylistOrder.entries.forEach { way -> Chip(way.title, order == way, { order = way }) }
+                        Spacer(Modifier.width(6.dp))
+                        PlaylistKind.entries.forEach { each -> Chip(each.title, kind == each, { kind = each }) }
+                    }
+                    problem?.let { Text(it, style = Blazix.type.caption.copy(color = Blazix.colors.accent)) }
                 }
             }
             if (shown.isEmpty()) {

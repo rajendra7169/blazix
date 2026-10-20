@@ -127,6 +127,19 @@ class Paged internal constructor(private val first: suspend () -> Page?, private
         load { more(key) }
     }
 
+    /** Takes [item] out of the list as shown, as when it was taken out of the playlist; where it was, for [putBack]. */
+    fun take(item: Item): Int {
+        val at = items.indexOf(item)
+        if (at >= 0) items = items - item
+        return at
+    }
+
+    /** Puts [item] back where [take] found it, as when taking it out didn't go through. */
+    fun putBack(item: Item, at: Int) {
+        if (at < 0 || item in items) return
+        items = items.toMutableList().also { it.add(at.coerceAtMost(it.size), item) }
+    }
+
     suspend fun retry() {
         if (items.isEmpty()) {
             firstDone = false

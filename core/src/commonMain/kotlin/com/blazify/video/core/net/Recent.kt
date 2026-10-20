@@ -43,4 +43,9 @@ internal class Recent<K : Any, V : Any>(private val size: Int, private val keepM
         asked.complete(value)
         return value
     }
+
+    /** Lets go of what is kept for [key], such as a page just changed, so the next ask reads it afresh. */
+    suspend fun forget(key: K) {
+        lock.withLock { kept.remove(key) }
+    }
 }

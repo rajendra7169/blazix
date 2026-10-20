@@ -65,6 +65,7 @@ import com.blazify.video.ui.blocks.EmptyState
 import com.blazify.video.ui.blocks.IconButton
 import com.blazify.video.ui.blocks.Initial
 import com.blazify.video.ui.blocks.NameDialog
+import com.blazify.video.ui.blocks.NewPlaylistAsk
 import com.blazify.video.ui.blocks.PlaceRow
 import com.blazify.video.ui.blocks.PrimaryButton
 import com.blazify.video.ui.blocks.ScreenHeader
@@ -101,6 +102,7 @@ import com.blazify.video.ui.blocks.Selection
 import com.blazify.video.ui.blocks.SelectionBar
 import com.blazify.video.ui.blocks.LocalSelection
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.layout.statusBarsPadding
 
 /**
@@ -114,12 +116,9 @@ fun LibraryScreen(navigator: Navigator) {
     val account = rememberAccount()
     val list = rememberKept("list") { LazyListState() }
     var naming by remember { mutableStateOf(false) }
-    if (naming) {
-        NameDialog("New playlist", "", "Create", onDone = { name ->
-            navigator.open(Screen.MyPlaylist(services.library.createPlaylist(name, null)))
-            naming = false
-        }, onDismiss = { naming = false })
-    }
+    val scope = rememberCoroutineScope()
+    var problem by remember { mutableStateOf<String?>(null) }
+    if (naming) NewPlaylistAsk(navigator, scope, onClose = { naming = false }, onProblem = { problem = it })
     var filling by remember { mutableStateOf(false) }
     if (filling) FillTimeSheet(onPlay = { videos -> navigator.player.playList(PlayingList("Fill my time", videos)) }, onClose = { filling = false })
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -180,7 +179,12 @@ fun LibraryScreen(navigator: Navigator) {
             }
         }
         // The playlists, made or saved, as the service's app shows them: stacked cards in a row.
-        item("playlists") { PlaylistsShelf(shelfPlaylists(library), navigator, onNew = { naming = true }, Modifier.padding(top = 4.dp)) }
+        item("playlists") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                PlaylistsShelf(shelfPlaylists(library), navigator, onNew = { naming = true }, Modifier.padding(top = 4.dp))
+                problem?.let { Text(it, style = Blazix.type.caption.copy(color = Blazix.colors.accent)) }
+            }
+        }
         item("yours-title") { SectionHeader("Make it yours", Modifier.padding(top = 4.dp)) }
         item("yours") {
             Group {

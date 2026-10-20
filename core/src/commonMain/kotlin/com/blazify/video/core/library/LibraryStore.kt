@@ -365,6 +365,22 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
 
     fun toggleSound(sound: SavedSound) = change { it.copy(sounds = toggled(it.sounds, sound.copy(at = now())) { saved -> saved.key }) }
 
+    /**
+     * Keeps [playlist] among the saved ones: a new one first, one already there changed in its place,
+     * such as a playlist made or renamed on the account.
+     */
+    fun keepPlaylist(playlist: SavedPlaylist) = change { library ->
+        val at = library.playlists.indexOfFirst { it.id == playlist.id }
+        if (at < 0) {
+            library.copy(playlists = listOf(playlist.copy(at = now())) + library.playlists)
+        } else {
+            library.copy(playlists = library.playlists.toMutableList().also { it[at] = playlist.copy(at = it[at].at) })
+        }
+    }
+
+    /** Takes the playlist [id] out of the saved ones, as when it was deleted from the account. */
+    fun forgetPlaylist(id: String) = change { it.copy(playlists = it.playlists.filter { saved -> saved.id != id }) }
+
     fun togglePlaylist(playlist: SavedPlaylist) =
         change { it.copy(playlists = toggled(it.playlists, playlist.copy(at = now())) { saved -> saved.id }) }
 
