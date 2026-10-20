@@ -71,6 +71,8 @@ class FullscreenExtras(
     /** Videos to go on to: the queue, then the related ones. */
     val more: List<Item.Video>,
     val onOpen: (Item.Video) -> Unit,
+    /** True when the comments button opens a broadcast's live chat instead. */
+    val liveChat: Boolean = false,
 )
 
 /**
@@ -137,7 +139,7 @@ internal fun FullscreenControls(
                 Row(Modifier.clip(BlazixShapes.pill).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Bare(if (extras.liked) BlazixIcons.ThumbUpFilled else BlazixIcons.ThumbUp, if (extras.liked) "Liked" else "Like", extras.onLike, on = extras.liked)
                     Bare(if (extras.disliked) BlazixIcons.ThumbDownFilled else BlazixIcons.ThumbDown, if (extras.disliked) "Disliked" else "Dislike", extras.onDislike, on = extras.disliked)
-                    Bare(BlazixIcons.Comment, "Comments", extras.onComments)
+                    Bare(BlazixIcons.Comment, if (extras.liveChat) "Live chat" else "Comments", extras.onComments)
                     Bare(if (extras.saved) BlazixIcons.SaveFilled else BlazixIcons.Save, "Save", extras.onSave, on = extras.saved)
                     Bare(BlazixIcons.Share, "Share", extras.onShare)
                     Bare(BlazixIcons.Dots, "More", extras.onMenu)

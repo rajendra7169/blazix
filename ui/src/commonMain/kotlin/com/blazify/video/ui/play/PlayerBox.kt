@@ -1008,7 +1008,7 @@ internal fun LivePill(modifier: Modifier = Modifier) {
     }
 }
 
-private val LIVE_RED = Color(0xFFE53935)
+internal val LIVE_RED = Color(0xFFE53935)
 
 /** The next video over the finished one: what it is, how soon it starts, and the choice to start or stay. */
 @Composable

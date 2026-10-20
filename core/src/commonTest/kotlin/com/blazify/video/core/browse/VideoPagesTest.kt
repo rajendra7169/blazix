@@ -164,4 +164,22 @@ class VideoPagesTest {
         assertEquals("1.2K", readCommentsText(answer))
         assertEquals(null, readCommentsText(Json.parseToJsonElement("""{"engagementPanels":[]}""")))
     }
+
+    @Test
+    fun readsTheKeyToTheLiveChatAndWhetherItIsAReplay() {
+        val answer = """{"contents":{"twoColumnWatchNextResults":{"results":{"results":{"contents":[
+          {"videoPrimaryInfoRenderer":{"title":{"runs":[{"text":"Soon"}]},
+            "viewCount":{"videoViewCountRenderer":{"viewCount":{"runs":[{"text":"12 waiting"}]},"isLive":true}},
+            "dateText":{"simpleText":"Scheduled for Oct 20, 2026"}}}]}},
+          "conversationBar":{"liveChatRenderer":{"continuations":[{"reloadContinuationData":{"continuation":"chat-key"}}],"isReplay":true}}}}}"""
+        val video = assertNotNull(readVideoPage(id, Json.parseToJsonElement(answer)))
+        assertEquals("chat-key", video.chatKey)
+        assertTrue(video.chatReplay)
+    }
+
+    @Test
+    fun aVideoWithoutAChatHasNoKey() {
+        val video = read()
+        assertNull(video.chatKey)
+    }
 }

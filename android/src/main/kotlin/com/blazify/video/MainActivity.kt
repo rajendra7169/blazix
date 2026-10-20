@@ -214,6 +214,7 @@ class MainActivity : ComponentActivity() {
                             refreshPicks = { lifecycleScope.launch { OfflinePicksWork.refresh(this@MainActivity) } },
                             meteredNetwork = { (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered },
                             connected = app.connected,
+                            showing = onScreen,
                             deviceAbout = ::deviceAbout,
                         )
                     }
@@ -399,8 +400,12 @@ class MainActivity : ComponentActivity() {
 
     private fun rotationAllowed() = Settings.System.getInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
 
+    /** Whether the app's window is on screen, for what reads only while the person can see it, such as a live chat. */
+    private val onScreen = kotlinx.coroutines.flow.MutableStateFlow(false)
+
     override fun onStart() {
         super.onStart()
+        onScreen.value = true
         AppLock.cameBack(app.preferences.current, System.currentTimeMillis())
         // Back in the app: the popup player gives way to the app's own, and the picture comes back, unless
         // on-the-go mode is open, which plays the sound only.
@@ -544,6 +549,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        onScreen.value = false
         app.castFinder.stop()
         if (!isChangingConfigurations) AppLock.left(System.currentTimeMillis())
         // A new home screen icon goes on only once the app is out of sight, as changing it closes the app.

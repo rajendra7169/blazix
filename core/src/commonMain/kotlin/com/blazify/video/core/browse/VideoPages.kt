@@ -3,6 +3,7 @@ package com.blazify.video.core.browse
 import com.blazify.video.core.VideoId
 import com.blazify.video.core.net.Recent
 import com.blazify.video.core.net.arr
+import com.blazify.video.core.net.bool
 import com.blazify.video.core.net.find
 import com.blazify.video.core.net.obj
 import com.blazify.video.core.net.str
@@ -49,6 +50,10 @@ data class VideoPage(
     val replays: List<Float> = emptyList(),
     /** The moments the service marks as most replayed, in milliseconds, in order. */
     val mostReplayedMs: List<Long> = emptyList(),
+    /** The key to the video's live chat, or to its chat replay when [chatReplay], or null when it has none. */
+    val chatKey: String? = null,
+    /** True when [chatKey] is a past broadcast's chat, replayed as the video plays. */
+    val chatReplay: Boolean = false,
 )
 
 /** A named part of a video, from where it starts. */
@@ -84,6 +89,7 @@ internal fun readVideoPage(id: VideoId, answer: JsonElement): VideoPage? {
     val secondary = blocks.firstNotNullOfOrNull { it.obj("videoSecondaryInfoRenderer") }
     val owner = secondary.obj("owner", "videoOwnerRenderer")
     val like = primary.obj("videoActions").find("likeButtonViewModel")
+    val chat = watch.obj("conversationBar", "liveChatRenderer")
 
     return VideoPage(
         id = id,
@@ -117,6 +123,8 @@ internal fun readVideoPage(id: VideoId, answer: JsonElement): VideoPage? {
         chapters = readChapters(answer),
         replays = readReplays(answer),
         mostReplayedMs = readMostReplayed(answer),
+        chatKey = chat?.arr("continuations")?.firstNotNullOfOrNull { it.str("reloadContinuationData", "continuation") },
+        chatReplay = chat?.bool("isReplay") == true,
     )
 }
 
