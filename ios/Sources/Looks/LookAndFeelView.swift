@@ -253,6 +253,7 @@ private struct MiniPlayerChoices: View {
 /// How lists of videos are laid out everywhere, and what the bottom bar says.
 private struct LayoutChoices: View {
     @EnvironmentObject private var theme: ThemeModel
+    @EnvironmentObject private var prefs: PreferencesModel
     @Environment(\.colors) private var colors
 
     private let options = [
@@ -289,6 +290,17 @@ private struct LayoutChoices: View {
                             }
                         }
                     ))
+                }
+            }
+            // The tab the app opens on, of those in the bar.
+            SectionHeader(title: "Opens on")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(AppTab.shown(hiding: theme.appearance.hiddenTabs), id: \.self) { each in
+                        Chip(label: each.title, selected: prefs.current.startTab == each.name) {
+                            prefs.update { $0.with(startTab: each.name) }
+                        }
+                    }
                 }
             }
         }

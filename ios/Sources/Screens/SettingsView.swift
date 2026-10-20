@@ -95,7 +95,7 @@ struct SettingsView: View {
                             picking = Picking("Hold to speed up", [Float(1.5), 2, 2.5, 3, 4, 5, 6, 8, 10].map { Choice(value: $0, title: speedText($0), help: nil) }, current.holdSpeed) { s in prefs.update { $0.with(holdSpeed: s) } }
                         }
                         ValueRow(glyph: .touch, title: "Double tap jumps", value: "\(current.seekSeconds) seconds") {
-                            picking = Picking("Double tap jumps", [Int32(5), 10, 15, 30].map { Choice(value: $0, title: "\($0) seconds", help: nil) }, current.seekSeconds) { s in prefs.update { $0.with(seekSeconds: s) } }
+                            picking = Picking("Double tap jumps", [Int32(5), 10, 15, 30, 60].map { Choice(value: $0, title: "\($0) seconds", help: nil) }, current.seekSeconds) { s in prefs.update { $0.with(seekSeconds: s) } }
                         }
                         ValueRow(glyph: .pictureInPicture, title: "When you leave the app", value: leaveChoices.first(where: { $0.value == leaving })?.title) {
                             picking = Picking("When you leave the app", leaveChoices, leaving) { a in prefs.update { $0.with(onLeave: a) } }
@@ -154,6 +154,9 @@ struct SettingsView: View {
                     // Focus: what can be left out, so a video is watched for itself.
                     if page == "focus" {
                     CardGroup {
+                        ValueRow(glyph: .eye, title: "Video pictures", value: thumbnailChoices.first { $0.value == current.thumbnails }?.title ?? "As the uploader made them") {
+                            picking = Picking("Video pictures", thumbnailChoices, current.thumbnails) { mode in prefs.update { $0.with(thumbnails: mode) } }
+                        }
                         toggle(.chart, "Hide counts", "No view, like or subscriber numbers, in feeds, on videos or on channels", current.hideCounts) { on in prefs.update { $0.with(hideCounts: on) } }
                         toggle(.comment, "Hide comments", "No comments under videos", current.hideComments) { on in prefs.update { $0.with(hideComments: on) } }
                         toggle(.queue, "Hide Up next", "No list of videos to watch next under a video; autoplay still goes on to one", current.hideUpNext) { on in prefs.update { $0.with(hideUpNext: on) } }
@@ -424,6 +427,7 @@ struct SettingsView: View {
             SettingEntry("community", "Dislike counts", "Show how many disliked a video, as other viewers estimate it"),
             SettingEntry("community", "Clickbait-free titles and pictures", "Titles other viewers gave videos in place of the uploader's, and a frame from the moment they picked, from DeArrow", words: "dearrow clickbait thumbnails"),
             SettingEntry("community", "Calm ALL-CAPS titles", "Titles shouting in capitals written normally, keeping initials such as NASA", words: "capitals uppercase shouting"),
+            SettingEntry("focus", "Video pictures", "As made, a frame from the video, blurred or hidden", words: "thumbnails clickbait blur"),
             SettingEntry("focus", "Hide counts", "No view, like or subscriber numbers, in feeds, on videos or on channels", words: "views likes subscribers numbers distraction"),
             SettingEntry("focus", "Hide comments", "No comments under videos", words: "distraction"),
             SettingEntry("focus", "Hide Up next", "No list of videos to watch next under a video; autoplay still goes on to one", words: "related recommendations distraction"),
@@ -491,6 +495,14 @@ private let qualities: [Choice<Quality>] = [
 ]
 
 private let speeds: [Float] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5, 6, 8, 10]
+
+/// How video pictures can show, so a clickbait picture doesn't decide what is watched.
+private let thumbnailChoices: [Choice<String>] = [
+    Choice(value: "normal", title: "As the uploader made them", help: nil),
+    Choice(value: "frame", title: "A frame from the video", help: "A still from the middle of each video instead of its picture"),
+    Choice(value: "blur", title: "Blurred", help: "Soft enough to read the title first"),
+    Choice(value: "hidden", title: "Hidden", help: "No pictures, only the words"),
+]
 
 private let leaveChoices: [Choice<LeaveAction>] = [
     Choice(value: LeaveAction.pictureinpicture, title: "Picture in picture", help: "The system's floating video window"),

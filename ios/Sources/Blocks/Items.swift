@@ -21,6 +21,7 @@ struct VideoData: Identifiable, Hashable {
 struct Thumbnail: View {
     @Environment(\.colors) private var colors
     @Environment(\.selection) private var selection
+    @Environment(\.picturesBlurred) private var blurred
     let url: URL?
     var corner: String?
     var badge: String?
@@ -39,6 +40,8 @@ struct Thumbnail: View {
         // A still placeholder while the picture loads: a quickly scrolled feed has many at
         // once, and a moving sheen on each costs frames for little.
         RemotePicture(url: url, points: points, placeholder: colors.surface)
+        // Blurred when Focus asks, its edges kept, soft enough that the title is read first.
+        .blur(radius: blurred ? 18 : 0, opaque: true)
         .overlay(alignment: .bottomTrailing) {
             if watchedId == nil, let corner { PictureLabel(corner).padding(.trailing, 8).padding(.bottom, progress == nil ? 8 : 12) }
         }

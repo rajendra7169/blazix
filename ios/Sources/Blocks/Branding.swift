@@ -34,8 +34,27 @@ func shownTitle(_ id: String, _ title: String, _ prefs: Preferences, _ branding:
 /// The picture shown for the video `id`: a frame from the moment viewers picked, in place of clickbait, when asked for.
 @MainActor
 func shownPicture(_ id: String, _ picture: URL?, _ prefs: Preferences, _ branding: Branding? = nil) -> URL? {
-    guard prefs.dearrow, let frame = (branding ?? Brandings.known[id])?.pictureFor(id: id) else { return picture }
-    return URL(string: frame) ?? picture
+    switch prefs.thumbnails {
+    // A still from the middle of the video, one of the frames the service keeps for every video.
+    case "frame": return URL(string: "https://i.ytimg.com/vi/\(id)/mq2.jpg")
+    // No picture: a plain tile, with the length still on it.
+    case "hidden": return nil
+    default:
+        guard prefs.dearrow, let frame = (branding ?? Brandings.known[id])?.pictureFor(id: id) else { return picture }
+        return URL(string: frame) ?? picture
+    }
+}
+
+private struct PicturesBlurredKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Video pictures show blurred, as Focus in Settings asks, soft enough that the title is read first.
+    var picturesBlurred: Bool {
+        get { self[PicturesBlurredKey.self] }
+        set { self[PicturesBlurredKey.self] = newValue }
+    }
 }
 
 extension View {

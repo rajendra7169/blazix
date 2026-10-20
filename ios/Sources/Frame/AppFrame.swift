@@ -60,6 +60,8 @@ struct AppFrame: View {
     @Environment(\.appearance) private var appearance
     @Environment(\.scenePhase) private var phase
     @State private var tab: AppTab = .home
+    /// The app has opened once, on the tab chosen to open on.
+    private static var started = false
     @State private var stacks: [AppTab: [Route]] = [:]
     @State private var barHeight: CGFloat = 68
     @StateObject private var turner = ScreenTurner()
@@ -105,6 +107,16 @@ struct AppFrame: View {
                 .environment(\.open, OpenAction(router: router, tab: nil))
         }
         .background(colors.ground)
+        .environment(\.picturesBlurred, prefs.current.thumbnails == "blur")
+        // A fresh start opens on the tab chosen in Look & feel; only then, not each time the app comes back.
+        .onAppear {
+            guard !Self.started else { return }
+            Self.started = true
+            if let start = AppTab.allCases.first(where: { $0.name == prefs.current.startTab }), start != .home,
+               AppTab.shown(hiding: appearance.hiddenTabs).contains(start) {
+                tab = start
+            }
+        }
         // What plays is told to the account as it plays, by a part that observes the player on its own.
         .background(WatchingReporter())
         // A link from another app: the share sheet's "Open in Blazix", Shortcuts, or a blazix:// address.
