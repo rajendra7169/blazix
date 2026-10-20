@@ -14,6 +14,8 @@ struct PlaylistView: View {
     @State private var page: Loadable<PlaylistPage> = .loading
     /// A mix started playing as it opened.
     @State private var started = false
+    /// The whole playlist being downloaded, its sheet open.
+    @State private var downloadingAll = false
     @StateObject private var videos = PagedModel(
         name: "videos",
         first: { nil },
@@ -37,7 +39,25 @@ struct PlaylistView: View {
         }
         .background(colors.ground)
         .task { if page.value == nil { await load() } }
+        .sheet(isPresented: $downloadingAll) {
+            // The whole playlist: its later pages are read first, up to a few hundred videos.
+            DownloadManySheet(name: page.value?.title ?? title ?? "this playlist") { await allVideos() }
+        }
     }
+
+    /// Every video of the playlist, its later pages read first, up to `manyAtMost`.
+    private func allVideos() async -> [ItemVideo] {
+        var idle = 0
+        while videos.hasMore && videos.items.count < Self.manyAtMost && idle < 40 && !Task.isCancelled {
+            let before = videos.items.count
+            if videos.loading { try? await Task.sleep(for: .milliseconds(200)) } else { await videos.loadMore() }
+            if videos.failed { break }
+            if videos.items.count == before { idle += 1 }
+        }
+        return videos.items.compactMap { $0 as? ItemVideo }
+    }
+
+    private static let manyAtMost = 300
 
     @ViewBuilder private func content(_ playlist: PlaylistPage) -> some View {
         Thumbnail(url: playlist.cover.first.flatMap { URL(string: $0.url) }, corner: playlist.sizeText, radius: Corners.card)
@@ -53,6 +73,7 @@ struct PlaylistView: View {
             if videos.items.contains(where: { $0 is ItemVideo }) {
                 ActionPill(glyph: .play, label: "Play all") { playing(playlist) }
                 ActionPill(glyph: .shuffle, label: "Shuffle") { playing(playlist, shuffle: true) }
+                ActionPill(glyph: .offline, label: "Download") { downloadingAll = true }
             }
             let saved = library.state.isSaved(playlistId: playlist.id)
             ActionPill(glyph: saved ? .saveFilled : .save, label: saved ? "Saved" : "Save", on: saved) {
