@@ -146,6 +146,69 @@ private struct ThemeChoices: View {
                     }
                 }
             }
+
+            AppIconChoices()
+        }
+    }
+}
+
+/// The app's icon on the home screen, as four tiles drawn as the icons look; the chosen one ringed. The choice
+/// is the system's own, read back from it, so nothing else keeps it.
+private struct AppIconChoices: View {
+    @Environment(\.colors) private var colors
+    @State private var chosen = AppIconChoices.current
+
+    private static let names = ["Classic", "Midnight", "Ember", "Mono"]
+
+    /// The look in use now: Classic when the system has no other icon set.
+    private static var current: String {
+        UIApplication.shared.alternateIconName.map { $0.replacingOccurrences(of: "AppIcon-", with: "") } ?? "Classic"
+    }
+
+    var body: some View {
+        if UIApplication.shared.supportsAlternateIcons {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeader(title: "App icon")
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(Self.names, id: \.self) { name in
+                        let selected = name == chosen
+                        Button { pick(name) } label: {
+                            VStack(spacing: 6) {
+                                Image("IconPreview-\(name)")
+                                    .resizable()
+                                    .scaledToFit()
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .padding(selected ? 4 : 0)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: selected ? 18 : 14, style: .continuous)
+                                            .strokeBorder(selected ? colors.accent : colors.line, lineWidth: selected ? 2.5 : 1)
+                                    )
+                                Text(name).font(TextStyle.caption).foregroundStyle(selected ? colors.text : colors.muted)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressStyle())
+                        .accessibilityLabel("\(name) icon")
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }
+                Text("The home screen shows the new icon at once.").font(TextStyle.caption).foregroundStyle(colors.muted)
+            }
+        }
+    }
+
+    private func pick(_ name: String) {
+        guard name != chosen else { return }
+        Task { @MainActor in
+            do {
+                try await UIApplication.shared.setAlternateIconName(name == "Classic" ? nil : "AppIcon-\(name)")
+                chosen = name
+                Diagnostics.shared.info(area: "look", text: "the app's icon is now \(name)")
+            } catch {
+                Diagnostics.shared.warn(area: "look", text: "the app's icon couldn't change to \(name): \(error.localizedDescription)")
+            }
         }
     }
 }
@@ -168,6 +231,12 @@ private struct PlayerChoices: View {
                 .font(TextStyle.caption).foregroundStyle(colors.muted)
             ChoiceCards(options: options, selected: theme.appearance.player) { style in
                 theme.update { $0.with(player: style) }
+            }
+            CardGroup {
+                ToggleRow(title: "Ambient mode", help: "The video's colours glow softly around it, as light from a screen would", isOn: Binding(
+                    get: { theme.appearance.ambient },
+                    set: { on in theme.update { $0.with(ambient: on) } }
+                ))
             }
         }
     }
@@ -259,7 +328,7 @@ private struct LayoutChoices: View {
     private let options = [
         Choice(value: CardLayout.large, title: "Large cards", help: "One video across the width, picture first"),
         Choice(value: CardLayout.list, title: "List", help: "Picture on the left, more videos on screen"),
-        Choice(value: CardLayout.grid, title: "Grid", help: "Two columns, for browsing quickly"),
+        Choice(value: CardLayout.grid, title: "Grid", help: "Videos side by side, for browsing quickly"),
     ]
     private let labels = [
         Choice(value: TabLabels.always, title: "Always", help: "Every tab shows its name under its icon"),
@@ -273,30 +342,32 @@ private struct LayoutChoices: View {
             ChoiceCards(options: options, selected: theme.appearance.cards) { layout in
                 theme.update { $0.with(cards: layout) }
             }
+            // How many videos the grid has across; Auto keeps two.
+            if theme.appearance.cards == CardLayout.grid {
+                SectionHeader(title: "Columns")
+                let columns = (2...4).contains(theme.appearance.gridColumns) ? theme.appearance.gridColumns : 0
+                Segments(options: [Int32(0), 2, 3, 4], selected: columns, label: { $0 == 0 ? "Auto" : "\($0)" }) { count in
+                    theme.update { $0.with(gridColumns: count) }
+                }
+            }
             SectionHeader(title: "Names in the bottom bar")
             ChoiceCards(options: labels, selected: theme.appearance.tabLabels) { shown in
                 theme.update { $0.with(tabLabels: shown) }
             }
             SectionHeader(title: "Tabs in the bottom bar")
-            Text("Home and the Library always stay.").font(TextStyle.caption).foregroundStyle(colors.muted)
-            CardGroup {
-                ForEach(tabs, id: \.tab) { each in
-                    ToggleRow(title: each.title, help: each.help, isOn: Binding(
-                        get: { !theme.appearance.hiddenTabs.contains(each.tab.name) },
-                        set: { shown in
-                            theme.update { look in
-                                let hidden = look.hiddenTabs.filter { $0 != each.tab.name }
-                                return look.with(hiddenTabs: shown ? hidden : hidden + [each.tab.name])
-                            }
-                        }
-                    ))
-                }
+            Text("Drag the handles to change their order. Home and the Library always stay.").font(TextStyle.caption).foregroundStyle(colors.muted)
+            TabOrderList()
+            if !theme.appearance.tabOrder.isEmpty {
+                Button("Reset order") { theme.update { $0.with(tabOrder: []) } }
+                    .font(TextStyle.label)
+                    .foregroundStyle(colors.accent)
+                    .buttonStyle(.plain)
             }
             // The tab the app opens on, of those in the bar.
             SectionHeader(title: "Opens on")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(AppTab.shown(hiding: theme.appearance.hiddenTabs), id: \.self) { each in
+                    ForEach(AppTab.shown(hiding: theme.appearance.hiddenTabs, order: theme.appearance.tabOrder), id: \.self) { each in
                         Chip(label: each.title, selected: prefs.current.startTab == each.name) {
                             prefs.update { $0.with(startTab: each.name) }
                         }
@@ -306,11 +377,125 @@ private struct LayoutChoices: View {
         }
     }
 
-    private let tabs: [(tab: AppTab, title: String, help: String)] = [
-        (.shorts, "Shorts", "Short videos in a feed of their own; they still show in Home"),
-        (.explore, "Explore", "Topics, music and what you may like"),
-        (.offline, "Offline", "Your downloads; they also open from the Library"),
-    ]
+}
+
+/// The tabs of the bottom bar in their order, each with a handle to drag it up or down and, where it can be taken
+/// out of the bar, its switch. The order is kept once a tab is let go.
+private struct TabOrderList: View {
+    @EnvironmentObject private var theme: ThemeModel
+    @Environment(\.colors) private var colors
+    @State private var order: [AppTab] = []
+    @State private var dragging: AppTab?
+    /// How far the dragged row is from its place now, and how far its place has moved since the drag began.
+    @State private var offset: CGFloat = 0
+    @State private var moved: CGFloat = 0
+
+    var body: some View {
+        let shown = order.isEmpty ? AppTab.ordered(theme.appearance.tabOrder) : order
+        VStack(spacing: 0) {
+            ForEach(shown, id: \.self) { tab in
+                row(tab)
+                    .frame(height: Self.rowHeight)
+                    .background(dragging == tab ? colors.raised : colors.surface)
+                    .offset(y: dragging == tab ? offset : 0)
+                    .zIndex(dragging == tab ? 1 : 0)
+            }
+        }
+        .background(colors.surface)
+        .clipShape(RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
+        .onChange(of: theme.appearance.tabOrder, initial: true) { _, now in
+            if dragging == nil { order = AppTab.ordered(now) }
+        }
+    }
+
+    private func row(_ tab: AppTab) -> some View {
+        HStack(spacing: 12) {
+            LineIcon(.grip, size: 20)
+                .foregroundStyle(colors.muted)
+                .frame(width: 44, height: Self.rowHeight)
+                .contentShape(Rectangle())
+                .gesture(drag(tab))
+                .accessibilityLabel("Move \(tab.title)")
+                .accessibilityAdjustableAction { direction in
+                    step(tab, by: direction == .increment ? 1 : -1)
+                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tab.title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text)
+                Text(Self.help(tab)).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if AppTab.alwaysShown.contains(tab) {
+                Text("Always").font(TextStyle.caption).foregroundStyle(colors.muted).padding(.trailing, 14)
+            } else {
+                Toggle("", isOn: Binding(
+                    get: { !theme.appearance.hiddenTabs.contains(tab.name) },
+                    set: { shown in
+                        theme.update { look in
+                            let hidden = look.hiddenTabs.filter { $0 != tab.name }
+                            return look.with(hiddenTabs: shown ? hidden : hidden + [tab.name])
+                        }
+                    }
+                ))
+                .labelsHidden()
+                .toggleStyle(EmberToggleStyle())
+                .padding(.trailing, 14)
+            }
+        }
+    }
+
+    /// The dragged row follows the finger; passing half a row, it takes the next place, the others moving up or down.
+    private func drag(_ tab: AppTab) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { drag in
+                if dragging == nil {
+                    dragging = tab
+                    moved = 0
+                }
+                offset = drag.translation.height - moved
+                guard let from = order.firstIndex(of: tab) else { return }
+                let steps = Int((offset / Self.rowHeight).rounded())
+                let to = min(max(from + steps, 0), order.count - 1)
+                guard to != from else { return }
+                withAnimation(.easeOut(duration: 0.15)) { order.insert(order.remove(at: from), at: to) }
+                moved += CGFloat(to - from) * Self.rowHeight
+                offset = drag.translation.height - moved
+            }
+            .onEnded { _ in
+                withAnimation(.easeOut(duration: 0.15)) {
+                    dragging = nil
+                    offset = 0
+                }
+                moved = 0
+                keep()
+            }
+    }
+
+    /// One place up or down, for VoiceOver.
+    private func step(_ tab: AppTab, by steps: Int) {
+        guard let from = order.firstIndex(of: tab) else { return }
+        let to = min(max(from + steps, 0), order.count - 1)
+        guard to != from else { return }
+        order.insert(order.remove(at: from), at: to)
+        keep()
+    }
+
+    private func keep() {
+        let names = order.map(\.name)
+        // The usual order is kept as none, so tabs added later still find their place.
+        theme.update { $0.with(tabOrder: names == AppTab.allCases.map(\.name) ? [] : names) }
+    }
+
+    private static func help(_ tab: AppTab) -> String {
+        switch tab {
+        case .home: "Videos picked for you"
+        case .shorts: "Short videos in a feed of their own; they still show in Home"
+        case .explore: "Topics, music and what you may like"
+        case .offline: "Your downloads; they also open from the Library"
+        case .library: "History, playlists, downloads and settings"
+        }
+    }
+
+    private static let rowHeight: CGFloat = 68
 }
 
 /// How big the words are everywhere.

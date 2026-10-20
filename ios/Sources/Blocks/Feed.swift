@@ -31,7 +31,8 @@ func feedRows(_ items: [any Item], layout: CardLayout) -> [FeedRow] {
     var shorts: [VideoData] = []
 
     func endGrid() {
-        stride(from: 0, to: grid.count, by: 2).forEach { rows.append(.two(Array(grid[$0 ..< min($0 + 2, grid.count)]))) }
+        let columns = GridColumns.count
+        stride(from: 0, to: grid.count, by: columns).forEach { rows.append(.two(Array(grid[$0 ..< min($0 + columns, grid.count)]))) }
         grid = []
     }
     func endShorts() {
@@ -96,7 +97,7 @@ final class FeedRowsMemo {
     static func key(_ items: [any Item], layout: CardLayout, library: LibraryModel, prefs: Preferences, withShorts: Bool) -> String {
         var hasher = Hasher()
         for item in items { hasher.combine(item.key) }
-        return "\(items.count)|\(hasher.finalize())|\(ObjectIdentifier(layout))|\(ObjectIdentifier(prefs))|\(library.hiddenKey)|\(withShorts)"
+        return "\(items.count)|\(hasher.finalize())|\(ObjectIdentifier(layout))|\(ObjectIdentifier(prefs))|\(library.hiddenKey)|\(withShorts)|\(GridColumns.count)"
     }
 }
 
@@ -197,7 +198,8 @@ struct FeedRowView: View {
                 ForEach(videos) { video in
                     VideoTile(video: video) { play(video) }
                 }
-                if videos.count == 1 { Color.clear.frame(maxWidth: .infinity) }
+                // A last row short of videos keeps the others' widths.
+                ForEach(0..<max(GridColumns.count - videos.count, 0), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity) }
             }
         case .shorts(let videos, let grid):
             if grid { FeedShortsGrid(videos: videos) } else { ShortsStrip(videos: videos) }
@@ -375,9 +377,10 @@ final class ShelfRowsMemo {
 
     func shelves(_ shelves: [HomeShelf], layout: CardLayout, library: LibraryModel, prefs: Preferences) -> [ShownShelf] {
         let key = shelves.map { "\(ObjectIdentifier($0))" }.joined(separator: ",")
-            + "|\(ObjectIdentifier(layout))|\(ObjectIdentifier(prefs))|\(library.hiddenKey)"
+            + "|\(ObjectIdentifier(layout))|\(ObjectIdentifier(prefs))|\(library.hiddenKey)|\(GridColumns.count)"
         if let made, made.key == key { return made.shelves }
-        let first = layout == CardLayout.large ? 2 : 4
+        // Two rows of the grid, however many it has across.
+        let first = layout == CardLayout.large ? 2 : layout == CardLayout.grid ? GridColumns.count * 2 : 4
         let rules = prefs.feedRules()
         var shown: [ShownShelf] = []
         for shelf in shelves {

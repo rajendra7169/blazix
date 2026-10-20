@@ -848,6 +848,23 @@ struct PlayerSettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private enum Page { case main, quality, speed, captions, audio, sleep, loop, stats }
+
+    /// Whether VLC is on the phone, to open the video in.
+    private static var vlcInstalled: Bool {
+        URL(string: "vlc-x-callback://").map { UIApplication.shared.canOpenURL($0) } ?? false
+    }
+
+    /// Hands the stream's address to VLC, which plays it itself.
+    private static func openInVLC(_ address: URL) {
+        // The address goes whole as one value, its own ?, & and = encoded.
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&=?+#")
+        guard let value = address.absoluteString.addingPercentEncoding(withAllowedCharacters: allowed),
+              let url = URL(string: "vlc-x-callback://x-callback-url/stream?url=\(value)") else { return }
+        // Only that it was handed over, never the address, which names the video.
+        Diagnostics.shared.info(area: "player", text: "the video was handed to VLC")
+        UIApplication.shared.open(url)
+    }
     @State private var page: Page = .main
     /// The video's own caption tracks, written ones first, for choosing a language.
     @State private var tracks: [CaptionTrack] = []
@@ -926,6 +943,13 @@ struct PlayerSettingsSheet: View {
                             })
                         )
                     }
+                    // Another player for the same video, when VLC is on the phone.
+                    if playback.onTv == nil, Self.vlcInstalled, let address = playback.local.outsideAddress() {
+                        choiceRow("Open in VLC", "") {
+                            dismiss()
+                            Self.openInVLC(address)
+                        }
+                    }
                     choiceRow("Stats for nerds", "") { page = .stats }
                 case .quality:
                     header("Quality")
@@ -948,7 +972,12 @@ struct PlayerSettingsSheet: View {
                             prefs.update { $0.with(channelSpeeds: $0.channelSpeeds.merging([channel: KotlinFloat(value: speed)]) { $1 }) }
                         }
                     }
-                    .padding(.bottom, channel == nil ? 12 : 4)
+                    .padding(.bottom, 4)
+                    ToggleRow(
+                        title: "Auto speed",
+                        help: "Faster while they talk slowly, up to 2×, worked out from what's said in the captions",
+                        isOn: Binding(get: { prefs.current.autoSpeed }, set: { on in prefs.update { $0.with(autoSpeed: on) } })
+                    )
                     if let channel {
                         ToggleRow(
                             title: "Always this speed for \(sheet.video?.channel ?? "this channel")",
@@ -962,12 +991,13 @@ struct PlayerSettingsSheet: View {
                                 }
                             })
                         )
-                        .padding(.bottom, 8)
                     }
+                    // As a record played faster or slower; the iPhone's player can't move the pitch on its own, so
+                    // it has no slider for the pitch alone.
                     ToggleRow(
-                        title: "Auto speed",
-                        help: "Faster while they talk slowly, up to 2×, worked out from what's said in the captions",
-                        isOn: Binding(get: { prefs.current.autoSpeed }, set: { on in prefs.update { $0.with(autoSpeed: on) } })
+                        title: "Pitch follows speed",
+                        help: "Faster sounds higher and slower lower, like a record",
+                        isOn: Binding(get: { prefs.current.pitchFollowsSpeed }, set: { on in prefs.update { $0.with(pitchFollowsSpeed: on) } })
                     )
                     .padding(.bottom, 8)
                 case .captions:

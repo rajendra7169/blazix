@@ -90,6 +90,19 @@ sealed interface Playability {
 
 enum class StreamKind { VIDEO, AUDIO, VIDEO_WITH_AUDIO }
 
+/**
+ * The address another player app, such as a media player on the phone, can play this video
+ * from with picture and sound together: [playing] when it is one such stream, else the stream
+ * of one address that holds every quality, else the tallest stream with both in one file.
+ * Null when there is none, as for videos offered only in separate picture and sound.
+ */
+fun VideoInfo.linkForOtherApps(playing: Stream? = null): String? {
+    fun Stream.plainUrl() = (link as? StreamLink.Plain)?.url
+    playing?.takeIf { it.kind == StreamKind.VIDEO_WITH_AUDIO }?.plainUrl()?.let { return it }
+    hlsManifestUrl?.let { return it }
+    return streams.filter { it.kind == StreamKind.VIDEO_WITH_AUDIO }.sortedByDescending { it.height ?: 0 }.firstNotNullOfOrNull { it.plainUrl() }
+}
+
 /** One format a video comes in. */
 data class Stream(
     val itag: Int,

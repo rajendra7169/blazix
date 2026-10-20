@@ -19,6 +19,8 @@ struct PlaylistView: View {
     @State private var page: Loadable<PlaylistPage> = .loading
     /// A mix started playing as it opened.
     @State private var started = false
+    /// The whole playlist being downloaded, its sheet open.
+    @State private var downloadingAll = false
     /// The account's list of playlists said this one is the person's own, asked when the page didn't say.
     @State private var ownSeen = false
     /// A new name or privacy shows at once, before the page is read again.
@@ -51,6 +53,10 @@ struct PlaylistView: View {
         }
         .background(colors.ground)
         .task { if page.value == nil { await load() } }
+        .sheet(isPresented: $downloadingAll) {
+            // The whole playlist: its later pages are read first, up to a few hundred videos.
+            DownloadManySheet(name: page.value?.title ?? title ?? "this playlist") { await allVideos() }
+        }
         .task(id: "\(page.value?.id ?? "")|\(account.account != nil)") { await askWhetherOwn() }
         .task(id: problem) {
             guard problem != nil else { return }
@@ -66,6 +72,20 @@ struct PlaylistView: View {
             confirm: "Delete"
         ) { delete() }
     }
+
+    /// Every video of the playlist, its later pages read first, up to `manyAtMost`.
+    private func allVideos() async -> [ItemVideo] {
+        var idle = 0
+        while videos.hasMore && videos.items.count < Self.manyAtMost && idle < 40 && !Task.isCancelled {
+            let before = videos.items.count
+            if videos.loading { try? await Task.sleep(for: .milliseconds(200)) } else { await videos.loadMore() }
+            if videos.failed { break }
+            if videos.items.count == before { idle += 1 }
+        }
+        return videos.items.compactMap { $0 as? ItemVideo }
+    }
+
+    private static let manyAtMost = 300
 
     /// The person's own playlist: its page says so, or the account's list of playlists does.
     private var own: Bool {
@@ -95,6 +115,7 @@ struct PlaylistView: View {
                 if videos.items.contains(where: { $0 is ItemVideo }) {
                     ActionPill(glyph: .play, label: "Play all") { playing(playlist) }
                     ActionPill(glyph: .shuffle, label: "Shuffle") { playing(playlist, shuffle: true) }
+                    ActionPill(glyph: .offline, label: "Download") { downloadingAll = true }
                 }
                 if own {
                     // The account keeps it already; these change it there.

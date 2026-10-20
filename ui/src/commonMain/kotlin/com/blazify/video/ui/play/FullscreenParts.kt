@@ -126,6 +126,8 @@ internal fun FullscreenControls(
                     Chip("${now ?: "In this video"}  ›", Modifier.widthIn(max = CHIP_WIDTH), onChapters)
                 }
                 Spacer(Modifier.weight(1f))
+                // Paused, the picture can be moved one frame at a time, to find the exact moment.
+                actions.onStepFrame?.takeIf { !state.playing && !state.live && !state.loading }?.let { step -> FrameStep(step) }
                 actions.onFullscreen?.let { leave ->
                     Box(Modifier.size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).clickable(onClick = leave), contentAlignment = Alignment.Center) {
                         Icon(BlazixIcons.ExitFullscreen, "Leave full screen", tint = INK, modifier = Modifier.size(22.dp))

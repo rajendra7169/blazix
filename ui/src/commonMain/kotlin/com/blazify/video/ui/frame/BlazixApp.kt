@@ -36,6 +36,8 @@ import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.feedRules
 import com.blazify.video.core.settings.MiniPlayer
 import com.blazify.video.ui.blocks.ItemMenu
+import com.blazify.video.ui.blocks.DEFAULT_COLUMNS
+import com.blazify.video.ui.blocks.gridColumns
 import com.blazify.video.ui.blocks.LocalItemMenu
 import com.blazify.video.ui.blocks.feedRules
 import com.blazify.video.ui.blocks.hiddenChannels
@@ -116,6 +118,8 @@ fun BlazixApp(
         LaunchedEffect(prefs.hideWatched) { hideWatched.value = prefs.hideWatched }
         LaunchedEffect(prefs.hideCounts) { countsHidden.value = prefs.hideCounts }
         LaunchedEffect(prefs.thumbnails) { picturesBlurred.value = prefs.thumbnails == "blur" }
+        val columns = Blazix.appearance.gridColumns
+        LaunchedEffect(columns) { gridColumns.value = if (columns in 2..MAX_COLUMNS) columns else DEFAULT_COLUMNS }
         LaunchedEffect(library.history) {
             watchedProgress.value = library.history.mapNotNull { saved -> saved.progress?.let { saved.id to it.toFloat() } }.toMap()
         }
@@ -210,7 +214,8 @@ fun BlazixApp(
             }
             PlayerOverlay(navigator, barHeight, pictureInPicture = pictureInPicture)
             // Locked, the app is covered; the floating window of picture in picture never is.
-            if (AppLock.locked && !pictureInPicture) LockCover(services.unlock)
+            // With no lock left on the phone to ask for, the app can't be locked, so it never shuts its person out.
+            if (AppLock.locked && !pictureInPicture) LockCover(services.unlock.takeIf { services.canLock() })
         }
         menu?.let { video -> ItemMenu(video, navigator, onClose = { menu = null }) }
         com.blazify.video.ui.play.CastChooserHost()
@@ -275,3 +280,6 @@ private fun Route(screen: Screen, navigator: Navigator) {
         is Screen.MusicMore -> MusicMoreScreen(screen.browseId, screen.title, navigator)
     }
 }
+
+/** The most columns the grid can be given. */
+private const val MAX_COLUMNS = 4

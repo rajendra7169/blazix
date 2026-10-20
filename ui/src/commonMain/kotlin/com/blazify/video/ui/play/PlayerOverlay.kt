@@ -271,6 +271,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         onNext = sheet.next?.let { { sheet.advance() } },
         onCaptions = { sheet.captions = !sheet.captions },
         captionsOn = sheet.captions,
+        onStepFrame = if (playback.canStepFrames) { forward -> playback.stepFrame(forward) } else null,
     )
 
     // The lock screen, the notification and headphones get the same Next and Previous as the player.
@@ -327,7 +328,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
     if (sheet.fullscreen && fullSaving) SaveSheet(SavedVideo.from(video), onDismiss = { fullSaving = false })
 
     CompositionLocalProvider(LocalEntry provides entry) {
-        Stage(navigator, bottomInset, mine, prefs.miniPlayer == MiniPlayer.Floating, pictureInPicture, modifier, onMore = { settings = true }) { videoModifier, bare, fill ->
+        Stage(navigator, bottomInset, mine, prefs.miniPlayer == MiniPlayer.Floating, pictureInPicture, modifier, storyboard, onMore = { settings = true }) { videoModifier, bare, fill ->
             PlayerBox(
                 mine, playback, videoModifier, actions,
                 fullscreen = sheet.fullscreen, segments = segments + listOfNotNull(loopPart) + moments, seekSeconds = prefs.seekSeconds, caption = caption,
@@ -409,6 +410,7 @@ private fun Stage(
     floating: Boolean,
     pictureInPicture: Boolean,
     modifier: Modifier,
+    storyboard: Storyboard?,
     onMore: () -> Unit,
     player: @Composable (modifier: Modifier, bare: Boolean, fill: Boolean) -> Unit,
 ) {
@@ -515,6 +517,10 @@ private fun Stage(
         } else if (p < 0.999f) {
             // Behind the open page, the app fades out of view, and the page sinks away as the player is put away.
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - p }.background(Blazix.colors.ground))
+            if (Blazix.appearance.ambient && !video.isSong) {
+                val playing = services.playback.state
+                AmbientGlow(video.id.value, storyboard, { playing.value }, open.y, open.height, Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p * 2f).coerceIn(0f, 1f) })
+            }
             Box(
                 Modifier
                     .offset(y = open.y + open.height)

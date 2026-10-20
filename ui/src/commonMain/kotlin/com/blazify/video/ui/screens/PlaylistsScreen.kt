@@ -28,7 +28,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import com.blazify.video.core.library.LibraryState
+import com.blazify.video.ui.blocks.PrimaryButton
+import com.blazify.video.ui.blocks.offScreen
+import com.blazify.video.ui.theme.BlazixShapes
+import kotlinx.coroutines.launch
 import com.blazify.video.ui.blocks.Chip
 import com.blazify.video.ui.blocks.IconButton
 import com.blazify.video.ui.blocks.NewPlaylistAsk
@@ -83,17 +98,18 @@ internal fun shelfPlaylists(library: LibraryState, own: (String) -> Boolean = { 
 
 /** The Library's playlists, as the service's app shows them: stacked cards in a row, with the way to all of them. */
 @Composable
-internal fun PlaylistsShelf(playlists: List<ShelfPlaylist>, navigator: Navigator, onNew: () -> Unit, modifier: Modifier = Modifier) {
+internal fun PlaylistsShelf(playlists: List<ShelfPlaylist>, navigator: Navigator, onNew: () -> Unit, onLinks: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Playlists", style = Blazix.type.heading, modifier = Modifier.weight(1f))
             IconButton(BlazixIcons.Plus, "New playlist", onNew)
+            IconButton(BlazixIcons.Link, "Make from links", onLinks)
             if (playlists.isNotEmpty()) {
                 Text("See all", style = Blazix.type.label.copy(color = Blazix.colors.accent), modifier = Modifier.clickable { navigator.open(Screen.Playlists) }.padding(8.dp))
             }
         }
         if (playlists.isEmpty()) {
-            Text("Make playlists of your own: tap Save under any video and pick New playlist, or save one you like.", style = Blazix.type.caption)
+            Text("Make playlists of your own: tap Save under any video and pick New playlist, make one from links, or save one you like.", style = Blazix.type.caption)
         } else {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(playlists, key = { it.key }) { playlist -> StackCard(playlist, navigator, Modifier.width(156.dp)) }
@@ -161,6 +177,8 @@ fun PlaylistsScreen(navigator: Navigator) {
         offScreen { services.engine.accountPlaylists.forVideo(probe) }
         ownRead = true
     }
+    var linking by remember { mutableStateOf(false) }
+    if (linking) MakeFromLinksSheet(navigator, onClose = { linking = false })
     val own: (String) -> Boolean = if (account != null && ownRead) services.engine.accountPlaylists::isOwn else { _ -> false }
     val shown = shelfPlaylists(library, own)
         .filter {
@@ -181,6 +199,7 @@ fun PlaylistsScreen(navigator: Navigator) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Playlists", { navigator.back() }) {
             IconButton(BlazixIcons.Plus, "New playlist", { naming = true })
+            IconButton(BlazixIcons.Link, "Make from links", { linking = true })
             IconButton(if (stacks) BlazixIcons.Rows else BlazixIcons.Grid, if (stacks) "Show as a list" else "Show as stacks", { stacks = !stacks })
         }
         LazyVerticalGrid(
@@ -205,6 +224,99 @@ fun PlaylistsScreen(navigator: Navigator) {
             }
             items(shown, key = { it.key }) { playlist ->
                 if (stacks) StackCard(playlist, navigator) else ListRow(playlist, navigator)
+            }
+        }
+    }
+}
+
+/**
+ * Makes a playlist from links: pasted, or in a text file opened here. Every video in them goes in, in
+ * order and each once; one playlist's link brings that playlist's videos. Its name is the one typed, else
+ * the one the links give, as a playlist shared as links has on its first line. The new playlist opens,
+ * with a word saying how many videos it holds, and its titles fill in as the videos are found.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MakeFromLinksSheet(navigator: Navigator, onClose: () -> Unit) {
+    val services = services
+    val colors = Blazix.colors
+    val scope = rememberCoroutineScope()
+    var name by remember { mutableStateOf("") }
+    var text by remember { mutableStateOf("") }
+    var making by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    fun make() {
+        if (making || text.isBlank()) return
+        making = true
+        problem = null
+        scope.launch {
+            val found = offScreen { services.engine.videosFrom(text) }
+            making = false
+            when {
+                found == null -> problem = "No video links found there."
+                found.videos.isEmpty() -> problem = "That playlist couldn't be opened."
+                else -> {
+                    val title = name.trim().ifEmpty { found.name ?: "From links" }
+                    val id = services.library.makePlaylist(title, found.videos)
+                    services.say("Made $title with ${videosText(found.videos.size)}")
+                    onClose()
+                    navigator.open(Screen.MyPlaylist(id))
+                }
+            }
+        }
+    }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("Make from links", style = Blazix.type.heading)
+            Text("Paste links to videos, or one playlist's link, or open a text file. Every video in them goes in, in order, each once.", style = Blazix.type.caption)
+            BasicTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                textStyle = Blazix.type.body,
+                cursorBrush = SolidColor(colors.accent),
+                modifier = Modifier.fillMaxWidth(),
+                decorationBox = { field ->
+                    Box(Modifier.fillMaxWidth().height(48.dp).clip(BlazixShapes.small).background(colors.raised).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                        if (name.isEmpty()) Text("Name, or the one the links give", style = Blazix.type.body.copy(color = colors.faint))
+                        field()
+                    }
+                },
+            )
+            BasicTextField(
+                value = text,
+                onValueChange = {
+                    text = it
+                    problem = null
+                },
+                textStyle = Blazix.type.body,
+                cursorBrush = SolidColor(colors.accent),
+                modifier = Modifier.fillMaxWidth(),
+                decorationBox = { field ->
+                    Box(Modifier.fillMaxWidth().height(168.dp).clip(BlazixShapes.small).background(colors.raised).padding(14.dp)) {
+                        if (text.isEmpty()) Text("Paste links here, one or many", style = Blazix.type.body.copy(color = colors.faint))
+                        field()
+                    }
+                },
+            )
+            problem?.let { Text(it, style = Blazix.type.caption.copy(color = colors.accent)) }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                services.openFile?.let { open ->
+                    Text(
+                        "Open a text file",
+                        style = Blazix.type.label.copy(color = colors.accent),
+                        modifier = Modifier.clip(BlazixShapes.pill).clickable {
+                            open { read ->
+                                if (read != null) {
+                                    text = read
+                                    problem = null
+                                }
+                            }
+                        }.padding(vertical = 10.dp),
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                PrimaryButton(if (making) "Making\u2026" else "Make", onClick = ::make)
             }
         }
     }
