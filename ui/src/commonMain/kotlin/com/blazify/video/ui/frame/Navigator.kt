@@ -56,6 +56,9 @@ sealed interface Screen {
     /** Every setting. */
     data object Settings : Screen
 
+    /** One page of the settings, such as "playing". */
+    data class SettingsPage(val section: String) : Screen
+
     /** The person's account, signed in or not. */
     data object Account : Screen
 

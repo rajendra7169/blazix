@@ -237,6 +237,7 @@ private fun Route(screen: Screen, navigator: Navigator) {
         is Screen.MyPlaylist -> MyPlaylistScreen(screen.id, navigator)
         Screen.Account -> AccountScreen(navigator)
         Screen.Settings -> SettingsScreen(navigator)
+        is Screen.SettingsPage -> SettingsScreen(navigator, screen.section)
         Screen.SignIn -> SignInScreen(navigator)
         Screen.LookAndFeel -> LookAndFeel(services.appearance, services.wallpaperAvailable, onBack = { navigator.back() })
         Screen.Music -> MusicScreen(navigator)
