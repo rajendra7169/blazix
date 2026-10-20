@@ -304,8 +304,6 @@ private struct RouteView: View {
         case .signIn: SignInView()
         case .settings: SettingsView()
         case .lookAndFeel: LookAndFeelView()
-        case .buildingBlocks: BuildingBlocksView()
-        case .engineTest: TestScreen()
         case .music: MusicHubView()
         case .musicAlbum(let id, let title): MusicAlbumView(id: id, title: title)
         case .musicArtist(let id, let name): MusicArtistView(id: id, name: name)

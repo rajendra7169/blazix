@@ -25,8 +25,6 @@ enum Route: Hashable {
     case signIn
     case settings
     case lookAndFeel
-    case buildingBlocks
-    case engineTest
     /// The music hub: moods, the music home's shelves, and music search.
     case music
     case musicAlbum(id: String, title: String?)
@@ -61,8 +59,6 @@ enum Route: Hashable {
         case .signIn: "SignIn"
         case .settings: "Settings"
         case .lookAndFeel: "LookAndFeel"
-        case .buildingBlocks: "BuildingBlocks"
-        case .engineTest: "EngineTest"
         case .music: "Music"
         case .musicAlbum: "MusicAlbum"
         case .musicArtist: "MusicArtist"

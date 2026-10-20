@@ -17,7 +17,14 @@ struct LibraryView: View {
         let state = library.state
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
-                Text("Library").font(TextStyle.display).foregroundStyle(colors.text).padding(.top, 12).riseIn(0)
+                // Settings a tap away from the top of Library, as on Android.
+                HStack(spacing: 0) {
+                    Text("Library").font(TextStyle.display).foregroundStyle(colors.text)
+                    Spacer(minLength: 0)
+                    IconButton(.settings, label: "Settings") { open(.settings) }
+                }
+                .padding(.top, 12)
+                .riseIn(0)
                 if !state.unfinished.isEmpty {
                     ContinueRail(videos: Array(state.unfinished.prefix(12))).riseIn(1)
                 }
@@ -93,11 +100,6 @@ struct LibraryView: View {
                         title: "Time watched",
                         detail: "Today \(watchedText(library.state.watchedOn(day: localDay()))) · this week \(watchedText(library.state.watchedInWeekTo(day: localDay())))"
                     ) { open(.settings) }
-                }
-                SectionHeader(title: "While Blazix is being built").padding(.top, 4)
-                CardGroup {
-                    PlaceRow(glyph: .wrench, title: "Building blocks", detail: "Every part of the design on one screen") { open(.buildingBlocks) }
-                    PlaceRow(glyph: .play, title: "Engine test screen", detail: "Paste a link and see how it plays") { open(.engineTest) }
                 }
             }
             .padding(.horizontal, 20)
