@@ -1033,6 +1033,14 @@ final class PlaybackModel: NSObject, ObservableObject {
         Diagnostics.shared.info(area: "player", text: on ? "sound only: the picture is off" : "the picture is back")
     }
 
+    /// Pitch follows speed: the sound is played faster or slower as a record is, higher or lower with it;
+    /// otherwise the pitch stays put whatever the speed. Each new video's sound is set as it is read.
+    private func followPitch() {
+        guard let item = player.currentItem else { return }
+        let wanted: AVAudioTimePitchAlgorithm = preferences?.current.pitchFollowsSpeed == true ? .varispeed : .timeDomain
+        if item.audioTimePitchAlgorithm != wanted { item.audioTimePitchAlgorithm = wanted }
+    }
+
     /// Plays at twice the speed picked through a pause, or back at that speed once it is over, leaving the
     /// speed picked as it is, so the menus show it and a hold or a pause comes back to it.
     private func hurrySilence(_ on: Bool) {
@@ -1139,6 +1147,7 @@ final class PlaybackModel: NSObject, ObservableObject {
             duration = length
         }
         pictureOff(backgrounded || soundOnly)
+        followPitch()
         // The data used is counted each second, not at every reading: the player's log is copied to count it.
         reads &+= 1
         if reads % 4 == 0 { countData() }

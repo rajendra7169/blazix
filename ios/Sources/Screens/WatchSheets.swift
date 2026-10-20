@@ -848,7 +848,14 @@ struct PlayerSettingsSheet: View {
                             prefs.update { $0.with(channelSpeeds: $0.channelSpeeds.merging([channel: KotlinFloat(value: speed)]) { $1 }) }
                         }
                     }
-                    .padding(.bottom, channel == nil ? 12 : 4)
+                    .padding(.bottom, 4)
+                    // As a record played faster or slower; the iPhone's player can't move the pitch on its own.
+                    ToggleRow(
+                        title: "Pitch follows speed",
+                        help: "Faster sounds higher and slower lower, like a record",
+                        isOn: Binding(get: { prefs.current.pitchFollowsSpeed }, set: { on in prefs.update { $0.with(pitchFollowsSpeed: on) } })
+                    )
+                    .padding(.bottom, channel == nil ? 8 : 0)
                     if let channel {
                         ToggleRow(
                             title: "Always this speed for \(sheet.video?.channel ?? "this channel")",
