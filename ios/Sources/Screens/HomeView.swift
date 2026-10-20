@@ -16,6 +16,8 @@ enum Services {
         }
         // Picked downloads wait for Wi-Fi when the person wants that.
         made.mayFetch = { item in KotlinBoolean(value: PickGate.shared.mayFetch(picked: item.picked)) }
+        // The files come through a background session, so they keep coming when the app is left.
+        made.fetcher = BackgroundFetcher.shared
         return made
     }()
     /// What videos fetched over mobile data this month, such as "2026-10", for the data budget.

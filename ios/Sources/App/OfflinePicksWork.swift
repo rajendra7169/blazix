@@ -168,6 +168,13 @@ final class PickGate: @unchecked Sendable {
         defer { lock.unlock() }
         return !picked || !wifiOnly || !expensive
     }
+
+    /// Whether a download waits for a network that costs nothing: a pick, while picks are kept to Wi-Fi.
+    func waitsForWifi(picked: Bool) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return picked && wifiOnly
+    }
 }
 
 /// Whether the phone can reach the internet now, and whether over a network that may cost money,

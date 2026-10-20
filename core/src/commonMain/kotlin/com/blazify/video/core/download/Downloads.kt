@@ -32,12 +32,20 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlin.time.TimeSource
 
 enum class DownloadState { Queued, Downloading, Paused, Done, Failed }
@@ -91,6 +99,24 @@ data class DownloadItem(
 
 /** The files a downloaded video plays from: separate video and audio, or audio alone. */
 data class LocalMedia(val videoFile: String?, val audioFile: String)
+
+/**
+ * Fetches a stream's file the platform's own way, as the iPhone does in a background session that carries
+ * on when the app is left. The downloader still finds the video, chooses its streams and keeps the list;
+ * it hands each file over here and waits.
+ */
+interface StreamFetcher {
+    /**
+     * Fetches [url] from byte [from] to its end, [size] bytes in all (0 when not known), onto the end of
+     * [file], which holds [from] bytes already. Calls [moved] with the bytes fetched for [file] so far as
+     * they come, then [done] once: true when the file is whole, false when the link stopped working, so the
+     * video is found again; or with a problem, in a few words, when it failed.
+     */
+    fun fetch(id: String, url: String, userAgent: String, file: String, from: Long, size: Long, moved: (Long) -> Unit, done: (Boolean, String?) -> Unit)
+
+    /** Stops what is being fetched for the download [id], as when it is paused or removed; [fetch]'s done isn't called. */
+    fun stop(id: String)
+}
 
 /**
  * Downloads videos and short videos into the app's own folder, to watch with
@@ -188,6 +214,9 @@ class Downloads internal constructor(
      */
     var mayFetch: (DownloadItem) -> Boolean = { true }
 
+    /** Set by a platform that fetches files its own way; while null, files are fetched here, piece by piece. */
+    var fetcher: StreamFetcher? = null
+
     /** Looks again for downloads to carry on, as when the phone joins Wi-Fi. */
     fun nudge() {
         wake.trySend(Unit)
@@ -270,9 +299,15 @@ class Downloads internal constructor(
             var retried = false
             var index = 0
             while (index < streams.size) {
-                val finished = fetch(item.id, streams[index], files[index], streams, files, choice.userAgent)
+                // Handed to the platform's fetcher, every file goes at once, so all of their pieces are under way
+                // even while the app is away; fetched here, one after the other.
+                val finished = if (fetcher != null) {
+                    fetchAll(item.id, streams, files, choice.userAgent).also { whole -> if (whole) index = streams.size }
+                } else {
+                    fetch(item.id, streams[index], files[index], streams, files, choice.userAgent).also { whole -> if (whole) index++ }
+                }
                 if (finished) {
-                    index++
+                    continue
                 } else if (!retried) {
                     // The links expired: find the video again and carry on from where the files end.
                     retried = true
@@ -364,6 +399,7 @@ class Downloads internal constructor(
         val size = stream.sizeBytes
         var at = sizeOf(file)
         if (size != null && at >= size) return true
+        fetcher?.let { return fetchThrough(it, id, url, userAgent, file, at, size, all, files) }
         while (size == null || at < size) {
             // A download that may not fetch now, such as a picked one off Wi-Fi, waits with what it has.
             current.firstOrNull { it.id == id }?.let { item -> if (!mayFetch(item)) throw WaitingToFetch() }
@@ -388,6 +424,48 @@ class Downloads internal constructor(
     }
 
     private var pieces = 0
+
+    /** Every one of [streams] at once, each into its file; false when a link stopped working. */
+    private suspend fun fetchAll(id: String, streams: List<Stream>, files: List<String>, userAgent: String): Boolean = coroutineScope {
+        streams.indices.map { i -> async { fetch(id, streams[i], files[i], streams, files, userAgent) } }.awaitAll().all { it }
+    }
+
+    /** The bytes each file being fetched by the platform holds so far, so the files fetched at once add up. */
+    private val fetchedSoFar = MutableStateFlow<Map<String, Long>>(emptyMap())
+
+    /** Hands the rest of [file] to the platform's [through] and waits for it, keeping the bytes so far moving. */
+    private suspend fun fetchThrough(
+        through: StreamFetcher,
+        id: String,
+        url: String,
+        userAgent: String,
+        file: String,
+        from: Long,
+        size: Long?,
+        all: List<Stream>,
+        files: List<String>,
+    ): Boolean {
+        // A download that may not fetch now, such as a picked one off Wi-Fi, waits with what it has.
+        current.firstOrNull { it.id == id }?.let { item -> if (!mayFetch(item)) throw WaitingToFetch() }
+        val whole = suspendCancellableCoroutine<Boolean> { going ->
+            going.invokeOnCancellation { through.stop(id) }
+            through.fetch(
+                id, url, userAgent, file, from, size ?: 0L,
+                { bytes ->
+                    val so = fetchedSoFar.updateAndGet { it + (file to bytes) }
+                    live.update { it + (id to files.sumOf { f -> so[f] ?: sizeOf(f) }) }
+                },
+                { finished, problem ->
+                    if (going.isActive) {
+                        if (problem != null) going.resumeWithException(IllegalStateException(problem)) else going.resume(finished)
+                    }
+                },
+            )
+        }
+        fetchedSoFar.update { it - file }
+        edit(id) { it.copy(bytesDone = all.indices.sumOf { i -> sizeOf(files[i]) }) }
+        return whole
+    }
 
     private fun streamsOf(choice: FormatChoice): List<Stream> = when (choice) {
         is FormatChoice.Separate -> listOf(choice.video, choice.audio)
