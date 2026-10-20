@@ -67,6 +67,8 @@ struct LibraryView: View {
                     ) { open(.savedSounds) }
                     PlaceRow(glyph: .timer, title: "Fill my time", detail: "A queue that fits the minutes you have") { filling = true }
                     PlaceRow(glyph: .star, title: "Moments", detail: state.moments.isEmpty ? "Seconds you mark in videos, with notes" : "\(state.moments.count) marked") { open(.moments) }
+                    // Premieres and live broadcasts the person asked to be told about.
+                    RemindersRow { open(.reminders) }
                     // With the Offline tab taken out of the bar, downloads open from here.
                     if appearance.hiddenTabs.contains(AppTab.offline.name) {
                         PlaceRow(glyph: .offline, title: "Downloads", detail: "Videos kept to watch with no connection") { open(.offline) }

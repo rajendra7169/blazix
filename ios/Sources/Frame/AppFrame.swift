@@ -206,6 +206,8 @@ struct AppFrame: View {
             if now == .background { lock.left() } else if now == .active { lock.cameBack(prefs.current) }
             // Back in front, the account's history is looked at again.
             if now == .active { AccountSync.shared.look(library.store) }
+            // Back in front, when each reminder's video starts is looked at again, a start put off moving it.
+            if now == .active { Task { await RemindersModel.shared.refresh() } }
             // Opened again while the video shows in the floating window: the full player opens with it, as the
             // service's app does, not the small one.
             if now == .active, models.playback?.inPictureInPicture == true, sheet.video != nil {
@@ -230,6 +232,8 @@ struct AppFrame: View {
         .sheet(isPresented: $cast.chooserOpen) { CastSheet() }
         // Signed in, the account's whole library joins the phone's as the app opens.
         .task { AccountSync.shared.look(library.store) }
+        // Every reminder has its notification waiting, made sure of as the app opens.
+        .task { await RemindersModel.shared.refresh() }
         .task { await countWatchTime() }
         // Over today's limit already, a short stops as it starts, once it has had a moment to, rather than half a minute in.
         .task {
@@ -429,6 +433,7 @@ private struct RouteView: View {
         case .musicMore(let browseId, let title): MusicMoreView(browseId: browseId, title: title)
         case .offline: OfflineView(opened: true)
         case .moments: MomentsView()
+        case .reminders: RemindersView()
         case .explore: ExploreView(opened: true)
         }
     }

@@ -525,7 +525,7 @@ struct PlayerOverlay: View {
         let item = ItemVideo(
             id: page.id, title: page.title, channelName: page.channel?.name, channelId: page.channel?.id, lengthSeconds: nil,
             viewsText: page.viewsText, publishedText: page.relativeDateText, thumbnails: [], isLive: false, isShort: false, badges: [],
-            channelPicture: page.channel?.thumbnails.last?.url
+            channelPicture: page.channel?.thumbnails.last?.url, upcomingSeconds: nil
         )
         sheet.follow(VideoData(item))
     }

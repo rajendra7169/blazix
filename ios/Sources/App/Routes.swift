@@ -42,6 +42,8 @@ enum Route: Hashable {
     case offline
     /// The seconds of videos the person marked, with their notes.
     case moments
+    /// The premieres and live broadcasts the person asked to be told about.
+    case reminders
     /// Explore and its search, opened from Home when the Explore tab is out of the bar.
     case explore
 
@@ -73,6 +75,7 @@ enum Route: Hashable {
         case .musicMore: "MusicMore"
         case .offline, .explore: "Root"
         case .moments: "Moments"
+        case .reminders: "Reminders"
         }
     }
 
@@ -283,7 +286,7 @@ extension VideoData {
             channel: video.channelName,
             meta: meta.joined(separator: " · "),
             picture: URL(string: video.thumbnails.first?.url ?? "https://i.ytimg.com/vi/\(id)/hqdefault.jpg"),
-            corner: video.isLive ? "LIVE" : video.lengthSeconds.map { durationText($0.int64Value) },
+            corner: video.isLive ? "LIVE" : video.upcomingSeconds != nil ? "UPCOMING" : video.lengthSeconds.map { durationText($0.int64Value) },
             badge: video.badges.first { ["4K", "8K", "HDR", "LIVE", "New"].contains($0) }
         )
         item = video
