@@ -17,6 +17,8 @@ struct WatchPage: View {
     @Environment(\.appearance) private var appearance
     @Environment(\.open) private var open
     let video: VideoData
+    /// Ambient mode's glow lies behind the page's top, which lets it through and fades to the ground below it.
+    var ambient = false
 
     @State private var page: Loadable<VideoPage> = .loading
     @State private var votes: Votes?
@@ -107,7 +109,17 @@ struct WatchPage: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .background(colors.ground)
+        .background(alignment: .top) {
+            if ambient {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [colors.ground.opacity(0), colors.ground], startPoint: .top, endPoint: .bottom)
+                        .frame(height: AmbientGlow.below)
+                    colors.ground
+                }
+            } else {
+                colors.ground
+            }
+        }
         .task(id: video.id) { await loadPage() }
         .onChange(of: video.id) { _, _ in chip = .all }
         // Chapters a viewer wrote out may be in a comment read later: the first ones are looked at again as more come.

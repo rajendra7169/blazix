@@ -12,6 +12,7 @@ let miniRoom: CGFloat = miniHeight + 12
 /// player tapped opens it again. Swiping up on the open video goes full screen,
 /// swiping down comes back.
 struct PlayerOverlay: View {
+    @Environment(\.appearance) private var appearance
     /// Where the video is, ticking as it plays, for what this shows of the time.
     @ObservedObject private var clock = PlaybackClock.shared
     @EnvironmentObject private var sheet: PlayerSheetModel
@@ -254,8 +255,13 @@ struct PlayerOverlay: View {
                 colors.ground.opacity(Double(1 - p)).ignoresSafeArea()
                 // A song has the music player instead, laid over everything below.
                 if !video.isSong {
+                    // Ambient mode: the video's colours glow softly around it, behind the player and the page's top.
+                    if appearance.ambient {
+                        AmbientGlow(id: video.id, storyboard: storyboard, playerBottom: open.maxY)
+                            .opacity(Double(max(0, 1 - p * 2)))
+                    }
                     // A page of its own for each video, so nothing of the one before stays on it.
-                    WatchPage(video: video)
+                    WatchPage(video: video, ambient: appearance.ambient)
                         .id(video.id)
                         .frame(width: width, height: max(0, height - open.maxY))
                         .offset(y: open.maxY + p * max(0, height - open.maxY) * 0.3)

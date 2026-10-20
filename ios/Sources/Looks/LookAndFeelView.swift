@@ -169,6 +169,12 @@ private struct PlayerChoices: View {
             ChoiceCards(options: options, selected: theme.appearance.player) { style in
                 theme.update { $0.with(player: style) }
             }
+            CardGroup {
+                ToggleRow(title: "Ambient mode", help: "The video's colours glow softly around it, as light from a screen would", isOn: Binding(
+                    get: { theme.appearance.ambient },
+                    set: { on in theme.update { $0.with(ambient: on) } }
+                ))
+            }
         }
     }
 }
