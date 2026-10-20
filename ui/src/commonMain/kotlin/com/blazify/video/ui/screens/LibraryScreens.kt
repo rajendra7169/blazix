@@ -174,18 +174,8 @@ fun LibraryScreen(navigator: Navigator) {
                 }
             }
         }
-        item("mine-title") {
-            SectionHeader("Your playlists", Modifier.padding(top = 4.dp), action = "New playlist", onAction = { naming = true })
-        }
-        if (library.myPlaylists.isEmpty()) {
-            item("mine-empty") {
-                Text("Make playlists of your own: tap Save under any video and pick New playlist.", style = Blazix.type.caption)
-            }
-        } else {
-            items(library.myPlaylists, key = { "mine:" + it.id }) { playlist ->
-                MyPlaylistRow(playlist) { navigator.open(Screen.MyPlaylist(playlist.id)) }
-            }
-        }
+        // The playlists, made or saved, as the service's app shows them: stacked cards in a row.
+        item("playlists") { PlaylistsShelf(shelfPlaylists(library), navigator, onNew = { naming = true }, Modifier.padding(top = 4.dp)) }
         item("yours-title") { SectionHeader("Make it yours", Modifier.padding(top = 4.dp)) }
         item("yours") {
             Group {
@@ -605,21 +595,6 @@ fun sizeText(bytes: Long): String = when {
 private val NO_PROGRESS = MutableStateFlow(emptyMap<String, Long>())
 
 /** One of the person's playlists in a list: its cover, name and size. */
-@Composable
-private fun MyPlaylistRow(playlist: MyPlaylist, onClick: () -> Unit) {
-    val press = rememberPress()
-    Row(
-        Modifier.fillMaxWidth().pressScale(press, 0.98f).clickable(interactionSource = press, indication = null, onClick = onClick),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        StackedThumbnail(playlist.picture, Modifier.width(120.dp), count = playlist.videos.size.toString())
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(playlist.name, style = Blazix.type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(videosText(playlist.videos.size), style = Blazix.type.caption)
-        }
-    }
-}
 
 /** A playlist the person made: play it, rename it, take videos out, or delete it. */
 @Composable

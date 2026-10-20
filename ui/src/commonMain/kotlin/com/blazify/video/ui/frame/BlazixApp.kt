@@ -71,6 +71,7 @@ import com.blazify.video.ui.screens.TopicScreen
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixMotion
 import com.blazify.video.core.music.isSong
+import com.blazify.video.ui.screens.PlaylistsScreen
 
 /**
  * The whole app inside its frame: the screen for the current tab, with the
@@ -237,6 +238,7 @@ private fun Route(screen: Screen, navigator: Navigator) {
         is Screen.MyPlaylist -> MyPlaylistScreen(screen.id, navigator)
         Screen.Account -> AccountScreen(navigator)
         Screen.Settings -> SettingsScreen(navigator)
+        Screen.Playlists -> PlaylistsScreen(navigator)
         is Screen.SettingsPage -> SettingsScreen(navigator, screen.section)
         Screen.SignIn -> SignInScreen(navigator)
         Screen.LookAndFeel -> LookAndFeel(services.appearance, services.wallpaperAvailable, onBack = { navigator.back() })

@@ -47,6 +47,9 @@ sealed interface Screen {
     /** A playlist the person made. */
     data class MyPlaylist(val id: String) : Screen
 
+    /** Every playlist the person made or saved. */
+    data object Playlists : Screen
+
     /** Every item of one shelf, from its "See all". */
     data class Shelf(val reason: String?, val title: String, val items: List<Item>) : Screen
 
