@@ -80,6 +80,7 @@ import com.blazify.video.ui.frame.rememberLibrary
 import com.blazify.video.ui.frame.rememberPreferences
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
+import com.blazify.video.ui.play.speedLabel
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 import kotlinx.coroutines.flow.first
@@ -168,7 +169,7 @@ fun SettingsScreen(navigator: Navigator) {
                     ToggleRow("Even volume", "Quieten videos mastered louder than the rest", prefs.evenVolume, { on -> update { it.copy(evenVolume = on) } }, icon = BlazixIcons.Volume)
                     ToggleRow("Save battery when low", "Below 20%, or with the battery saver on, and not charging: videos play at 480p at most", prefs.saveBattery, { on -> update { it.copy(saveBattery = on) } }, icon = BlazixIcons.Bolt)
                     ValueRow(BlazixIcons.Bolt, "Hold to speed up", speedText(prefs.holdSpeed)) {
-                        picker = Picker("Hold to speed up", listOf(1.5f, 2f, 2.5f, 3f, 4f).map { Choice(it, speedText(it), null) }, prefs.holdSpeed) { s -> update { it.copy(holdSpeed = s) } }
+                        picker = Picker("Hold to speed up", listOf(1.5f, 2f, 2.5f, 3f, 4f, 5f, 6f, 8f, 10f).map { Choice(it, speedText(it), null) }, prefs.holdSpeed) { s -> update { it.copy(holdSpeed = s) } }
                     }
                     ValueRow(BlazixIcons.Touch, "Double tap jumps", "${prefs.seekSeconds} seconds") {
                         picker = Picker("Double tap jumps", listOf(5, 10, 15, 30).map { Choice(it, "$it seconds", null) }, prefs.seekSeconds) { s -> update { it.copy(seekSeconds = s) } }
@@ -422,9 +423,9 @@ private val QUALITIES = listOf(
     Choice(Quality.P360, "360p", "Saves the most data"),
 )
 
-private val SPEEDS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f, 4f)
+private val SPEEDS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f, 4f, 5f, 6f, 8f, 10f)
 
-fun speedText(speed: Float): String = if (speed == 1f) "Normal" else "${speed.toString().removeSuffix(".0")}×"
+fun speedText(speed: Float): String = speedLabel(speed)
 
 private val LEAVE = listOf(
     Choice(LeaveAction.Popup, "Popup player", "A small player over other apps, with controls, that you can drag anywhere"),

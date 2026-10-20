@@ -103,6 +103,7 @@ object BlazixIcons {
     val Bolt = line("M13 3L5 13.5h6L10 21l8-10.5h-6z")
     val Refresh = line("M20 11.5A8 8 0 0 0 6.3 6.3L4 8.5M4 4v4.5h4.5M4 12.5a8 8 0 0 0 13.7 5.2L20 15.5M20 20v-4.5h-4.5")
     val Plus = line("M12 5v14M5 12h14")
+    val Minus = line("M5 12h14")
     val Edit = line("M15.5 4.5l4 4L9 19l-5 1 1-5z")
     val Dots = line("M5 12h.01M12 12h.01M19 12h.01")
     val DotsUpright = line("M12 5h.01M12 12h.01M12 19h.01")
