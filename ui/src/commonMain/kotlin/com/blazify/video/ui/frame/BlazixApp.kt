@@ -71,6 +71,7 @@ import com.blazify.video.ui.screens.SignInScreen
 import com.blazify.video.ui.screens.TopicScreen
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixMotion
+import com.blazify.video.core.music.isSong
 
 /**
  * The whole app inside its frame: the screen for the current tab, with the
@@ -93,7 +94,10 @@ fun BlazixApp(
 ) {
     CompositionLocalProvider(LocalServices provides services) {
         // What plays is noted by the player's own notes, which outlive this window; it only says which video is open.
-        LaunchedEffect(services, navigator) { services.notes?.notesFor = { id -> id == navigator.player.video?.id?.value } }
+        LaunchedEffect(services, navigator) {
+            services.notes?.notesFor = { id -> id == navigator.player.video?.id?.value }
+            services.autoSpeed?.speedsIn = { id -> navigator.player.video?.let { it.id.value == id && !it.isSong } == true }
+        }
         // Feeds leave out what the person hid; the lists follow the library.
         val library = rememberLibrary()
         LaunchedEffect(library.hiddenVideos, library.hiddenChannels) {

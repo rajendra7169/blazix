@@ -91,7 +91,7 @@ fun PlayerSettingsSheet(
             when (page) {
                 Page.Main -> {
                     ChoiceRow("Quality", qualityText(state)) { page = Page.Quality }
-                    ChoiceRow("Speed", speedLabel(state.speed)) { page = Page.Speed }
+                    ChoiceRow("Speed", if (rememberPreferences().autoSpeed) "Auto · ${speedShort(state.speed)}" else speedLabel(state.speed)) { page = Page.Speed }
                     ChoiceRow("Captions", if (!sheet.captions) "Off" else tracks.firstOrNull { it.languageCode == language }?.name ?: "On") { page = Page.Captions }
                     // Dubbed videos come with their sound in more than one language.
                     if (state.audioTracks.size > 1) {
@@ -142,12 +142,21 @@ fun PlayerSettingsSheet(
                 Page.Speed -> {
                     Header("Speed") { page = Page.Main }
                     val channel = sheet.video?.channelId
-                    val speeds = rememberPreferences().channelSpeeds
+                    val chosen = rememberPreferences()
+                    val speeds = chosen.channelSpeeds
                     SpeedControl(state.speed, { speed ->
                         playback.setSpeed(speed)
+                        // A speed picked by hand takes over from auto speed.
+                        if (chosen.autoSpeed) services.preferences.update { it.copy(autoSpeed = false) }
                         // A channel kept at its own speed keeps the one set now.
                         if (channel != null && channel in speeds) services.preferences.update { it.copy(channelSpeeds = it.channelSpeeds + (channel to speed)) }
                     }, Modifier.padding(bottom = 4.dp))
+                    ToggleRow(
+                        "Auto speed",
+                        "Faster while they talk slowly, up to 2×, worked out from what's said in the captions",
+                        chosen.autoSpeed,
+                        { on -> services.preferences.update { it.copy(autoSpeed = on) } },
+                    )
                     if (channel != null) {
                         ToggleRow(
                             "Always this speed for ${sheet.video?.channelName ?: "this channel"}",

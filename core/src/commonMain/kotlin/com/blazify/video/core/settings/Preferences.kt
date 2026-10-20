@@ -122,6 +122,8 @@ data class Preferences(
     val backgroundOnlyWithHeadphones: Boolean = false,
     /** Channels whose videos always start at their own speed, by channel id. */
     val channelSpeeds: Map<String, Float> = emptyMap(),
+    /** The speed follows how fast people talk, read from the captions, between normal and twice as fast. */
+    val autoSpeed: Boolean = false,
 ) {
     /** Whether what is watched, and where it was left, is kept now. */
     val keepsHistory: Boolean get() = !pauseHistory && !incognito

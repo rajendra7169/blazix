@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import com.blazify.video.core.settings.SecretStorage
 import com.blazify.video.ui.play.SponsorSkip
 import com.blazify.video.ui.play.PlayingNotes
+import com.blazify.video.ui.play.AutoSpeedRunner
 
 /**
  * What lives as long as the app does, not just a screen: the engine, the
@@ -50,6 +51,9 @@ class BlazixApplication : Application() {
 
     /** Notes where the open video is and tells the account what plays, whether the app's window is open or not. */
     val notes by lazy { PlayingNotes(engine, pagePlayback, library, preferences, MainScope()) }
+
+    /** Plays the open video at the speed its captions call for, while auto speed is on. */
+    val autoSpeed by lazy { AutoSpeedRunner(engine.captions, pagePlayback, preferences, MainScope()) }
 
     /** Whether the phone can reach the internet now, followed as networks come and go. */
     val connected: StateFlow<Boolean> by lazy {
