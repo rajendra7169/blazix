@@ -119,7 +119,9 @@ object TogetherRules {
      * the room is at [room]: a new video shared, playing or pausing to match, or a jump in time.
      */
     fun lead(room: RoomPlayback, local: LocalPlay, video: TogetherVideo?, serverNowMs: Long): List<LeadStep> {
-        if (video == null || local.videoId != video.id) return emptyList()
+        // A video opened from a link has no title or length until it is read, and the room needs both:
+        // the server takes a missing length as three minutes and holds everyone there.
+        if (video == null || local.videoId != video.id || video.title.isBlank() || video.durationMs <= 0) return emptyList()
         if (room.video?.id != video.id) return listOf(LeadStep.Share(video))
         if (local.loading) return emptyList()
         return when {

@@ -1,5 +1,6 @@
 package com.blazify.video.ui.frame
 
+import com.blazify.video.core.together.WatchTogether
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
@@ -125,6 +126,8 @@ class Services(
     val reminders: ReminderStore? = null,
     /** Asks to show notifications, where the system needs that, as when a reminder is set. */
     val askToNotify: () -> Unit = {},
+    /** Watching together with others in a room; kept with the app, so a room outlives the screens. Null where it can't. */
+    val together: WatchTogether? = null,
 )
 
 /** Backing up everything by itself into a folder the person picked, every day or every week. */

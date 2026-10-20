@@ -166,6 +166,8 @@ data class Preferences(
     val originalTitles: Boolean = false,
     /** Marked parts shorter than this many seconds play through, neither skipped nor offered; 0 skips them all. */
     val sponsorMinSeconds: Int = 0,
+    /** The name others in a watch-together room see; empty asks for one the first time. */
+    val togetherName: String = "",
 ) {
     /** Whether what is watched, and where it was left, is kept now. */
     val keepsHistory: Boolean get() = !pauseHistory && !incognito

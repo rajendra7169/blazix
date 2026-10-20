@@ -68,6 +68,7 @@ fun PlayerSettingsSheet(
     onClose: () -> Unit,
     language: String? = null,
     onCaptionLanguage: (String) -> Unit = {},
+    onTogether: (() -> Unit)? = null,
 ) {
     var page by remember { mutableStateOf(Page.Main) }
     val services = services
@@ -103,6 +104,12 @@ fun PlayerSettingsSheet(
                         playback.setLooping(on)
                     })
                     ChoiceRow("Sleep timer", sheet.sleep.label) { page = Page.Sleep }
+                    onTogether?.let { open ->
+                        ChoiceRow("Watch together", "With friends, at the same moment") {
+                            onClose()
+                            open()
+                        }
+                    }
                     services.saveFrame?.let { save ->
                         ChoiceRow("Save this frame", "To your photos") {
                             onClose()

@@ -75,6 +75,8 @@ class TogetherTest {
         assertEquals(listOf<LeadStep>(LeadStep.Seek(90_000)), TogetherRules.lead(playing, LocalPlay(video.id, 90_000, true, false), video, 1_001_500))
         assertEquals(listOf<LeadStep>(LeadStep.Pause(5_000)), TogetherRules.lead(playing, LocalPlay(video.id, 5_000, false, false), video, 1_001_500))
         assertEquals(emptyList(), TogetherRules.lead(playing, LocalPlay("Other_vid01", 0, true, false), video, 0), "the player still on another video")
+        assertEquals(emptyList(), TogetherRules.lead(empty, LocalPlay(video.id, 0, true, false), video.copy(title = ""), 0), "no title yet")
+        assertEquals(emptyList(), TogetherRules.lead(empty, LocalPlay(video.id, 0, true, false), video.copy(durationMs = 0), 0), "no length yet")
     }
 
     @Test

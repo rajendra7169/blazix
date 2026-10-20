@@ -268,6 +268,8 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
     ) {
         // Compact, as the service's app is now: the title on one line, then one line of who and how many,
         // then the channel and every action on a single row of plain icons, the rest under the dots.
+        // In a watch-together room, a pill says so, and opens the room.
+        item("together") { com.blazify.video.ui.play.TogetherPill(onOpen = { navigator.togetherOpen = true }, Modifier.padding(bottom = 4.dp)) }
         item("title") {
             val owner = loaded?.channel
             Column(Modifier.clip(BlazixShapes.small).clickable(enabled = loaded != null) { describing = true }, verticalArrangement = Arrangement.spacedBy(4.dp)) {

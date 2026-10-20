@@ -125,6 +125,13 @@ fun BlazixApp(
             watchedProgress.value = library.history.mapNotNull { saved -> saved.progress?.let { saved.id to it.toFloat() } }.toMap()
         }
         WatchTime(navigator)
+        com.blazify.video.ui.play.TogetherRunner(navigator)
+        if (navigator.togetherOpen) {
+            com.blazify.video.ui.play.WatchTogetherSheet(onClose = {
+                navigator.togetherOpen = false
+                navigator.togetherCode = null
+            }, code = navigator.togetherCode)
+        }
         var menu by remember { mutableStateOf<Item.Video?>(null) }
         // Signed in, the account's library joins the device's as the app opens, and again on moving
         // between tabs every few minutes, so what was watched on another device shows here too.

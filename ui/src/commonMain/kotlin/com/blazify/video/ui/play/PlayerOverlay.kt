@@ -382,6 +382,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
                     state, playback, sheet, prefs.autoplay, { on -> services.preferences.update { it.copy(autoplay = on) } }, onClose = { settings = false },
                     language = language,
                     onCaptionLanguage = { code -> services.preferences.update { it.copy(captionLanguage = code) } },
+                    onTogether = services.together?.let { { navigator.togetherOpen = true } },
                 )
             }
         }

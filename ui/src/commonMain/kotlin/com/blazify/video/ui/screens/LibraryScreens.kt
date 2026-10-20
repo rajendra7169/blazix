@@ -203,6 +203,9 @@ fun LibraryScreen(navigator: Navigator) {
         item("yours") {
             Group {
                 PlaceRow(BlazixIcons.Music, "Music", "Songs, albums, artists and the words to songs", { navigator.open(Screen.Music) })
+                if (services.together != null) {
+                    PlaceRow(BlazixIcons.Person, "Watch together", "Watch with friends at the same moment, one choosing what plays", { navigator.togetherOpen = true })
+                }
                 PlaceRow(BlazixIcons.Person, "Account", account?.name ?: if (account != null) "Signed in" else "Not signed in", { navigator.open(Screen.Account) })
                 PlaceRow(BlazixIcons.Palette, "Look & feel", "Theme, colours, layout and motion", { navigator.open(Screen.LookAndFeel) })
                 PlaceRow(BlazixIcons.Settings, "Settings", "Playing, feeds, downloads and privacy", { navigator.open(Screen.Settings) })

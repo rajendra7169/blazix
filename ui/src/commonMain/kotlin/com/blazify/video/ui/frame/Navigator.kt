@@ -133,6 +133,10 @@ class Navigator(start: Tab = Tab.Home) {
     /** The short video playing on the screen of short videos while that screen shows, for picture in picture. */
     var shortPlaying: String? by mutableStateOf(null)
 
+    /** The watch-together sheet is open, with the room code a link brought, if one did. */
+    var togetherOpen by mutableStateOf(false)
+    var togetherCode: String? by mutableStateOf(null)
+
     var tab by mutableStateOf(start)
         private set
 
@@ -204,6 +208,11 @@ class Navigator(start: Tab = Tab.Home) {
             "search" -> openSearch(exploreHidden = Tab.Explore.name in hiddenTabs)
             "shorts" -> go(Tab.Shorts)
             "offline" -> go(Tab.Offline)
+            // An invitation to watch together, from a friend: the sheet opens with their room's code.
+            "together" -> {
+                togetherCode = query["room"]?.takeIf { it.isNotBlank() }
+                togetherOpen = true
+            }
             "subscriptions" -> {
                 select(Tab.Library)
                 open(Screen.Saved(SavedList.Subscriptions))

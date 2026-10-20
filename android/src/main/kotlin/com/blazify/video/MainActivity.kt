@@ -216,6 +216,7 @@ class MainActivity : ComponentActivity() {
                             unlock = ::unlock,
                             canLock = { getSystemService(KeyguardManager::class.java).isDeviceSecure },
                             openElsewhere = ::openElsewhere,
+                            together = app.together,
                             uploadAlerts = ::uploadAlerts,
                             reminders = app.reminders,
                             askToNotify = ::askToNotifyIfNeeded,

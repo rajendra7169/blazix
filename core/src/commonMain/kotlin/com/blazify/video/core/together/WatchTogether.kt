@@ -275,6 +275,8 @@ class WatchTogether internal constructor(
                 val code = p.string(1)
                 Diagnostics.warn("together", "the server said $code")
                 if (code in ROOM_GONE) close(TogetherState.Ended(roomGoneWords(code)))
+                // A video the server wouldn't take is forgotten here too, so the host's player shares it again.
+                if (code in VIDEO_REFUSED) _playback.value = RoomPlayback.nothing
             }
         }
     }
@@ -325,6 +327,9 @@ class WatchTogether internal constructor(
         const val PING_TRUSTED_MS = 3_000L
         const val RETRY_FIRST_MS = 2_000L
         const val RETRY_MOST_MS = 30_000L
+
+        /** What the server says when the video shared didn't reach the room. */
+        val VIDEO_REFUSED = setOf("invalid_track_info", "missing_track_info", "no_track")
 
         /** What the server says when the room can't be come back to. */
         val ROOM_GONE = setOf(

@@ -101,7 +101,8 @@ extension Preferences {
         quietTo: Int32? = nil,
         autoBackupDays: Int32? = nil,
         originalTitles: Bool? = nil,
-        sponsorMinSeconds: Int32? = nil
+        sponsorMinSeconds: Int32? = nil,
+        togetherName: String? = nil
     ) -> Preferences {
         doCopy(
             autoplay: autoplay ?? self.autoplay,
@@ -166,7 +167,8 @@ extension Preferences {
             quietTo: quietTo ?? self.quietTo,
             autoBackupDays: autoBackupDays ?? self.autoBackupDays,
             originalTitles: originalTitles ?? self.originalTitles,
-            sponsorMinSeconds: sponsorMinSeconds ?? self.sponsorMinSeconds
+            sponsorMinSeconds: sponsorMinSeconds ?? self.sponsorMinSeconds,
+            togetherName: togetherName ?? self.togetherName
         )
     }
 }

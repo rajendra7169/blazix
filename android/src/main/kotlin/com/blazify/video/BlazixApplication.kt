@@ -1,5 +1,6 @@
 package com.blazify.video
 
+import com.blazify.video.core.together.WatchTogether
 import android.app.Application
 import android.net.ConnectivityManager
 import android.net.Network
@@ -39,6 +40,9 @@ class BlazixApplication : Application() {
     val account by lazy { AccountStore() }
     val engine by lazy { Engine(account).also { it.originalTitles.follow(preferences) } }
     val appearance by lazy { AppearanceStore() }
+
+    /** Watching together, kept with the app so a room outlives the screens. */
+    val together by lazy { WatchTogether() }
 
     /** The home screen icon's look, chosen in Look & feel and put on when the app is left. */
     val appIcons by lazy { AppIcons(this) }
