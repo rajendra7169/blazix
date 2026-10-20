@@ -102,6 +102,12 @@ fun PlayerSettingsSheet(
                         playback.setLooping(on)
                     })
                     ChoiceRow("Sleep timer", sheet.sleep.label) { page = Page.Sleep }
+                    services.saveFrame?.let { save ->
+                        ChoiceRow("Save this frame", "To your photos") {
+                            onClose()
+                            save(sheet.video?.title)
+                        }
+                    }
                     ChoiceRow("On-the-go mode", "Big buttons, sound only") {
                         sheet.onTheGo = true
                         onClose()

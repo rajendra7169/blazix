@@ -53,6 +53,8 @@ class Services(
     val forgetSignIn: () -> Unit = {},
     /** Offers [text] to other apps, through the system's share sheet. */
     val share: (text: String) -> Unit = {},
+    /** Keeps the frame the video shows now in the phone's photos, named after [title]; null where it can't. */
+    val saveFrame: ((title: String?) -> Unit)? = null,
     /** Turns the device sideways and hides the system bars for full screen, or back. */
     val fullscreen: (on: Boolean) -> Unit = {},
     /** Whether the popup player may show over other apps; null where there is no popup player. */

@@ -158,6 +158,11 @@ class MainActivity : ComponentActivity() {
                             signInPage = { onSignedIn, _ -> SignInPage(onSignedIn) },
                             forgetSignIn = ::forgetSignInPage,
                             share = ::share,
+                            saveFrame = { title ->
+                                FrameSaver.save(this, title) { saved ->
+                                    Toast.makeText(this, if (saved) "Frame saved to Pictures › Blazix" else "Couldn't save the frame", Toast.LENGTH_SHORT).show()
+                                }
+                            },
                             fullscreen = ::fullscreen,
                             popupAllowed = { PopupService.allowed(this) },
                             allowPopup = ::allowPopup,
