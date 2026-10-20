@@ -104,6 +104,10 @@ class Services(
     val saveFile: ((name: String, text: String, onDone: (Boolean) -> Unit) -> Unit)? = null,
     /** The app's icon on the home screen, where the platform lets it change; null where it can't. */
     val appIcon: AppIcon? = null,
+    /** Asks for the phone's own lock, face, fingerprint or passcode, and says whether it was passed; null where it can't. */
+    val unlock: ((onDone: (Boolean) -> Unit) -> Unit)? = null,
+    /** Whether the phone has a lock of its own to ask for. */
+    val canLock: () -> Boolean = { false },
 )
 
 val LocalServices = staticCompositionLocalOf<Services> { error("BlazixApp provides the services") }
