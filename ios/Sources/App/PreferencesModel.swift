@@ -78,7 +78,9 @@ extension Preferences {
         skipSilence: Bool? = nil,
         hideCounts: Bool? = nil,
         hideComments: Bool? = nil,
-        hideUpNext: Bool? = nil
+        hideUpNext: Bool? = nil,
+        thumbnails: String? = nil,
+        startTab: String? = nil
     ) -> Preferences {
         doCopy(
             autoplay: autoplay ?? self.autoplay,
@@ -130,7 +132,9 @@ extension Preferences {
             skipSilence: skipSilence ?? self.skipSilence,
             hideCounts: hideCounts ?? self.hideCounts,
             hideComments: hideComments ?? self.hideComments,
-            hideUpNext: hideUpNext ?? self.hideUpNext
+            hideUpNext: hideUpNext ?? self.hideUpNext,
+            thumbnails: thumbnails ?? self.thumbnails,
+            startTab: startTab ?? self.startTab
         )
     }
 }

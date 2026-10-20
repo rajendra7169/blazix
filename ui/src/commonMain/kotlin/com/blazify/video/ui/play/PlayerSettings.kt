@@ -84,7 +84,7 @@ fun PlayerSettingsSheet(
     }
     // The video's own caption tracks, for choosing a language.
     val tracks by produceState(emptyList<CaptionTrack>(), state.id) {
-        value = state.id?.let { id -> offScreen { services.engine.captions.tracks(id) } }.orEmpty()
+        value = state.id?.let { id -> offScreen { services.engine.captions.tracks(id).ifEmpty { services.downloads?.keptCaptionTracks(id).orEmpty() } } }.orEmpty()
     }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {

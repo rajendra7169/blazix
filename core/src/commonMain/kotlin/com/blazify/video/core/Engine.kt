@@ -110,7 +110,7 @@ class Engine internal constructor(private val http: Http, private val account: A
      * says what this device plays, the same as for playing. Make one per app.
      */
     fun downloads(folder: String, wish: () -> PlaybackWish): Downloads =
-        Downloads(Settings(), folder, http, { id, asked, audioOnly -> resolve(id, asked, audioOnly) }, wish, ::nowMillis)
+        Downloads(Settings(), folder, http, { id, asked, audioOnly -> resolve(id, asked, audioOnly) }, wish, ::nowMillis, captions)
 
     /**
      * Videos picked for the person, best first, for Offline picks to download: the newest uploads

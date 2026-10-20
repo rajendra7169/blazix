@@ -21,6 +21,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 
 /** One caption line and when it shows. */
+@Serializable
 data class CaptionLine(val startMs: Long, val durationMs: Long, val text: String)
 
 /**

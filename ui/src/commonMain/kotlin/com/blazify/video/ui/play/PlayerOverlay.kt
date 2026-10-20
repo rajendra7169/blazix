@@ -251,7 +251,8 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
     // Captions, read once per video while they are on.
     val language = sheet.captionLanguage ?: prefs.captionLanguage ?: Locale.current.language
     val lines by produceState<List<CaptionLine>?>(null, id, sheet.captions, language) {
-        value = if (sheet.captions) offScreen { services.engine.captions.linesFor(id, language) } else null
+        // A download's own captions first, kept with it, so they show with no connection.
+        value = if (sheet.captions) offScreen { services.downloads?.keptLinesFor(id, language) ?: services.engine.captions.linesFor(id, language) } else null
     }
     val caption = lines?.lastOrNull { it.startMs <= state.positionMs && state.positionMs < it.startMs + it.durationMs }?.text
 

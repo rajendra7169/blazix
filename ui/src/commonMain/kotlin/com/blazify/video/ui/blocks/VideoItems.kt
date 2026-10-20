@@ -52,7 +52,7 @@ fun VideoCard(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
         modifier
             .fillMaxWidth()
             .pressScale(press, 0.98f)
-            .combinedClickable(interactionSource = press, indication = null, onClick = onClick, onLongClick = LocalItemMenu.current?.let { menu -> { menu(video) } }),
+            .combinedClickable(interactionSource = press, indication = null, onClick = picking(video, onClick), onLongClick = holding(video)),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         val previewing = LocalPreview.current == video.id.value
@@ -65,6 +65,7 @@ fun VideoCard(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
             badge = video.badges.firstOrNull { it in HIGHLIGHT_BADGES },
         ) {
             if (previewing) PreviewLayer(video.id.value)
+            PickedMark(video.id.value)
         }
         // As in the service's app: the channel's picture close to the edge, and the title running right up
         // to the dots, so most titles fit on one line.
@@ -97,6 +98,21 @@ fun VideoCard(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
     }
 }
 
+/** A video's tap: while videos are being picked, it picks or lets go of this one; otherwise [onClick]. */
+@Composable
+private fun picking(video: Item.Video, onClick: () -> Unit): () -> Unit {
+    val selection = LocalSelection.current
+    return if (selection?.active == true) { { selection.toggle(video.id.value) } } else onClick
+}
+
+/** A video's hold: in a list where videos can be picked together it starts picking; elsewhere it opens the menu. */
+@Composable
+private fun holding(video: Item.Video): (() -> Unit)? {
+    val selection = LocalSelection.current
+    if (selection != null) return { selection.toggle(video.id.value) }
+    return LocalItemMenu.current?.let { menu -> { menu(video) } }
+}
+
 /** The three dots that open a video's menu, as a long press does. */
 @Composable
 private fun MenuDots(video: Item.Video, modifier: Modifier = Modifier) {
@@ -113,7 +129,7 @@ fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifi
         modifier
             .fillMaxWidth()
             .pressScale(press, 0.98f)
-            .combinedClickable(interactionSource = press, indication = null, onClick = onClick, onLongClick = LocalItemMenu.current?.let { menu -> { menu(video) } }),
+            .combinedClickable(interactionSource = press, indication = null, onClick = picking(video, onClick), onLongClick = holding(video)),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Thumbnail(
@@ -122,7 +138,7 @@ fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifi
             shape = BlazixShapes.small,
             corner = video.cornerLabel(),
             progress = watchedPart(video.id.value),
-        )
+        ) { PickedMark(video.id.value) }
         Column(Modifier.weight(1f).padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(shownTitle(video.id.value, video.title), style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
             video.channelName?.let { Text(it, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }

@@ -44,6 +44,7 @@ import coil3.request.crossfade
 import com.blazify.video.core.look.MotionLevel
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
+import androidx.compose.ui.draw.blur
 
 /**
  * A video's picture: a quiet placeholder while it loads, a fade when it arrives,
@@ -66,7 +67,8 @@ fun Thumbnail(
             model = ImageRequest.Builder(LocalPlatformContext.current).data(url).crossfade(true).build(),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
+            // Blurred when Focus asks, soft enough that the title is read first.
+            modifier = Modifier.fillMaxSize().then(if (picturesBlurred.value) Modifier.blur(BLUR) else Modifier),
         )
         corner?.let { Label(it, Modifier.align(Alignment.BottomEnd).padding(8.dp, 8.dp, 8.dp, if (progress != null) 12.dp else 8.dp)) }
         badge?.let { Label(it, Modifier.align(Alignment.TopStart).padding(8.dp)) }
@@ -159,3 +161,8 @@ fun Shimmer(modifier: Modifier = Modifier) {
         },
     )
 }
+
+/** Video pictures show blurred, as Focus in Settings asks. Kept in step by the app frame. */
+val picturesBlurred = androidx.compose.runtime.mutableStateOf(false)
+
+private val BLUR = 18.dp

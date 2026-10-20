@@ -214,7 +214,7 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                         picker = Picker("Hold to speed up", listOf(1.5f, 2f, 2.5f, 3f, 4f, 5f, 6f, 8f, 10f).map { Choice(it, speedText(it), null) }, prefs.holdSpeed) { s -> update { it.copy(holdSpeed = s) } }
                     }
                     ValueRow(BlazixIcons.Touch, "Double tap jumps", "${prefs.seekSeconds} seconds") {
-                        picker = Picker("Double tap jumps", listOf(5, 10, 15, 30).map { Choice(it, "$it seconds", null) }, prefs.seekSeconds) { s -> update { it.copy(seekSeconds = s) } }
+                        picker = Picker("Double tap jumps", listOf(5, 10, 15, 30, 60).map { Choice(it, "$it seconds", null) }, prefs.seekSeconds) { s -> update { it.copy(seekSeconds = s) } }
                     }
                     ValueRow(BlazixIcons.PictureInPicture, "When you leave the app", LEAVE.first { it.value == prefs.onLeave }.title) {
                         picker = Picker("When you leave the app", LEAVE, prefs.onLeave) { a ->
@@ -329,6 +329,9 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                     ToggleRow("Hide counts", "No view, like or subscriber numbers, in feeds, on videos or on channels", prefs.hideCounts, { on -> update { it.copy(hideCounts = on) } }, icon = BlazixIcons.Chart)
                     ToggleRow("Hide comments", "No comments under videos", prefs.hideComments, { on -> update { it.copy(hideComments = on) } }, icon = BlazixIcons.Comment)
                     ToggleRow("Hide Up next", "No list of videos to watch next under a video; autoplay still goes on to one", prefs.hideUpNext, { on -> update { it.copy(hideUpNext = on) } }, icon = BlazixIcons.Queue)
+                    ValueRow(BlazixIcons.Eye, "Video pictures", THUMBNAILS.first { it.value == prefs.thumbnails }.title) {
+                        picker = Picker("Video pictures", THUMBNAILS, prefs.thumbnails) { mode -> update { it.copy(thumbnails = mode) } }
+                    }
                 }
             }
             if (section == "privacy") item("privacy-rows") {
@@ -764,6 +767,14 @@ private fun SearchSettings(query: String, onQuery: (String) -> Unit) {
 /** The sections, in the order they come, each a header and then its rows. */
 private val SECTIONS = listOf("playing", "feeds", "community", "focus", "downloads", "privacy", "wellbeing", "data", "more")
 
+/** How video pictures can show, so a clickbait picture doesn't decide what is watched. */
+private val THUMBNAILS = listOf(
+    Choice("normal", "As the uploader made them", null),
+    Choice("frame", "A frame from the video", "A still from the middle of each video instead of its picture"),
+    Choice("blur", "Blurred", "Soft enough to read the title first"),
+    Choice("hidden", "Hidden", "No pictures, only the words"),
+)
+
 /** The sections that are pages of their own; the rest sit on the first page. */
 private val PAGES = SECTIONS - "more"
 
@@ -823,6 +834,7 @@ private val SETTINGS = listOf(
     SettingEntry("focus", "Hide counts", "No view, like or subscriber numbers", "views likes subscribers numbers distraction"),
     SettingEntry("focus", "Hide comments", "No comments under videos", "distraction"),
     SettingEntry("focus", "Hide Up next", "No list of videos to watch next", "related recommendations distraction"),
+    SettingEntry("focus", "Video pictures", "As made, a frame from the video, blurred or hidden", "thumbnails clickbait blur"),
     SettingEntry("downloads", "Download quality", "", ""),
     SettingEntry("downloads", "Offline picks", "Videos picked for you that you haven't watched, downloaded ahead so there's always something to watch with no connection", "smart auto downloads offline cache train bus"),
     SettingEntry("downloads", "Download on mobile data", "Off waits for Wi-Fi", ""),
