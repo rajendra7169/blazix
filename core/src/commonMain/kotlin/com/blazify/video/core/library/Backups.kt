@@ -11,6 +11,10 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 
 /** Everything Blazix keeps, in one file: the library, the settings and the look. */
 @Serializable
@@ -76,13 +80,83 @@ object Backups {
         // A table, as the service's export gives, or links one per line: the name is what follows the id on its line.
         return trimmed.lineSequence().flatMap { line ->
             val ids = CHANNEL.findAll(line).map { it.value }.distinct().toList()
-            val name = line.split(',').map { it.trim().trim('"') }.lastOrNull { it.isNotEmpty() && CHANNEL.find(it) == null && !it.startsWith("http") }
+            val name = csvFields(line).map { it.trim() }.lastOrNull { it.isNotEmpty() && CHANNEL.find(it) == null && !it.startsWith("http") }
             ids.map { id -> SavedChannel(id, if (ids.size == 1) name ?: id else id) }.asSequence()
         }.toList().distinctBy { it.id }
     }
 
-    /** The handles in [text], such as "@name" or youtube.com/@name, to look up and follow. */
-    fun handlesIn(text: String): List<String> = HANDLE.findAll(text).map { it.groupValues[1] }.distinct().toList()
+    /**
+     * The channels in [channels] as the list many video apps read to bring subscriptions in: each channel's
+     * link and name under "subscriptions". [channelsIn] reads it back.
+     */
+    fun subscriptionsJson(channels: List<SavedChannel>): String {
+        val list = buildJsonObject {
+            put("app_version", "0.0.1")
+            put("app_version_int", 1)
+            putJsonArray("subscriptions") {
+                channels.forEach { channel ->
+                    addJsonObject {
+                        put("service_id", 0)
+                        put("url", "https://www.youtube.com/channel/${channel.id}")
+                        put("name", channel.name)
+                    }
+                }
+            }
+        }
+        return Json.encodeToString(JsonObject.serializer(), list)
+    }
+
+    /**
+     * The channels in [channels] as the table the service's own data export gives: a header line, then
+     * each channel's id, link and name, a name with a comma or a quote in it kept inside quotes. [channelsIn]
+     * reads it back.
+     */
+    fun subscriptionsCsv(channels: List<SavedChannel>): String = buildString {
+        append("Channel Id,Channel Url,Channel Title\n")
+        channels.forEach { channel ->
+            append(csvField(channel.id)).append(',')
+            append(csvField("http://www.youtube.com/channel/${channel.id}")).append(',')
+            append(csvField(channel.name)).append('\n')
+        }
+    }
+
+    /** [value] as one field of a table: in quotes, its own quotes doubled, when it holds a comma, a quote or a line break. */
+    private fun csvField(value: String): String =
+        if (value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"" + value.replace("\"", "\"\"") + "\"" else value
+
+    /** The fields of one line of a table, a quoted field taken whole and its doubled quotes made single again. */
+    internal fun csvFields(line: String): List<String> {
+        val fields = mutableListOf<String>()
+        val field = StringBuilder()
+        var quoted = false
+        var index = 0
+        while (index < line.length) {
+            val char = line[index]
+            when {
+                quoted && char == '"' && line.getOrNull(index + 1) == '"' -> {
+                    field.append('"')
+                    index++
+                }
+                char == '"' -> quoted = !quoted
+                char == ',' && !quoted -> {
+                    fields += field.toString()
+                    field.clear()
+                }
+                else -> field.append(char)
+            }
+            index++
+        }
+        fields += field.toString()
+        return fields
+    }
+
+    /**
+     * The handles in [text], such as "@name" or youtube.com/@name, to look up and follow. Lines that name a
+     * channel by its id already are passed over, so a name with an @ in it, in a file of channels, is never
+     * taken for another channel.
+     */
+    fun handlesIn(text: String): List<String> =
+        text.lineSequence().filter { CHANNEL.find(it) == null }.flatMap { line -> HANDLE.findAll(line).map { it.groupValues[1] } }.distinct().toList()
 
     private val HANDLE = Regex("""(?:^|[\s/,])(@[\w.\-]{3,})""")
 

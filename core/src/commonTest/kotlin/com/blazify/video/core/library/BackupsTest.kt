@@ -31,6 +31,44 @@ class BackupsTest {
         assertEquals(2, Backups.channelsIn(pasted).size)
     }
 
+    private val followed = listOf(
+        SavedChannel("UCaaaaaaaaaaaaaaaaaaaaaa", "Plain Name"),
+        SavedChannel("UCbbbbbbbbbbbbbbbbbbbbbb", "Tools, Tips & \"Tricks\""),
+        SavedChannel("UCcccccccccccccccccccccc", "Café Ñandú 日本"),
+    )
+
+    @Test
+    fun subscriptionsGoOutAsTheListOtherAppsRead() {
+        assertEquals(
+            """{"app_version":"0.0.1","app_version_int":1,"subscriptions":[{"service_id":0,"url":"https://www.youtube.com/channel/UCaaaaaaaaaaaaaaaaaaaaaa","name":"Plain Name"}]}""",
+            Backups.subscriptionsJson(followed.take(1)),
+        )
+    }
+
+    @Test
+    fun subscriptionsGoOutAsTheServicesOwnTable() {
+        assertEquals(
+            "Channel Id,Channel Url,Channel Title\n" +
+                "UCaaaaaaaaaaaaaaaaaaaaaa,http://www.youtube.com/channel/UCaaaaaaaaaaaaaaaaaaaaaa,Plain Name\n" +
+                "UCbbbbbbbbbbbbbbbbbbbbbb,http://www.youtube.com/channel/UCbbbbbbbbbbbbbbbbbbbbbb,\"Tools, Tips & \"\"Tricks\"\"\"\n",
+            Backups.subscriptionsCsv(followed.take(2)),
+        )
+    }
+
+    @Test
+    fun bothExportsComeBackWhole() {
+        val names = followed.map { it.id to it.name }
+        assertEquals(names, Backups.channelsIn(Backups.subscriptionsJson(followed)).map { it.id to it.name })
+        assertEquals(names, Backups.channelsIn(Backups.subscriptionsCsv(followed)).map { it.id to it.name })
+    }
+
+    @Test
+    fun aNameWithAnAtInAFileIsNotAnotherChannel() {
+        val file = Backups.subscriptionsCsv(listOf(SavedChannel("UCaaaaaaaaaaaaaaaaaaaaaa", "Talks @home")))
+        assertEquals(emptyList(), Backups.handlesIn(file))
+        assertEquals(listOf("@someone"), Backups.handlesIn("https://www.youtube.com/@someone\nhttps://www.youtube.com/channel/UCaaaaaaaaaaaaaaaaaaaaaa"))
+    }
+
     @Test
     fun joiningKeepsTheNewestOfEach() {
         val mine = LibraryState(subscriptions = listOf(SavedChannel("UCaaaaaaaaaaaaaaaaaaaaaa", "Old name", at = 1)))
