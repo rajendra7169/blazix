@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Blazix</string>
+    <string name="shortcut_search">Search</string>
+    <string name="shortcut_search_long">Search videos</string>
+    <string name="shortcut_shorts">Shorts</string>
+    <string name="shortcut_shorts_long">Watch short videos</string>
+    <string name="shortcut_offline">Offline</string>
+    <string name="shortcut_offline_long">Your downloads</string>
 </resources>

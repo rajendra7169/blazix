@@ -21,6 +21,9 @@ import com.blazify.video.ui.play.PlayerSheet
 /** The five places the bottom bar leads to. */
 enum class Tab { Home, Shorts, Explore, Offline, Library }
 
+/** The scheme of links to the app's own places, as shortcuts and widgets on the home screen open them. */
+const val PLACE_SCHEME = "blazix"
+
 /** A screen inside a tab. Tabs start at their own root and stack screens on top. */
 sealed interface Screen {
     data class Root(val tab: Tab) : Screen
@@ -180,6 +183,33 @@ class Navigator(start: Tab = Tab.Home) {
             is Link.Playlist -> open(Screen.Playlist(target.id, ""))
             is Link.Channel -> open(Screen.Channel(target.id, ""))
             null -> return false
+        }
+        return true
+    }
+
+    /**
+     * Opens one of the app's own places from a blazix:// link, as the home screen's shortcuts and
+     * widgets hand them over: blazix://search, blazix://shorts, blazix://offline,
+     * blazix://subscriptions, or blazix://watch?v=<id>&t=<seconds> for a video from a time. A tab
+     * taken out of the bar opens as a screen instead. False when the link is none of these.
+     */
+    fun openPlace(link: String, hiddenTabs: List<String>): Boolean {
+        val rest = link.takeIf { it.startsWith("$PLACE_SCHEME://") }?.removePrefix("$PLACE_SCHEME://") ?: return false
+        val query = rest.substringAfter('?', "").split('&').associate { it.substringBefore('=') to it.substringAfter('=', "") }
+        fun go(to: Tab) = if (to.name in hiddenTabs) open(Screen.Root(to)) else select(to)
+        when (rest.substringBefore('?').trimEnd('/')) {
+            "search" -> openSearch(exploreHidden = Tab.Explore.name in hiddenTabs)
+            "shorts" -> go(Tab.Shorts)
+            "offline" -> go(Tab.Offline)
+            "subscriptions" -> {
+                select(Tab.Library)
+                open(Screen.Saved(SavedList.Subscriptions))
+            }
+            "watch" -> {
+                val id = query["v"]?.takeIf { it.isNotBlank() } ?: return false
+                return openLink("https://www.youtube.com/watch?v=$id" + (query["t"]?.toLongOrNull()?.let { "&t=$it" } ?: ""))
+            }
+            else -> return false
         }
         return true
     }

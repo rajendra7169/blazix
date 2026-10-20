@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a long press on the app's icon offers. "Continue" is added by the app itself, for the video last left unfinished. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="search"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_search"
+        android:shortcutShortLabel="@string/shortcut_search"
+        android:shortcutLongLabel="@string/shortcut_search_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="blazix://search"
+            android:targetPackage="com.blazify.video"
+            android:targetClass="com.blazify.video.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shorts"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_shorts"
+        android:shortcutShortLabel="@string/shortcut_shorts"
+        android:shortcutLongLabel="@string/shortcut_shorts_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="blazix://shorts"
+            android:targetPackage="com.blazify.video"
+            android:targetClass="com.blazify.video.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="offline"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_offline"
+        android:shortcutShortLabel="@string/shortcut_offline"
+        android:shortcutLongLabel="@string/shortcut_offline_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="blazix://offline"
+            android:targetPackage="com.blazify.video"
+            android:targetClass="com.blazify.video.MainActivity" />
+    </shortcut>
+</shortcuts>

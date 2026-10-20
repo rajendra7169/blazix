@@ -191,6 +191,8 @@ fun BlazixApp(
             }
             }
             PlayerOverlay(navigator, barHeight, pictureInPicture = pictureInPicture)
+            // Locked, the app is covered; the floating window of picture in picture never is.
+            if (AppLock.locked && !pictureInPicture) LockCover(services.unlock)
         }
         menu?.let { video -> ItemMenu(video, navigator, onClose = { menu = null }) }
         com.blazify.video.ui.play.CastChooserHost()

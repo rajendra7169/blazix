@@ -1,5 +1,13 @@
 package com.blazify.video.ui.looks
 
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.Brush
+import com.blazify.video.ui.frame.APP_ICONS
+import com.blazify.video.ui.frame.AppIcon
+import com.blazify.video.ui.resources.Res
+import com.blazify.video.ui.resources.icon_glyph
+import com.blazify.video.ui.resources.icon_glyph_white
+import org.jetbrains.compose.resources.painterResource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -201,8 +209,61 @@ private fun ThemeChoices(store: AppearanceStore, wallpaperAvailable: Boolean) {
                 Swatch(Color(accent.argb), appearance.accent == accent, accent.name, { store.update { it.copy(accent = accent) } })
             }
         }
+
+        services.appIcon?.let { icon -> AppIconChoices(icon) }
     }
 }
+
+/** The app's icon on the home screen, as four tiles drawn as the icons look; the chosen one ringed. */
+@Composable
+private fun AppIconChoices(icon: AppIcon) {
+    var chosen by remember { mutableStateOf(icon.current) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Heading("App icon")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            APP_ICONS.forEach { name ->
+                val selected = name == chosen
+                Column(
+                    Modifier.weight(1f).clip(BlazixShapes.small).clickable {
+                        icon.use(name)
+                        chosen = name
+                    }.padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    IconTile(
+                        name,
+                        Modifier.fillMaxWidth().aspectRatio(1f)
+                            .border(if (selected) 2.5.dp else 1.dp, if (selected) Blazix.colors.accent else Blazix.colors.line, ICON_SHAPE)
+                            .padding(if (selected) 4.dp else 0.dp),
+                    )
+                    Text(name, style = Blazix.type.caption.copy(color = if (selected) Blazix.colors.text else Blazix.colors.muted))
+                }
+            }
+        }
+        Text("The new icon shows on the home screen once you leave the app.", style = Blazix.type.caption)
+    }
+}
+
+/** One look of the app's icon, drawn from its ground and the flame. */
+@Composable
+private fun IconTile(name: String, modifier: Modifier) {
+    val ground = when (name) {
+        "Midnight" -> Modifier.background(Color(0xFF0E0E12))
+        "Ember" -> Modifier.background(Brush.linearGradient(listOf(Color(0xFFFFB74D), Color(0xFFFF5722))))
+        "Mono" -> Modifier.background(Color(0xFF111111))
+        else -> Modifier.background(Color.White)
+    }
+    Box(modifier.clip(ICON_SHAPE).then(ground), contentAlignment = Alignment.Center) {
+        Image(
+            painterResource(if (name == "Ember" || name == "Mono") Res.drawable.icon_glyph_white else Res.drawable.icon_glyph),
+            contentDescription = "$name icon",
+            modifier = Modifier.fillMaxSize(0.62f),
+        )
+    }
+}
+
+private val ICON_SHAPE = RoundedCornerShape(22)
 
 @Composable
 private fun PlayerChoices(store: AppearanceStore) {
