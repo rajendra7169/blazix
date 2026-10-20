@@ -54,6 +54,8 @@ data class VideoPage(
     val chatKey: String? = null,
     /** True when [chatKey] is a past broadcast's chat, replayed as the video plays. */
     val chatReplay: Boolean = false,
+    /** True for a premiere or a live broadcast still to come, which people are waiting for. */
+    val waiting: Boolean = false,
 )
 
 /** A named part of a video, from where it starts. */
@@ -90,12 +92,13 @@ internal fun readVideoPage(id: VideoId, answer: JsonElement): VideoPage? {
     val owner = secondary.obj("owner", "videoOwnerRenderer")
     val like = primary.obj("videoActions").find("likeButtonViewModel")
     val chat = watch.obj("conversationBar", "liveChatRenderer")
+    val dateText = primary.obj("dateText").text()
 
     return VideoPage(
         id = id,
         title = primary.obj("title").text().orEmpty(),
         viewsText = primary.obj("viewCount", "videoViewCountRenderer", "viewCount").text(),
-        dateText = primary.obj("dateText").text(),
+        dateText = dateText,
         relativeDateText = primary.obj("relativeDateText").text(),
         likes = (like.find("accessibilityText") as? JsonPrimitive)?.content?.let(::firstNumber),
         likesText = (like.find("title") as? JsonPrimitive)?.content,
@@ -125,6 +128,8 @@ internal fun readVideoPage(id: VideoId, answer: JsonElement): VideoPage? {
         mostReplayedMs = readMostReplayed(answer),
         chatKey = chat?.arr("continuations")?.firstNotNullOfOrNull { it.str("reloadContinuationData", "continuation") },
         chatReplay = chat?.bool("isReplay") == true,
+        waiting = primary.obj("viewCount", "videoViewCountRenderer", "viewCount").text()?.contains("waiting", ignoreCase = true) == true ||
+            dateText?.let { it.startsWith("Scheduled for") || it.startsWith("Premieres ") } == true,
     )
 }
 

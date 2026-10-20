@@ -65,6 +65,7 @@ import coil3.compose.AsyncImage
 import com.blazify.video.core.browse.Chapter
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.Page
+import com.blazify.video.core.browse.Upcoming
 import com.blazify.video.core.browse.Votes
 import com.blazify.video.core.browse.chaptersIn
 import com.blazify.video.core.browse.compactCount
@@ -132,6 +133,7 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
     // Read through a derived value, so the page redraws when the video turns out to be live, not on every tick.
     val playing = services.playback.state.collectAsState()
     val liveNow by remember(id) { derivedStateOf { playing.value.id == id && playing.value.live } }
+    val refused by remember(id) { derivedStateOf { playing.value.id == id && playing.value.problem != null } }
     val loaded = (page.state as? Load.Ready)?.value
     val votes by produceState<Votes?>(null, id, prefs.dislikes) { value = if (prefs.dislikes) offScreen { services.engine.community.votes(id) } else null }
     val related = rememberPaged(
@@ -189,6 +191,19 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
     LaunchedEffect(sheet.next?.id) { sheet.next?.let { lookAhead(services, it.id.value, fetchStart = true) } }
     val comments = remember(loaded?.commentsKey) { loaded?.commentsKey?.let { CommentList(services.engine.comments, it) } }
     LaunchedEffect(comments) { comments?.start() }
+    // A premiere or a live broadcast still to come, as its card in a feed or its page says, or as the player
+    // finds it can't be played yet: when it starts comes from the service's web player, which says.
+    val upcoming by produceState<Upcoming?>(null, id, video.upcomingSeconds, loaded?.waiting, refused) {
+        if (video.upcomingSeconds != null || loaded?.waiting == true || refused) {
+            value = offScreen { runCatching { services.engine.upcoming.of(id) }.getOrNull() } ?: value
+        }
+    }
+    // A reminder set for it follows a start the channel moved.
+    LaunchedEffect(upcoming) {
+        val found = upcoming ?: return@LaunchedEffect
+        val store = services.reminders ?: return@LaunchedEffect
+        if (store.current.any { it.videoId == found.videoId && it.startsAtSeconds != found.startsAtSeconds }) store.moveTo(found.videoId, found.startsAtSeconds)
+    }
     // A broadcast's chat, live or replayed, where the comments would be; it reads only while it is open.
     val chat = remember(loaded?.chatKey) { loaded?.chatKey?.let { ChatFeed(services.engine.chat, it, loaded.chatReplay) } }
     // A video with no chapters of its own gets the ones people wrote out: in its description,
@@ -310,8 +325,8 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
                         val now = services.playback.state.value.takeIf { it.id == id && !it.live }?.positionMs ?: 0
                         if (now >= SHARE_FROM_MS) sharingFrom = now / 1000 else services.share("https://youtu.be/$id")
                     })
-                    // A broadcast that is live now can only be watched, not kept.
-                    if (services.downloads != null && !video.isLive && !liveNow) {
+                    // A broadcast that is live now can only be watched, not kept; one still to come has nothing to keep yet.
+                    if (services.downloads != null && !video.isLive && !liveNow && upcoming == null) {
                         val (label, lit) = downloadLabel(id)
                         PageIcon(if (lit) BlazixIcons.Check else BlazixIcons.Offline, label, { downloading = true }, on = lit)
                     }
@@ -319,6 +334,9 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
                     }
                 }
             }
+        }
+        upcoming?.let { found ->
+            item("upcoming") { UpcomingCard(found, onWatch = { services.playback.retry() }) }
         }
         (loaded?.chapters?.takeIf { it.isNotEmpty() }?.let { it to null } ?: written)?.let { (chapters, from) ->
             item("chapters") { ChaptersRow(chapters, from, video.picture) { services.playback.seekTo(it.startMs) } }
@@ -402,7 +420,7 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
         val kept = library.isInWatchLater(id) || library.myPlaylists.any { it.has(id) }
         MoreSheet(
             kept = kept,
-            canRead = !video.isLive && !liveNow,
+            canRead = !video.isLive && !liveNow && upcoming == null,
             onSave = { more = false; saving = true },
             onRead = { more = false; reading = true },
             onDescribe = { more = false; describing = true },

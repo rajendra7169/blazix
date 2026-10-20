@@ -90,6 +90,7 @@ import com.blazify.video.ui.frame.rememberAccount
 import com.blazify.video.ui.frame.rememberDownloads
 import com.blazify.video.ui.frame.rememberKept
 import com.blazify.video.ui.frame.rememberLibrary
+import com.blazify.video.ui.frame.rememberReminders
 import com.blazify.video.ui.frame.rememberPreferences
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.frame.watchedText
@@ -175,6 +176,16 @@ fun LibraryScreen(navigator: Navigator) {
                     if (library.moments.isEmpty()) "Seconds you mark in videos, with notes" else "${library.moments.size} marked",
                     { navigator.open(Screen.Moments) },
                 )
+                // Premieres and live broadcasts the person asked to be told about, where the platform can tell them.
+                if (services.reminders != null) {
+                    val coming = rememberReminders().count { it.startsAtSeconds * 1000 > kotlin.time.Clock.System.now().toEpochMilliseconds() }
+                    PlaceRow(
+                        BlazixIcons.Bell,
+                        "Reminders",
+                        if (coming == 0) "Premieres and lives you asked to be told about" else if (coming == 1) "1 coming up" else "$coming coming up",
+                        { navigator.open(Screen.Reminders) },
+                    )
+                }
                 // With the Offline tab taken out of the bar, downloads open from here.
                 if (Tab.Offline.name in Blazix.appearance.hiddenTabs) {
                     PlaceRow(BlazixIcons.Offline, "Downloads", "Videos kept to watch with no connection", { navigator.open(Screen.Root(Tab.Offline)) })

@@ -16,6 +16,8 @@ import com.blazify.video.core.download.DownloadItem
 import com.blazify.video.core.download.Downloads
 import com.blazify.video.core.library.LibraryState
 import com.blazify.video.core.library.LibraryStore
+import com.blazify.video.core.library.Reminder
+import com.blazify.video.core.library.ReminderStore
 import com.blazify.video.core.look.AppearanceStore
 import com.blazify.video.core.settings.DataUsageStore
 import com.blazify.video.core.settings.Preferences
@@ -114,6 +116,13 @@ class Services(
     val openElsewhere: ((url: String, title: String?) -> Unit)? = null,
     /** Says a few words over the app for a moment, such as a playlist made, wherever the person is by then. */
     val say: (words: String) -> Unit = {},
+    /**
+     * The premieres and live broadcasts the person asked to be told about, which the platform sets an
+     * alarm for, each telling them when it starts; null where the platform can't tell them.
+     */
+    val reminders: ReminderStore? = null,
+    /** Asks to show notifications, where the system needs that, as when a reminder is set. */
+    val askToNotify: () -> Unit = {},
 )
 
 val LocalServices = staticCompositionLocalOf<Services> { error("BlazixApp provides the services") }
@@ -147,6 +156,14 @@ fun rememberPreferences(): Preferences {
 fun rememberConnected(): Boolean {
     val connected by services.connected.collectAsState()
     return connected
+}
+
+/** The reminders set on this device, soonest first, redrawing whatever reads them when they change. */
+@Composable
+fun rememberReminders(): List<Reminder> {
+    val store = services.reminders ?: return emptyList()
+    val reminders by store.reminders.collectAsState()
+    return reminders
 }
 
 /** The downloads, redrawing whatever reads them when they change. */
