@@ -72,6 +72,7 @@ import com.blazify.video.ui.blocks.SectionHeader
 import com.blazify.video.ui.blocks.SettingIcon
 import com.blazify.video.ui.blocks.ToggleRow
 import com.blazify.video.ui.blocks.offScreen
+import com.blazify.video.ui.frame.hourText
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Screen
 import com.blazify.video.ui.frame.Services
@@ -148,7 +149,7 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                     Card {
                         ValueRow(BlazixIcons.Person, "Account", null, help = account?.name ?: if (account != null) "Signed in" else "Not signed in") { navigator.open(Screen.Account) }
                         PageRow(BlazixIcons.Lock, "privacy", "History, searches and incognito", navigator)
-                        PageRow(BlazixIcons.Timer, "wellbeing", "Break reminders and time watched", navigator)
+                        PageRow(BlazixIcons.Timer, "wellbeing", "Time watched, breaks, bedtime and a limit for short videos", navigator)
                         PageRow(BlazixIcons.Save, "data", "Back up, restore and bring in subscriptions", navigator)
                     }
                 }
@@ -343,10 +344,30 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                     ValueRow(BlazixIcons.Trash, "Clear searches", null) { clearing = "searches" }
                 }
             }
-            if (section == "wellbeing") item("wellbeing-rows") {
-                Card {
-                    ValueRow(BlazixIcons.Timer, "Remind me to take a break", if (prefs.breakMinutes == 0) "Off" else "Every ${prefs.breakMinutes} min") {
-                        picker = Picker("Remind me to take a break", BREAKS, prefs.breakMinutes) { m -> update { it.copy(breakMinutes = m) } }
+            if (section == "wellbeing") {
+                item("wellbeing-charts") { TimeWatched() }
+                item("wellbeing-tools-title") { SectionHeader("Tools to watch less", Modifier.padding(top = 8.dp)) }
+                item("wellbeing-rows") {
+                    Card {
+                        ValueRow(BlazixIcons.Timer, "Remind me to take a break", if (prefs.breakMinutes == 0) "Off" else "Every ${prefs.breakMinutes} min") {
+                            picker = Picker("Remind me to take a break", BREAKS, prefs.breakMinutes) { m -> update { it.copy(breakMinutes = m) } }
+                        }
+                        ValueRow(
+                            BlazixIcons.Shorts,
+                            "Daily limit for short videos",
+                            if (prefs.shortsLimitMinutes == 0) "Off" else "${prefs.shortsLimitMinutes} min",
+                            help = "Short videos pause and ask once you reach it",
+                        ) {
+                            picker = Picker("Daily limit for short videos", SHORTS_LIMITS, prefs.shortsLimitMinutes) { m -> update { it.copy(shortsLimitMinutes = m) } }
+                        }
+                        ValueRow(
+                            BlazixIcons.Moon,
+                            "Bedtime reminder",
+                            if (prefs.bedtime < 0) "Off" else hourText(prefs.bedtime),
+                            help = "Pauses once a night, from then until morning",
+                        ) {
+                            picker = Picker("Bedtime reminder", BEDTIMES, prefs.bedtime) { h -> update { it.copy(bedtime = h) } }
+                        }
                     }
                 }
             }
@@ -542,6 +563,14 @@ private fun BlockedWordsSheet(words: List<String>, onChange: (List<String>) -> U
 
 private val BREAKS = listOf(Choice(0, "Off", "Never pause for a break")) +
     listOf(15, 30, 45, 60, 90, 120).map { Choice(it, "Every $it minutes", "Pause and ask after $it minutes of watching") }
+
+/** Daily limits for short videos, in minutes. */
+private val SHORTS_LIMITS = listOf(Choice(0, "Off", "Short videos play for as long as you like")) +
+    listOf(15, 30, 45, 60, 90, 120).map { Choice(it, "$it minutes a day", null) }
+
+/** Hours to be reminded of bedtime at. */
+private val BEDTIMES = listOf(Choice(-1, "Off", "Never pause for bedtime")) +
+    listOf(21, 22, 23, 0, 1).map { Choice(it, hourText(it), "Until 05:00") }
 
 private val MINI_PLAYERS = listOf(
     Choice(MiniPlayer.Floating, "Floating", "A small window you can move anywhere; drop it on the tabs to close it"),
@@ -844,6 +873,9 @@ private val SETTINGS = listOf(
     SettingEntry("privacy", "Clear history", "", ""),
     SettingEntry("privacy", "Clear searches", "", ""),
     SettingEntry("wellbeing", "Remind me to take a break", "", "wellbeing screen time"),
+    SettingEntry("wellbeing", "Time watched", "Charts of each day and week", "wellbeing screen time chart"),
+    SettingEntry("wellbeing", "Daily limit for short videos", "", "wellbeing shorts limit"),
+    SettingEntry("wellbeing", "Bedtime reminder", "", "wellbeing sleep night"),
     SettingEntry("data", "Back up everything", "History, likes, follows, playlists, settings and look, in one file", ""),
     SettingEntry("data", "Restore a backup", "Joined with what is here, so nothing is lost", ""),
     SettingEntry("data", "Import subscriptions", "From another app, a feed reader, or the service's own data export", "takeout export"),
