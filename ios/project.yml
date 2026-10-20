@@ -47,6 +47,7 @@ targets:
           - com.blazify.video.offline-picks
         NSMicrophoneUsageDescription: "Blazix listens only while you search by voice."
         NSSpeechRecognitionUsageDescription: "Blazix turns what you say into a search."
+        NSFaceIDUsageDescription: "Blazix asks for your face to unlock the app, when you turn on Lock Blazix."
         NSPhotoLibraryAddUsageDescription: "Saves frames you pick from videos, and copies of your downloads you ask for."
         # Casting: TVs and speakers are found on the Wi-Fi by the names they announce.
         NSLocalNetworkUsageDescription: "Blazix finds TVs and speakers on your Wi-Fi to play videos on them."

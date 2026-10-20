@@ -65,6 +65,7 @@ struct AppFrame: View {
     @Environment(\.scenePhase) private var phase
     @State private var tab: AppTab = .home
     @ObservedObject private var shortcuts = AppShortcuts.shared
+    @ObservedObject private var lock = AppLock.shared
     /// The app has opened once, on the tab chosen to open on.
     private static var started = false
     @State private var stacks: [AppTab: [Route]] = [:]
@@ -126,6 +127,12 @@ struct AppFrame: View {
         .background(WatchingReporter())
         // A link from another app: the share sheet's "Open in Blazix", Shortcuts, or a blazix:// address.
         .onOpenURL { url in openIncoming(url) }
+        // Lock Blazix: the app opens covered, the phone's lock asking by itself once the app is in front.
+        .onAppear { lock.opened(prefs.current) }
+        .onChange(of: lock.locked && phase == .active, initial: true) { _, ask in if ask { lock.askByItself() } }
+        // The cover over everything while locked, and while out of sight with the lock on, so the recent apps show it.
+        .onChange(of: lockCovered, initial: true) { _, covered in LockWindow.shared.show(covered, colors: colors) }
+        .onChange(of: colors) { _, now in if lockCovered { LockWindow.shared.show(true, colors: now) } }
         // A quick action on the app's icon, the way a link is.
         .onChange(of: shortcuts.pending, initial: true) { _, url in
             guard let url else { return }
@@ -186,6 +193,8 @@ struct AppFrame: View {
             if now == .background { Diagnostics.shared.left() } else if now == .active { Diagnostics.shared.back() }
             // The icon's Continue follows the video last left part way through.
             if now == .background { AppShortcuts.refresh(library.state) }
+            // Lock Blazix: away long enough, the app is covered again until it is unlocked.
+            if now == .background { lock.left() } else if now == .active { lock.cameBack(prefs.current) }
             // Back in front, the account's history is looked at again.
             if now == .active { AccountSync.shared.look(library.store) }
             // Opened again while the video shows in the floating window: the full player opens with it, as the
@@ -287,6 +296,12 @@ struct AppFrame: View {
             }
         }
         SearchAsk.shared.select = { tab = $0 }
+    }
+
+    /// Whether the lock's cover is over the app: while locked, and while out of sight with the lock on,
+    /// unless the phone's own lock is what took it out of sight.
+    private var lockCovered: Bool {
+        lock.locked || (prefs.current.appLock && phase != .active && !lock.asking)
     }
 
     /// Counts the time spent watching, by day and by hour, whatever is playing, short videos apart as well;
