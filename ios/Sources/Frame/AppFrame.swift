@@ -310,6 +310,7 @@ private struct RouteView: View {
         case .account: AccountView()
         case .signIn: SignInView()
         case .settings: SettingsView()
+        case .settingsPage(let page): SettingsView(page: page)
         case .lookAndFeel: LookAndFeelView()
         case .music: MusicHubView()
         case .musicAlbum(let id, let title): MusicAlbumView(id: id, title: title)

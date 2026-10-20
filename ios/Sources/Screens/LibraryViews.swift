@@ -99,7 +99,7 @@ struct LibraryView: View {
                         glyph: .later,
                         title: "Time watched",
                         detail: "Today \(watchedText(library.state.watchedOn(day: localDay()))) · this week \(watchedText(library.state.watchedInWeekTo(day: localDay())))"
-                    ) { open(.settings) }
+                    ) { open(.settingsPage("wellbeing")) }
                 }
             }
             .padding(.horizontal, 20)

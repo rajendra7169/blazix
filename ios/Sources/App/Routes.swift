@@ -24,6 +24,8 @@ enum Route: Hashable {
     case account
     case signIn
     case settings
+    /// One page of the settings, by the name its part goes by, such as "playing".
+    case settingsPage(String)
     case lookAndFeel
     /// The music hub: moods, the music home's shelves, and music search.
     case music
@@ -58,6 +60,7 @@ enum Route: Hashable {
         case .account: "Account"
         case .signIn: "SignIn"
         case .settings: "Settings"
+        case .settingsPage(let page): "Settings, \(page)"
         case .lookAndFeel: "LookAndFeel"
         case .music: "Music"
         case .musicAlbum: "MusicAlbum"

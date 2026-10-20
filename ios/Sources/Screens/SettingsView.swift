@@ -26,9 +26,14 @@ private struct Picking: Identifiable {
 
 /// Every setting, grouped by what it is about, each row saying what it does
 /// and showing its current value. Changes are kept at once.
+/// Settings in pages, as on Android: the first page finds a setting and leads to each part of them, Account,
+/// Look & feel and Report a problem; each page holds one part's settings.
 struct SettingsView: View {
+    /// The page shown: one part's settings, by the name its section goes by; nil for the first page.
+    var page: String? = nil
     @EnvironmentObject private var prefs: PreferencesModel
     @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var account: AccountModel
     @EnvironmentObject private var theme: ThemeModel
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
@@ -53,12 +58,14 @@ struct SettingsView: View {
         // iPhone floats videos over other apps in the system's own window, so the popup is picture in picture here.
         let leaving = current.onLeave == LeaveAction.popup ? LeaveAction.pictureinpicture : current.onLeave
         VStack(spacing: 0) {
-            ScreenHeader("Settings")
-            ScrollViewReader { proxy in
+            ScreenHeader(page.flatMap { Self.sectionTitles[$0] } ?? "Settings")
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
-                    search(current, proxy)
-                    SectionHeader(title: "Playing").id("playing")
+                    if page == nil {
+                        search(current)
+                        if query.trimmingCharacters(in: .whitespaces).isEmpty { firstPage }
+                    }
+                    if page == "playing" {
                     CardGroup {
                         toggle(.next, "Autoplay", "Play the next video when one ends", current.autoplay) { on in prefs.update { $0.with(autoplay: on) } }
                         ValueRow(glyph: .wifi, title: "Quality on Wi-Fi", value: current.qualityOnWifi.label) {
@@ -104,7 +111,8 @@ struct SettingsView: View {
                             picking = Picking("Mini player", miniPlayers, current.miniPlayer) { m in prefs.update { $0.with(miniPlayer: m) } }
                         }
                     }
-                    SectionHeader(title: "Feeds").padding(.top, 8).id("feeds")
+                    }
+                    if page == "feeds" {
                     CardGroup {
                         toggle(.history, "Continue watching on Home", "Show the videos you didn't finish at the top of Home. They're always in Library", current.homeContinueWatching) { on in prefs.update { $0.with(homeContinueWatching: on) } }
                         toggle(.shorts, "Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only", current.shortsInFeeds) { on in prefs.update { $0.with(shortsInFeeds: on) } }
@@ -126,7 +134,8 @@ struct SettingsView: View {
                         }
                         ValueRow(glyph: .block, title: "Blocked words", value: current.blockedWords.isEmpty ? "None" : current.blockedWords.joined(separator: ", "), help: "Videos, channels and comments with them are left out") { blocking = true }
                     }
-                    SectionHeader(title: "Help from the community").padding(.top, 8).id("community")
+                    }
+                    if page == "community" {
                     CardGroup {
                         toggle(.skip, "Skip sponsors", "Jump over parts that other viewers marked", current.skipSponsors) { on in prefs.update { $0.with(skipSponsors: on) } }
                         if current.skipSponsors {
@@ -140,7 +149,8 @@ struct SettingsView: View {
                             prefs.update { $0.with(calmTitles: on) }
                         }
                     }
-                    SectionHeader(title: "Downloads").padding(.top, 8).id("downloads")
+                    }
+                    if page == "downloads" {
                     CardGroup {
                         ValueRow(glyph: .quality, title: "Download quality", value: current.downloadQuality == Quality.automatic ? "Best available" : current.downloadQuality.label) {
                             let choices = qualities.map { $0.value == Quality.automatic ? Choice(value: Quality.automatic, title: "Best available", help: "The highest quality this device plays") : $0 }
@@ -168,7 +178,8 @@ struct SettingsView: View {
                             }
                         }
                     }
-                    SectionHeader(title: "Privacy").padding(.top, 8).id("privacy")
+                    }
+                    if page == "privacy" {
                     CardGroup {
                         toggle(.eye, "Incognito", "Nothing you watch or search is kept, and no places are saved, until you turn it off", current.incognito) { on in prefs.update { $0.with(incognito: on) } }
                         toggle(.history, "Pause history", "Don't keep what you watch while this is on", current.pauseHistory) { on in prefs.update { $0.with(pauseHistory: on) } }
@@ -176,13 +187,15 @@ struct SettingsView: View {
                         ValueRow(glyph: .trash, title: "Clear history", value: nil) { clearing = "history" }
                         ValueRow(glyph: .trash, title: "Clear searches", value: nil) { clearing = "searches" }
                     }
-                    SectionHeader(title: "Wellbeing").padding(.top, 8).id("wellbeing")
+                    }
+                    if page == "wellbeing" {
                     CardGroup {
                         ValueRow(glyph: .timer, title: "Remind me to take a break", value: current.breakMinutes == 0 ? "Off" : "Every \(current.breakMinutes) min") {
                             picking = Picking("Remind me to take a break", breaks, current.breakMinutes) { m in prefs.update { $0.with(breakMinutes: m) } }
                         }
                     }
-                    SectionHeader(title: "Your data").padding(.top, 8).id("data")
+                    }
+                    if page == "data" {
                     CardGroup {
                         ValueRow(glyph: .exportFile, title: "Back up everything", value: nil, help: "History, likes, follows, playlists, settings and look, in one file") {
                             let made = Int64(Date().timeIntervalSince1970 * 1000)
@@ -196,25 +209,13 @@ struct SettingsView: View {
                     if let note {
                         Text(note).font(TextStyle.caption).foregroundStyle(colors.accent).padding(.leading, 4)
                     }
-                    SectionHeader(title: "More").padding(.top, 8).id("more")
-                    CardGroup {
-                        ValueRow(glyph: .palette, title: "Look & feel", value: nil, help: "Theme, colours, player, seek bar, layout and text") {
-                        LookAndFeelView.opening()
-                        open(.lookAndFeel)
                     }
-                        ValueRow(glyph: .person, title: "Account", value: nil) { open(.account) }
-                        ValueRow(glyph: .info, title: "Report a problem", value: nil, help: "Copy everything that went wrong in the app, to send when you want; nothing is ever sent by itself") {
-                            reporting = true
-                        }
-                    }
-                    SectionHeader(title: "Know about the developer").padding(.top, 8)
-                    DeveloperCard()
                 }
                 .padding(.horizontal, 20)
+                .padding(.top, page == nil ? 0 : 4)
                 .padding(.bottom, 32)
             }
             .scrollDismissesKeyboard(.immediately)
-            }
         }
         .background(colors.ground)
         .sheet(item: $picking) { PickerSheet(picking: $0) }
@@ -265,7 +266,7 @@ struct SettingsView: View {
 
     /// The field that finds a setting, and while something is typed, the settings it matches;
     /// a tap on one goes to its section.
-    @ViewBuilder private func search(_ current: Preferences, _ proxy: ScrollViewProxy) -> some View {
+    @ViewBuilder private func search(_ current: Preferences) -> some View {
         HStack(spacing: 10) {
             LineIcon(.search, size: 18).foregroundStyle(colors.muted)
             TextField("", text: $query, prompt: Text("Search settings").foregroundStyle(colors.faint))
@@ -293,7 +294,7 @@ struct SettingsView: View {
                     .padding(4)
             }
             ForEach(found, id: \.title) { entry in
-                Button { goTo(entry.section, proxy) } label: {
+                Button { goTo(entry) } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(entry.title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text)
                         Text([Self.sectionTitles[entry.section] ?? "", entry.help].filter { !$0.isEmpty }.joined(separator: " · "))
@@ -313,15 +314,50 @@ struct SettingsView: View {
         }
     }
 
-    /// The search clears, and the list goes to the section the setting is in.
-    private func goTo(_ section: String, _ proxy: ScrollViewProxy) {
+    /// The search clears, and the page the setting is on opens; one of the first page's own does what it does.
+    private func goTo(_ entry: SettingEntry) {
         query = ""
         searching = false
-        Task { @MainActor in
-            // Once the found settings have gone, so the section is where the list will be.
-            try? await Task.sleep(for: .milliseconds(80))
-            withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(section, anchor: .top) }
+        switch entry.title {
+        case "Look & feel":
+            LookAndFeelView.opening()
+            open(.lookAndFeel)
+        case "Account": open(.account)
+        case "Report a problem": reporting = true
+        default: open(.settingsPage(entry.section))
         }
+    }
+
+    // MARK: The first page
+
+    /// Each part of the settings, a tap away, then the developer.
+    @ViewBuilder private var firstPage: some View {
+        SectionHeader(title: "Watching").padding(.top, 8)
+        CardGroup {
+            ValueRow(glyph: .play, title: "Playing", value: nil, help: "Quality, speed, captions and what leaving the app does") { open(.settingsPage("playing")) }
+            ValueRow(glyph: .home, title: "Feeds", value: nil, help: "Home, Shorts, previews, new video alerts and what's hidden") { open(.settingsPage("feeds")) }
+            ValueRow(glyph: .offline, title: "Downloads", value: nil, help: "Download quality, mobile data and Offline picks") { open(.settingsPage("downloads")) }
+            ValueRow(glyph: .shield, title: "Help from the community", value: nil, help: "Skipping sponsors, dislike counts and clickbait-free titles") { open(.settingsPage("community")) }
+        }
+        SectionHeader(title: "You").padding(.top, 8)
+        CardGroup {
+            ValueRow(glyph: .person, title: "Account", value: nil, help: account.account.map { $0.name ?? "Signed in" } ?? "Not signed in") { open(.account) }
+            ValueRow(glyph: .lock, title: "Privacy", value: nil, help: "History, searches and incognito") { open(.settingsPage("privacy")) }
+            ValueRow(glyph: .timer, title: "Wellbeing", value: nil, help: "Break reminders and time watched") { open(.settingsPage("wellbeing")) }
+            ValueRow(glyph: .save, title: "Your data", value: nil, help: "Back up, restore and bring in subscriptions") { open(.settingsPage("data")) }
+        }
+        SectionHeader(title: "App").padding(.top, 8)
+        CardGroup {
+            ValueRow(glyph: .palette, title: "Look & feel", value: nil, help: "Theme, colours, player, seek bar, layout and text") {
+                LookAndFeelView.opening()
+                open(.lookAndFeel)
+            }
+            ValueRow(glyph: .info, title: "Report a problem", value: nil, help: "Copy everything that went wrong in the app, to send when you want; nothing is ever sent by itself") {
+                reporting = true
+            }
+        }
+        SectionHeader(title: "Know about the developer").padding(.top, 8)
+        DeveloperCard()
     }
 
     /// The sections' titles, by the name each header goes by.
@@ -333,7 +369,7 @@ struct SettingsView: View {
         "privacy": "Privacy",
         "wellbeing": "Wellbeing",
         "data": "Your data",
-        "more": "More",
+        "more": "Settings",
     ]
 
     /// Every setting on this screen, for search: its section, name and help line as its row has
