@@ -53,11 +53,16 @@ import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
+import com.blazify.video.ui.blocks.DownloadManySheet
+import androidx.compose.runtime.remember
 
 // The pages opened from a feed: a channel, a playlist, a topic, and all of one shelf.
 
 /** The padding every scrolling page uses, so content lines up from screen to screen. */
 internal val PagePadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)
+
+/** The most videos downloaded from one playlist at once. */
+private const val MANY_AT_MOST = 300
 
 @Composable
 fun PlaylistScreen(id: String, title: String?, navigator: Navigator) {
@@ -68,6 +73,14 @@ fun PlaylistScreen(id: String, title: String?, navigator: Navigator) {
     val loaded = (page.state as? Load.Ready)?.value
     val videos = rememberPaged("videos", loaded?.id, first = { loaded?.items }, more = { services.engine.playlists.more(it) })
     val list = rememberKept("list") { LazyListState() }
+    var downloadingAll by remember { mutableStateOf(false) }
+    if (downloadingAll) {
+        // The whole playlist: its later pages are read first, up to a few hundred videos.
+        DownloadManySheet(loaded?.title ?: title ?: "this playlist", load = {
+            while (videos.hasMore && videos.items.size < MANY_AT_MOST) videos.loadMore()
+            videos.items.filterIsInstance<Item.Video>()
+        }, counts = null, onClose = { downloadingAll = false })
+    }
     fun playing(from: Item.Video? = null, shuffle: Boolean = false) {
         val playlist = loaded ?: return
         val all = videos.items.filterIsInstance<Item.Video>()
@@ -107,6 +120,7 @@ fun PlaylistScreen(id: String, title: String?, navigator: Navigator) {
                             if (videos.items.any { it is Item.Video }) {
                                 ActionPill(BlazixIcons.Play, "Play all", { playing() })
                                 ActionPill(BlazixIcons.Shuffle, "Shuffle", { playing(shuffle = true) })
+                                if (services.downloads != null) ActionPill(BlazixIcons.Offline, "Download", { downloadingAll = true })
                             }
                             val saved = library.isSaved(playlist.id)
                             ActionPill(

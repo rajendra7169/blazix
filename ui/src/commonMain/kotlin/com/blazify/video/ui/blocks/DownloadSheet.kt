@@ -31,6 +31,12 @@ import com.blazify.video.ui.play.qualityName
 import com.blazify.video.ui.screens.sizeText
 import com.blazify.video.ui.theme.Blazix
 import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import com.blazify.video.core.net.Diagnostics
+import kotlinx.coroutines.launch
 
 /** One way to download: a height (0 for the best) or the sound alone. */
 private class DownloadKind(val title: String, val help: String?, val maxHeight: Int, val audioOnly: Boolean = false)
@@ -137,3 +143,63 @@ fun downloadLabel(id: String): Pair<String, Boolean> {
 }
 
 private val NO_PROGRESS = MutableStateFlow(emptyMap<String, Long>())
+
+/**
+ * Downloads many videos at once: a whole playlist, or a channel's latest. It asks how many, where there is
+ * a choice, and in what size, then adds each to the downloads, leaving out live videos and any already there.
+ * [load] gets the videos when asked, newest or first first; [counts] are the choices of how many, null for all.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DownloadManySheet(name: String, load: suspend () -> List<Item.Video>, counts: List<Int>?, onClose: () -> Unit) {
+    val downloads = services.downloads ?: return
+    val prefs = rememberPreferences()
+    val scope = rememberCoroutineScope()
+    var count by remember { mutableStateOf(counts?.first()) }
+    var working by remember { mutableStateOf(false) }
+    val best = prefs.downloadQuality.maxHeight
+    fun start(maxHeight: Int, audioOnly: Boolean) {
+        if (working) return
+        working = true
+        scope.launch {
+            val all = offScreen { load() }.filter { !it.isLive }
+            val chosen = count?.let { all.take(it) } ?: all
+            val have = downloads.items.value.mapTo(HashSet()) { it.id }
+            val fresh = chosen.filter { it.id.value !in have }
+            fresh.forEach { downloads.add(it, maxHeight, audioOnly) }
+            Diagnostics.info("downloads", "${fresh.size} videos added at once, ${chosen.size - fresh.size} already there")
+            onClose()
+        }
+    }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
+            Text("Download $name", style = Blazix.type.heading, maxLines = 2, modifier = Modifier.padding(horizontal = 20.dp))
+            Text(
+                if (working) "Getting the list of videos…" else "Each is kept inside Blazix, to watch with no connection. Any already downloaded are left as they are.",
+                style = Blazix.type.caption,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            )
+            counts?.let { choices ->
+                Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    choices.forEach { n -> Chip("Latest $n", count == n, { count = n }) }
+                }
+            }
+            listOf(
+                DownloadKind(if (best == null) "Best available" else "${best}p", "From your download settings", best ?: 0),
+                DownloadKind("Sound only", "For listening, the smallest of all", 0, audioOnly = true),
+            ).forEach { kind ->
+                Row(
+                    Modifier.fillMaxWidth().clickable(enabled = !working) { start(kind.maxHeight, kind.audioOnly) }.padding(horizontal = 20.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Icon(BlazixIcons.Offline, null, tint = Blazix.colors.accent, modifier = Modifier.size(20.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(kind.title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize))
+                        kind.help?.let { Text(it, style = Blazix.type.caption) }
+                    }
+                }
+            }
+        }
+    }
+}
