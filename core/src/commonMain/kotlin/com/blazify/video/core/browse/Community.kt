@@ -22,6 +22,9 @@ data class Votes(val likes: Long, val dislikes: Long)
 /** A part of a video that viewers marked on the open SponsorBlock project, such as a sponsor read. */
 data class Segment(val startMs: Long, val endMs: Long, val category: String)
 
+/** The kind viewers give the best part of a video, a moment to jump to rather than a part to skip. */
+const val HIGHLIGHT = "poi_highlight"
+
 /** A kind of part viewers mark to skip: its key with the community project, and how to name it to people. */
 enum class SkipKind(val key: String, val title: String, val help: String, val skipped: String) {
     Sponsor("sponsor", "Sponsors", "Paid promotions and paid referrals", "a sponsor"),

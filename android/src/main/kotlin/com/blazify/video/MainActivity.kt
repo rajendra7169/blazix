@@ -152,7 +152,11 @@ class MainActivity : ComponentActivity() {
                     val services = remember {
                         Services(
                             app.engine, app.appearance, app.library, app.account, app.preferences, app.pagePlayback,
-                            sponsors = app.sponsors.also { skip -> skip.skipsIn = { id -> id != navigator.shortPlaying } },
+                            sponsors = app.sponsors.also { skip ->
+                                skip.skipsIn = { id ->
+                                    id != navigator.shortPlaying && navigator.player.video?.channelId !in app.preferences.current.sponsorOffChannels
+                                }
+                            },
                             notes = app.notes,
                             autoSpeed = app.autoSpeed,
                             wallpaperAvailable = wallpaper != null,

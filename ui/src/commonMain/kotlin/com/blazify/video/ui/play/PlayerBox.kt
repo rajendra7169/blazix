@@ -104,6 +104,7 @@ import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixMotion
 import com.blazify.video.ui.theme.BlazixShapes
 import kotlinx.coroutines.delay
+import com.blazify.video.core.browse.HIGHLIGHT
 
 /** What autoplay is about to start, shown over the finished video while it counts down. */
 class UpNextCard(val video: Item.Video, val secondsLeft: Int, val onPlay: () -> Unit, val onCancel: () -> Unit)
@@ -560,6 +561,20 @@ internal fun ControlsLayer(
             } else {
                 Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     TimeText(state, chapters, Modifier.weight(1f))
+                    // The best part of the video, as viewers marked it, a tap away while it is still to come.
+                    val highlight = segments.firstOrNull { it.category == HIGHLIGHT }?.startMs?.takeIf { it > state.positionMs + PEAK_AHEAD_MS }
+                    if (highlight != null && !state.live) {
+                        Text(
+                            "Highlight ▸",
+                            style = Blazix.type.label.copy(color = WHITE, fontSize = 12.sp),
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .clip(BlazixShapes.pill)
+                                .background(WHITE.copy(alpha = 0.16f))
+                                .clickable { onSeek(highlight) }
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
+                    }
                     // The next moment viewers replay most, a tap away.
                     val peak = mostReplayedMs.firstOrNull { it > state.positionMs + PEAK_AHEAD_MS }
                     if (peak != null && !state.live && style == PlayerStyle.Classic) {

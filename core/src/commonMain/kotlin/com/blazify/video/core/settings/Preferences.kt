@@ -124,6 +124,10 @@ data class Preferences(
     val channelSpeeds: Map<String, Float> = emptyMap(),
     /** The speed follows how fast people talk, read from the captions, between normal and twice as fast. */
     val autoSpeed: Boolean = false,
+    /** Kinds of marked parts that offer a Skip button as they play, instead of being skipped by themselves. */
+    val sponsorAsk: List<String> = emptyList(),
+    /** Channels whose videos play straight through, with no marked parts skipped, by channel id. */
+    val sponsorOffChannels: List<String> = emptyList(),
 ) {
     /** Whether what is watched, and where it was left, is kept now. */
     val keepsHistory: Boolean get() = !pauseHistory && !incognito

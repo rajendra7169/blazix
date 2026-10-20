@@ -341,7 +341,9 @@ fun SettingsScreen(navigator: Navigator) {
     picker?.let { open -> PickerSheet(open) { picker = null } }
     if (reporting) ReportSheet { reporting = false }
     if (unhiding) HiddenSheet(onClose = { unhiding = false })
-    if (skipping) SkipSheet(prefs.sponsorCategories, { kinds -> update { it.copy(sponsorCategories = kinds) } }, onClose = { skipping = false })
+    if (skipping) {
+        SkipSheet(prefs.sponsorCategories, prefs.sponsorAsk, { kinds, asking -> update { it.copy(sponsorCategories = kinds, sponsorAsk = asking) } }, onClose = { skipping = false })
+    }
     if (pasting) {
         NameDialog("Follow channels", "", "Follow", onDone = { text ->
             pasting = false
@@ -528,17 +530,38 @@ private const val NAMES_LOOKED_UP = 60
 @OptIn(kotlin.time.ExperimentalTime::class)
 private fun nowMillis(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
 
-/** Which kinds of marked parts are skipped: each a switch, with what it is. */
+/**
+ * What happens to each kind of marked part: skipped by itself, a button offered to skip it as it plays,
+ * or left alone.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SkipSheet(chosen: List<String>, onChange: (List<String>) -> Unit, onClose: () -> Unit) {
+private fun SkipSheet(chosen: List<String>, asking: List<String>, onChange: (List<String>, List<String>) -> Unit, onClose: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
             Text("What to skip", style = Blazix.type.heading, modifier = Modifier.padding(horizontal = 20.dp))
-            Text("Parts of videos other viewers marked, skipped as they come up.", style = Blazix.type.caption, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            Text("Parts of videos other viewers marked: skipped as they come up, or a button to skip them, or left to play.", style = Blazix.type.caption, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
             LazyColumn {
                 items(SkipKind.entries) { kind ->
-                    ToggleRow(kind.title, kind.help, kind.key in chosen, { on -> onChange(if (on) chosen + kind.key else chosen - kind.key) })
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(kind.title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize))
+                        Text(kind.help, style = Blazix.type.caption)
+                        val now = when (kind.key) {
+                            !in chosen -> SKIP_OFF
+                            in asking -> SKIP_ASK
+                            else -> SKIP_AUTO
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(SKIP_AUTO to "Skip", SKIP_ASK to "Ask", SKIP_OFF to "Off").forEach { (mode, words) ->
+                                Chip(words, now == mode, {
+                                    onChange(
+                                        if (mode == SKIP_OFF) chosen - kind.key else (chosen - kind.key) + kind.key,
+                                        if (mode == SKIP_ASK) (asking - kind.key) + kind.key else asking - kind.key,
+                                    )
+                                })
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -759,3 +782,8 @@ private val SETTINGS = listOf(
     SettingEntry("more", "Account", "", ""),
     SettingEntry("more", "Report a problem", "Copy everything that went wrong in the app, to send when you want; nothing is ever sent by itself", "bug log diagnostics crash error copy"),
 )
+
+/** What happens to a kind of marked part. */
+private const val SKIP_AUTO = 0
+private const val SKIP_ASK = 1
+private const val SKIP_OFF = 2

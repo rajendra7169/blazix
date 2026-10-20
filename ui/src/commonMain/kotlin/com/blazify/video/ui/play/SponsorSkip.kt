@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import com.blazify.video.core.browse.HIGHLIGHT
 
 /** The marked parts of one video. */
 data class VideoSegments(val id: String, val segments: List<Segment>)
@@ -34,13 +35,36 @@ class SponsorSkip(
 ) {
     private val found = MutableStateFlow<VideoSegments?>(null)
     private val lastSkipped = MutableStateFlow<String?>(null)
+    private val offeredNow = MutableStateFlow<Segment?>(null)
     private var clearing: Job? = null
+    private var undoable: Segment? = null
 
     /** The marked parts of the video playing, once found. */
     val segments: StateFlow<VideoSegments?> = found.asStateFlow()
 
     /** The kind of part just skipped, such as "sponsor", for a moment after. */
     val skipped: StateFlow<String?> = lastSkipped.asStateFlow()
+
+    /** A part of a kind that asks first, playing now: the player offers a button to skip it. */
+    val offered: StateFlow<Segment?> = offeredNow.asStateFlow()
+
+    /** Skips the part on offer. */
+    fun skipOffered() {
+        val part = offeredNow.value ?: return
+        offeredNow.value = null
+        playback.seekTo(part.endMs)
+        Diagnostics.info("player", "skipped a ${part.category} part when asked")
+    }
+
+    /** Goes back to the start of the part just skipped, which then plays through. */
+    fun undo() {
+        val part = undoable ?: return
+        undoable = null
+        clearing?.cancel()
+        lastSkipped.value = null
+        playback.seekTo(part.startMs)
+        Diagnostics.info("player", "a skipped ${part.category} part was played after all")
+    }
 
     /** Whether to look for marked parts in a video; short videos, which rarely have them, are left alone. */
     var skipsIn: (String) -> Boolean = { true }
@@ -49,25 +73,34 @@ class SponsorSkip(
         scope.launch {
             combine(
                 playback.state.map { it.id }.distinctUntilChanged(),
-                preferences.map { it.skipSponsors to it.sponsorCategories }.distinctUntilChanged(),
-            ) { id, wanted -> id to wanted }.collectLatest { (id, wanted) ->
+                preferences.map { Triple(it.skipSponsors, it.sponsorCategories, it.sponsorOffChannels) }.distinctUntilChanged(),
+            ) { id, wanted -> id to (wanted.first to wanted.second) }.collectLatest { (id, wanted) ->
                 found.value = null
+                offeredNow.value = null
+                undoable = null
                 val (on, categories) = wanted
                 if (id == null || !on || !skipsIn(id)) return@collectLatest
                 val parts = try {
-                    community.segments(id, categories)
+                    // The best part too, a moment the player offers to jump to.
+                    community.segments(id, categories + HIGHLIGHT)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     emptyList()
                 }
                 found.value = VideoSegments(id, parts)
-                if (parts.isEmpty()) return@collectLatest
+                val skippable = parts.filter { it.category != HIGHLIGHT }
+                if (skippable.isEmpty()) return@collectLatest
                 val done = mutableSetOf<Segment>()
                 playback.state.collect { now ->
                     if (now.id != id) return@collect
-                    val part = parts.firstOrNull { it !in done && now.positionMs in it.startMs until it.endMs - SKIP_ROOM_MS } ?: return@collect
+                    val inside = skippable.firstOrNull { now.positionMs in it.startMs until it.endMs - SKIP_ROOM_MS }
+                    // Kinds that ask first are offered for as long as they play, and never skipped by themselves.
+                    val asks = inside != null && inside.category in preferences.value.sponsorAsk
+                    offeredNow.value = inside.takeIf { asks }
+                    val part = inside?.takeIf { !asks && it !in done } ?: return@collect
                     done += part
+                    undoable = part
                     playback.seekTo(part.endMs)
                     Diagnostics.info("player", "$id: skipped a ${part.category} part, ${(part.endMs - part.startMs) / 1000} s")
                     lastSkipped.value = part.category
@@ -85,7 +118,7 @@ class SponsorSkip(
         /** A part this close to its end isn't worth the jump. */
         const val SKIP_ROOM_MS = 500L
 
-        /** How long the "Skipped" note stays. */
-        const val NOTE_MS = 2_500L
+        /** How long the "Skipped" note stays, long enough to reach its Undo. */
+        const val NOTE_MS = 4_000L
     }
 }

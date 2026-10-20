@@ -120,6 +120,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
     val sponsors = services.sponsors
     val found by (sponsors?.segments ?: NO_SEGMENTS).collectAsState()
     val skipped by (sponsors?.skipped ?: NOTHING_SKIPPED).collectAsState()
+    val offered by (sponsors?.offered ?: NOTHING_OFFERED).collectAsState()
 
     // A new video starts where the person stopped last time, unless they asked not to.
     LaunchedEffect(id) {
@@ -337,10 +338,27 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         if (!pictureInPicture) {
             skipped?.let { category ->
                 Box(Modifier.fillMaxSize().padding(bottom = bottomInset + MiniRoom + 8.dp), contentAlignment = Alignment.BottomCenter) {
+                    Row(
+                        Modifier.clip(BlazixShapes.pill).background(Blazix.colors.raised).padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Skipped ${SkipKind.of(category)?.skipped ?: category.replace('_', ' ')}", style = Blazix.type.label.copy(color = Blazix.colors.text))
+                        // The way back, for a part worth watching after all.
+                        Text(
+                            "Undo",
+                            style = Blazix.type.label.copy(color = Blazix.colors.accent),
+                            modifier = Modifier.padding(start = 8.dp).clip(BlazixShapes.pill).clickable { sponsors?.undo() }.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+            // A kind that asks first: a button to skip it for as long as it plays, as the service's app offers for ads.
+            offered?.let { part ->
+                Box(Modifier.fillMaxSize().padding(bottom = bottomInset + MiniRoom + 8.dp, end = 16.dp), contentAlignment = Alignment.BottomEnd) {
                     Text(
-                        "Skipped ${SkipKind.of(category)?.skipped ?: category.replace('_', ' ')}",
-                        style = Blazix.type.label.copy(color = Blazix.colors.text),
-                        modifier = Modifier.clip(BlazixShapes.pill).background(Blazix.colors.raised).padding(horizontal = 16.dp, vertical = 10.dp),
+                        "Skip ${SkipKind.of(part.category)?.skipped?.substringAfter(' ') ?: "this part"} ▸",
+                        style = Blazix.type.label.copy(color = Blazix.colors.onAccent),
+                        modifier = Modifier.clip(BlazixShapes.pill).background(Blazix.colors.accent).clickable { sponsors?.skipOffered() }.padding(horizontal = 18.dp, vertical = 12.dp),
                     )
                 }
             }
@@ -657,3 +675,4 @@ private fun com.blazify.video.core.browse.VideoPage.asVideo(): Item.Video = Item
 
 private val NO_SEGMENTS = MutableStateFlow<VideoSegments?>(null)
 private val NOTHING_SKIPPED = MutableStateFlow<String?>(null)
+private val NOTHING_OFFERED = MutableStateFlow<Segment?>(null)

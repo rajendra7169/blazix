@@ -128,6 +128,17 @@ fun PlayerSettingsSheet(
                         ) { page = Page.Loop }
                     }
                     ToggleRow("Autoplay", "Play the next video when this one ends", autoplay, onAutoplay)
+                    // Some channels' marked parts are worth watching: skipping can be turned off for them alone.
+                    val channel = sheet.video?.channelId
+                    val chosen = rememberPreferences()
+                    if (channel != null && chosen.skipSponsors) {
+                        ToggleRow(
+                            "Skip marked parts on this channel",
+                            "Sponsors and the other parts chosen in Settings, for ${sheet.video?.channelName ?: "this channel"}",
+                            channel !in chosen.sponsorOffChannels,
+                            { on -> services.preferences.update { it.copy(sponsorOffChannels = if (on) it.sponsorOffChannels - channel else it.sponsorOffChannels + channel) } },
+                        )
+                    }
                     ChoiceRow("Stats for nerds", "") { page = Page.Stats }
                 }
                 Page.Quality -> {
