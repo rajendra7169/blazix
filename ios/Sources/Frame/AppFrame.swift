@@ -55,7 +55,11 @@ struct AppFrame: View {
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var sheet: PlayerSheetModel
     @EnvironmentObject private var prefs: PreferencesModel
-    @State private var breakDue = false
+    /// What watching was paused to ask, if anything: a break, today's short videos, or bedtime.
+    @State private var asking: WatchPause?
+    /// The day the daily limit on short videos was asked about, and the night bedtime was, so each asks once.
+    @State private var shortsAskedOn: Int64 = -1
+    @State private var bedtimeAskedOn: Int64 = -1
     @Environment(\.colors) private var colors
     @Environment(\.appearance) private var appearance
     @Environment(\.scenePhase) private var phase
@@ -200,11 +204,39 @@ struct AppFrame: View {
         // Signed in, the account's whole library joins the phone's as the app opens.
         .task { AccountSync.shared.look(library.store) }
         .task { await countWatchTime() }
+        // Over today's limit already, a short stops as it starts, once it has had a moment to, rather than half a minute in.
+        .task {
+            ShortsNow.started = { _ in
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(1_500))
+                    checkShorts()
+                }
+            }
+        }
         .confirmDialog(
             "Time for a break?",
-            isPresented: $breakDue,
+            isPresented: asked(.rest),
             message: "You've been watching for \(prefs.current.breakMinutes) minutes. The video is paused for now.",
-            confirm: "Keep watching"
+            confirm: "Keep watching",
+            cancel: "Take a break"
+        ) {
+            models.page?.play()
+        }
+        .confirmDialog(
+            "That's today's short videos",
+            isPresented: asked(.shorts),
+            message: "You've watched \(watchedText(library.state.shortsOn(day: localDay()))) of short videos today, your limit of \(prefs.current.shortsLimitMinutes) min. Longer videos aren't counted.",
+            confirm: "Keep watching",
+            cancel: "Done for today"
+        ) {
+            models.page?.play()
+        }
+        .confirmDialog(
+            "It's bedtime",
+            isPresented: asked(.bedtime),
+            message: "It's past \(hourText(Int(prefs.current.bedtime))), the time you asked to be reminded. The video is paused, so you can get some rest.",
+            confirm: "Keep watching",
+            cancel: "Good night"
         ) {
             models.page?.play()
         }
@@ -237,23 +269,58 @@ struct AppFrame: View {
         SearchAsk.shared.select = { tab = $0 }
     }
 
-    /// Counts the time spent watching, by day, whatever is playing; silent previews don't
-    /// count. When the person asked for a break after so many minutes, playing pauses
-    /// once they are reached and asks whether to go on.
+    /// Counts the time spent watching, by day and by hour, whatever is playing, short videos apart as well;
+    /// silent previews don't count. Three things the person can ask for pause playing once and ask whether to
+    /// go on: a break after so many minutes, a daily limit on short videos, and bedtime. Each asks once; going
+    /// on means it won't ask again until the next break, the next day, or the next night.
     private func countWatchTime() async {
         var sinceBreak: Int64 = 0
         while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(30))
+            try? await Task.sleep(for: .seconds(Self.tickSeconds))
             guard let playback = models.page, playback.playing, !playback.muted else { continue }
-            library.store.addWatchTime(day: localDay(), seconds: 30)
-            sinceBreak += 30
-            let limit = Int64(prefs.current.breakMinutes)
-            if limit > 0, sinceBreak >= limit * 60 {
-                playback.pause()
-                breakDue = true
+            let day = localDay()
+            let hour = localHour()
+            library.store.countWatching(day: day, hour: Int32(hour), seconds: Self.tickSeconds, short: shortPlaying())
+            sinceBreak += Self.tickSeconds
+            let current = prefs.current
+            let night = nightOf(day: day, hour: hour, bedtime: Int(current.bedtime))
+            if current.breakMinutes > 0, sinceBreak >= Int64(current.breakMinutes) * 60 {
                 sinceBreak = 0
+                pause(for: .rest)
+            } else if let night, bedtimeAskedOn != night {
+                bedtimeAskedOn = night
+                pause(for: .bedtime)
+            } else {
+                checkShorts()
             }
         }
+    }
+
+    private static let tickSeconds: Int64 = 30
+
+    /// A short video is what plays: the one the Shorts screen started, with the full player closed.
+    private func shortPlaying() -> Bool {
+        guard let short = ShortsNow.id else { return false }
+        return models.playback?.id == short && sheet.video == nil
+    }
+
+    /// Over today's limit on short videos while one plays, it pauses and asks, once a day.
+    private func checkShorts() {
+        let limit = Int64(prefs.current.shortsLimitMinutes)
+        let today = localDay()
+        guard limit > 0, shortsAskedOn != today, shortPlaying(), library.state.shortsOn(day: today) >= limit * 60 else { return }
+        shortsAskedOn = today
+        pause(for: .shorts)
+    }
+
+    private func pause(for reason: WatchPause) {
+        models.page?.pause()
+        asking = reason
+    }
+
+    /// Whether `reason` is being asked about now, for its dialog.
+    private func asked(_ reason: WatchPause) -> Binding<Bool> {
+        Binding(get: { asking == reason }, set: { if !$0, asking == reason { asking = nil } })
     }
 
     /// Videos open in the player over everything; everything else opens on top of the tab.

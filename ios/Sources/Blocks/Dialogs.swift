@@ -5,9 +5,9 @@ import SwiftUI
 
 extension View {
     /// Asks before something that can't be undone, such as deleting a playlist.
-    func confirmDialog(_ title: String, isPresented: Binding<Bool>, message: String, confirm: String, onConfirm: @escaping () -> Void) -> some View {
+    func confirmDialog(_ title: String, isPresented: Binding<Bool>, message: String, confirm: String, cancel: String = "Cancel", onConfirm: @escaping () -> Void) -> some View {
         modifier(DialogBridge(isPresented: isPresented) { close in
-            ConfirmCard(title: title, message: message, confirm: confirm, onConfirm: {
+            ConfirmCard(title: title, message: message, confirm: confirm, cancel: cancel, onConfirm: {
                 close()
                 onConfirm()
             }, onCancel: close)
@@ -87,6 +87,7 @@ private struct DialogCard<Content: View>: View {
 private struct DialogActions: View {
     @Environment(\.colors) private var colors
     let confirm: String
+    var cancel = "Cancel"
     let onConfirm: () -> Void
     let onCancel: () -> Void
 
@@ -94,7 +95,7 @@ private struct DialogActions: View {
         HStack(spacing: 8) {
             Spacer(minLength: 0)
             Button(action: onCancel) {
-                Text("Cancel")
+                Text(cancel)
                     .font(TextStyle.label)
                     .foregroundStyle(colors.muted)
                     .padding(.horizontal, 14)
@@ -112,6 +113,7 @@ private struct ConfirmCard: View {
     let title: String
     let message: String
     let confirm: String
+    var cancel = "Cancel"
     let onConfirm: () -> Void
     let onCancel: () -> Void
 
@@ -119,7 +121,7 @@ private struct ConfirmCard: View {
         DialogCard {
             Text(title).font(TextStyle.heading).foregroundStyle(colors.text)
             Text(message).font(TextStyle.body).foregroundStyle(colors.muted)
-            DialogActions(confirm: confirm, onConfirm: onConfirm, onCancel: onCancel)
+            DialogActions(confirm: confirm, cancel: cancel, onConfirm: onConfirm, onCancel: onCancel)
         }
     }
 }
