@@ -26,6 +26,8 @@ struct WatchPage: View {
     @State private var sharingFrom: Int?
     @State private var shareLink: String?
     @State private var reading = false
+    /// What viewers gave the video in place of clickbait, when asked for.
+    @State private var branding: Branding?
     /// The sheet under the row's dots, and what was chosen in it, opened once it has gone.
     @State private var more = false
     @State private var moreChoice: MoreChoice?
@@ -159,13 +161,14 @@ struct WatchPage: View {
 
     private var details: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(page.value?.title ?? video.title).font(Typeface.sans(17, weight: 600)).foregroundStyle(colors.text).lineLimit(1)
+            Text(shownTitle(video.id, page.value?.title ?? video.title, prefs.current, branding)).font(Typeface.sans(17, weight: 600)).foregroundStyle(colors.text).lineLimit(1)
             metaLine
                 .font(TextStyle.caption)
                 .lineLimit(1)
         }
         .contentShape(Rectangle())
         .onTapGesture { if page.value != nil { describing = true } }
+        .findsBranding(video.id, on: prefs.current.dearrow, into: $branding)
     }
 
     /// The channel's handle, then likes, views and age three spaces apart, and "more" to open the description.

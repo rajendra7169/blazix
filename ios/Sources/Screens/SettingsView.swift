@@ -133,6 +133,12 @@ struct SettingsView: View {
                             ValueRow(glyph: .tune, title: "What to skip", value: "\(current.sponsorCategories.count) of \(skipKinds.count)") { skipping = true }
                         }
                         toggle(.thumbDown, "Dislike counts", "Show how many disliked a video, as other viewers estimate it", current.dislikes) { on in prefs.update { $0.with(dislikes: on) } }
+                        toggle(.shield, "Clickbait-free titles and pictures", "Titles other viewers gave videos in place of the uploader's, and a frame from the moment they picked, from DeArrow", current.dearrow) { on in
+                            prefs.update { $0.with(dearrow: on) }
+                        }
+                        toggle(.edit, "Calm ALL-CAPS titles", "Titles shouting in capitals written normally, keeping initials such as NASA", current.calmTitles) { on in
+                            prefs.update { $0.with(calmTitles: on) }
+                        }
                     }
                     SectionHeader(title: "Downloads").padding(.top, 8).id("downloads")
                     CardGroup {
@@ -345,6 +351,7 @@ struct SettingsView: View {
             SettingEntry("playing", "Hold to speed up"),
             SettingEntry("playing", "Double tap jumps"),
             SettingEntry("playing", "When you leave the app", words: "background picture in picture popup"),
+            SettingEntry("playing", "Headphone buttons jump", "Next and previous on headphones, a watch or in the car jump \(current.seekSeconds) seconds instead of changing video", words: "airpods car remote skip"),
             SettingEntry("playing", "Mini player"),
             SettingEntry("feeds", "Continue watching on Home", "Show the videos you didn't finish at the top of Home. They're always in Library"),
             SettingEntry("feeds", "Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only"),
@@ -354,6 +361,10 @@ struct SettingsView: View {
             SettingEntry("feeds", "Hide watched videos", "Leave out videos you have already watched to the end"),
             SettingEntry("feeds", "Short videos move on", "When a short video ends, the next one plays, instead of the same one again"),
         ]
+        // Shown only while leaving the app keeps the sound, as its row is.
+        if current.onLeave == LeaveAction.background {
+            all.append(SettingEntry("playing", "Only with headphones or a speaker", "Without them, leaving the app pauses, so the sound never plays out loud by surprise", words: "headphones speaker background"))
+        }
         all.append(SettingEntry("feeds", "New video alerts", "A notification when a channel you follow puts out a video, looked for about every hour", words: "notifications"))
         all.append(SettingEntry("feeds", "Hidden from feeds", "Videos marked not interesting, channels not to recommend"))
         all.append(SettingEntry("feeds", "Blocked words", "Videos, channels and comments with them are left out"))
@@ -361,6 +372,8 @@ struct SettingsView: View {
         all.append(SettingEntry("community", "What to skip"))
         all += [
             SettingEntry("community", "Dislike counts", "Show how many disliked a video, as other viewers estimate it"),
+            SettingEntry("community", "Clickbait-free titles and pictures", "Titles other viewers gave videos in place of the uploader's, and a frame from the moment they picked, from DeArrow", words: "dearrow clickbait thumbnails"),
+            SettingEntry("community", "Calm ALL-CAPS titles", "Titles shouting in capitals written normally, keeping initials such as NASA", words: "capitals uppercase shouting"),
             SettingEntry("downloads", "Download quality"),
             SettingEntry("downloads", "Offline picks", "Videos picked for you that you haven't watched, downloaded ahead so there's always something to watch with no connection", words: "smart auto downloads offline cache train bus"),
             SettingEntry("downloads", "Download on mobile data", "Off waits for Wi-Fi"),
