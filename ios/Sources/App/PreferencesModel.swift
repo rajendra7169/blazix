@@ -69,7 +69,8 @@ extension Preferences {
         offlineList: Bool? = nil,
         buttonsJump: Bool? = nil,
         backgroundOnlyWithHeadphones: Bool? = nil,
-        channelSpeeds: [String: KotlinFloat]? = nil
+        channelSpeeds: [String: KotlinFloat]? = nil,
+        autoSpeed: Bool? = nil
     ) -> Preferences {
         doCopy(
             autoplay: autoplay ?? self.autoplay,
@@ -112,7 +113,8 @@ extension Preferences {
             offlineList: offlineList ?? self.offlineList,
             buttonsJump: buttonsJump ?? self.buttonsJump,
             backgroundOnlyWithHeadphones: backgroundOnlyWithHeadphones ?? self.backgroundOnlyWithHeadphones,
-            channelSpeeds: channelSpeeds ?? self.channelSpeeds
+            channelSpeeds: channelSpeeds ?? self.channelSpeeds,
+            autoSpeed: autoSpeed ?? self.autoSpeed
         )
     }
 }
