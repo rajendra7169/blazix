@@ -252,6 +252,7 @@ private val HIGHLIGHT_BADGES = setOf("4K", "8K", "HDR", "LIVE", "New")
 
 internal fun Item.Video.cornerLabel(): String? = when {
     isLive -> "LIVE"
+    upcomingSeconds != null -> "UPCOMING"
     lengthSeconds != null -> durationText(lengthSeconds!!)
     else -> null
 }
@@ -292,7 +293,7 @@ fun VideoFeed(items: List<Item>, onOpen: (Item) -> Unit, modifier: Modifier = Mo
  */
 @Composable
 internal fun FindOnPress(press: MutableInteractionSource, video: Item.Video) {
-    if (video.isShort || video.isLive) return
+    if (video.isShort || video.isLive || video.upcomingSeconds != null) return
     val services = services
     LaunchedEffect(press, video.id) {
         press.interactions.collect { if (it is PressInteraction.Press) services.playback.onThisDevice.prefetch(video.id.value) }

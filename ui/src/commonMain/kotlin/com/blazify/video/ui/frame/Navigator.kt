@@ -82,6 +82,9 @@ sealed interface Screen {
     /** The seconds of videos the person marked, with their notes. */
     data object Moments : Screen
 
+    /** The premieres and live broadcasts the person asked to be told about. */
+    data object Reminders : Screen
+
     data class MusicAlbum(val id: String, val title: String?) : Screen
 
     data class MusicArtist(val id: String, val name: String?) : Screen

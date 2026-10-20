@@ -31,6 +31,8 @@ sealed interface Item {
         val badges: List<String>,
         /** The channel's own small round picture, where the result shows it. */
         val channelPicture: String? = null,
+        /** For a premiere or a live broadcast still to come, when it starts, in seconds since 1970, where the list says. */
+        val upcomingSeconds: Long? = null,
     ) : Item
 
     data class Channel(

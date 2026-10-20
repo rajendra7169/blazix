@@ -217,6 +217,8 @@ class MainActivity : ComponentActivity() {
                             canLock = { getSystemService(KeyguardManager::class.java).isDeviceSecure },
                             openElsewhere = ::openElsewhere,
                             uploadAlerts = ::uploadAlerts,
+                            reminders = app.reminders,
+                            askToNotify = ::askToNotifyIfNeeded,
                             outputPicker = ::pickOutput,
                             casting = app.casting,
                             searchCast = app.castFinder::search,
@@ -710,6 +712,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private val askToNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+    /** Asks to show notifications, where the system needs that and hasn't been told yet, as when a reminder is set. */
+    private fun askToNotifyIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     private val opener = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val done = picked ?: return@registerForActivityResult

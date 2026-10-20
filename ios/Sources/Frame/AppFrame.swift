@@ -213,6 +213,8 @@ struct AppFrame: View {
                 AccountSync.shared.look(library.store)
                 AutoBackup.backUp(library: library.store, preferences: prefs.store, appearance: AppearanceStore())
             }
+            // Back in front, when each reminder's video starts is looked at again, a start put off moving it.
+            if now == .active { Task { await RemindersModel.shared.refresh() } }
             // Opened again while the video shows in the floating window: the full player opens with it, as the
             // service's app does, not the small one.
             if now == .active, models.playback?.inPictureInPicture == true, sheet.video != nil {
@@ -239,6 +241,8 @@ struct AppFrame: View {
         .task { AccountSync.shared.look(library.store) }
         // A backup by itself, when one is due, as the app opens.
         .task { AutoBackup.backUp(library: library.store, preferences: prefs.store, appearance: AppearanceStore()) }
+        // Every reminder has its notification waiting, made sure of as the app opens.
+        .task { await RemindersModel.shared.refresh() }
         .task { await countWatchTime() }
         // Over today's limit already, a short stops as it starts, once it has had a moment to, rather than half a minute in.
         .task {
@@ -441,6 +445,7 @@ private struct RouteView: View {
         case .musicMore(let browseId, let title): MusicMoreView(browseId: browseId, title: title)
         case .offline: OfflineView(opened: true)
         case .moments: MomentsView()
+        case .reminders: RemindersView()
         case .explore: ExploreView(opened: true)
         }
     }

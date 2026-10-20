@@ -38,6 +38,8 @@ struct WatchPage: View {
     @State private var comments: CommentListModel?
     /// A broadcast's chat, live or replayed, where the comments would be; it reads only while it is open.
     @State private var chat: ChatFeedModel?
+    /// When a premiere or a live broadcast still to come starts, from the service's web player, which says.
+    @State private var upcoming: Upcoming?
     /// Chapters people wrote out for a video with none of its own, the video they are for, and where they came from.
     @State private var written: (id: String, chapters: [Chapter], from: String)?
     /// The chip picked over Up next, and what it shows; nil while those videos are found.
@@ -58,6 +60,9 @@ struct WatchPage: View {
                 // then the channel and every action on a single row of plain icons, the rest under the dots.
                 details
                 channel
+                if let upcoming, upcoming.videoId == video.id {
+                    UpcomingCard(upcoming: upcoming) { playback.retry() }
+                }
                 if let chapters = page.value?.chapters, !chapters.isEmpty {
                     ChaptersRow(chapters: chapters, picture: video.picture)
                 } else if let written, written.id == video.id {
@@ -136,7 +141,13 @@ struct WatchPage: View {
             }
         }
         .task(id: video.id) { await loadPage() }
-        .onChange(of: video.id) { _, _ in chip = .all }
+        .onChange(of: video.id) { _, _ in
+            chip = .all
+            upcoming = nil
+        }
+        // A premiere or a live broadcast still to come, as its card in a feed or its page says, or as the
+        // player finds it can't be played yet.
+        .task(id: "\(video.id)|\(page.value?.waiting ?? false)|\(playback.id == video.id && playback.problem != nil)") { await findUpcoming() }
         // Chapters a viewer wrote out may be in a comment read later: the first ones are looked at again as more come.
         .background {
             if let comments {
@@ -227,6 +238,8 @@ struct WatchPage: View {
             let followed = library.state.isSubscribed(channelId: owner.id)
             let liked = library.state.isLiked(id: video.id)
             let liveNow = video.item?.isLive == true || (playback.id == video.id && playback.live)
+            // One still to come has nothing to keep or read yet.
+            let comingUp = upcoming != nil
             HStack(spacing: 0) {
                 Button {
                     sheet.minimize()
@@ -270,7 +283,7 @@ struct WatchPage: View {
                 PageIcon(sheet.disliked ? .thumbDownFilled : .thumbDown, label: sheet.disliked ? "Disliked" : "Dislike", on: sheet.disliked, action: dislike)
                 PageIcon(.share, label: "Share", action: shareVideo)
                 // A broadcast that is live now can only be watched, not kept.
-                if !liveNow {
+                if !liveNow && !comingUp {
                     let state = downloads.label(video.id)
                     PageIcon(state.1 ? .check : .offline, label: state.0, on: state.1) { downloading = true }
                 }
@@ -288,7 +301,7 @@ struct WatchPage: View {
                 let kept = library.state.isInWatchLater(id: video.id) || library.state.myPlaylists.contains { $0.has(videoId: video.id) }
                 VStack(alignment: .leading, spacing: 0) {
                     MenuLine(kept ? .saveFilled : .save, kept ? "Saved" : "Save to a playlist") { choose(.save) }
-                    if !liveNow { MenuLine(.lyrics, "Transcript") { choose(.transcript) } }
+                    if !liveNow && !comingUp { MenuLine(.lyrics, "Transcript") { choose(.transcript) } }
                     MenuLine(.info, "Description") { choose(.description) }
                 }
                 .padding(.top, 24)
@@ -469,6 +482,16 @@ struct WatchPage: View {
         case .watched:
             return related.filter { seen.contains("\($0.id)") }
         }
+    }
+
+    /// When the video starts, for one still to come: its card in a feed says so, or its page, or the player
+    /// finding it can't be played yet. A reminder set for it follows a start the channel moved.
+    private func findUpcoming() async {
+        let refused = playback.id == video.id && playback.problem != nil
+        guard video.item?.upcomingSeconds != nil || page.value?.waiting == true || refused else { return }
+        guard let found = (try? await Services.engine.upcoming.of(id: video.id)) ?? nil, !Task.isCancelled else { return }
+        upcoming = found
+        RemindersModel.shared.follow(found)
     }
 
     private func loadPage() async {

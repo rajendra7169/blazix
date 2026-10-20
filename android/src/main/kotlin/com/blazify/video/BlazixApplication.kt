@@ -10,6 +10,7 @@ import android.os.Looper
 import com.blazify.video.core.Engine
 import com.blazify.video.core.account.AccountStore
 import com.blazify.video.core.library.LibraryStore
+import com.blazify.video.core.library.ReminderStore
 import com.blazify.video.core.look.AppearanceStore
 import com.blazify.video.core.net.Diagnostics
 import com.blazify.video.core.settings.DataUsageStore
@@ -42,6 +43,9 @@ class BlazixApplication : Application() {
     /** The home screen icon's look, chosen in Look & feel and put on when the app is left. */
     val appIcons by lazy { AppIcons(this) }
     val library by lazy { LibraryStore() }
+
+    /** The premieres and live broadcasts the person asked to be told about, each with its alarm. */
+    val reminders by lazy { ReminderStore() }
     val preferences by lazy { PreferencesStore() }
     val playback by lazy { ExoPlayback(this, engine, preferences) }
 
@@ -123,6 +127,8 @@ class BlazixApplication : Application() {
                 HomeWidgets.refresh(this@BlazixApplication)
             }
         }
+        // Every reminder has its alarm, set again as the app starts, after the phone restarts as well.
+        ReminderAlarms.follow(this)
         // The look for new videos is made sure of, as stopping the app from the system's settings cancels it.
         MainScope().launch(Dispatchers.Default) {
             if (preferences.current.uploadAlerts) UploadAlerts.schedule(this@BlazixApplication, true)

@@ -16,6 +16,7 @@ import com.blazify.video.core.browse.Community
 import com.blazify.video.core.browse.DeArrow
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.LiveChat
+import com.blazify.video.core.browse.UpcomingVideos
 import com.blazify.video.core.browse.Playlists
 import com.blazify.video.core.browse.Search
 import com.blazify.video.core.browse.ShortsFeed
@@ -95,6 +96,9 @@ class Engine internal constructor(private val http: Http, private val account: A
 
     /** The chat of a broadcast, live or replayed, read as anyone watching sees it. */
     val chat = LiveChat(web)
+
+    /** When premieres and live broadcasts still to come start. */
+    val upcoming = UpcomingVideos(web)
     val community = Community(http)
 
     /** What viewers gave videos in place of clickbait titles and pictures. */

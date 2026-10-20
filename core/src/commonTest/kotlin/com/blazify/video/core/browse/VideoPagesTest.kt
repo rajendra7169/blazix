@@ -175,11 +175,13 @@ class VideoPagesTest {
         val video = assertNotNull(readVideoPage(id, Json.parseToJsonElement(answer)))
         assertEquals("chat-key", video.chatKey)
         assertTrue(video.chatReplay)
+        assertTrue(video.waiting)
     }
 
     @Test
     fun aVideoWithoutAChatHasNoKey() {
         val video = read()
         assertNull(video.chatKey)
+        assertEquals(false, video.waiting)
     }
 }

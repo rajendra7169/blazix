@@ -173,6 +173,16 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- A reminder's alarm, and the phone starting again or the app being updated, when every alarm is set again. -->
+        <receiver
+            android:name=".ReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <service
             android:name=".PopupService"
             android:exported="false"
