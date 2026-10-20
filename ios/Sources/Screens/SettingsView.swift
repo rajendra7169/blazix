@@ -52,6 +52,7 @@ struct SettingsView: View {
     @State private var pasting = false
     @State private var skipping = false
     @State private var unhiding = false
+    @State private var quieting = false
     /// What is typed to find a setting.
     @State private var query = ""
     @FocusState private var searching: Bool
@@ -130,6 +131,14 @@ struct SettingsView: View {
                             toggle(.bell, "New video alerts", "A notification when a channel you follow puts out a video, looked for about every hour", current.uploadAlerts) { on in
                                 prefs.update { $0.with(uploadAlerts: on) }
                                 NewVideoAlerts.shared.turn(on: on)
+                            }
+                            if current.uploadAlerts {
+                                ValueRow(
+                                    glyph: .moon,
+                                    title: "Quiet hours",
+                                    value: current.quietFrom < 0 ? "Off" : "\(hourText(Int(current.quietFrom)))\u{2013}\(hourText(Int(current.quietTo)))",
+                                    help: "Alerts wait until these hours end, then come together"
+                                ) { quieting = true }
                             }
                         }
                         let hidden = library.state.hiddenVideos.count + library.state.hiddenChannels.count
@@ -312,6 +321,7 @@ struct SettingsView: View {
         .sheet(isPresented: $reporting) { ReportSheet() }
         .sheet(isPresented: $skipping) { SkipSheet() }
         .sheet(isPresented: $unhiding) { HiddenSheet() }
+        .sheet(isPresented: $quieting) { QuietHoursSheet() }
         .confirmDialog(
             clearing == "history" ? "Clear history?" : "Clear searches?",
             isPresented: Binding(get: { clearing != nil }, set: { if !$0 { clearing = nil } }),
@@ -468,6 +478,7 @@ struct SettingsView: View {
             all.append(SettingEntry("playing", "Only with headphones or a speaker", "Without them, leaving the app pauses, so the sound never plays out loud by surprise", words: "headphones speaker background"))
         }
         all.append(SettingEntry("feeds", "New video alerts", "A notification when a channel you follow puts out a video, looked for about every hour", words: "notifications"))
+        all.append(SettingEntry("feeds", "Quiet hours", "Alerts wait until these hours end, then come together", words: "night sleep do not disturb notifications"))
         all.append(SettingEntry("feeds", "Hidden from feeds", "Videos marked not interesting, channels not to recommend"))
         all.append(SettingEntry("feeds", "Blocked words", "Videos, channels and comments with them are left out"))
         all.append(SettingEntry("community", "Skip sponsors", "Jump over parts that other viewers marked", words: "sponsorblock ads adverts"))
@@ -808,6 +819,61 @@ private struct SkipSheet: View {
             let skipped = now.sponsorCategories.filter { $0 != key } + (way == .off ? [] : [key])
             let asked = now.sponsorAsk.filter { $0 != key } + (way == .ask ? [key] : [])
             return now.with(sponsorCategories: skipped, sponsorAsk: asked)
+        }
+    }
+}
+
+/// Quiet hours for new video alerts, as on Android: on or off, and from which hour until which, an hour at
+/// a time. Alerts found in them wait, and come together once they end.
+private struct QuietHoursSheet: View {
+    @EnvironmentObject private var prefs: PreferencesModel
+    @Environment(\.colors) private var colors
+
+    var body: some View {
+        let current = prefs.current
+        let on = current.quietFrom >= 0
+        FitScroll {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Quiet hours").font(TextStyle.heading).foregroundStyle(colors.text)
+                Text("New video alerts found in these hours wait, and come together once they end, as one alert saying how many when there are several.")
+                    .font(TextStyle.caption)
+                    .foregroundStyle(colors.muted)
+                ToggleRow(
+                    title: "Quiet hours",
+                    help: on ? "From \(hourText(Int(current.quietFrom))) until \(hourText(Int(current.quietTo)))" : "Alerts show as soon as they are found",
+                    isOn: Binding(get: { on }, set: { now in
+                        prefs.update { $0.with(quietFrom: now ? QuietHours.shared.FROM : -1, quietTo: now ? QuietHours.shared.TO : $0.quietTo) }
+                    }),
+                    glyph: .moon
+                )
+                if on {
+                    hours("From", current.quietFrom, except: current.quietTo) { hour in prefs.update { $0.with(quietFrom: hour) } }
+                    hours("Until", current.quietTo, except: current.quietFrom) { hour in prefs.update { $0.with(quietTo: hour) } }
+                }
+            }
+            .padding(EdgeInsets(top: 28, leading: 20, bottom: 16, trailing: 20))
+        }
+        .tint(colors.accent)
+        // Rises only as high as what it holds, as every sheet does.
+        .fitsSheet(colors.surface)
+    }
+
+    /// The hours of the day as chips in a row, brought to `hour`, which is picked; `except` can't be, so the two ends never meet.
+    private func hours(_ title: String, _ hour: Int32, except: Int32, pick: @escaping (Int32) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text)
+            ScrollViewReader { reader in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach((Int32(0)...Int32(23)).filter { $0 != except }, id: \.self) { each in
+                            Chip(label: hourText(Int(each)), selected: each == hour) { pick(each) }.id(each)
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                }
+                .padding(.horizontal, -20)
+                .onAppear { reader.scrollTo(hour, anchor: .center) }
+            }
         }
     }
 }

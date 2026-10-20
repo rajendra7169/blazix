@@ -15,7 +15,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
-import com.blazify.video.core.browse.Item
+import com.blazify.video.core.settings.QuietHours
+import java.util.Calendar
+import org.json.JSONArray
+import org.json.JSONObject
 import com.blazify.video.core.net.Trouble
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -41,7 +44,7 @@ object UploadAlerts {
             return
         }
         if (jobs.getPendingJob(JOB) != null) return
-        kept(context).edit().putLong(ON_SINCE, System.currentTimeMillis()).remove(LOOKED_AT).remove(TOLD).apply()
+        kept(context).edit().putLong(ON_SINCE, System.currentTimeMillis()).remove(LOOKED_AT).remove(TOLD).remove(HELD).apply()
         jobs.schedule(
             JobInfo.Builder(JOB, ComponentName(context, UploadAlertJob::class.java))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
@@ -74,21 +77,85 @@ object UploadAlerts {
             .filter { (video, _) -> video.id.value !in told }
         Log.i(LOG_TAG, "new video alerts: ${channels.size} channels, ${fresh.size} new in the last ${(now - since) / 60_000} minutes")
         if (fresh.isEmpty()) Trouble.last?.let { Log.i(LOG_TAG, "new video alerts: last trouble: $it") }
-        fresh.take(MOST_AT_ONCE).reversed().forEach { (video, at) -> show(context, video, at) }
+        val found = fresh.map { (video, at) -> Waiting(video.id.value, video.title, video.channelName, video.thumbnails.firstOrNull()?.url, at) }
+        val held = waiting(kept)
+        val quiet = QuietHours.isQuiet(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), prefs.quietFrom, prefs.quietTo)
+        var holding = held
+        when {
+            // In quiet hours what is new waits, to come together once they end.
+            quiet -> holding = (found + held).distinctBy { it.id }.take(MOST_WAITING)
+            // Just after them: one alert for all that waited and anything new, or the usual one when there is only one.
+            held.isNotEmpty() -> {
+                val all = (found + held).distinctBy { it.id }
+                if (all.size == 1) show(context, all.single()) else showTogether(context, all)
+                holding = emptyList()
+            }
+            else -> found.take(MOST_AT_ONCE).reversed().forEach { show(context, it) }
+        }
+        if (holding.isNotEmpty() || held.isNotEmpty()) Log.i(LOG_TAG, "new video alerts: ${if (quiet) "quiet hours, ${holding.size} waiting" else "quiet hours over, ${held.size} waited"}")
         kept.edit()
+            .putString(HELD, JSONArray(holding.map(Waiting::toJson)).toString())
             .putLong(LOOKED_AT, now)
             .putStringSet(TOLD, (told + fresh.associate { (video, at) -> video.id.value to at }).filterValues { it > since }.map { (id, at) -> "$id|$at" }.toSet())
             .apply()
     }
 
-    private suspend fun show(context: Context, video: Item.Video, at: Long) {
+    /** A new video, as kept while it waits through quiet hours and as its alert shows it. */
+    private class Waiting(val id: String, val title: String, val channel: String?, val picture: String?, val at: Long) {
+        fun toJson() = JSONObject().put("id", id).put("title", title).put("channel", channel ?: "").put("picture", picture ?: "").put("at", at)
+    }
+
+    /** The videos waiting for quiet hours to end, newest first. */
+    private fun waiting(kept: android.content.SharedPreferences): List<Waiting> = runCatching {
+        val list = JSONArray(kept.getString(HELD, "[]"))
+        (0 until list.length()).map { index ->
+            val entry = list.getJSONObject(index)
+            Waiting(
+                entry.getString("id"), entry.optString("title"), entry.optString("channel").ifEmpty { null },
+                entry.optString("picture").ifEmpty { null }, entry.optLong("at"),
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    private fun channelIn(manager: NotificationManager) = manager.createNotificationChannel(
+        NotificationChannel(CHANNEL, "New videos", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "When a channel you follow puts out a video"
+        },
+    )
+
+    /** One alert for [videos] that waited through quiet hours: how many, from whom, and their titles when opened out. It opens the app. */
+    private fun showTogether(context: Context, videos: List<Waiting>) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "New videos", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "When a channel you follow puts out a video"
-            },
+        channelIn(manager)
+        val open = PendingIntent.getActivity(
+            context,
+            TOGETHER,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val id = video.id.value
+        val lines = Notification.InboxStyle().also { style ->
+            videos.take(TOGETHER_LINES).forEach { style.addLine(listOfNotNull(it.channel, it.title).joinToString(" \u00b7 ")) }
+            if (videos.size > TOGETHER_LINES) style.setSummaryText("and ${videos.size - TOGETHER_LINES} more")
+        }
+        val notification = Notification.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(QuietHours.summary(videos.size))
+            .setContentText(QuietHours.fromChannels(videos.mapNotNull { it.channel }))
+            .setStyle(lines)
+            .setWhen(videos.maxOf { it.at })
+            .setShowWhen(true)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setGroup(GROUP)
+            .build()
+        manager.notify(TOGETHER, notification)
+    }
+
+    private suspend fun show(context: Context, video: Waiting) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        channelIn(manager)
+        val id = video.id
+        val at = video.at
         val open = PendingIntent.getActivity(
             context,
             id.hashCode(),
@@ -96,10 +163,10 @@ object UploadAlerts {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val picture = video.thumbnails.firstOrNull()?.url?.let { pictureOf(it) }
+        val picture = video.picture?.let { pictureOf(it) }
         val notification = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(video.channelName ?: "New video")
+            .setContentTitle(video.channel ?: "New video")
             .setContentText(video.title)
             .setWhen(at)
             .setShowWhen(true)
@@ -134,6 +201,10 @@ object UploadAlerts {
     private const val ON_SINCE = "on-since"
     private const val LOOKED_AT = "looked-at"
     private const val TOLD = "told"
+    private const val HELD = "held"
+    private const val TOGETHER = 4109
+    private const val TOGETHER_LINES = 5
+    private const val MOST_WAITING = 50
     private const val MOST_AT_ONCE = 8
     private const val LOOK_EVERY_MS = 60 * 60_000L
     private const val LOOK_BACK_MS = 6 * 60 * 60_000L

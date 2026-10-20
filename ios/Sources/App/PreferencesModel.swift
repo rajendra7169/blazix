@@ -96,7 +96,9 @@ extension Preferences {
         appLock: Bool? = nil,
         lockAfter: Int32? = nil,
         pitchFollowsSpeed: Bool? = nil,
-        pitchSemitones: Int32? = nil
+        pitchSemitones: Int32? = nil,
+        quietFrom: Int32? = nil,
+        quietTo: Int32? = nil
     ) -> Preferences {
         doCopy(
             autoplay: autoplay ?? self.autoplay,
@@ -156,7 +158,9 @@ extension Preferences {
             appLock: appLock ?? self.appLock,
             lockAfter: lockAfter ?? self.lockAfter,
             pitchFollowsSpeed: pitchFollowsSpeed ?? self.pitchFollowsSpeed,
-            pitchSemitones: pitchSemitones ?? self.pitchSemitones
+            pitchSemitones: pitchSemitones ?? self.pitchSemitones,
+            quietFrom: quietFrom ?? self.quietFrom,
+            quietTo: quietTo ?? self.quietTo
         )
     }
 }

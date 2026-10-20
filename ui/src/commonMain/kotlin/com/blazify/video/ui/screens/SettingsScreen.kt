@@ -60,6 +60,9 @@ import com.blazify.video.core.settings.LeaveAction
 import com.blazify.video.core.settings.MiniPlayer
 import com.blazify.video.core.settings.Preferences
 import com.blazify.video.core.settings.Quality
+import com.blazify.video.core.settings.QuietHours
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import com.blazify.video.ui.blocks.Chip
 import com.blazify.video.ui.blocks.Choice
 import com.blazify.video.ui.blocks.ChoiceCards
@@ -117,6 +120,7 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
     var pasting by remember { mutableStateOf(false) }
     var skipping by remember { mutableStateOf(false) }
     var unhiding by remember { mutableStateOf(false) }
+    var quieting by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     fun update(change: (Preferences) -> Preferences) = services.preferences.update(change)
@@ -261,6 +265,14 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                             update { it.copy(uploadAlerts = on) }
                             alerts(on)
                         }, icon = BlazixIcons.Bell)
+                        if (prefs.uploadAlerts) {
+                            ValueRow(
+                                BlazixIcons.Moon,
+                                "Quiet hours",
+                                if (prefs.quietFrom < 0) "Off" else "${hourText(prefs.quietFrom)}\u2013${hourText(prefs.quietTo)}",
+                                help = "Alerts wait until these hours end, then come together",
+                            ) { quieting = true }
+                        }
                     }
                     val library = rememberLibrary()
                     val hidden = library.hiddenVideos.size + library.hiddenChannels.size
@@ -440,6 +452,7 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
     picker?.let { open -> PickerSheet(open) { picker = null } }
     if (reporting) ReportSheet { reporting = false }
     if (unhiding) HiddenSheet(onClose = { unhiding = false })
+    if (quieting) QuietHoursSheet(prefs, ::update, onClose = { quieting = false })
     if (skipping) {
         SkipSheet(prefs.sponsorCategories, prefs.sponsorAsk, { kinds, asking -> update { it.copy(sponsorCategories = kinds, sponsorAsk = asking) } }, onClose = { skipping = false })
     }
@@ -689,6 +702,51 @@ private fun SkipSheet(chosen: List<String>, asking: List<String>, onChange: (Lis
     }
 }
 
+/**
+ * Quiet hours for new video alerts: on or off, and from which hour until which, an hour at a time. Alerts
+ * found in them wait, and come together once they end.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuietHoursSheet(prefs: Preferences, update: ((Preferences) -> Preferences) -> Unit, onClose: () -> Unit) {
+    val on = prefs.quietFrom >= 0
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Quiet hours", style = Blazix.type.heading, modifier = Modifier.padding(horizontal = 20.dp))
+            Text(
+                "New video alerts found in these hours wait, and come together once they end, as one alert saying how many when there are several.",
+                style = Blazix.type.caption,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+            ToggleRow(
+                "Quiet hours",
+                if (on) "From ${hourText(prefs.quietFrom)} until ${hourText(prefs.quietTo)}" else "Alerts show as soon as they are found",
+                on,
+                { now -> update { it.copy(quietFrom = if (now) QuietHours.FROM else -1, quietTo = if (now) QuietHours.TO else it.quietTo) } },
+                Modifier.padding(horizontal = 6.dp),
+                icon = BlazixIcons.Moon,
+            )
+            if (on) {
+                HourChips("From", prefs.quietFrom, except = prefs.quietTo) { hour -> update { it.copy(quietFrom = hour) } }
+                HourChips("Until", prefs.quietTo, except = prefs.quietFrom) { hour -> update { it.copy(quietTo = hour) } }
+            }
+        }
+    }
+}
+
+/** The hours of the day as chips in a row, starting near [hour], which is picked; [except] can't be, so the two ends never meet. */
+@Composable
+private fun HourChips(title: String, hour: Int, except: Int, onPick: (Int) -> Unit) {
+    val hours = (0..23).filter { it != except }
+    val row = rememberLazyListState(initialFirstVisibleItemIndex = (hours.indexOf(hour) - 2).coerceAtLeast(0))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), modifier = Modifier.padding(horizontal = 20.dp))
+        LazyRow(state = row, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(hours) { each -> Chip(hourText(each), each == hour, { onPick(each) }) }
+        }
+    }
+}
+
 /** What feeds leave out at the person's word, each with a way to show it again. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -901,6 +959,7 @@ private val SETTINGS = listOf(
     SettingEntry("feeds", "Hide watched videos", "Leave out videos you have already watched to the end", ""),
     SettingEntry("feeds", "Short videos move on", "When a short video ends, the next one plays, instead of the same one again", ""),
     SettingEntry("feeds", "New video alerts", "A notification when a channel you follow puts out a video, looked for about every hour", "notifications"),
+    SettingEntry("feeds", "Quiet hours", "Alerts wait until these hours end, then come together", "night sleep do not disturb notifications"),
     SettingEntry("feeds", "Hidden from feeds", "Videos marked not interesting, channels not to recommend", ""),
     SettingEntry("feeds", "Blocked words", "Videos, channels and comments with them are left out", ""),
     SettingEntry("community", "Skip sponsors", "Jump over parts that other viewers marked", "sponsorblock ads adverts"),
