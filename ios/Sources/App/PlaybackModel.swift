@@ -890,6 +890,11 @@ final class PlaybackModel: NSObject, ObservableObject {
     /// Told when the person taps the system's floating window to come back to the app: the player opens.
     var onRestore: (() -> Void)?
 
+    /// Ends picture in picture, as when the app is opened again while it shows: the picture comes back into the app.
+    func endPictureInPicture() {
+        if pip?.isPictureInPictureActive == true { pip?.stopPictureInPicture() }
+    }
+
     /// The app went to the background or came back: the sound carries on, or it pauses, as the settings say.
     func leftApp(_ left: Bool) {
         let leave = preferences?.current.onLeave
