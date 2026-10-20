@@ -95,6 +95,8 @@ import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 
 /**
  * Library: everything the person keeps on this device. Where they left off,
@@ -381,8 +383,18 @@ fun OfflineScreen(navigator: Navigator) {
     val prefs = rememberPreferences()
     // Home's cards, or a list as the service's app keeps its downloads, as picked in Offline's settings.
     val layout = if (prefs.offlineList) CardLayout.List else Blazix.appearance.cards
-    // Everything ready, newest first; the person's own downloads still coming, with their progress.
-    val ready = items.filter { it.isDone }.sortedByDescending { it.at }
+    // Everything ready, found by its words and in the order picked, newest first unless asked otherwise.
+    var finding by rememberKept("finding") { mutableStateOf("") }
+    var order by rememberKept("order") { mutableStateOf(OfflineOrder.Newest) }
+    var clearing by remember { mutableStateOf(false) }
+    val readyAll = items.filter { it.isDone }
+    val ready = readyAll
+        .filter { item -> finding.isBlank() || listOfNotNull(item.title, item.channelName).any { it.contains(finding.trim(), ignoreCase = true) } }
+        .sortedWith(order.comparator)
+    // Downloads already watched to the end, as History has them, which can go together to make room.
+    val library = rememberLibrary()
+    val finished = library.history.filter { it.lengthSeconds != null && !it.isUnfinished && it.positionSeconds > 0 }.mapTo(HashSet()) { it.id }
+    val watchedReady = readyAll.filter { it.id in finished }
     // Everything still coming shows with its progress, the picks too, so it's clear what is on its way.
     val waiting = items.filter { !it.isDone }
     val online = rememberConnected()
@@ -406,7 +418,26 @@ fun OfflineScreen(navigator: Navigator) {
                     IconButton(BlazixIcons.Settings, "Offline settings", { settings = true })
                 }
                 val size = sizeText(items.sumOf { live[it.id] ?: it.bytesDone })
-                Text("${videosText(ready.size)} · $size", style = Blazix.type.caption)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${videosText(readyAll.size)} · $size", style = Blazix.type.caption, modifier = Modifier.weight(1f))
+                    if (watchedReady.isNotEmpty()) {
+                        Text(
+                            "Remove ${watchedReady.size} watched",
+                            style = Blazix.type.label.copy(color = Blazix.colors.accent),
+                            modifier = Modifier.clip(BlazixShapes.pill).clickable { clearing = true }.padding(horizontal = 8.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+        }
+        if (readyAll.size >= FIND_FROM) {
+            item("find") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ListSearch(finding) { finding = it }
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OfflineOrder.entries.forEach { way -> Chip(way.title, order == way, { order = way }) }
+                    }
+                }
             }
         }
         if (waiting.isNotEmpty()) {
@@ -415,7 +446,9 @@ fun OfflineScreen(navigator: Navigator) {
                 DownloadRow(item, live[item.id] ?: item.bytesDone, onPause = { downloads?.pause(item.id) }, onResume = { downloads?.resume(item.id) }, onRemove = { removing = item })
             }
         }
-        if (ready.isEmpty()) {
+        if (readyAll.isNotEmpty() && ready.isEmpty()) {
+            item("no-match") { Text("No downloads match \"${finding.trim()}\".", style = Blazix.type.caption) }
+        } else if (ready.isEmpty()) {
             item("empty") {
                 EmptyState(
                     BlazixIcons.Offline,
@@ -439,6 +472,18 @@ fun OfflineScreen(navigator: Navigator) {
         }
     }
     if (settings) OfflineSettingsSheet(onClose = { settings = false })
+    if (clearing) {
+        ConfirmDialog(
+            "Remove ${watchedReady.size} watched downloads?",
+            "The videos you've watched to the end go from this device, to make room. You can download them again any time.",
+            "Remove",
+            onConfirm = {
+                watchedReady.forEach { downloads?.remove(it.id) }
+                clearing = false
+            },
+            onDismiss = { clearing = false },
+        )
+    }
     removing?.let { item ->
         ConfirmDialog(
             "Remove this download?",
@@ -691,4 +736,16 @@ private fun SortSheet(onPick: (PlaylistOrder) -> Unit, onClose: () -> Unit) {
             }
         }
     }
+}
+
+/** Offline shows the search field and the orders once it holds this many videos. */
+private const val FIND_FROM = 4
+
+/** The orders Offline can show its videos in. */
+private enum class OfflineOrder(val title: String, val comparator: Comparator<DownloadItem>) {
+    Newest("Newest", compareByDescending { it.at }),
+    Oldest("Oldest", compareBy { it.at }),
+    Title("A–Z", compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }),
+    Largest("Largest", compareByDescending { it.bytesTotal }),
+    Channel("Channel", compareBy<DownloadItem, String>(String.CASE_INSENSITIVE_ORDER) { it.channelName.orEmpty() }.thenByDescending { it.at }),
 }
