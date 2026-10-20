@@ -282,7 +282,7 @@ fun VideoTile(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
 fun VideoFeed(items: List<Item>, onOpen: (Item) -> Unit, modifier: Modifier = Modifier, startIndex: Int = 0) {
     val layout = Blazix.appearance.cards
     Column(modifier, verticalArrangement = Arrangement.spacedBy(if (layout == CardLayout.Large) 22.dp else 14.dp)) {
-        feedRows(items, layout).forEachIndexed { i, row -> FeedRowView(row, onOpen, Modifier.riseIn(startIndex + i)) }
+        feedRows(items, layout).forEachIndexed { i, row -> FeedRowView(row, onOpen, Modifier.riseIn(startIndex + i), layout) }
     }
 }
 

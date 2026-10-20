@@ -101,11 +101,11 @@ fun feedRows(items: List<Item>, layout: CardLayout): List<FeedRow> {
 
 /** One feed row, drawn for the chosen layout. */
 @Composable
-fun FeedRowView(row: FeedRow, onOpen: (Item) -> Unit, modifier: Modifier = Modifier) {
+fun FeedRowView(row: FeedRow, onOpen: (Item) -> Unit, modifier: Modifier = Modifier, layout: CardLayout = Blazix.appearance.cards) {
     when (row) {
         is FeedRow.One -> when (val item = row.item) {
             is Item.Video ->
-                if (Blazix.appearance.cards == CardLayout.Large) {
+                if (layout == CardLayout.Large) {
                     // The bleed comes first, so the rise-in layer outside it is as wide as the screen.
                     VideoCard(item, { onOpen(item) }, Modifier.bleed(Gutter).then(modifier), edgeToEdge = true)
                 } else {
@@ -114,7 +114,7 @@ fun FeedRowView(row: FeedRow, onOpen: (Item) -> Unit, modifier: Modifier = Modif
             is Item.Channel -> ChannelRow(item, { onOpen(item) }, modifier)
             // A playlist or mix stands out as its own card in the large layout, as in the service's app.
             is Item.Playlist ->
-                if (Blazix.appearance.cards == CardLayout.Large) PlaylistCard(item, { onOpen(item) }, modifier) else PlaylistRow(item, { onOpen(item) }, modifier)
+                if (layout == CardLayout.Large) PlaylistCard(item, { onOpen(item) }, modifier) else PlaylistRow(item, { onOpen(item) }, modifier)
         }
         is FeedRow.Two -> Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             row.videos.forEach { video -> VideoTile(video, { onOpen(video) }, Modifier.weight(1f)) }
@@ -134,7 +134,8 @@ fun LazyListScope.feed(items: List<Item>, layout: CardLayout, onOpen: (Item) -> 
     // Reading the hidden lists here makes the feed redraw when something is hidden.
     val shown = (if (withShorts) items else items.withoutShorts()).filterNot(::isHidden)
     itemsIndexed(feedRows(shown, layout), key = { _, row -> keyPrefix + row.key }) { index, row ->
-        FeedRowView(row, onOpen, if (index < RISING_ROWS) Modifier.riseIn(index) else Modifier)
+        // The layout asked for here, which a list such as Offline can set apart from the app's own.
+        FeedRowView(row, onOpen, if (index < RISING_ROWS) Modifier.riseIn(index) else Modifier, layout)
     }
 }
 
