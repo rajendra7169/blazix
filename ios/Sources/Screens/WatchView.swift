@@ -1147,17 +1147,14 @@ struct PlayerControls: View {
                     HStack(spacing: 4) {
                         time
                         Spacer()
+                        // The best part of the video, as viewers marked it, a tap away while it is still to come.
+                        if !live, let highlight = segments.first(where: { $0.category == CommunityKt.HIGHLIGHT }).map({ Double($0.startMs) / 1000 }), highlight > position + 5 {
+                            smallPill("Highlight ▸") { onSeek(highlight) }
+                                .padding(.trailing, 2)
+                        }
                         // The next moment viewers replay most, a tap away.
                         if layout == PlayerStyle.classic, !live, let peak = mostReplayed.first(where: { $0 > position + 5 }) {
-                            Button { onSeek(peak - 2) } label: {
-                                Text("Most replayed ▸")
-                                    .font(Typeface.sans(12, weight: 600))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .background(Color.white.opacity(0.16), in: Capsule())
-                            }
-                            .buttonStyle(.plain)
+                            smallPill("Most replayed ▸") { onSeek(peak - 2) }
                         }
                         fullscreenButton
                     }
@@ -1188,6 +1185,19 @@ struct PlayerControls: View {
                 .foregroundStyle(.white)
                 .lineLimit(1)
         }
+    }
+
+    /// A small pill on the picture that jumps somewhere, as Most replayed and Highlight do.
+    private func smallPill(_ words: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(words)
+                .font(Typeface.sans(12, weight: 600))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color.white.opacity(0.16), in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder private var fullscreenButton: some View {
