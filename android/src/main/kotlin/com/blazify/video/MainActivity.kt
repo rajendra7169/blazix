@@ -203,6 +203,7 @@ class MainActivity : ComponentActivity() {
                             appIcon = app.appIcons,
                             unlock = ::unlock,
                             canLock = { getSystemService(KeyguardManager::class.java).isDeviceSecure },
+                            openElsewhere = ::openElsewhere,
                             uploadAlerts = ::uploadAlerts,
                             outputPicker = ::pickOutput,
                             casting = app.casting,
@@ -254,6 +255,13 @@ class MainActivity : ComponentActivity() {
                 },
             )
         }.onFailure { onDone(false) }
+    }
+
+    /** Offers the video to the player apps on the phone, through the system's own choice of app. */
+    private fun openElsewhere(url: String, title: String?) {
+        val view = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(url), "video/*").putExtra(Intent.EXTRA_TITLE, title).putExtra("title", title)
+        runCatching { startActivity(Intent.createChooser(view, "Open with")) }
+            .onFailure { Toast.makeText(this, "There's no other player on this phone", Toast.LENGTH_SHORT).show() }
     }
 
     private var unlocking: ((Boolean) -> Unit)? = null

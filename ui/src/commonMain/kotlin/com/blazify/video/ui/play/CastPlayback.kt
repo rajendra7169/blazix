@@ -209,6 +209,8 @@ class CastPlayback(
 
     override fun stepFrame(forward: Boolean) = local.stepFrame(forward)
 
+    override fun linkForOtherApps(): String? = local.linkForOtherApps()
+
     @Composable
     override fun Picture(modifier: Modifier, fill: Boolean) {
         val now by casting.connection.collectAsState()

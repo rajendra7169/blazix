@@ -150,4 +150,18 @@ class FormatChoiceTest {
         assertEquals(1, separate(chooseFormats(listOf(vp9at1080, dub, original), PlaybackWish(originalAudio = false))).audio.itag)
         assertEquals(1, separate(chooseFormats(listOf(vp9at1080, dub, original), PlaybackWish(audioTrackId = "en.3"))).audio.itag, "a track asked for wins")
     }
+
+    @Test
+    fun anotherAppGetsPictureAndSoundTogether() {
+        fun info(streams: List<Stream>, hls: String? = null) = VideoInfo(
+            id = com.blazify.video.core.VideoId.of("Ab3_dE-6gH9")!!, title = "", channelId = null, channelName = null, description = "",
+            lengthSeconds = 60, viewCount = null, isLive = false, thumbnails = emptyList(), playability = Playability.Playable,
+            streams = streams, hlsManifestUrl = hls, dashManifestUrl = null, adaptiveProtocolUrl = null, linksValidForSeconds = null, loudnessDb = null,
+        )
+        val combined720 = stream(22, StreamKind.VIDEO_WITH_AUDIO, "avc1.64001F", height = 720)
+        assertEquals("https://media.example/18", info(all, hls = "https://media.example/hls").linkForOtherApps(playing = combined), "what plays, when it has both")
+        assertEquals("https://media.example/hls", info(all, hls = "https://media.example/hls").linkForOtherApps(playing = vp9at1080))
+        assertEquals("https://media.example/22", info(all + combined720).linkForOtherApps(), "the tallest with both")
+        assertNull(info(listOf(vp9at1080, opus)).linkForOtherApps())
+    }
 }

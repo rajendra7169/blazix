@@ -62,6 +62,9 @@ interface Playback {
     /** Whether the sound's pitch can be moved by semitones on its own, apart from the speed. */
     val canShiftPitch: Boolean get() = false
 
+    /** The address another player app can play what is loaded from, picture and sound together; null when there is none. */
+    fun linkForOtherApps(): String? = null
+
     /** Whether the picture can be moved one frame at a time. */
     val canStepFrames: Boolean get() = false
 
