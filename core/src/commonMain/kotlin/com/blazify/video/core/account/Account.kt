@@ -12,6 +12,8 @@ import kotlinx.serialization.builtins.nullable
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import com.blazify.video.core.settings.moveToSecret
+import com.blazify.video.core.settings.secretSettings
 
 /**
  * The person's own YouTube account, when they choose to sign in. Signing in is
@@ -34,10 +36,13 @@ data class Account(
  */
 class AccountStore(settings: Settings) {
 
-    /** A store in the platform's own settings storage. */
-    constructor() : this(Settings())
+    /**
+     * A store in the platform's secret storage: the Keychain on the iPhone, sealed with a key the Android
+     * Keystore holds on Android. A sign-in kept in the ordinary settings by an older version moves there.
+     */
+    constructor() : this(secretSettings().also { moveToSecret(Settings(), it, KEY) })
 
-    private val kept = Kept<Account?>(settings, "account", Account.serializer().nullable) { null }
+    private val kept = Kept<Account?>(settings, KEY, Account.serializer().nullable) { null }
 
     /** The account as a flow, for platforms that collect flows. */
     val account: StateFlow<Account?> = kept.flow
@@ -60,6 +65,10 @@ class AccountStore(settings: Settings) {
 
     /** Calls [onChange] now and after every change, until the returned handle is closed. */
     fun watch(onChange: (Account?) -> Unit): AutoCloseable = kept.watch(onChange)
+
+    private companion object {
+        const val KEY = "account"
+    }
 }
 
 /** Who is signed in, as the service's account menu says. */
