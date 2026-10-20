@@ -34,6 +34,7 @@ final class PlaybackModel: NSObject, ObservableObject {
     private var searches: [String: Task<(any Resolution)?, Never>] = [:]
     private var timeWatcher: Any?
     private var endWatcher: NSObjectProtocol?
+    private var resignWatcher: NSObjectProtocol?
     private var stallWatcher: NSObjectProtocol?
     private let network = NWPathMonitor()
     private var expensive = false
@@ -104,6 +105,19 @@ final class PlaybackModel: NSObject, ObservableObject {
     @Published private(set) var soundOnly = false
     /// True while the system's floating window shows the picture, which always shows it whole.
     @Published private(set) var inPictureInPicture = false
+    /// Whether it was playing, or about to, as the app stopped being in front, before the system had a
+    /// chance to pause it: what leaving the app carries on.
+    private var playingWhenLeft = false
+    /// Goes up each time the app is left or comes back, so a look taken a moment after leaving is dropped
+    /// once the app is back.
+    private var leavings = 0
+    /// Every picture showing a player, so leaving the app lets go of them all at once, without waiting
+    /// for the screens to be drawn again, which they aren't in the background.
+    private var pictures: [WeakPicture] = []
+
+    private struct WeakPicture {
+        weak var layer: AVPlayerLayer?
+    }
 
     // AVPlayer decodes H.264 video and AAC audio everywhere; the other codecs
     // the service offers come as WebM, which it cannot open.
@@ -131,6 +145,15 @@ final class PlaybackModel: NSObject, ObservableObject {
             Diagnostics.shared.problem(area: "playback", text: "the sound couldn't be set up: \(error.domain) \(error.code), \(error.localizedDescription)")
         }
         watch(player)
+        // As the app stops being in front, before the system may pause what plays as its picture goes from
+        // the screen, as when the phone is locked: what was playing is what carries on.
+        // Read there and then, on the main thread it is told on, not a moment later.
+        resignWatcher = NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.playingWhenLeft = self.player.rate != 0 || self.playing
+            }
+        }
         endWatcher = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime,
             object: nil,
@@ -160,6 +183,9 @@ final class PlaybackModel: NSObject, ObservableObject {
 
     /// Reads where `watched` has got to, four times a second, while it is the one playing.
     private func watch(_ watched: AVPlayer) {
+        // A video's sound goes on in the background, as the phone locks too; the app pauses it itself
+        // when leaving it is set to pause, or kept to headphones with none connected.
+        watched.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
         timeWatcher = watched.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
             queue: .main
@@ -925,34 +951,76 @@ final class PlaybackModel: NSObject, ObservableObject {
     }
 
     /// The app went to the background or came back: the sound carries on, or it pauses, as the settings say.
+    /// Only leaving set to pause, or kept to headphones with none connected, pauses it; the floating window
+    /// carries it when it opens, and when it doesn't, as when the phone is locked, the sound carries on.
     func leftApp(_ left: Bool) {
+        leavings &+= 1
         let leave = preferences?.current.onLeave
-        if left {
-            // Picture in picture was asked for but the system couldn't start it now.
-            if playing, leave == LeaveAction.pictureinpicture || leave == LeaveAction.popup, pip?.isPictureInPicturePossible != true {
-                Diagnostics.shared.warn(area: "playback", text: "picture-in-picture wasn't possible when the app was left")
-            }
-            if leave == LeaveAction.pause {
-                pause()
-            } else if leave == LeaveAction.background, playing, preferences?.current.backgroundOnlyWithHeadphones == true, !Self.listeningPrivately() {
-                // Kept to headphones, a car or a speaker: with none connected, the sound never plays out loud by surprise.
-                pause()
-                Diagnostics.shared.info(area: "player", text: "paused on leaving: no headphones or speaker connected")
-            } else if leave == LeaveAction.background, playing {
-                // The picture lets go of the player, which is what lets the sound go on in the background,
-                // and is switched off, so only the sound plays, saving battery.
-                backgrounded = true
-                pictureOff(true)
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(300))
-                    player.play()
-                }
-            }
-        } else {
+        guard left else {
             backgrounded = false
-            // Back in the app, the picture comes back, unless on-the-go mode plays the sound only.
+            // Back in the app, the picture comes back, unless on-the-go mode or Sound only plays the sound only.
             pictureOff(soundOnly)
+            return
         }
+        let wanted = playingWhenLeft || playing || player.rate != 0
+        guard wanted, id != nil else { return }
+        if leave == LeaveAction.pause {
+            pause()
+            Diagnostics.shared.info(area: "player", text: "paused on leaving: leaving the app is set to pause")
+            return
+        }
+        if leave == LeaveAction.background, preferences?.current.backgroundOnlyWithHeadphones == true, !Self.listeningPrivately() {
+            // Kept to headphones, a car or a speaker: with none connected, the sound never plays out loud by surprise.
+            pause()
+            Diagnostics.shared.info(area: "player", text: "paused on leaving: no headphones or speaker connected")
+            return
+        }
+        guard leave == LeaveAction.pictureinpicture || leave == LeaveAction.popup else { return keepSound() }
+        // The floating window opens as the app is left for the home screen, but not as the phone locks: a
+        // moment later, without it, the sound carries on alone.
+        if pip?.isPictureInPicturePossible != true {
+            Diagnostics.shared.warn(area: "playback", text: "picture-in-picture wasn't possible when the app was left")
+        }
+        let leaving = leavings
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard self.leavings == leaving, !self.inPictureInPicture, self.pip?.isPictureInPictureActive != true else { return }
+            self.keepSound()
+        }
+    }
+
+    /// In the background without the floating window: every picture lets go of the player, which is what lets
+    /// the sound go on, and the picture's track is switched off, saving battery; what played plays on, at its speed.
+    private func keepSound() {
+        backgrounded = true
+        letGoOfPictures()
+        pictureOff(true)
+        if player.rate == 0 {
+            player.play()
+            player.rate = speed
+        }
+        Diagnostics.shared.info(area: "player", text: "sound carries on in the background")
+        // The system may pause it once more as the picture goes; it plays on again.
+        let leaving = leavings
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard self.leavings == leaving, self.backgrounded, self.player.rate == 0 else { return }
+            self.player.play()
+            self.player.rate = self.speed
+        }
+    }
+
+    /// Takes the player out of every picture now; the screens put it back when the app is in front again.
+    private func letGoOfPictures() {
+        pictures.removeAll { $0.layer == nil }
+        for picture in pictures { picture.layer?.player = nil }
+    }
+
+    /// Keeps track of a picture that shows a player, for letting go of them all on leaving the app.
+    func shows(_ layer: AVPlayerLayer) {
+        guard !pictures.contains(where: { $0.layer === layer }) else { return }
+        pictures.removeAll { $0.layer == nil }
+        pictures.append(WeakPicture(layer: layer))
     }
 
     /// Plays only the sound, for on-the-go mode or Sound only, the way leaving the app does: the picture's
@@ -1452,6 +1520,7 @@ struct VideoSurface: UIViewRepresentable {
     private func update(_ view: PictureView) {
         // In the background with the sound only, the picture lets go of the player.
         view.picture.player = playback.backgrounded || playback.soundOnly ? nil : player
+        playback.shows(view.picture)
         view.picture.videoGravity = fill ? .resizeAspectFill : .resizeAspect
         if main { playback.attach(view.picture) }
     }
