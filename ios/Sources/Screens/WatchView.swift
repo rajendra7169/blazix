@@ -566,6 +566,8 @@ struct PlayerBox: View {
     /// In full screen, every touch is ignored but a tap, which shows the way to unlock.
     var locked = false
     var onUnlock: () -> Void = {}
+    /// Sound only: the video's picture stands in for the moving one, which isn't fetched, with a word saying why.
+    var soundOnly = false
     /// Locked, the way to unlock shows for a few seconds after a tap; a count, so each tap shows it afresh.
     @State private var lockShown = 0
     @State private var controls = true
@@ -620,6 +622,23 @@ struct PlayerBox: View {
                     .scaleEffect(zooming ? zoom : 1)
                     .offset(x: zooming ? shift.width * width : 0, y: zooming ? shift.height * height : 0)
                     .clipped()
+                if soundOnly {
+                    // In an overlay, so filling the frame never widens what is laid out over it.
+                    Color.clear
+                        .overlay { RemotePicture(url: URL(string: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg"), points: fullscreen ? 640 : 430) }
+                        .clipped()
+                        .opacity(0.5)
+                    if !bare {
+                        Text("Sound only")
+                            .font(TextStyle.label)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 6)
+                            .background(Color.black.opacity(0.6), in: Capsule())
+                            .frame(maxHeight: .infinity, alignment: .top)
+                            .padding(.top, 14 + fullscreenRoom.top)
+                    }
+                }
             }
             if bare {
                 if !mine || playback.loading { Spinner(size: 24, line: 2) }

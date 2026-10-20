@@ -949,13 +949,14 @@ final class PlaybackModel: NSObject, ObservableObject {
         }
     }
 
-    /// Plays only the sound, as on-the-go mode does, the way leaving the app does: the picture's track is
-    /// switched off and the picture lets go of the player; or brings the picture back.
+    /// Plays only the sound, for on-the-go mode or Sound only, the way leaving the app does: the picture's
+    /// track is switched off and the picture lets go of the player; or brings the picture back. Coming back
+    /// to the app keeps it off while either is on.
     func setSoundOnly(_ on: Bool) {
         guard soundOnly != on else { return }
         soundOnly = on
         pictureOff(on || backgrounded)
-        Diagnostics.shared.info(area: "player", text: on ? "sound only, for on-the-go mode" : "the picture is back")
+        Diagnostics.shared.info(area: "player", text: on ? "sound only: the picture is off" : "the picture is back")
     }
 
     /// Keeps where the video open in the player is, every few seconds, while history is kept.

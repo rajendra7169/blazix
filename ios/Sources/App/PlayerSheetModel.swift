@@ -57,6 +57,9 @@ final class PlayerSheetModel: ObservableObject {
     @Published var locked = false
     /// On-the-go mode: big buttons, sound only, over everything.
     @Published var onTheGo = false
+    /// Only the sound is played, the picture not fetched, to save data and battery, the video's own picture
+    /// standing in; kept from video to video until turned off.
+    @Published var soundOnly = false
     /// How far it is pulled down: 0 is the full page, 1 is the mini player.
     @Published var collapse: CGFloat = 1
     @Published var upNext: [VideoData] = []

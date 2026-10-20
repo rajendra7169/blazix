@@ -276,7 +276,7 @@ struct PlayerOverlay: View {
                 caption: caption, chapters: sheet.chapters, replays: sheet.replays, mostReplayed: sheet.mostReplayed,
                 bare: small, fill: small, storyboard: storyboard, hideControls: countdown != nil,
                 extras: whole ? fullscreenExtras(video) : nil,
-                locked: sheet.locked && whole, onUnlock: { sheet.locked = false }
+                locked: sheet.locked && whole, onUnlock: { sheet.locked = false }, soundOnly: sheet.soundOnly
             )
             .overlay { if !small { upNextCard(compact: !whole) } }
             .overlay { if moving { floatControls } }

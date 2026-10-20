@@ -755,20 +755,24 @@ struct PlayerSettingsSheet: View {
                     if playback.audioTracks.count > 1 {
                         choiceRow("Audio", playback.audioTracks.first { $0.id == playback.audioTrack }?.name ?? "Auto") { page = .audio }
                     }
+                    ToggleRow(title: "Sound only", help: "Saves data and battery: the picture isn't fetched, until you turn this off", isOn: $sheet.soundOnly)
                     ToggleRow(title: "Repeat", help: "Play this video again when it ends", isOn: Binding(get: { sheet.looping }, set: { on in
                         sheet.looping = on
                         playback.setLooping(on)
                     }))
                     choiceRow("Sleep timer", sheet.sleep.label) { page = .sleep }
-                    // The picture the video shows now, without the controls, kept in the phone's photos.
-                    choiceRow("Save this frame", "To your photos") {
-                        let title = sheet.video?.title ?? ""
-                        let local = playback.local
-                        dismiss()
-                        Task { @MainActor in
-                            // Once the sheet has gone.
-                            try? await Task.sleep(for: .milliseconds(350))
-                            await FrameSaver.save(from: local, title: title)
+                    // The picture the video shows now, without the controls, kept in the phone's photos; with
+                    // the sound only there is no picture to take.
+                    if !sheet.soundOnly {
+                        choiceRow("Save this frame", "To your photos") {
+                            let title = sheet.video?.title ?? ""
+                            let local = playback.local
+                            dismiss()
+                            Task { @MainActor in
+                                // Once the sheet has gone.
+                                try? await Task.sleep(for: .milliseconds(350))
+                                await FrameSaver.save(from: local, title: title)
+                            }
                         }
                     }
                     // Big buttons and the sound only, for listening on the move.
