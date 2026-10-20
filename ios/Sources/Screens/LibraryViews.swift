@@ -10,6 +10,8 @@ struct LibraryView: View {
     @Environment(\.appearance) private var appearance
     @Environment(\.open) private var open
     @State private var naming = false
+    /// Said under the playlists when the service didn't make one on the account.
+    @State private var playlistProblem: String?
     @State private var newName = ""
     @State private var filling = false
 
@@ -76,6 +78,9 @@ struct LibraryView: View {
                     naming = true
                 }
                 .padding(.top, 4)
+                if let playlistProblem {
+                    Text(playlistProblem).font(TextStyle.caption).foregroundStyle(colors.accent)
+                }
                 SectionHeader(title: "Make it yours").padding(.top, 4)
                 CardGroup {
                     PlaceRow(glyph: .music, title: "Music", detail: "Songs, albums, artists and the words to songs") { open(.music) }
@@ -96,8 +101,11 @@ struct LibraryView: View {
             .padding(.bottom, 32)
         }
         .background(colors.ground)
-        .nameDialog("New playlist", isPresented: $naming, initial: "", confirm: "Create") { name in
-            open(.myPlaylist(library.store.createPlaylist(name: name, first: nil)))
+        .newPlaylistAsk(isPresented: $naming) { playlistProblem = $0 }
+        .task(id: playlistProblem) {
+            guard playlistProblem != nil else { return }
+            try? await Task.sleep(for: .seconds(3.5))
+            if !Task.isCancelled { playlistProblem = nil }
         }
         .sheet(isPresented: $filling) { FillTimeSheet() }
     }
