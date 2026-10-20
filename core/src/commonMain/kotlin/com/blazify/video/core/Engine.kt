@@ -15,6 +15,7 @@ import com.blazify.video.core.browse.Comments
 import com.blazify.video.core.browse.Community
 import com.blazify.video.core.browse.DeArrow
 import com.blazify.video.core.browse.Item
+import com.blazify.video.core.browse.LiveChat
 import com.blazify.video.core.browse.Playlists
 import com.blazify.video.core.browse.Search
 import com.blazify.video.core.browse.ShortsFeed
@@ -91,6 +92,9 @@ class Engine internal constructor(private val http: Http, private val account: A
     val subscriptionFeed = SubscriptionFeed(http, playlists, ::nowMillis)
     val accounts = Accounts(web)
     val comments = Comments(web)
+
+    /** The chat of a broadcast, live or replayed, read as anyone watching sees it. */
+    val chat = LiveChat(web)
     val community = Community(http)
 
     /** What viewers gave videos in place of clickbait titles and pictures. */

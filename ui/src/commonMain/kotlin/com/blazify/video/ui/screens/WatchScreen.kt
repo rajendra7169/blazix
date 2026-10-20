@@ -102,6 +102,9 @@ import com.blazify.video.ui.play.CommentList
 import com.blazify.video.ui.play.CommentRow
 import com.blazify.video.ui.play.CommentsPanel
 import com.blazify.video.ui.play.CommentsSheet
+import com.blazify.video.ui.play.ChatFeed
+import com.blazify.video.ui.play.ChatTeaser
+import com.blazify.video.ui.play.LiveChatPanel
 import com.blazify.video.ui.play.DescriptionSheet
 import com.blazify.video.ui.play.PlayerSheet
 import com.blazify.video.ui.play.TranscriptSheet
@@ -186,6 +189,8 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
     LaunchedEffect(sheet.next?.id) { sheet.next?.let { lookAhead(services, it.id.value, fetchStart = true) } }
     val comments = remember(loaded?.commentsKey) { loaded?.commentsKey?.let { CommentList(services.engine.comments, it) } }
     LaunchedEffect(comments) { comments?.start() }
+    // A broadcast's chat, live or replayed, where the comments would be; it reads only while it is open.
+    val chat = remember(loaded?.chatKey) { loaded?.chatKey?.let { ChatFeed(services.engine.chat, it, loaded.chatReplay) } }
     // A video with no chapters of its own gets the ones people wrote out: in its description,
     // else in one of the top comments, as viewers often list the moments of long videos.
     var written by remember(id) { mutableStateOf<Pair<List<Chapter>, String>?>(null) }
@@ -237,6 +242,7 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
     val uriHandler = LocalUriHandler.current
     // The comments open over the page, under the video, which goes on playing above them.
     val commentsShown = sheet.commentsOpen && comments != null
+    val chatShown = sheet.chatOpen && chat != null
     Box(modifier) {
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -317,6 +323,9 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
         (loaded?.chapters?.takeIf { it.isNotEmpty() }?.let { it to null } ?: written)?.let { (chapters, from) ->
             item("chapters") { ChaptersRow(chapters, from, video.picture) { services.playback.seekTo(it.startMs) } }
         }
+        if (chat != null) {
+            item("chat") { ChatTeaser(chat.replay) { sheet.chatOpen = true } }
+        }
         if (comments != null && !prefs.hideComments) {
             item("comments") {
                 CommentsTeaser(comments) { sheet.commentsOpen = true }
@@ -368,12 +377,13 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
         }
         }
     }
-    if (sheet.queueOpen && !commentsShown) PlaylistPanel(sheet, onClose = { sheet.queueOpen = false })
-    if (commentsShown) {
+    if (sheet.queueOpen && !commentsShown && !chatShown) PlaylistPanel(sheet, onClose = { sheet.queueOpen = false })
+    if (commentsShown && !chatShown) {
         CommentsPanel(comments!!, onClose = { sheet.commentsOpen = false }, onTime = { ms -> services.playback.seekTo(ms) }, onLink = { link ->
             if (!navigator.openLink(link)) runCatching { uriHandler.openUri(link) }
         })
     }
+    if (chatShown) LiveChatPanel(chat!!, onClose = { sheet.chatOpen = false })
     }
 
     if (saving) SaveSheet(saved, onDismiss = { saving = false })

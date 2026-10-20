@@ -67,6 +67,8 @@ class Services(
     val meteredNetwork: () -> Boolean = { false },
     /** Whether the device can reach the internet now, as it changes; always true where the platform doesn't say. */
     val connected: StateFlow<Boolean> = MutableStateFlow(true),
+    /** Whether the app is on screen now, as the person leaves it and comes back; always true where the platform doesn't say. */
+    val showing: StateFlow<Boolean> = MutableStateFlow(true),
     /** Starts or stops Offline picks keeping themselves fresh, starting with a refresh now; null where the platform can't. */
     val offlinePicks: ((on: Boolean) -> Unit)? = null,
     /** Lets go of watched picks and picks new ones now. */

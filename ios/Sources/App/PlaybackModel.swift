@@ -99,6 +99,14 @@ final class PlaybackModel: NSObject, ObservableObject {
     private var audioPicked: String?
     /// True for a broadcast that is live now, which has no end to show or seek to.
     @Published private(set) var live = false
+    /// For a broadcast that can be rewound, how far back it reaches, in seconds, from `liveStart` on the
+    /// player's clock; 0 when it can only be watched at its live edge.
+    @Published private(set) var liveWindow: Double = 0
+    private(set) var liveStart: Double = 0
+    /// How far behind the live edge a rewound broadcast plays, in seconds; as it moves, it ticks the clock.
+    private(set) var behindLive: Double = 0 {
+        didSet { if behindLive != oldValue { PlaybackClock.shared.moved() } }
+    }
     /// True while the app is in the background with the picture hidden, so only the sound plays.
     @Published private(set) var backgrounded = false
     /// True while on-the-go mode plays only the sound: no picture is decoded or drawn, coming back to the app included.
@@ -413,6 +421,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         audioTrack = Self.track(of: playable.choice)
         audioPicked = nil
         live = false
+        forgetLiveWindow()
         problem = nil
         ended = false
         position = 0
@@ -471,6 +480,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         audioTrack = nil
         audioPicked = nil
         live = false
+        forgetLiveWindow()
         nowPlaying = nil
         streaming = nil
         online = nil
@@ -623,6 +633,47 @@ final class PlaybackModel: NSObject, ObservableObject {
         readPlayer()
         updateNowPlaying()
     }
+
+    // MARK: Rewinding a broadcast
+
+    /// Where the broadcast can be gone back over: the player's own seekable range, when it reaches back far enough.
+    private func readLiveWindow() {
+        guard let item = player.currentItem, let range = item.seekableTimeRanges.last?.timeRangeValue,
+              range.duration.seconds.isFinite, range.duration.seconds >= Self.minLiveWindow else {
+            forgetLiveWindow()
+            return
+        }
+        let length = range.duration.seconds
+        // Set only when it changes by a second or more: each set tells every screen observing the player.
+        if abs(liveWindow - length) >= 1 { liveWindow = length }
+        liveStart = range.start.seconds
+        behindLive = max(0, range.end.seconds - Self.liveOffset(item) - position)
+    }
+
+    private func forgetLiveWindow() {
+        if liveWindow != 0 { liveWindow = 0 }
+        liveStart = 0
+        behindLive = 0
+    }
+
+    /// How far behind the end of what has come out the player plays a broadcast when it keeps up with it.
+    private static func liveOffset(_ item: AVPlayerItem) -> Double {
+        let offset = item.recommendedTimeOffsetFromLive.seconds
+        return offset.isFinite && offset > 0 ? offset : 0
+    }
+
+    /// Jumps a rewound broadcast back to its live edge.
+    func goLive() {
+        guard live, let item = player.currentItem, let range = item.seekableTimeRanges.last?.timeRangeValue else { return }
+        let edge = max(range.start.seconds, range.end.seconds - Self.liveOffset(item))
+        player.seek(to: CMTime(seconds: edge, preferredTimescale: 600))
+        position = edge
+        behindLive = 0
+        updateNowPlaying()
+    }
+
+    /// A broadcast whose window reaches back less than this, in seconds, can only be watched at its live edge.
+    private static let minLiveWindow: Double = 60
 
     func seek(to seconds: Double) {
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
@@ -1148,6 +1199,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         if loading != nowLoading { loading = nowLoading }
         let now = player.currentTime().seconds
         if now.isFinite { position = now }
+        if live { readLiveWindow() }
         // Where the person is, kept every few seconds from here too, so the history follows in the background.
         keepPlace()
         // The marked parts are skipped from here, where the readings go on with the sound in the background.

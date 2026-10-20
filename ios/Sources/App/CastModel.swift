@@ -371,6 +371,14 @@ final class PagePlayer: ObservableObject {
     var speed: Float { onTv.map { $0.state.speed } ?? local.speed }
     var muted: Bool { onTv.map { $0.state.muted } ?? local.muted }
     var live: Bool { onTv == nil && local.live }
+    /// For a broadcast that can be rewound, how far back it reaches, in seconds; 0 when it can't be.
+    var liveWindow: Double { onTv == nil ? local.liveWindow : 0 }
+    /// How far behind the live edge a rewound broadcast plays, in seconds.
+    var behindLive: Double { onTv == nil ? local.behindLive : 0 }
+    /// Where it plays, for the seek bar: in a rewindable broadcast, counted from the start of its window.
+    var barPosition: Double { live && liveWindow > 0 ? local.position - local.liveStart : position }
+    /// How far it has loaded, for the seek bar, counted the same way.
+    var barBuffered: Double { live && liveWindow > 0 ? local.buffered - local.liveStart : buffered }
 
     // The phone's own, whatever plays where.
     var player: AVPlayer { local.player }
@@ -426,6 +434,26 @@ final class PagePlayer: ObservableObject {
         cast.casting.seekTo(positionMs: Int64(seconds * 1000))
         objectWillChange.send()
     }
+
+    /// Plays from `seconds` along the seek bar: into a video, or into a rewindable broadcast's window,
+    /// a place at or past its live edge going back to the edge itself.
+    func seekWithin(_ seconds: Double) {
+        guard live else { return seek(to: duration > 0 ? min(max(seconds, 0), duration) : max(seconds, 0)) }
+        guard liveWindow > 0 else { return }
+        if seconds >= barPosition + behindLive - Self.liveEdgeSnap {
+            goLive()
+        } else {
+            local.seek(to: local.liveStart + max(seconds, 0))
+        }
+    }
+
+    /// Jumps a rewound broadcast back to its live edge.
+    func goLive() {
+        if onTv == nil { local.goLive() }
+    }
+
+    /// A place this close to a broadcast's live edge, in seconds, is taken as the edge.
+    private static let liveEdgeSnap: Double = 3
 
     func setSpeed(_ value: Float) {
         if onTv != nil { cast.casting.setSpeed(speed: value) } else { local.setSpeed(value) }

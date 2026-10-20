@@ -28,6 +28,9 @@ struct PlayerOverlay: View {
     @State private var fullPage: VideoPage?
     @State private var fullComments: CommentListModel?
     @State private var fullCommentsOpen = false
+    /// In full screen, a broadcast's live chat, which the comments button opens in place of the comments.
+    @State private var fullChat: ChatFeedModel?
+    @State private var fullChatOpen = false
     @State private var fullSaving = false
     @State private var fullMenu = false
     @State private var fullSharing = false
@@ -128,10 +131,12 @@ struct PlayerOverlay: View {
                     if fullPage.map({ "\($0.id)" }) != video.id {
                         fullPage = nil
                         fullComments = nil
+                        fullChat = nil
                         fullPage = (try? await Services.engine.videoPage(id: video.id)) ?? nil
                     }
                 }
                 .sheet(isPresented: $fullCommentsOpen) { if let fullComments { CommentsSheet(list: fullComments) } }
+                .sheet(isPresented: $fullChatOpen) { if let fullChat { LiveChatSheet(feed: fullChat) } }
                 .sheet(isPresented: $fullSaving) { if let item = video.item { SaveSheet(video: SavedVideo.Companion.shared.from(video: item)) } }
                 // The share sheet opens once the menu has gone, so it isn't put away with it.
                 .sheet(isPresented: $fullMenu, onDismiss: {
@@ -555,6 +560,12 @@ struct PlayerOverlay: View {
                 if Services.engine.signedIn { Task { _ = try? await (now ? Services.engine.actions.dislike(videoId: id) : Services.engine.actions.unrate(videoId: id)) } }
             },
             onComments: {
+                // A broadcast live now has its chat where the comments would be.
+                if let key = fullPage?.chatKey, fullPage?.chatReplay == false {
+                    if fullChat == nil { fullChat = ChatFeedModel(first: key, replay: false) }
+                    fullChatOpen = true
+                    return
+                }
                 if fullComments == nil, let key = fullPage?.commentsKey { fullComments = CommentListModel(first: key) }
                 fullCommentsOpen = fullComments != nil
             },
@@ -563,7 +574,8 @@ struct PlayerOverlay: View {
             onMenu: { fullMenu = true },
             onAutoplay: { prefs.update { $0.with(autoplay: !$0.autoplay) } },
             more: Array(more),
-            onOpen: { next in sheet.open(next) }
+            onOpen: { next in sheet.open(next) },
+            liveChat: fullPage?.chatKey != nil && fullPage?.chatReplay == false
         )
     }
 

@@ -320,10 +320,18 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         onAutoplay = { services.preferences.update { it.copy(autoplay = !it.autoplay) } },
         more = (sheet.queue + sheet.upNext).filter { it.id != video.id }.distinctBy { it.id }.take(MORE_VIDEOS),
         onOpen = { next -> sheet.open(next) },
+        liveChat = page?.chatKey != null && page?.chatReplay == false,
     )
     if (sheet.fullscreen && fullComments) {
+        // A broadcast live now has its chat where the comments would be.
+        val chatKey = page?.chatKey?.takeIf { page?.chatReplay == false }
+        val feed = remember(chatKey) { chatKey?.let { ChatFeed(services.engine.chat, it, replay = false) } }
         val list = remember(page?.commentsKey) { page?.commentsKey?.let { CommentList(services.engine.comments, it) } }
-        if (list != null) CommentsSheet(list, onClose = { fullComments = false }) else fullComments = false
+        when {
+            feed != null -> LiveChatSheet(feed, onClose = { fullComments = false })
+            list != null -> CommentsSheet(list, onClose = { fullComments = false })
+            else -> fullComments = false
+        }
     }
     if (sheet.fullscreen && fullSaving) SaveSheet(SavedVideo.from(video), onDismiss = { fullSaving = false })
 

@@ -186,6 +186,9 @@ class PlayerSheet {
     /** Whether the comments fill the page under the video. */
     var commentsOpen by mutableStateOf(false)
 
+    /** Whether a broadcast's chat, live or replayed, fills the page under the video. */
+    var chatOpen by mutableStateOf(false)
+
     /** Whether the person disliked the video playing, shared by its page and the full-screen buttons. */
     var disliked by mutableStateOf(false)
 
@@ -329,6 +332,7 @@ class PlayerSheet {
             replays = emptyList()
             mostReplayedMs = emptyList()
             commentsOpen = false
+            chatOpen = false
             disliked = false
             looping = false
             loopFromMs = null
@@ -364,6 +368,10 @@ class PlayerSheet {
     fun back(): Boolean = when {
         onTheGo -> {
             onTheGo = false
+            true
+        }
+        chatOpen && expanded -> {
+            chatOpen = false
             true
         }
         commentsOpen && expanded -> {
