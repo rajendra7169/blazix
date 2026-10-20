@@ -55,6 +55,21 @@ import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 import com.blazify.video.ui.blocks.DownloadManySheet
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberCoroutineScope
+import com.blazify.video.core.account.PlaylistPrivacy
+import com.blazify.video.ui.blocks.ConfirmDialog
+import com.blazify.video.ui.blocks.EmptyState
+import com.blazify.video.ui.blocks.ItemMenu
+import com.blazify.video.ui.blocks.LocalItemMenu
+import com.blazify.video.ui.blocks.NameDialog
+import com.blazify.video.ui.blocks.PrivacySheet
+import com.blazify.video.ui.blocks.icon
+import com.blazify.video.ui.blocks.offScreen
+import com.blazify.video.ui.blocks.sent
+import com.blazify.video.ui.frame.rememberAccount
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // The pages opened from a feed: a channel, a playlist, a topic, and all of one shelf.
 
@@ -64,16 +79,105 @@ internal val PagePadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32
 /** The most videos downloaded from one playlist at once. */
 private const val MANY_AT_MOST = 300
 
+/**
+ * A playlist's page: its cover, name, owner and videos, to play, shuffle, download or keep. The person's
+ * own playlist on their account can be renamed, made public, unlisted or private, and deleted here, and a
+ * video's menu takes it out of the playlist.
+ */
 @Composable
 fun PlaylistScreen(id: String, title: String?, navigator: Navigator) {
     val layout = Blazix.appearance.cards
     val services = services
     val library = rememberLibrary()
+    val account = rememberAccount()
+    val scope = rememberCoroutineScope()
     val page = rememberLoad("page", id) { services.engine.playlists.get(id) }
     val loaded = (page.state as? Load.Ready)?.value
     val videos = rememberPaged("videos", loaded?.id, first = { loaded?.items }, more = { services.engine.playlists.more(it) })
     val list = rememberKept("list") { LazyListState() }
     var downloadingAll by remember { mutableStateOf(false) }
+    // The person's own playlist: its page says so, or the account's list of playlists does, asked once when
+    // the page doesn't, as an empty one's can't. Asked with a video of its own, or one the person watched.
+    var ownSeen by remember { mutableStateOf(false) }
+    LaunchedEffect(loaded?.id, account != null) {
+        val playlist = loaded ?: return@LaunchedEffect
+        if (account == null || !id.startsWith("PL") || playlist.editable || services.engine.accountPlaylists.isOwn(id)) return@LaunchedEffect
+        val probe = videos.items.firstNotNullOfOrNull { (it as? Item.Video)?.id?.value }
+            ?: library.history.firstOrNull()?.id ?: library.liked.firstOrNull()?.id ?: return@LaunchedEffect
+        offScreen { services.engine.accountPlaylists.forVideo(probe) }
+        ownSeen = services.engine.accountPlaylists.isOwn(id)
+    }
+    val own = account != null && loaded != null && (loaded.editable || ownSeen || services.engine.accountPlaylists.isOwn(id))
+    // A new name or privacy shows at once, before the page is read again.
+    var renamed by rememberKept("renamed") { mutableStateOf<String?>(null) }
+    var privacy by rememberKept("privacy") { mutableStateOf<PlaylistPrivacy?>(null) }
+    val shownPrivacy = privacy ?: loaded?.privacy ?: services.engine.accountPlaylists.known(id)?.privacy
+    var renaming by remember { mutableStateOf(false) }
+    var choosingPrivacy by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(problem) {
+        if (problem != null) {
+            delay(OWN_PROBLEM_MS)
+            problem = null
+        }
+    }
+    var menuFor by remember { mutableStateOf<Item.Video?>(null) }
+    val openOwnMenu = remember { { video: Item.Video -> menuFor = video } }
+    menuFor?.let { video ->
+        ItemMenu(video, navigator, onClose = { menuFor = null }, onRemove = {
+            // Out of the list at once, and back in its place should the account not take it.
+            val at = videos.take(video)
+            scope.launch {
+                if (!sent { services.engine.accountPlaylists.remove(id, video.id.value) }) {
+                    videos.putBack(video, at)
+                    problem = "\"${video.title}\" couldn't be taken out. Try again."
+                }
+            }
+        })
+    }
+    if (renaming) {
+        NameDialog("Rename playlist", renamed ?: loaded?.title.orEmpty(), "Save", onDone = { name ->
+            renaming = false
+            val before = renamed
+            renamed = name.trim().ifEmpty { return@NameDialog }
+            scope.launch {
+                if (sent { services.engine.accountPlaylists.rename(id, name) }) {
+                    val kept = library.playlists.firstOrNull { it.id == id } ?: loaded?.let(SavedPlaylist::from)
+                    kept?.let { services.library.keepPlaylist(it.copy(title = name.trim())) }
+                } else {
+                    renamed = before
+                    problem = "It couldn't be renamed on your account. Try again."
+                }
+            }
+        }, onDismiss = { renaming = false })
+    }
+    if (choosingPrivacy) {
+        PrivacySheet(shownPrivacy, onPick = { chosen ->
+            choosingPrivacy = false
+            val before = privacy
+            privacy = chosen
+            scope.launch {
+                if (!sent { services.engine.accountPlaylists.changePrivacy(id, chosen) }) {
+                    privacy = before
+                    problem = "Who can see it couldn't be changed. Try again."
+                }
+            }
+        }, onClose = { choosingPrivacy = false })
+    }
+    if (deleting) {
+        ConfirmDialog("Delete this playlist?", "It goes from your account, on every device. The videos in it stay on the service.", "Delete", onConfirm = {
+            deleting = false
+            scope.launch {
+                if (sent { services.engine.accountPlaylists.delete(id) }) {
+                    services.library.forgetPlaylist(id)
+                    navigator.back()
+                } else {
+                    problem = "It couldn't be deleted from your account. Try again."
+                }
+            }
+        }, onDismiss = { deleting = false })
+    }
     if (downloadingAll) {
         // The whole playlist: its later pages are read first, up to a few hundred videos.
         DownloadManySheet(loaded?.title ?: title ?: "this playlist", load = {
@@ -96,7 +200,9 @@ fun PlaylistScreen(id: String, title: String?, navigator: Navigator) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(loaded?.title ?: title.orEmpty(), { navigator.back() })
+        ScreenHeader(renamed ?: loaded?.title ?: title.orEmpty(), { navigator.back() })
+        val appMenu = LocalItemMenu.current
+        CompositionLocalProvider(LocalItemMenu provides if (own) openOwnMenu else appMenu) {
         LazyColumn(Modifier.weight(1f), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             when (val state = page.state) {
                 Load.Loading -> item("loading") { FeedSkeleton() }
@@ -108,36 +214,54 @@ fun PlaylistScreen(id: String, title: String?, navigator: Navigator) {
                     }
                     item("about") {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(playlist.title, style = Blazix.type.heading)
-                            Text(listOfNotNull(playlist.ownerName, playlist.viewsText).joinToString(" · "), style = Blazix.type.caption)
+                            Text(renamed ?: playlist.title, style = Blazix.type.heading)
+                            // The person's own says who can see it where the owner would be.
+                            val about = if (own) listOfNotNull(shownPrivacy?.title ?: "Your playlist", playlist.sizeText) else listOfNotNull(playlist.ownerName, playlist.viewsText)
+                            Text(about.joinToString(" · "), style = Blazix.type.caption)
                             playlist.description?.takeIf { it.isNotBlank() }?.let {
                                 Text(it, style = Blazix.type.caption, maxLines = 3, overflow = TextOverflow.Ellipsis)
                             }
+                            problem?.let { Text(it, style = Blazix.type.caption.copy(color = Blazix.colors.accent)) }
                         }
                     }
                     item("actions") {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (videos.items.any { it is Item.Video }) {
-                                ActionPill(BlazixIcons.Play, "Play all", { playing() })
-                                ActionPill(BlazixIcons.Shuffle, "Shuffle", { playing(shuffle = true) })
-                                if (services.downloads != null) ActionPill(BlazixIcons.Offline, "Download", { downloadingAll = true })
+                                item { ActionPill(BlazixIcons.Play, "Play all", { playing() }) }
+                                item { ActionPill(BlazixIcons.Shuffle, "Shuffle", { playing(shuffle = true) }) }
+                                if (services.downloads != null) item { ActionPill(BlazixIcons.Offline, "Download", { downloadingAll = true }) }
                             }
-                            val saved = library.isSaved(playlist.id)
-                            ActionPill(
-                                if (saved) BlazixIcons.SaveFilled else BlazixIcons.Save,
-                                if (saved) "Saved" else "Save",
-                                { services.library.togglePlaylist(SavedPlaylist.from(playlist)) },
-                                on = saved,
-                            )
+                            if (own) {
+                                // The account keeps it already; these change it there.
+                                item { ActionPill(BlazixIcons.Edit, "Rename", { renaming = true }) }
+                                item { ActionPill(shownPrivacy?.icon ?: BlazixIcons.Lock, shownPrivacy?.title ?: "Who can see it", { choosingPrivacy = true }) }
+                                item { ActionPill(BlazixIcons.Trash, "Delete", { deleting = true }) }
+                            } else {
+                                item {
+                                    val saved = library.isSaved(playlist.id)
+                                    ActionPill(
+                                        if (saved) BlazixIcons.SaveFilled else BlazixIcons.Save,
+                                        if (saved) "Saved" else "Save",
+                                        { services.library.togglePlaylist(SavedPlaylist.from(playlist)) },
+                                        on = saved,
+                                    )
+                                }
+                            }
                         }
                     }
                     // A video tapped plays from there in the list, with the list after it.
-                    pagedFeed(videos, layout, { item -> if (item is Item.Video && !item.isShort) playing(from = item) else navigator.open(item) }, keyPrefix = "videos:")
+                    pagedFeed(videos, layout, { item -> if (item is Item.Video && !item.isShort) playing(from = item) else navigator.open(item) }, keyPrefix = "videos:", empty = {
+                        if (own) EmptyState(BlazixIcons.Save, "Nothing here yet", "Tap Save under any video and pick this playlist.")
+                    })
                 }
             }
         }
+        }
     }
 }
+
+/** How long a change the account didn't take is said on the playlist's page. */
+private const val OWN_PROBLEM_MS = 3500L
 
 @Composable
 fun TopicScreen(topic: Topic, navigator: Navigator) {

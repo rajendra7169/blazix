@@ -14,8 +14,9 @@ struct ShelfPlaylist: Identifiable {
     let route: Route
 }
 
-/// The person's own playlists and the ones they saved, newest first, as on Android.
-func shelfPlaylists(_ library: LibraryState) -> [ShelfPlaylist] {
+/// The person's own playlists and the ones they saved, newest first, as on Android. `own` says which of the
+/// saved ones are the person's own on their account, which count among theirs.
+func shelfPlaylists(_ library: LibraryState, own: (String) -> Bool = { _ in false }) -> [ShelfPlaylist] {
     let mine = library.myPlaylists.map { playlist in
         ShelfPlaylist(
             id: "mine:\(playlist.id)", title: playlist.name, about: "Playlist · \(videosText(playlist.videos.count))",
@@ -30,7 +31,7 @@ func shelfPlaylists(_ library: LibraryState) -> [ShelfPlaylist] {
         return ShelfPlaylist(
             id: "saved:\(saved.id)", title: saved.title, about: [saved.channelName ?? "Playlist", saved.sizeText].compactMap { $0 }.joined(separator: " · "),
             picture: saved.picture.flatMap { URL(string: $0) }, count: digits?.isEmpty == false ? digits : nil, at: saved.at,
-            mine: false, music: music, route: .playlist(id: saved.id, title: saved.title)
+            mine: own(saved.id), music: music, route: .playlist(id: saved.id, title: saved.title)
         )
     }
     return (mine + saved).sorted { $0.at > $1.at }
@@ -125,8 +126,12 @@ private struct PlaylistListRow: View {
 /// picked, and as stacked cards or a list, switched at the top right. What was picked is kept while the app runs.
 struct PlaylistsView: View {
     @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var account: AccountModel
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
+    @State private var problem: String?
+    /// Signed in, which saved playlists are the person's own was asked of the account, so Yours holds them.
+    @State private var ownRead = false
     @State private var order = PlaylistsView.kept.order
     @State private var kind = PlaylistsView.kept.kind
     @State private var stacks = PlaylistsView.kept.stacks
@@ -139,7 +144,8 @@ struct PlaylistsView: View {
     @MainActor private static var kept: (order: Order, kind: Kind, stacks: Bool) = (.recent, .all, true)
 
     var body: some View {
-        let shown = sorted(shelfPlaylists(library.state).filter(include))
+        let lists = Services.engine.accountPlaylists
+        let shown = sorted(shelfPlaylists(library.state, own: { account.account != nil && ownRead && lists.isOwn(id: $0) }).filter(include))
         VStack(spacing: 0) {
             ScreenHeader("Playlists") {
                 IconButton(.plus, label: "New playlist") { naming = true }
@@ -157,6 +163,9 @@ struct PlaylistsView: View {
                     }
                     .padding(.horizontal, -20)
                     .padding(.bottom, 4)
+                    if let problem {
+                        Text(problem).font(TextStyle.caption).foregroundStyle(colors.accent)
+                    }
                     if shown.isEmpty {
                         Text("No playlists of this kind yet.").font(TextStyle.caption).foregroundStyle(colors.muted)
                     } else if stacks {
@@ -176,8 +185,16 @@ struct PlaylistsView: View {
         }
         .background(colors.ground)
         .onChange(of: "\(order.rawValue)|\(kind.rawValue)|\(stacks)") { _, _ in Self.kept = (order, kind, stacks) }
-        .nameDialog("New playlist", isPresented: $naming, initial: "", confirm: "Create") { name in
-            open(.myPlaylist(library.store.createPlaylist(name: name, first: nil)))
+        .newPlaylistAsk(isPresented: $naming) { problem = $0 }
+        .task(id: account.account != nil) {
+            guard account.account != nil, let probe = library.state.history.first?.id ?? library.state.liked.first?.id else { return }
+            _ = try? await Services.engine.accountPlaylists.forVideo(videoId: probe)
+            ownRead = true
+        }
+        .task(id: problem) {
+            guard problem != nil else { return }
+            try? await Task.sleep(for: .seconds(3.5))
+            if !Task.isCancelled { problem = nil }
         }
     }
 

@@ -1,6 +1,7 @@
 package com.blazify.video.core
 
 import com.blazify.video.core.account.AccountActions
+import com.blazify.video.core.account.AccountPlaylists
 import com.blazify.video.core.account.WatchReports
 import com.blazify.video.core.account.AccountInfo
 import com.blazify.video.core.account.AccountStore
@@ -92,6 +93,9 @@ class Engine internal constructor(private val http: Http, private val account: A
 
     /** The signed-in person's actions, sent to their account. Use only while someone is signed in. */
     val actions = AccountActions(web, playlists)
+
+    /** The signed-in person's own playlists on the service, read and changed. Use only while someone is signed in. */
+    val accountPlaylists = AccountPlaylists(web, playlists)
 
     /** What the signed-in person watches, told to their account so every device of theirs shows it. */
     val watching = WatchReports(web, http, cookies = { account?.current?.cookies }, now = ::nowMillis)

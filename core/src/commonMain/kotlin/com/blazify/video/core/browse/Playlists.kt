@@ -1,8 +1,11 @@
 package com.blazify.video.core.browse
 
 import com.blazify.video.core.VideoId
+import com.blazify.video.core.account.PlaylistPrivacy
+import com.blazify.video.core.account.privacyOf
 import com.blazify.video.core.net.Recent
 import com.blazify.video.core.net.arr
+import com.blazify.video.core.net.bool
 import com.blazify.video.core.net.find
 import com.blazify.video.core.net.obj
 import com.blazify.video.core.net.str
@@ -11,6 +14,7 @@ import com.blazify.video.core.service.WebApi
 import com.blazify.video.core.video.Image
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
 
@@ -26,6 +30,10 @@ data class PlaylistPage(
     val description: String?,
     val cover: List<Image>,
     val items: Page,
+    /** The page shows the signs of the signed-in person's own playlist, whose name and videos they can change. */
+    val editable: Boolean = false,
+    /** Who can see it, where the page says, as it does for the person's own playlist. */
+    val privacy: PlaylistPrivacy? = null,
 )
 
 /** Reads playlists: the header, and the videos page by page. */
@@ -47,6 +55,9 @@ class Playlists(private val api: WebApi, now: () -> Long = { 0 }) {
             id.removePrefix(MIX_PREFIX).takeIf { it.length == VIDEO_ID_LENGTH }?.let { put("videoId", it) }
             put("playlistId", id)
         }?.let { readMix(id, it) }
+
+    /** Lets go of the playlist [id] kept for opening again, once it was changed, so it is read afresh. */
+    suspend fun forget(id: String) = recent.forget(id)
 
     /** The videos after the page whose [Page.next] key is [next]. */
     suspend fun more(next: String): Page? =
@@ -95,7 +106,14 @@ private const val MIX_PREFIX = "RD"
 private const val VIDEO_ID_LENGTH = 11
 
 internal fun readPlaylistPage(id: String, answer: JsonElement): PlaylistPage? {
-    answer.obj("header", "playlistHeaderRenderer")?.let { return readOlderPlaylistPage(id, it, answer) }
+    answer.obj("header", "playlistHeaderRenderer")?.let { header ->
+        return readOlderPlaylistPage(id, header, answer)?.let { page ->
+            page.copy(
+                editable = canEdit(id) && (header.bool("isEditable") == true || header.obj("editableDetails") != null || editsItself(id, answer)),
+                privacy = privacyOf(header.str("privacy")),
+            )
+        }
+    }
     val header = answer.obj("header", "pageHeaderRenderer", "content", "pageHeaderViewModel")
     val metadata = answer.obj("metadata", "playlistMetadataRenderer")
     val title = header.obj("title", "dynamicTextViewModel", "text").text() ?: metadata.str("title") ?: return null
@@ -117,8 +135,29 @@ internal fun readPlaylistPage(id: String, answer: JsonElement): PlaylistPage? {
             ?: metadata.str("description"),
         cover = readImages(header.obj("heroImage").find("sources") as? JsonArray),
         items = collectItems(answer.obj("contents")),
+        editable = canEdit(id) && editsItself(id, answer),
+        privacy = words.firstNotNullOfOrNull { word -> PlaylistPrivacy.entries.firstOrNull { it.title == word.trim() } },
     )
 }
+
+/** Only the person's own playlists can be changed; Watch later, Liked videos and mixes are the service's. */
+private fun canEdit(id: String): Boolean = id.startsWith(OWN_PREFIX)
+
+/**
+ * Whether the page holds the person's own ways to change the playlist: a row's "Remove from" or the
+ * header's name editing sends a change to this very playlist, which no one else's page offers.
+ */
+private fun editsItself(id: String, answer: JsonElement): Boolean {
+    fun walk(node: JsonElement?): Boolean = when (node) {
+        is JsonObject -> node.obj("playlistEditEndpoint")?.str("playlistId") == id || node.values.any(::walk)
+        is JsonArray -> node.any(::walk)
+        else -> false
+    }
+    return walk(answer)
+}
+
+/** The start of every playlist a person makes. */
+private const val OWN_PREFIX = "PL"
 
 /** The older header, still used for some lists such as a channel's uploads. */
 private fun readOlderPlaylistPage(id: String, header: JsonElement, answer: JsonElement): PlaylistPage? {

@@ -71,6 +71,18 @@ final class PagedModel: ObservableObject {
         await load { await self.more(key) }
     }
 
+    /// Takes the video `videoId` out of the list as shown, as when it was taken out of the playlist: it and
+    /// where it was, for `putBack`, or nil when it isn't there.
+    func take(videoId: String) -> (item: any Item, at: Int)? {
+        guard let at = items.firstIndex(where: { ($0 as? ItemVideo).map { "\($0.id)" } == videoId }) else { return nil }
+        return (items.remove(at: at), at)
+    }
+
+    /// Puts `item` back where `take` found it, as when taking it out didn't go through.
+    func putBack(_ item: any Item, at: Int) {
+        items.insert(item, at: min(at, items.count))
+    }
+
     func retry() async {
         if items.isEmpty {
             started = false

@@ -1,3 +1,4 @@
+import BlazixCore
 import SwiftUI
 
 // Questions asked the way the Android app asks them: a card on a dimmed screen, its title, a word of
@@ -20,6 +21,22 @@ extension View {
             NameCard(title: title, initial: initial, confirm: confirm, hint: hint, onDone: { name in
                 close()
                 onDone(name)
+            }, onCancel: close)
+        })
+    }
+}
+
+extension View {
+    /// A new playlist, for someone signed in: its name, and where it is kept: on their account, where every
+    /// device they sign in to has it, seen by whom they choose, or on this phone only.
+    func newPlaylistDialog(isPresented: Binding<Bool>, onPhone: @escaping (String) -> Void, onAccount: @escaping (String, PlaylistPrivacy) -> Void) -> some View {
+        modifier(DialogBridge(isPresented: isPresented) { close in
+            NewPlaylistCard(onPhone: { name in
+                close()
+                onPhone(name)
+            }, onAccount: { name, privacy in
+                close()
+                onAccount(name, privacy)
             }, onCancel: close)
         })
     }
@@ -156,5 +173,52 @@ private struct NameCard: View {
             text = initial
             typing = true
         }
+    }
+}
+
+private struct NewPlaylistCard: View {
+    @Environment(\.colors) private var colors
+    let onPhone: (String) -> Void
+    let onAccount: (String, PlaylistPrivacy) -> Void
+    let onCancel: () -> Void
+    @State private var text = ""
+    @State private var onTheAccount = true
+    @State private var privacy = PlaylistPrivacy.onlyyou
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        DialogCard {
+            Text("New playlist").font(TextStyle.heading).foregroundStyle(colors.text)
+            TextField("Name", text: $text)
+                .font(TextStyle.body)
+                .foregroundStyle(colors.text)
+                .tint(colors.accent)
+                .focused($typing)
+                .submitLabel(.done)
+                .onSubmit(create)
+                .padding(.horizontal, 14)
+                .frame(height: 48)
+                .background(colors.raised, in: RoundedRectangle(cornerRadius: Corners.small, style: .continuous))
+            ChoiceCards(
+                options: [
+                    Choice(value: true, title: "On your account", help: "On the service, on every device you sign in to"),
+                    Choice(value: false, title: "On this phone", help: "Kept here only"),
+                ],
+                selected: onTheAccount
+            ) { onTheAccount = $0 }
+            if onTheAccount {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Who can see it").font(TextStyle.label).foregroundStyle(colors.text)
+                    Segments(options: PlaylistPrivacy.entries, selected: privacy, label: { $0.title }) { privacy = $0 }
+                    Text(privacy.help).font(TextStyle.caption).foregroundStyle(colors.muted)
+                }
+            }
+            DialogActions(confirm: "Create", onConfirm: create, onCancel: onCancel)
+        }
+        .onAppear { typing = true }
+    }
+
+    private func create() {
+        if onTheAccount { onAccount(text, privacy) } else { onPhone(text) }
     }
 }
