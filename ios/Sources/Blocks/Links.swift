@@ -79,3 +79,38 @@ extension View {
         })
     }
 }
+
+/// A link another app handed over: through the app's own `blazix://` addresses, which the share sheet's
+/// "Open in Blazix" and Shortcuts use, or a link to the service itself. Turned into the words the app's
+/// own link reader takes, the same one a link pasted into search goes through.
+///
+/// - `blazix://open?url=<the link, encoded>`, or `?text=` with words that hold one
+/// - `blazix://watch?v=<id>&t=<seconds>`
+/// - `blazix://www.youtube.com/watch?v=…`: a link with its scheme swapped
+/// - `https://youtube.com/…`, `youtu.be/…`, `m.`, `music.`: watch, shorts, live, embed, playlist,
+///   channel, @handle, /c/ and /user/ pages, with `t=`
+enum IncomingLink {
+    static func text(of url: URL) -> String? {
+        guard url.scheme?.lowercased() == "blazix" else { return firstLink(in: url.absoluteString) }
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func value(_ name: String) -> String? { query.first { $0.name == name }?.value?.trimmingCharacters(in: .whitespacesAndNewlines) }
+        switch url.host?.lowercased() {
+        case "open":
+            return (value("url") ?? value("text")).flatMap(firstLink)
+        case "watch":
+            guard let id = value("v"), !id.isEmpty else { return nil }
+            return "https://www.youtube.com/watch?v=\(id)" + (value("t").map { "&t=\($0)" } ?? "")
+        default:
+            let rest = url.absoluteString.dropFirst("blazix://".count)
+            return rest.isEmpty ? nil : "https://" + rest
+        }
+    }
+
+    /// The first web address in `text`, as Android picks it out of shared words; else the words themselves.
+    static func firstLink(in text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if let found = trimmed.range(of: #"https?://\S+"#, options: .regularExpression) { return String(trimmed[found]) }
+        return trimmed
+    }
+}

@@ -46,6 +46,11 @@ targets:
         NSBonjourServices:
           - _googlecast._tcp
         UILaunchScreen: {}
+        # blazix:// links: the share sheet's "Open in Blazix", Shortcuts and other apps hand links over through them.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.blazify.video
+            CFBundleURLSchemes:
+              - blazix
         UIAppFonts:
           - bricolage_grotesque.ttf
           - instrument_sans.ttf
