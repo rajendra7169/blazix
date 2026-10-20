@@ -326,7 +326,8 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         // Back in the app: the popup player gives way to the app's own, and the picture comes back, unless
         // on-the-go mode is open, which plays the sound only.
-        PopupService.hide(this)
+        // Back from the popup player, the video carries on in the full player too.
+        if (PopupService.hide(this) && navigator.player.video != null) navigator.player.expand()
         if (!navigator.player.onTheGo) playback.soundOnly(false)
         // TVs and speakers on the Wi-Fi are followed while the app is in front.
         app.castFinder.start()
@@ -441,6 +442,11 @@ class MainActivity : ComponentActivity() {
         inPictureInPicture = isInPictureInPictureMode
         // The floating window was closed rather than opened back into the app.
         if (!isInPictureInPictureMode && lifecycle.currentState == Lifecycle.State.CREATED) playback.pause()
+        // Opened back into the app, the video comes back in the full player, as in the service's app,
+        // not the mini player it may have been in.
+        if (!isInPictureInPictureMode && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && navigator.player.video != null) {
+            navigator.player.expand()
+        }
     }
 
     /** The app and the device, for the problem report. */
