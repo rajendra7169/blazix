@@ -113,6 +113,7 @@ import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 import kotlinx.coroutines.launch
 import com.blazify.video.ui.blocks.shownTitle
+import com.blazify.video.ui.play.SEGMENT
 
 /**
  * The page under the player, laid out where people expect it: the title, the
@@ -279,6 +280,7 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                WholeVideoLabels(id)
             }
         }
         item("channel") {
@@ -586,3 +588,28 @@ private fun isRecent(published: String): Boolean {
 
 /** The video page's side margin. */
 private val PAGE_MARGIN = 16.dp
+
+/**
+ * What viewers say the whole video [id] is, as the community project marks it: "Sponsored video",
+ * "Exclusive access" or "Self promotion", as small pills in the colour of the parts they mark on the seek
+ * bar. Nothing when they say nothing, or while marked parts aren't looked for.
+ */
+@Composable
+private fun WholeVideoLabels(id: String) {
+    val sponsors = services.sponsors ?: return
+    val found by sponsors.segments.collectAsState()
+    val labels = found?.takeIf { it.id == id }?.whole.orEmpty()
+    if (labels.isEmpty()) return
+    Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        labels.forEach { label ->
+            Row(
+                Modifier.clip(BlazixShapes.pill).background(SEGMENT.copy(alpha = 0.18f)).padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(SEGMENT))
+                Text(label.label, style = Blazix.type.caption.copy(color = Blazix.colors.text))
+            }
+        }
+    }
+}

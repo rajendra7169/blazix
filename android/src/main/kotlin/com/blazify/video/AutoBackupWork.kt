@@ -68,6 +68,15 @@ object AutoBackupWork {
         refresh(context)
     }
 
+    /**
+     * Notes that backups every [days] days were asked for while the person picks a folder, kept with the app
+     * rather than the screen, which the system may make afresh while its folder picker is open.
+     */
+    fun ask(context: Context, days: Int) = kept(context).edit().putInt(ASKED, days).apply()
+
+    /** How often backups were asked for when the folder picker opened. */
+    fun asked(context: Context): Int = kept(context).getInt(ASKED, 1)
+
     /** Whether the folder picked can still be written to: the right to it kept, and the folder still there. */
     fun reachable(context: Context): Boolean {
         val folder = folder(context) ?: return false
@@ -146,6 +155,7 @@ object AutoBackupWork {
     private const val FOLDER = "folder"
     private const val LAST_DAY = "last-day"
     private const val UNREACHABLE = "unreachable"
+    private const val ASKED = "asked"
     private const val LOOK_EVERY_MS = 6 * 60 * 60_000L
 }
 

@@ -154,6 +154,14 @@ struct SettingsView: View {
                         toggle(.skip, "Skip sponsors", "Jump over parts that other viewers marked", current.skipSponsors) { on in prefs.update { $0.with(skipSponsors: on) } }
                         if current.skipSponsors {
                             ValueRow(glyph: .tune, title: "What to skip", value: "\(current.sponsorCategories.count) of \(skipKinds.count)") { skipping = true }
+                            ValueRow(
+                                glyph: .timer,
+                                title: "Ignore parts shorter than",
+                                value: shortestParts.first { $0.value == current.sponsorMinSeconds }?.title ?? "Skip all",
+                                help: "Very short parts play through, with no skip or button"
+                            ) {
+                                picking = Picking("Ignore parts shorter than", shortestParts, current.sponsorMinSeconds) { s in prefs.update { $0.with(sponsorMinSeconds: s) } }
+                            }
                         }
                         toggle(.thumbDown, "Dislike counts", "Show how many disliked a video, as other viewers estimate it", current.dislikes) { on in prefs.update { $0.with(dislikes: on) } }
                         toggle(.shield, "Clickbait-free titles and pictures", "Titles other viewers gave videos in place of the uploader's, and a frame from the moment they picked, from DeArrow", current.dearrow) { on in
@@ -516,6 +524,7 @@ struct SettingsView: View {
         all.append(SettingEntry("feeds", "Blocked words", "Videos, channels and comments with them are left out"))
         all.append(SettingEntry("community", "Skip sponsors", "Jump over parts that other viewers marked", words: "sponsorblock ads adverts"))
         all.append(SettingEntry("community", "What to skip"))
+        all.append(SettingEntry("community", "Ignore parts shorter than", "Very short parts play through, with no skip or button", words: "sponsorblock minimum length short"))
         all += [
             SettingEntry("community", "Dislike counts", "Show how many disliked a video, as other viewers estimate it"),
             SettingEntry("community", "Clickbait-free titles and pictures", "Titles other viewers gave videos in place of the uploader's, and a frame from the moment they picked, from DeArrow", words: "dearrow clickbait thumbnails"),
@@ -756,6 +765,10 @@ private struct Saving {
     let name: String
     let done: String
 }
+
+/// How short a marked part can be and still be skipped, in seconds; 0 skips them all.
+private let shortestParts: [Choice<Int32>] = [Choice(value: Int32(0), title: "Skip all", help: "Every marked part is skipped or offered, however short")] +
+    [Int32(1), 2, 3, 5].map { Choice(value: $0, title: "\($0) s", help: "Parts under \($0) \($0 == 1 ? "second" : "seconds") play through") }
 
 /// How often everything can be backed up by itself, in days.
 private let backupEvery: [Choice<Int32>] = [

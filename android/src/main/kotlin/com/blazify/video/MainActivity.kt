@@ -748,35 +748,47 @@ class MainActivity : ComponentActivity() {
         runCatching { opener.launch(arrayOf("*/*")) }.onFailure { picked = null; onRead(null) }
     }
 
-    private var saving: Pair<String, (Boolean) -> Unit>? = null
+    /** Told whether the file being saved was saved; gone with the screen should the system close the app while its save dialog is open. */
+    private var saving: ((Boolean) -> Unit)? = null
+
     // The kind of file follows its name, so a table or a list of links isn't saved with ".json" put after it.
     private val saver = registerForActivityResult(object : ActivityResultContracts.CreateDocument("application/json") {
         override fun createIntent(context: android.content.Context, input: String): Intent = super.createIntent(context, input).setType(kindOf(input))
     }) { uri ->
-        val (text, done) = saving ?: return@registerForActivityResult
+        val done = saving
         saving = null
-        if (uri == null) return@registerForActivityResult done(false)
+        val waiting = java.io.File(cacheDir, SAVING_FILE)
+        if (uri == null) {
+            waiting.delete()
+            return@registerForActivityResult done?.invoke(false) ?: Unit
+        }
         lifecycleScope.launch {
             val saved = withContext(Dispatchers.IO) {
-                runCatching { contentResolver.openOutputStream(uri)?.use { it.write(text.encodeToByteArray()) } != null }.getOrDefault(false)
+                runCatching {
+                    val text = waiting.readBytes()
+                    contentResolver.openOutputStream(uri, "wt")?.use { it.write(text) } != null
+                }.getOrDefault(false).also { waiting.delete() }
             }
-            done(saved)
+            // With the app closed by the system while the dialog was open, the screen that asked is gone, so a word says how it went.
+            if (done != null) done(saved) else Toast.makeText(this@MainActivity, if (saved) "Saved" else "Couldn't save the file", Toast.LENGTH_SHORT).show()
         }
     }
 
-    /** The system's save dialog: the person picks where [text] goes, starting from the name [name]. */
+    /**
+     * The system's save dialog: the person picks where [text] goes, starting from the name [name]. The words
+     * wait in a file of the app's own while the dialog is open, so they are saved even when the system closes
+     * the app meanwhile, as it may on a phone short of memory.
+     */
     private fun saveFile(name: String, text: String, onDone: (Boolean) -> Unit) {
-        saving = text to onDone
+        if (runCatching { java.io.File(cacheDir, SAVING_FILE).writeText(text) }.isFailure) return onDone(false)
+        saving = onDone
         runCatching { saver.launch(name) }.onFailure { saving = null; onDone(false) }
     }
-
-    /** How often backups are made by themselves, kept while the person picks their folder. */
-    private var backupDays = 0
 
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder ->
         if (folder == null) return@registerForActivityResult
         AutoBackupWork.useFolder(this, folder)
-        turnBackups(backupDays, now = true)
+        turnBackups(AutoBackupWork.asked(this), now = true)
     }
 
     /** Backs up by itself every [days] days, 0 never; the folder is picked first when none can be reached. */
@@ -786,7 +798,7 @@ class MainActivity : ComponentActivity() {
 
     /** The system's folder picker, for backups made every [days] days. */
     private fun pickBackupFolder(days: Int) {
-        backupDays = days
+        AutoBackupWork.ask(this, days)
         runCatching { folderPicker.launch(AutoBackupWork.folder(this)) }
     }
 
@@ -809,6 +821,9 @@ class MainActivity : ComponentActivity() {
 }
 
 private const val SWIPE_GAP_MS = 600L
+
+/** Where words being saved wait while the system's save dialog is open. */
+private const val SAVING_FILE = "saving"
 
 /** The kind of file a name says: a table for .csv, words for .txt, else JSON, as backups are. */
 private fun kindOf(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {

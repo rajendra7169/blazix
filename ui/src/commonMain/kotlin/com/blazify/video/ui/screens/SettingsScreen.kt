@@ -289,6 +289,14 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                     ToggleRow("Skip sponsors", "Jump over parts that other viewers marked", prefs.skipSponsors, { on -> update { it.copy(skipSponsors = on) } }, icon = BlazixIcons.Skip)
                     if (prefs.skipSponsors) {
                         ValueRow(BlazixIcons.Tune, "What to skip", "${prefs.sponsorCategories.size} of ${SkipKind.entries.size}") { skipping = true }
+                        ValueRow(
+                            BlazixIcons.Timer,
+                            "Ignore parts shorter than",
+                            SHORTEST_PARTS.first { it.value == prefs.sponsorMinSeconds }.title,
+                            help = "Very short parts play through, with no skip or button",
+                        ) {
+                            picker = Picker("Ignore parts shorter than", SHORTEST_PARTS, prefs.sponsorMinSeconds) { s -> update { it.copy(sponsorMinSeconds = s) } }
+                        }
                     }
                     ToggleRow("Dislike counts", "Show how many disliked a video, as other viewers estimate it", prefs.dislikes, { on -> update { it.copy(dislikes = on) } }, icon = BlazixIcons.ThumbDown)
                     ToggleRow(
@@ -546,6 +554,10 @@ private val PICK_HEIGHTS = listOf(
     Choice(720, "720p", "HD, twice the room"),
     Choice(1080, "1080p", "Full HD, the most room"),
 )
+
+/** How short a marked part can be and still be skipped, in seconds; 0 skips them all. */
+private val SHORTEST_PARTS = listOf(Choice(0, "Skip all", "Every marked part is skipped or offered, however short")) +
+    listOf(1, 2, 3, 5).map { Choice(it, "$it s", "Parts under $it ${if (it == 1) "second" else "seconds"} play through") }
 
 /** How often everything can be backed up by itself, in days. */
 private val BACKUP_EVERY = listOf(
@@ -993,6 +1005,7 @@ private val SETTINGS = listOf(
     SettingEntry("feeds", "Blocked words", "Videos, channels and comments with them are left out", ""),
     SettingEntry("community", "Skip sponsors", "Jump over parts that other viewers marked", "sponsorblock ads adverts"),
     SettingEntry("community", "What to skip", "", ""),
+    SettingEntry("community", "Ignore parts shorter than", "Very short parts play through, with no skip or button", "sponsorblock minimum length short"),
     SettingEntry("community", "Dislike counts", "Show how many disliked a video, as other viewers estimate it", ""),
     SettingEntry("community", "Clickbait-free titles and pictures", "Titles other viewers gave videos in place of the uploader's, from DeArrow", "dearrow thumbnails"),
     SettingEntry("community", "Calm ALL-CAPS titles", "Titles shouting in capitals written normally", "capitals uppercase"),

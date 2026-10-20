@@ -197,6 +197,7 @@ struct WatchPage: View {
             metaLine
                 .font(TextStyle.caption)
                 .lineLimit(1)
+            WholeVideoLabels(id: video.id)
         }
         .contentShape(Rectangle())
         .onTapGesture { if page.value != nil { describing = true } }
@@ -1919,5 +1920,33 @@ private struct CountWatcher: View {
 
     var body: some View {
         Color.clear.onChange(of: list.items.count) { _, _ in onChange(list.items) }
+    }
+}
+
+/// What viewers say the whole video `id` is, as the community project marks it, as on Android: "Sponsored
+/// video", "Exclusive access" or "Self promotion", as small pills in the colour of the parts they mark on the
+/// seek bar. Nothing when they say nothing, or while marked parts aren't looked for. It follows the skipper
+/// on its own, so the page around it isn't drawn again.
+private struct WholeVideoLabels: View {
+    @ObservedObject private var skip = SponsorSkip.shared
+    @Environment(\.colors) private var colors
+    let id: String
+
+    var body: some View {
+        let labels = skip.labels(of: id)
+        if !labels.isEmpty {
+            HStack(spacing: 6) {
+                ForEach(labels, id: \.key) { label in
+                    HStack(spacing: 6) {
+                        Circle().fill(Color(hex: 0xE8C547)).frame(width: 6, height: 6)
+                        Text(label.label).font(TextStyle.caption).foregroundStyle(colors.text)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Color(hex: 0xE8C547).opacity(0.18), in: Capsule())
+                }
+            }
+            .padding(.top, 2)
+        }
     }
 }

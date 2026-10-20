@@ -17,9 +17,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import com.blazify.video.core.browse.HIGHLIGHT
+import com.blazify.video.core.browse.Marks
+import com.blazify.video.core.browse.WholeVideo
+import com.blazify.video.core.browse.skippableParts
 
-/** The marked parts of one video. */
-data class VideoSegments(val id: String, val segments: List<Segment>)
+/** The marked parts of one video, and what viewers say the whole of it is. */
+data class VideoSegments(val id: String, val segments: List<Segment>, val whole: List<WholeVideo> = emptyList())
 
 /**
  * Skips the parts viewers marked, such as sponsors, once each as they come up. It lives with the player
@@ -80,20 +83,22 @@ class SponsorSkip(
                 undoable = null
                 val (on, categories) = wanted
                 if (id == null || !on || !skipsIn(id)) return@collectLatest
-                val parts = try {
-                    // The best part too, a moment the player offers to jump to.
-                    community.segments(id, categories + HIGHLIGHT)
+                val marks = try {
+                    // The best part too, a moment the player offers to jump to, and labels for the whole video.
+                    community.marks(id, categories + HIGHLIGHT)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    emptyList()
+                    Marks(emptyList(), emptyList())
                 }
-                found.value = VideoSegments(id, parts)
-                val skippable = parts.filter { it.category != HIGHLIGHT }
-                if (skippable.isEmpty()) return@collectLatest
+                val parts = marks.parts
+                found.value = VideoSegments(id, parts, marks.whole)
+                if (parts.none { it.category != HIGHLIGHT }) return@collectLatest
                 val done = mutableSetOf<Segment>()
                 playback.state.collect { now ->
                     if (now.id != id) return@collect
+                    // Parts shorter than the person wants skipped play through, with no button either.
+                    val skippable = skippableParts(parts, preferences.value.sponsorMinSeconds)
                     val inside = skippable.firstOrNull { now.positionMs in it.startMs until it.endMs - SKIP_ROOM_MS }
                     // Kinds that ask first are offered for as long as they play, and never skipped by themselves.
                     val asks = inside != null && inside.category in preferences.value.sponsorAsk
