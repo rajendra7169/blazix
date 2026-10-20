@@ -342,6 +342,18 @@ private struct LayoutChoices: View {
             ChoiceCards(options: options, selected: theme.appearance.cards) { layout in
                 theme.update { $0.with(cards: layout) }
             }
+            // How many videos the grid has across; Auto keeps two.
+            if theme.appearance.cards == CardLayout.grid {
+                HStack(spacing: 8) {
+                    Text("Columns").font(TextStyle.title).foregroundStyle(colors.text)
+                    Spacer(minLength: 0)
+                    ForEach([Int32(0), 2, 3, 4], id: \.self) { count in
+                        Chip(label: count == 0 ? "Auto" : "\(count)", selected: theme.appearance.gridColumns == count) {
+                            theme.update { $0.with(gridColumns: count) }
+                        }
+                    }
+                }
+            }
             SectionHeader(title: "Names in the bottom bar")
             ChoiceCards(options: labels, selected: theme.appearance.tabLabels) { shown in
                 theme.update { $0.with(tabLabels: shown) }
