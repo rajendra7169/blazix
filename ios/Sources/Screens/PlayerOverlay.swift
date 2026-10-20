@@ -30,8 +30,8 @@ struct PlayerOverlay: View {
     @State private var fullSaving = false
     @State private var fullMenu = false
     @State private var fullSharing = false
-    @State private var segments: [Segment] = []
-    @State private var skipped: Set<Int64> = []
+    /// The marked parts and the note of one just skipped, from the player's own skipper, which goes on in the background.
+    @ObservedObject private var skip = SponsorSkip.shared
     @State private var lines: [CaptionLine] = []
     /// The small pictures for the seek bar, found once per video.
     @State private var storyboard: Storyboard?
@@ -42,7 +42,6 @@ struct PlayerOverlay: View {
     @State private var dragIgnored = false
     /// True while a pull is under way, set back by the system too when it is taken away.
     @GestureState private var pulling = false
-    @State private var toast: String?
     /// How far the floating window has been moved from where it rests.
     @State private var nudge: CGSize = .zero
     /// Seconds before autoplay starts the next video, while it counts down.
@@ -167,8 +166,9 @@ struct PlayerOverlay: View {
         .onChange(of: pulling) { _, now in if !now { dragIgnored = false } }
         .statusBarHidden(sheet.fullscreen)
         .overlay(alignment: .bottom) {
-            if let toast {
-                Text(toast)
+            if let category = skip.skipped {
+                // The note says what was skipped, as the engine names each kind of marked part.
+                Text("Skipped \(SkipKind.Companion.shared.of(key: category)?.skipped ?? category.replacingOccurrences(of: "_", with: " "))")
                     .font(TextStyle.label)
                     .foregroundStyle(colors.text)
                     .padding(.horizontal, 16)
@@ -178,6 +178,7 @@ struct PlayerOverlay: View {
                     .transition(.opacity)
             }
         }
+        .animation(.easeOut(duration: 0.2), value: skip.skipped)
     }
 
     /// The player in whichever form it takes: the open page with the video on top, full
@@ -226,7 +227,7 @@ struct PlayerOverlay: View {
             }
             // The video: the same one in every form.
             PlayerBox(
-                id: video.id, actions: actions, fullscreen: whole, segments: segments + loopSegment + momentSegments(video.id), seekSeconds: Int(prefs.current.seekSeconds),
+                id: video.id, actions: actions, fullscreen: whole, segments: skip.segments(of: video.id) + loopSegment + momentSegments(video.id), seekSeconds: Int(prefs.current.seekSeconds),
                 caption: caption, chapters: sheet.chapters, replays: sheet.replays, mostReplayed: sheet.mostReplayed,
                 bare: small, fill: small, storyboard: storyboard, hideControls: countdown != nil,
                 extras: whole ? fullscreenExtras(video) : nil
@@ -448,10 +449,6 @@ struct PlayerOverlay: View {
         playback.load(video.id, start: start)
         playback.setMuted(false)
         playback.setSpeed(prefs.speed)
-        skipped = []
-        segments = prefs.skipSponsors
-            ? (((try? await Services.engine.community.segments(videoId: video.id, categories: prefs.sponsorCategories)) ?? nil) ?? [])
-            : []
     }
 
     /// Opens the video the TV moved on to, from the queue or Up next when it is there, or else from its page.
@@ -514,7 +511,7 @@ struct PlayerOverlay: View {
     /// How many videos full screen offers to go on to.
     private static let moreVideos = 20
 
-    /// Notes where the person is every few seconds, and skips the marked parts once each.
+    /// Notes where the person is every few seconds. The marked parts are skipped by the player's own skipper.
     private func tick(_ video: VideoData, _ seconds: Double) {
         guard playback.id == video.id else { return }
         if playback.duration > 0, prefs.current.keepsHistory {
@@ -522,18 +519,6 @@ struct PlayerOverlay: View {
             if noted.id != video.id || abs(whole - noted.seconds) >= 5 {
                 noted = (video.id, whole)
                 library.store.progress(id: video.id, positionSeconds: whole, lengthSeconds: Int64(playback.duration))
-            }
-        }
-        let now = Int64(seconds * 1000)
-        if let part = segments.first(where: { !skipped.contains($0.startMs) && now >= $0.startMs && now < $0.endMs - 500 }) {
-            skipped.insert(part.startMs)
-            playback.seek(to: Double(part.endMs) / 1000)
-            // The note says what was skipped, as the engine names each kind of marked part.
-            let what = SkipKind.Companion.shared.of(key: part.category)?.skipped ?? part.category.replacingOccurrences(of: "_", with: " ")
-            withAnimation { toast = "Skipped \(what)" }
-            Task {
-                try? await Task.sleep(for: .seconds(2.5))
-                withAnimation { toast = nil }
             }
         }
     }

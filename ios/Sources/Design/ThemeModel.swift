@@ -13,6 +13,13 @@ final class ThemeModel: ObservableObject {
         didSet { Typeface.scale = CGFloat(appearance.text.factor) }
     }
 
+    /// The colour the playing video's picture gives, while the colours come from what's playing; nil for the accent.
+    @Published private(set) var artworkSeed: Int32?
+
+    func setArtwork(_ seed: Int32?) {
+        if artworkSeed != seed { artworkSeed = seed }
+    }
+
     init() {
         appearance = store.current
         Typeface.scale = CGFloat(store.current.text.factor)
@@ -36,7 +43,7 @@ final class ThemeModel: ObservableObject {
 
     /// The colours for these choices, with the system's own light or dark when the mode follows it.
     func colors(systemIsDark: Bool) -> ThemeColors {
-        var colors = ThemeColors(appearance.palette(systemIsDark: systemIsDark, artworkSeed: nil, wallpaperSeed: nil))
+        var colors = ThemeColors(appearance.palette(systemIsDark: systemIsDark, artworkSeed: artworkSeed.map { KotlinInt(value: $0) }, wallpaperSeed: nil))
         colors.textScale = CGFloat(appearance.text.factor)
         return colors
     }
@@ -76,5 +83,50 @@ extension Appearance {
             captionLook: captionLook ?? self.captionLook,
             hiddenTabs: hiddenTabs ?? self.hiddenTabs
         )
+    }
+}
+
+/// Follows what plays, for the colours that come from it, as on Android: the video playing gives them, from
+/// a small copy of its picture; short videos swiped through keep the last ones, so they don't flash at every
+/// one; a silent preview in a feed, or nothing playing, gives the accent again.
+struct ArtworkWatch: View {
+    @EnvironmentObject private var theme: ThemeModel
+    @EnvironmentObject private var sheet: PlayerSheetModel
+    @EnvironmentObject private var playback: PagePlayer
+    @State private var artworkId: String?
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .onChange(of: "\(playback.id ?? "")|\(sheet.video == nil)|\(playback.muted)", initial: true) { _, _ in follow() }
+            .task(id: "\(artworkId ?? "")|\(theme.appearance.colorSource.name)") { await take() }
+    }
+
+    private func follow() {
+        guard let playing = playback.id else {
+            artworkId = nil
+            return
+        }
+        // A short swiped to keeps the colours there were.
+        if playing == ShortsNow.id { return }
+        // Playing silently with nothing open in the player: a preview in a feed, which colours nothing.
+        if sheet.video == nil && playback.muted {
+            artworkId = nil
+            return
+        }
+        artworkId = playing
+    }
+
+    private func take() async {
+        guard theme.appearance.colorSource == ColorSource.artwork, let id = artworkId,
+              let picture = URL(string: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg") else {
+            return theme.setArtwork(nil)
+        }
+        // A picture that can't be read now leaves the colours as they are; one with no colour, the accent.
+        guard let found = await CardSeeds.seed(for: picture), !Task.isCancelled else { return }
+        theme.setArtwork(found)
+        if let seed = found {
+            Diagnostics.shared.info(area: "look", text: "colours from the playing video: #\(String(format: "%06x", Int(seed) & 0xFFFFFF))")
+        }
     }
 }
