@@ -1,0 +1,33 @@
+package com.blazify.video.ui.blocks
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import com.blazify.video.core.browse.Branding
+import com.blazify.video.core.browse.calmTitle
+import com.blazify.video.ui.frame.rememberPreferences
+import com.blazify.video.ui.frame.services
+
+/** What viewers gave the video [id] in place of clickbait, while that is asked for; null until known, or when off. */
+@Composable
+private fun rememberBranding(id: String): Branding? {
+    val on = rememberPreferences().dearrow
+    val services = services
+    val branding by produceState<Branding?>(null, id, on) {
+        value = if (on) offScreen { services.engine.dearrow.branding(id) } else null
+    }
+    return branding
+}
+
+/** The title shown for the video [id]: viewers' own in place of clickbait, and shouting calmed, as asked for. */
+@Composable
+fun shownTitle(id: String, title: String): String {
+    val calm = rememberPreferences().calmTitles
+    val given = rememberBranding(id)?.title ?: title
+    return if (calm) remember(given) { calmTitle(given) } else given
+}
+
+/** The picture shown for the video [id]: a frame from the moment viewers picked, in place of clickbait, when asked for. */
+@Composable
+fun shownPicture(id: String, picture: String?): String? = rememberBranding(id)?.pictureFor(id) ?: picture

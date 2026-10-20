@@ -128,6 +128,10 @@ data class Preferences(
     val sponsorAsk: List<String> = emptyList(),
     /** Channels whose videos play straight through, with no marked parts skipped, by channel id. */
     val sponsorOffChannels: List<String> = emptyList(),
+    /** Titles and pictures other viewers gave videos in place of clickbait, from the open DeArrow project. */
+    val dearrow: Boolean = false,
+    /** Titles written in capitals shown normally, keeping well-known initials. */
+    val calmTitles: Boolean = false,
 ) {
     /** Whether what is watched, and where it was left, is kept now. */
     val keepsHistory: Boolean get() = !pauseHistory && !incognito

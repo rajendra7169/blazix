@@ -109,6 +109,7 @@ import com.blazify.video.ui.play.hasBlockedWord
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 import kotlinx.coroutines.launch
+import com.blazify.video.ui.blocks.shownTitle
 
 /**
  * The page under the player, laid out where people expect it: the title, the
@@ -248,7 +249,7 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
         item("title") {
             val owner = loaded?.channel
             Column(Modifier.clip(BlazixShapes.small).clickable(enabled = loaded != null) { describing = true }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(loaded?.title ?: video.title, style = Blazix.type.title.copy(fontSize = Blazix.type.heading.fontSize * 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(shownTitle(video.id.value, loaded?.title ?: video.title), style = Blazix.type.title.copy(fontSize = Blazix.type.heading.fontSize * 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val likes = votes?.let { compactCount(it.likes) } ?: loaded?.likesText
                 val parts = if (loaded == null) {
                     listOf(video.metaLine(withChannel = true))

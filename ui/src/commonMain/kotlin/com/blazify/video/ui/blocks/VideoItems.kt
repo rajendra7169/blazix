@@ -57,7 +57,7 @@ fun VideoCard(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
     ) {
         val previewing = LocalPreview.current == video.id.value
         Thumbnail(
-            video.picture,
+            shownPicture(video.id.value, video.picture),
             Modifier.fillMaxWidth().aspectRatio(16f / 9f),
             shape = if (edgeToEdge) RectangleShape else BlazixShapes.card,
             corner = video.cornerLabel().takeIf { !previewing },
@@ -79,7 +79,7 @@ fun VideoCard(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
                 Spacer(Modifier.width(10.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(video.title, style = Blazix.type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(shownTitle(video.id.value, video.title), style = Blazix.type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(video.metaLine(), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 why?.let {
                     Text(
@@ -117,14 +117,14 @@ fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifi
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Thumbnail(
-            video.picture,
+            shownPicture(video.id.value, video.picture),
             Modifier.width(160.dp).aspectRatio(16f / 9f),
             shape = BlazixShapes.small,
             corner = video.cornerLabel(),
             progress = watchedPart(video.id.value),
         )
         Column(Modifier.weight(1f).padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(video.title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(shownTitle(video.id.value, video.title), style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
             video.channelName?.let { Text(it, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             Text(video.metaLine(withChannel = false), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -154,11 +154,11 @@ fun CompactVideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier =
             AsyncImage(video.channelPicture, null, Modifier.size(32.dp).clip(CircleShape))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(video.title, style = Blazix.type.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(shownTitle(video.id.value, video.title), style = Blazix.type.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(video.metaLine(), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Thumbnail(
-            video.picture,
+            shownPicture(video.id.value, video.picture),
             Modifier.width(96.dp).aspectRatio(16f / 9f),
             shape = BlazixShapes.small,
             corner = video.cornerLabel(),
@@ -251,8 +251,8 @@ fun VideoTile(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
             .combinedClickable(interactionSource = press, indication = null, onClick = onClick, onLongClick = LocalItemMenu.current?.let { menu -> { menu(video) } }),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Thumbnail(video.picture, Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = BlazixShapes.small, corner = video.cornerLabel(), progress = watchedPart(video.id.value))
-        Text(video.title, style = Blazix.type.title.copy(fontSize = Blazix.type.label.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Thumbnail(shownPicture(video.id.value, video.picture), Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = BlazixShapes.small, corner = video.cornerLabel(), progress = watchedPart(video.id.value))
+        Text(shownTitle(video.id.value, video.title), style = Blazix.type.title.copy(fontSize = Blazix.type.label.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(video.metaLine(withChannel = false), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

@@ -236,6 +236,14 @@ fun SettingsScreen(navigator: Navigator) {
                         ValueRow(BlazixIcons.Tune, "What to skip", "${prefs.sponsorCategories.size} of ${SkipKind.entries.size}") { skipping = true }
                     }
                     ToggleRow("Dislike counts", "Show how many disliked a video, as other viewers estimate it", prefs.dislikes, { on -> update { it.copy(dislikes = on) } }, icon = BlazixIcons.ThumbDown)
+                    ToggleRow(
+                        "Clickbait-free titles and pictures",
+                        "Titles other viewers gave videos in place of the uploader's, and a frame from the moment they picked, from DeArrow",
+                        prefs.dearrow,
+                        { on -> update { it.copy(dearrow = on) } },
+                        icon = BlazixIcons.Shield,
+                    )
+                    ToggleRow("Calm ALL-CAPS titles", "Titles shouting in capitals written normally, keeping initials such as NASA", prefs.calmTitles, { on -> update { it.copy(calmTitles = on) } }, icon = BlazixIcons.Edit)
                 }
             }
             item("downloads") { SectionHeader("Downloads", Modifier.padding(top = 8.dp)) }
@@ -751,6 +759,8 @@ private val SETTINGS = listOf(
     SettingEntry("playing", "When you leave the app", "", "background picture in picture popup"),
     SettingEntry("playing", "Mini player", "", ""),
     SettingEntry("playing", "Allow the popup player", "", ""),
+    SettingEntry("playing", "Only with headphones or a speaker", "Without them, leaving the app pauses", "background bluetooth earphones"),
+    SettingEntry("playing", "Headphone buttons jump", "Next and previous on headphones, a watch or in the car jump instead of changing video", "bluetooth car skip seek"),
     SettingEntry("feeds", "Continue watching on Home", "Show the videos you didn't finish at the top of Home. They're always in Library", ""),
     SettingEntry("feeds", "Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only", ""),
     SettingEntry("feeds", "Previews", "Play a video silently in the feed when it stops scrolling", ""),
@@ -764,6 +774,8 @@ private val SETTINGS = listOf(
     SettingEntry("community", "Skip sponsors", "Jump over parts that other viewers marked", "sponsorblock ads adverts"),
     SettingEntry("community", "What to skip", "", ""),
     SettingEntry("community", "Dislike counts", "Show how many disliked a video, as other viewers estimate it", ""),
+    SettingEntry("community", "Clickbait-free titles and pictures", "Titles other viewers gave videos in place of the uploader's, from DeArrow", "dearrow thumbnails"),
+    SettingEntry("community", "Calm ALL-CAPS titles", "Titles shouting in capitals written normally", "capitals uppercase"),
     SettingEntry("downloads", "Download quality", "", ""),
     SettingEntry("downloads", "Offline picks", "Videos picked for you that you haven't watched, downloaded ahead so there's always something to watch with no connection", "smart auto downloads offline cache train bus"),
     SettingEntry("downloads", "Download on mobile data", "Off waits for Wi-Fi", ""),
