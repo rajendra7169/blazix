@@ -48,7 +48,20 @@ data class PlayerState(
     val audioTrack: String? = null,
     /** The TV or speaker it plays on instead of this device, by name; null while it plays here. */
     val castTo: String? = null,
-)
+    /**
+     * For a broadcast live now that can be rewound, how far back it goes, in milliseconds, with
+     * [positionMs] counted from that far back; 0 when it can only be watched at the live edge.
+     */
+    val liveWindowMs: Long = 0,
+    /** How far behind the live edge a rewound broadcast plays, in milliseconds. */
+    val behindLiveMs: Long = 0,
+) {
+    /** True while a broadcast live now plays behind its live edge, rewound. */
+    val behindLive: Boolean get() = live && behindLiveMs > LIVE_EDGE_SLACK_MS
+}
+
+/** Within this of the live edge, a broadcast counts as live, not rewound. */
+private const val LIVE_EDGE_SLACK_MS = 8_000L
 
 /**
  * The one player each platform gives the screens. The screens are shared and
@@ -81,6 +94,9 @@ interface Playback {
     fun pause()
 
     fun seekTo(positionMs: Long)
+
+    /** Jumps a rewound broadcast back to its live edge. */
+    fun goLive() {}
 
     /** Tries the video that failed again. */
     fun retry()

@@ -171,6 +171,10 @@ class CastPlayback(
 
     override fun seekTo(positionMs: Long) = onTv()?.let { casting.seekTo(positionMs); refresh() } ?: local.seekTo(positionMs)
 
+    override fun goLive() {
+        if (onTv() == null) local.goLive()
+    }
+
     override fun retry() {
         val tv = onTv() ?: return local.retry()
         tv.state.videoId?.let { send(it, tv.state.positionMs / 1000) }

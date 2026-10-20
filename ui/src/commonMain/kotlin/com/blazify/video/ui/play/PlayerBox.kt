@@ -58,6 +58,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -249,9 +250,11 @@ fun PlayerBox(
                         }
                     },
                     onDoubleTap = { at ->
-                        if (state.durationMs > 0) {
+                        // A rewindable broadcast jumps within its window, up to its live edge.
+                        val now = playback.state.value
+                        if (now.durationMs > 0 || now.liveWindowMs > 0) {
                             val seconds = if (at.x < size.width / 2) -seekSeconds.toLong() else seekSeconds.toLong()
-                            playback.seekTo((playback.state.value.positionMs + seconds * 1000).coerceIn(0, state.durationMs))
+                            seekWithin(playback, now.positionMs + seconds * 1000)
                             jump = seconds to jump.second + 1
                         }
                     },
@@ -460,7 +463,8 @@ fun PlayerBox(
             ControlsLayer(
                 state, actions, fullscreen, chapters, segments, replays, mostReplayedMs,
                 onToggle = playback::toggle,
-                onSeek = playback::seekTo,
+                onSeek = { ms -> seekWithin(playback, ms) },
+                onLive = playback::goLive,
                 storyboard = storyboard,
                 extras = extras.takeIf { fullscreen },
                 onMoreVideos = {
@@ -528,9 +532,10 @@ internal fun ControlsLayer(
     extras: FullscreenExtras? = null,
     onMoreVideos: () -> Unit = {},
     onChapters: () -> Unit = {},
+    onLive: () -> Unit = {},
 ) {
     if (fullscreen && extras != null) {
-        return FullscreenControls(state, actions, extras, chapters, segments, replays, style, seekStyle, storyboard, onToggle, onSeek, onMoreVideos, onChapters)
+        return FullscreenControls(state, actions, extras, chapters, segments, replays, style, seekStyle, storyboard, onToggle, onSeek, onMoreVideos, onChapters, onLive)
     }
     val playIcon = if (state.playing) BlazixIcons.Pause else BlazixIcons.Play
     val playLabel = if (state.playing) "Pause" else "Play"
@@ -556,7 +561,7 @@ internal fun ControlsLayer(
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
             if (style == PlayerStyle.Cinema) {
                 // The bar first, then one row of controls under it, as on a big screen.
-                if (state.live) Spacer(Modifier.height(8.dp)) else SeekBar(state, onSeek, segments = segments, chapters = chapters, replays = replays, style = seekStyle, storyboard = storyboard)
+                if (state.live && state.liveWindowMs == 0L) Spacer(Modifier.height(8.dp)) else SeekBar(state.forBar(), onSeek, segments = segments, chapters = chapters, replays = replays, style = seekStyle, storyboard = storyboard)
                 Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (state.loading) {
                         Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
@@ -567,14 +572,14 @@ internal fun ControlsLayer(
                     }
                     actions.onPrevious?.let { Glyph(BlazixIcons.Previous, "Previous", it) }
                     actions.onNext?.let { Glyph(BlazixIcons.Next, "Next video", it) }
-                    TimeText(state, chapters, Modifier.weight(1f).padding(start = 6.dp))
+                    TimeText(state, chapters, Modifier.weight(1f).padding(start = 6.dp), onLive)
                     actions.onFullscreen?.let {
                         Glyph(if (fullscreen) BlazixIcons.ExitFullscreen else BlazixIcons.Fullscreen, if (fullscreen) "Leave full screen" else "Full screen", it)
                     }
                 }
             } else {
                 Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TimeText(state, chapters, Modifier.weight(1f))
+                    TimeText(state, chapters, Modifier.weight(1f), onLive)
                     // The best part of the video, as viewers marked it, a tap away while it is still to come.
                     val highlight = segments.firstOrNull { it.category == HIGHLIGHT }?.startMs?.takeIf { it > state.positionMs + PEAK_AHEAD_MS }
                     if (highlight != null && !state.live) {
@@ -608,17 +613,20 @@ internal fun ControlsLayer(
                         Glyph(if (fullscreen) BlazixIcons.ExitFullscreen else BlazixIcons.Fullscreen, if (fullscreen) "Leave full screen" else "Full screen", it)
                     }
                 }
-                if (state.live) Spacer(Modifier.height(12.dp)) else SeekBar(state, onSeek, segments = segments, chapters = chapters, replays = replays, style = seekStyle, storyboard = storyboard)
+                if (state.live && state.liveWindowMs == 0L) Spacer(Modifier.height(12.dp)) else SeekBar(state.forBar(), onSeek, segments = segments, chapters = chapters, replays = replays, style = seekStyle, storyboard = storyboard)
             }
         }
     }
 }
 
-/** Where the video is in time, and the chapter it is in; LIVE for a broadcast. */
+/**
+ * Where the video is in time, and the chapter it is in. For a broadcast, LIVE; rewound, how far
+ * behind the live edge it plays, with LIVE turned grey, a tap taking it back to the live edge.
+ */
 @Composable
-private fun TimeText(state: PlayerState, chapters: List<Chapter>, modifier: Modifier = Modifier) {
+private fun TimeText(state: PlayerState, chapters: List<Chapter>, modifier: Modifier = Modifier, onLive: () -> Unit = {}) {
     if (state.live) {
-        LivePill(modifier)
+        LiveTime(state, onLive, modifier)
     } else {
         val now = durationText(state.positionMs / 1000)
         val chapter = chapters.lastOrNull { it.startMs <= state.positionMs }?.title
@@ -660,6 +668,9 @@ fun SeekBar(
     // Over a picture the track is white; on a page, such as the music player's, it takes the text colour.
     val ink = if (onPage) Blazix.colors.text else WHITE
     val duration = state.durationMs.coerceAtLeast(1)
+    // Read fresh as the finger moves, so a length that keeps changing, as a broadcast's window does, never cuts a touch short.
+    val length by rememberUpdatedState(duration)
+    val seek by rememberUpdatedState(onSeek)
     val shown = (dragging ?: (state.positionMs.toFloat() / duration)).coerceIn(0f, 1f)
     val loaded = (state.bufferedMs.toFloat() / duration).coerceIn(0f, 1f)
     val accent = Blazix.colors.accent
@@ -680,10 +691,10 @@ fun SeekBar(
             .fillMaxWidth()
             .height(28.dp)
             .padding(horizontal = inset)
-            .pointerInput(duration) {
-                detectTapGestures { at -> onSeek((at.x / size.width * duration).toLong().coerceIn(0, duration)) }
+            .pointerInput(Unit) {
+                detectTapGestures { at -> seek((at.x / size.width * length).toLong().coerceIn(0, length)) }
             }
-            .pointerInput(duration, storyboard) {
+            .pointerInput(storyboard) {
                 detectDragGestures(
                     onDragStart = { at ->
                         dragging = (at.x / size.width).coerceIn(0f, 1f)
@@ -696,19 +707,19 @@ fun SeekBar(
                         val board = storyboard
                         if (!precise && board != null && lift < -PRECISE_LIFT.toPx()) {
                             precise = true
-                            preciseMs = ((dragging ?: 0f) * duration).toLong()
+                            preciseMs = ((dragging ?: 0f) * length).toLong()
                         }
                         if (precise && board != null) {
                             // Sliding the strip left brings later pictures to the middle line, one picture per its width.
-                            val step = board.stepMs(duration)
-                            preciseMs = (preciseMs - amount.x / STRIP_FRAME_WIDTH.toPx() * step).toLong().coerceIn(0, duration)
-                            dragging = preciseMs.toFloat() / duration
+                            val step = board.stepMs(length)
+                            preciseMs = (preciseMs - amount.x / STRIP_FRAME_WIDTH.toPx() * step).toLong().coerceIn(0, length)
+                            dragging = preciseMs.toFloat() / length
                         } else {
                             dragging = (change.position.x / size.width).coerceIn(0f, 1f)
                         }
                     },
                     onDragEnd = {
-                        dragging?.let { onSeek((it * duration).toLong()) }
+                        dragging?.let { seek((it * length).toLong()) }
                         dragging = null
                         precise = false
                     },
@@ -1017,12 +1028,45 @@ internal const val LOOP_PART = "practice-loop"
 internal const val MOMENT_PART = "moment"
 private const val CONTROLS_SHOWN_MS = 3000L
 
-/** Marks a broadcast that is live now, where the time would be. */
+/** How far behind the live edge a rewound broadcast plays, then LIVE, which a tap takes back to the edge. */
 @Composable
-internal fun LivePill(modifier: Modifier = Modifier) {
+internal fun LiveTime(state: PlayerState, onLive: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (state.behindLive) Text("-${durationText(state.behindLiveMs / 1000)}", style = Blazix.type.label.copy(color = WHITE), maxLines = 1)
+        LivePill(behind = state.behindLive, onClick = onLive.takeIf { state.liveWindowMs > 0 })
+    }
+}
+
+/** What the seek bar shows: the video, or a rewindable broadcast's window, with the live edge at its end. */
+internal fun PlayerState.forBar(): PlayerState = if (live) copy(durationMs = liveWindowMs) else this
+
+/**
+ * Plays from [positionMs]: in a video, anywhere in it; in a rewindable broadcast, anywhere in its
+ * window, a place at or past its live edge going back to the edge itself.
+ */
+internal fun seekWithin(playback: Playback, positionMs: Long) {
+    val now = playback.state.value
+    when {
+        !now.live -> playback.seekTo(if (now.durationMs > 0) positionMs.coerceIn(0, now.durationMs) else positionMs.coerceAtLeast(0))
+        now.liveWindowMs <= 0 -> Unit
+        positionMs >= now.positionMs + now.behindLiveMs - LIVE_EDGE_SNAP_MS -> playback.goLive()
+        else -> playback.seekTo(positionMs.coerceAtLeast(0))
+    }
+}
+
+/** A place this close to a broadcast's live edge is taken as the edge. */
+private const val LIVE_EDGE_SNAP_MS = 3_000L
+
+/** Marks a broadcast that is live now, where the time would be: red at the live edge, grey behind it. */
+@Composable
+internal fun LivePill(modifier: Modifier = Modifier, behind: Boolean = false, onClick: (() -> Unit)? = null) {
     Box(modifier) {
         Row(
-            Modifier.clip(BlazixShapes.pill).background(LIVE_RED).padding(horizontal = 8.dp, vertical = 3.dp),
+            Modifier
+                .clip(BlazixShapes.pill)
+                .background(if (behind) LIVE_GREY else LIVE_RED)
+                .then(if (onClick != null) Modifier.clickable(onClickLabel = "Go to the live edge", onClick = onClick) else Modifier)
+                .padding(horizontal = 8.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
@@ -1033,6 +1077,7 @@ internal fun LivePill(modifier: Modifier = Modifier) {
 }
 
 internal val LIVE_RED = Color(0xFFE53935)
+private val LIVE_GREY = Color(0xFF6B6B6B)
 
 /** The next video over the finished one: what it is, how soon it starts, and the choice to start or stay. */
 @Composable

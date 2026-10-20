@@ -299,14 +299,19 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     private fun readPlayer() {
         val now = current.value
         if (now.id == null || now.problem != null) return
-        // A live broadcast has no end: its moving window is not a length to show.
+        // A live broadcast has no end: its moving window is not a length to show. Where the window reaches
+        // back far enough, it can be rewound within it, counted from its start, behind the live edge.
         val live = player.isCurrentMediaItemLive
+        val window = if (live && !player.currentTimeline.isEmpty) player.currentTimeline.getWindow(player.currentMediaItemIndex, Timeline.Window()) else null
+        val rewindable = window?.takeIf { it.isSeekable && it.durationMs != C.TIME_UNSET && it.durationMs >= MIN_LIVE_WINDOW_MS }
         current.value = now.copy(
             playing = player.isPlaying,
             loading = loading?.isActive == true || player.playbackState == Player.STATE_BUFFERING,
             positionMs = player.currentPosition.coerceAtLeast(0),
             durationMs = if (live) 0 else player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: now.durationMs,
             live = live || now.live,
+            liveWindowMs = rewindable?.durationMs ?: 0,
+            behindLiveMs = rewindable?.let { (it.defaultPositionMs - player.currentPosition).coerceAtLeast(0) } ?: 0,
             bufferedMs = player.bufferedPosition.coerceAtLeast(0),
             ended = player.playbackState == Player.STATE_ENDED,
             speed = player.playbackParameters.speed,
@@ -704,6 +709,10 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     private var streaming: FormatChoice? = null
     private var dropped = 0
 
+    override fun goLive() {
+        if (player.isCurrentMediaItemLive) player.seekToDefaultPosition()
+    }
+
     override fun stats(): PlaybackStats? {
         val id = current.value.id ?: return null
         val lines = mutableListOf("Video" to id)
@@ -1040,6 +1049,9 @@ private val IO_ERRORS = setOf(
 
 /** A video that failed again within this long after being tried again is left with its message. */
 private const val RETRY_GAP_MS = 30_000L
+
+/** A broadcast whose window reaches back less than this can only be watched at its live edge. */
+private const val MIN_LIVE_WINDOW_MS = 60_000L
 
 /** A start slower than this, or a wait for data longer than that, is noted for the problem report. */
 private const val SLOW_START_MS = 5_000L

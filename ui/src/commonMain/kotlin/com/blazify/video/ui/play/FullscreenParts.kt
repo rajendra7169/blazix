@@ -96,6 +96,7 @@ internal fun FullscreenControls(
     onSeek: (Long) -> Unit,
     onMoreVideos: () -> Unit,
     onChapters: () -> Unit,
+    onLive: () -> Unit = {},
 ) {
     val playIcon = if (state.playing) BlazixIcons.Pause else BlazixIcons.Play
     val playLabel = if (state.playing) "Pause" else "Play"
@@ -119,7 +120,9 @@ internal fun FullscreenControls(
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 8.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state.live) {
-                    LivePill()
+                    // Rewound, how far behind the live edge it plays; LIVE turns grey, and a tap goes back to the edge.
+                    if (state.behindLive) Chip("-${durationText(state.behindLiveMs / 1000)}")
+                    LivePill(behind = state.behindLive, onClick = onLive.takeIf { state.liveWindowMs > 0 })
                 } else {
                     Chip(if (state.durationMs > 0) "${durationText(state.positionMs / 1000)} / ${durationText(state.durationMs / 1000)}" else durationText(state.positionMs / 1000))
                 }
@@ -136,7 +139,7 @@ internal fun FullscreenControls(
                     }
                 }
             }
-            if (state.live) Spacer(Modifier.height(8.dp)) else SeekBar(state, onSeek, Modifier.padding(horizontal = 8.dp), segments = segments, chapters = chapters, replays = replays, style = seekStyle, storyboard = storyboard)
+            if (state.live && state.liveWindowMs == 0L) Spacer(Modifier.height(8.dp)) else SeekBar(state.forBar(), onSeek, Modifier.padding(horizontal = 8.dp), segments = segments, chapters = chapters, replays = replays, style = seekStyle, storyboard = storyboard)
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.clip(BlazixShapes.pill).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Bare(if (extras.liked) BlazixIcons.ThumbUpFilled else BlazixIcons.ThumbUp, if (extras.liked) "Liked" else "Like", extras.onLike, on = extras.liked)
