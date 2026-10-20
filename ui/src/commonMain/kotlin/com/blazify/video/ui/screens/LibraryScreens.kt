@@ -287,7 +287,10 @@ fun SavedScreen(list: SavedList, navigator: Navigator) {
                 Text(
                     "Clear",
                     style = Blazix.type.label.copy(color = Blazix.colors.accent),
-                    modifier = Modifier.clip(BlazixShapes.pill).clickable { services.library.clearHistory() }.padding(12.dp, 8.dp),
+                    modifier = Modifier.clip(BlazixShapes.pill).clickable {
+                        services.library.clearHistory()
+                        services.engine.originalTitles.clear()
+                    }.padding(12.dp, 8.dp),
                 )
             }
         }

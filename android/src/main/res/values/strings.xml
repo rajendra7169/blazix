@@ -7,4 +7,15 @@
     <string name="shortcut_shorts_long">Watch short videos</string>
     <string name="shortcut_offline">Offline</string>
     <string name="shortcut_offline_long">Your downloads</string>
+    <!-- The home screen widgets: their names and what they do in the widget picker, and their words. -->
+    <string name="widget_continue_name">Continue watching</string>
+    <string name="widget_continue_about">The video you left unfinished, from where you stopped. With nothing left, Search, Shorts, Offline and Subscriptions.</string>
+    <string name="widget_quick_name">Quick actions</string>
+    <string name="widget_quick_about">Search, Shorts, Offline and Subscriptions, a tap away.</string>
+    <string name="widget_continue">Continue watching</string>
+    <string name="widget_nothing">Nothing left unfinished</string>
+    <string name="widget_subscriptions">Subscriptions</string>
+    <string name="widget_sample_title">The video you left part way through</string>
+    <string name="widget_sample_channel">Its channel</string>
+    <string name="widget_sample_left">12 min left</string>
 </resources>

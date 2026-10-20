@@ -30,6 +30,8 @@ struct WatchPage: View {
     @State private var reading = false
     /// What viewers gave the video in place of clickbait, when asked for.
     @State private var branding: Branding?
+    /// The title as its maker wrote it, learnt once the page and the player have both answered.
+    @ObservedObject private var originals = OriginalTitlesModel.shared
     /// The sheet under the row's dots, and what was chosen in it, opened once it has gone.
     @State private var more = false
     @State private var moreChoice: MoreChoice?

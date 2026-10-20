@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- How the Continue watching widget looks, for the widget picker on phones that show a picture of it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="250dp"
+    android:height="110dp"
+    android:viewportWidth="250"
+    android:viewportHeight="110">
+    <path android:fillColor="#FF141210" android:pathData="M24 0h202a24 24 0 0 1 24 24v62a24 24 0 0 1-24 24H24A24 24 0 0 1 0 86V24A24 24 0 0 1 24 0z" />
+    <path android:fillColor="#FF2A2622" android:pathData="M20 22h86a8 8 0 0 1 8 8v42a8 8 0 0 1-8 8H20a8 8 0 0 1-8-8V30a8 8 0 0 1 8-8z" />
+    <path android:fillColor="#FFFF8A4C" android:pathData="M12 76h62v4H12z" />
+    <path android:fillColor="#99FFFFFF" android:pathData="M57 41l14 9-14 9z" />
+    <path android:fillColor="#FFFF8A4C" android:pathData="M128 28h70v6h-70z" />
+    <path android:fillColor="#FFF3EFE8" android:pathData="M128 44h96v8h-96zM128 58h70v8h-70z" />
+    <path android:fillColor="#FFA9A29A" android:pathData="M128 74h50v6h-50z" />
+</vector>

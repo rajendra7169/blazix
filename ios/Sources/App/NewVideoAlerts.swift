@@ -41,6 +41,7 @@ final class NewVideoAlerts: NSObject, ObservableObject, UNUserNotificationCenter
         kept.set(Self.nowMs(), forKey: Keys.onSince)
         kept.removeObject(forKey: Keys.lookedAt)
         kept.removeObject(forKey: Keys.told)
+        kept.removeObject(forKey: Keys.held)
         schedule()
         Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) }
     }
@@ -90,25 +91,94 @@ final class NewVideoAlerts: NSObject, ObservableObject, UNUserNotificationCenter
             guard let video = pair.first, let at = pair.second else { return nil }
             return told["\(video.id)"] == nil ? (video, Double(at.int64Value)) : nil
         }
-        for (video, _) in fresh.prefix(Self.mostAtOnce).reversed() { await show(video) }
+        let news = fresh.map { Waiting(video: $0.video, at: $0.at) }
+        let held = waiting()
+        let quiet = QuietHours.shared.isQuiet(hour: Int32(Calendar.current.component(.hour, from: Date())), from: prefs.quietFrom, to: prefs.quietTo)
+        var holding = held
+        if quiet {
+            // In quiet hours what is new waits, to come together once they end.
+            holding = Array(Self.once(news + held).prefix(Self.mostWaiting))
+        } else if !held.isEmpty {
+            // Just after them: one alert for all that waited and anything new, or the usual one when there is only one.
+            let all = Self.once(news + held)
+            if all.count == 1 { await show(all[0]) } else { await showTogether(all) }
+            holding = []
+        } else {
+            for video in news.prefix(Self.mostAtOnce).reversed() { await show(video) }
+        }
+        kept.set(holding.map(\.kept), forKey: Keys.held)
         for (video, at) in fresh { told["\(video.id)"] = at }
         kept.set(now, forKey: Keys.lookedAt)
         kept.set(told.filter { $0.value > since }.map { "\($0.key)|\(Int64($0.value))" }, forKey: Keys.told)
     }
 
-    /// One video's notification: the channel, the title and its picture; a tap opens it.
-    private func show(_ video: ItemVideo) async {
-        let id = "\(video.id)"
-        let picture = video.thumbnails.first?.url
+    /// A new video, as kept while it waits through quiet hours and as its alert shows it.
+    private struct Waiting {
+        let id: String
+        let title: String
+        let channel: String?
+        let channelId: String?
+        let picture: String?
+        let at: Double
+
+        init(video: ItemVideo, at: Double) {
+            id = "\(video.id)"
+            title = video.title
+            channel = video.channelName
+            channelId = video.channelId
+            picture = video.thumbnails.first?.url
+            self.at = at
+        }
+
+        init?(kept: [String: String]) {
+            guard let id = kept["id"] else { return nil }
+            self.id = id
+            title = kept["title"] ?? ""
+            channel = kept["channel"].flatMap { $0.isEmpty ? nil : $0 }
+            channelId = kept["channelId"].flatMap { $0.isEmpty ? nil : $0 }
+            picture = kept["picture"].flatMap { $0.isEmpty ? nil : $0 }
+            at = Double(kept["at"] ?? "") ?? 0
+        }
+
+        var kept: [String: String] {
+            ["id": id, "title": title, "channel": channel ?? "", "channelId": channelId ?? "", "picture": picture ?? "", "at": "\(Int64(at))"]
+        }
+    }
+
+    /// The videos waiting for quiet hours to end, newest first.
+    private func waiting() -> [Waiting] {
+        (kept.array(forKey: Keys.held) as? [[String: String]] ?? []).compactMap(Waiting.init(kept:))
+    }
+
+    /// `videos` with each video once, the first of each kept.
+    private static func once(_ videos: [Waiting]) -> [Waiting] {
+        var seen = Set<String>()
+        return videos.filter { seen.insert($0.id).inserted }
+    }
+
+    /// One alert for `videos` that waited through quiet hours: how many, and from whom. A tap opens the app.
+    private func showTogether(_ videos: [Waiting]) async {
         let content = UNMutableNotificationContent()
-        content.title = video.channelName ?? "New video"
+        content.title = QuietHours.shared.summary(count: Int32(videos.count))
+        content.body = QuietHours.shared.fromChannels(names: videos.compactMap(\.channel))
+        content.sound = .default
+        content.threadIdentifier = "new-videos"
+        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "new-videos-together", content: content, trigger: nil))
+    }
+
+    /// One video's notification: the channel, the title and its picture; a tap opens it.
+    private func show(_ video: Waiting) async {
+        let id = video.id
+        let picture = video.picture
+        let content = UNMutableNotificationContent()
+        content.title = video.channel ?? "New video"
         content.body = video.title
         content.sound = .default
         content.threadIdentifier = "new-videos"
         content.userInfo = [
             "video": id,
             "title": video.title,
-            "channel": video.channelName ?? "",
+            "channel": video.channel ?? "",
             "channelId": video.channelId ?? "",
             "picture": picture ?? "",
         ]
@@ -170,11 +240,13 @@ final class NewVideoAlerts: NSObject, ObservableObject, UNUserNotificationCenter
         static let onSince = "newVideoAlerts.onSince"
         static let lookedAt = "newVideoAlerts.lookedAt"
         static let told = "newVideoAlerts.told"
+        static let held = "newVideoAlerts.held"
     }
 
     private static func nowMs() -> Double { Date().timeIntervalSince1970 * 1000 }
 
     private static let mostAtOnce = 8
+    private static let mostWaiting = 50
     private static let lookEvery: TimeInterval = 60 * 60
     private static let lookBackMs: Double = 6 * 60 * 60 * 1000
     private static let pictureWait: TimeInterval = 8

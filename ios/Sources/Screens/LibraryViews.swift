@@ -186,7 +186,10 @@ struct SavedListView: View {
                     HeaderTextButton("Groups") { grouping = true }
                 }
                 if kind == .history && !list.isEmpty {
-                    HeaderTextButton("Clear") { library.store.clearHistory() }
+                    HeaderTextButton("Clear") {
+                        library.store.clearHistory()
+                        Services.engine.originalTitles.clear()
+                    }
                 }
             }
             }

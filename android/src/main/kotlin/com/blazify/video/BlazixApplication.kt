@@ -21,6 +21,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import com.blazify.video.core.settings.SecretStorage
 import com.blazify.video.ui.play.SponsorSkip
@@ -34,7 +37,7 @@ import com.blazify.video.ui.play.AutoSpeedRunner
  */
 class BlazixApplication : Application() {
     val account by lazy { AccountStore() }
-    val engine by lazy { Engine(account) }
+    val engine by lazy { Engine(account).also { it.originalTitles.follow(preferences) } }
     val appearance by lazy { AppearanceStore() }
 
     /** The home screen icon's look, chosen in Look & feel and put on when the app is left. */
@@ -118,12 +121,19 @@ class BlazixApplication : Application() {
         }
         // Downloads keep going with the app closed, with their progress in a notification.
         DownloadService.follow(this)
+        // The home screen widgets follow the video to continue: another one, or none left.
+        MainScope().launch {
+            library.library.map { state -> state.unfinished.firstOrNull { it.title.isNotBlank() }?.id }.distinctUntilChanged().drop(1).collect {
+                HomeWidgets.refresh(this@BlazixApplication)
+            }
+        }
         // Every reminder has its alarm, set again as the app starts, after the phone restarts as well.
         ReminderAlarms.follow(this)
         // The look for new videos is made sure of, as stopping the app from the system's settings cancels it.
         MainScope().launch(Dispatchers.Default) {
             if (preferences.current.uploadAlerts) UploadAlerts.schedule(this@BlazixApplication, true)
             if (preferences.current.offlinePicks) OfflinePicksWork.schedule(this@BlazixApplication, true, again = false)
+            if (preferences.current.autoBackupDays > 0) AutoBackupWork.schedule(this@BlazixApplication, true)
         }
     }
 

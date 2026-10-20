@@ -20,10 +20,32 @@ func fetchBranding(_ id: String, on: Bool) async -> Branding? {
     return found
 }
 
-/// The title shown for the video `id`: viewers' own in place of clickbait, and shouting calmed, as asked for.
+/// The titles videos were given by their makers, where the service shows them translated, as the engine
+/// learns them when a video opens and plays. Kept in step with the engine; the video's page redraws as one
+/// comes in, and cards made after show it.
+@MainActor
+final class OriginalTitlesModel: ObservableObject {
+    static let shared = OriginalTitlesModel()
+
+    @Published private(set) var titles: [String: String] = [:]
+    private var watching: KotlinAutoCloseable?
+
+    /// Starts following the engine's titles, keeping them across restarts only while `preferences` keep what is watched.
+    func start(preferences: PreferencesStore) {
+        guard watching == nil else { return }
+        Services.engine.originalTitles.follow(preferences: preferences)
+        watching = Services.engine.originalTitles.watch { [weak self] next in
+            Task { @MainActor in self?.titles = next }
+        }
+    }
+}
+
+/// The title shown for the video `id`: viewers' own in place of clickbait, else the one its maker wrote where
+/// the service shows it translated and that is known, and shouting calmed, as asked for.
 @MainActor
 func shownTitle(_ id: String, _ title: String, _ prefs: Preferences, _ branding: Branding? = nil) -> String {
-    let given = (prefs.dearrow ? (branding ?? Brandings.known[id])?.title : nil) ?? title
+    let original = prefs.originalTitles ? OriginalTitlesModel.shared.titles[id] : nil
+    let given = (prefs.dearrow ? (branding ?? Brandings.known[id])?.title : nil) ?? original ?? title
     guard prefs.calmTitles else { return given }
     if let calm = Brandings.calmed[given] { return calm }
     let calm = DeArrowKt.calmTitle(title: given)

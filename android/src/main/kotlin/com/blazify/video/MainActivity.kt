@@ -85,6 +85,7 @@ import com.blazify.video.core.service.Resolution
 import com.blazify.video.core.service.streams
 import com.blazify.video.core.settings.LeaveAction
 import com.blazify.video.core.video.PlaybackWish
+import com.blazify.video.ui.frame.AutoBackup
 import com.blazify.video.ui.frame.BlazixApp
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Services
@@ -96,6 +97,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -134,6 +136,10 @@ class MainActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch { snapshotFlow { shortShowing }.collect { refreshPictureInPicture() } }
+        // A video closed: the home screen widgets show where it was left, or what is next to continue.
+        lifecycleScope.launch {
+            snapshotFlow { navigator.player.video != null }.distinctUntilChanged().drop(1).collect { open -> if (!open) HomeWidgets.refresh(this@MainActivity) }
+        }
         // A fresh start opens on the tab chosen in Look & feel, unless a link says where to go.
         if (savedInstanceState == null && intent?.data == null) {
             val start = Tab.entries.firstOrNull { it.name == app.preferences.current.startTab }
@@ -201,6 +207,11 @@ class MainActivity : ComponentActivity() {
                             openFile = ::openFile,
                             saveFile = ::saveFile,
                             say = { words -> Toast.makeText(this, words, Toast.LENGTH_SHORT).show() },
+                            autoBackup = object : AutoBackup {
+                                override val status = AutoBackupWork.status
+                                override fun every(days: Int) = backUpEvery(days)
+                                override fun pickFolder() = pickBackupFolder(app.preferences.current.autoBackupDays)
+                            },
                             appIcon = app.appIcons,
                             unlock = ::unlock,
                             canLock = { getSystemService(KeyguardManager::class.java).isDeviceSecure },
@@ -279,6 +290,10 @@ class MainActivity : ComponentActivity() {
         openLinkIn(intent)
     }
 
+    /** When a home screen widget or shortcut last asked for one of the app's places, which the player then keeps out of the way of. */
+    private var placeAskedAt = 0L
+    private val placeJustAsked: Boolean get() = System.currentTimeMillis() - placeAskedAt < PLACE_ASKED_MS
+
     /**
      * Opens the link another app sent, whether opened as a link or shared as words with one in them,
      * or one of the app's own places, from a shortcut or widget on the home screen.
@@ -289,7 +304,15 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
             else -> null
         } ?: return
-        if (navigator.openPlace(text, app.appearance.current.hiddenTabs)) return
+        if (navigator.openPlace(text, app.appearance.current.hiddenTabs)) {
+            // A place rather than a video, such as Search from a widget: the player steps down so the place
+            // shows, and stays down as the app comes back from the floating window.
+            if (!text.startsWith("blazix://watch")) {
+                placeAskedAt = System.currentTimeMillis()
+                navigator.player.minimize()
+            }
+            return
+        }
         val link = Regex("""https?://\S+""").find(text)?.value ?: text
         if (!navigator.openLink(link)) {
             Toast.makeText(this, "There's no video link in that", Toast.LENGTH_SHORT).show()
@@ -421,12 +444,17 @@ class MainActivity : ComponentActivity() {
         // Back in the app: the popup player gives way to the app's own, and the picture comes back, unless
         // on-the-go mode is open, which plays the sound only.
         // Back from the popup player, the video carries on in the full player too.
-        if (PopupService.hide(this) && navigator.player.video != null) navigator.player.expand()
+        if (PopupService.hide(this) && navigator.player.video != null && !placeJustAsked) navigator.player.expand()
         if (!navigator.player.onTheGo && !navigator.player.soundOnly) playback.soundOnly(false)
         // TVs and speakers on the Wi-Fi are followed while the app is in front.
         app.castFinder.start()
         Diagnostics.back()
         AppFront.cameBack()
+        // A backup by itself is made when one is due, and its row says how it went.
+        lifecycleScope.launch(Dispatchers.Default) {
+            AutoBackupWork.refresh(this@MainActivity)
+            AutoBackupWork.backUp(this@MainActivity)
+        }
         // Connecting to the playback service starts it, so playing carries on when the app is left.
         if (session == null) {
             session = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlaybackService::class.java))).buildAsync()
@@ -538,7 +566,7 @@ class MainActivity : ComponentActivity() {
         if (!isInPictureInPictureMode && lifecycle.currentState == Lifecycle.State.CREATED) playback.pause()
         // Opened back into the app, the video comes back in the full player, as in the service's app,
         // not the mini player it may have been in.
-        if (!isInPictureInPictureMode && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && navigator.player.video != null) {
+        if (!isInPictureInPictureMode && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && navigator.player.video != null && !placeJustAsked) {
             navigator.player.expand()
         }
     }
@@ -566,6 +594,8 @@ class MainActivity : ComponentActivity() {
         // A new home screen icon goes on only once the app is out of sight, as changing it closes the app.
         if (!isChangingConfigurations && !isInPictureInPictureMode) app.appIcons.applyChosen()
         if (!isChangingConfigurations) AppShortcuts.refresh(this, app.library.current)
+        // The home screen widgets show where the video was left, as the person goes back to them.
+        if (!isChangingConfigurations) HomeWidgets.refresh(this)
         if (!isChangingConfigurations) Diagnostics.left()
         if (app.preferences.current.onLeave == LeaveAction.Pause && !isChangingConfigurations) playback.pause()
         // Left to keep playing the sound, with no window showing the picture: only the sound is fetched. Asked
@@ -749,6 +779,33 @@ class MainActivity : ComponentActivity() {
         runCatching { saver.launch(name) }.onFailure { saving = null; onDone(false) }
     }
 
+    /** How often backups are made by themselves, kept while the person picks their folder. */
+    private var backupDays = 0
+
+    private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder ->
+        if (folder == null) return@registerForActivityResult
+        AutoBackupWork.useFolder(this, folder)
+        turnBackups(backupDays, now = true)
+    }
+
+    /** Backs up by itself every [days] days, 0 never; the folder is picked first when none can be reached. */
+    private fun backUpEvery(days: Int) {
+        if (days > 0 && !AutoBackupWork.reachable(this)) pickBackupFolder(days) else turnBackups(days, now = false)
+    }
+
+    /** The system's folder picker, for backups made every [days] days. */
+    private fun pickBackupFolder(days: Int) {
+        backupDays = days
+        runCatching { folderPicker.launch(AutoBackupWork.folder(this)) }
+    }
+
+    private fun turnBackups(days: Int, now: Boolean) {
+        app.preferences.update { it.copy(autoBackupDays = days) }
+        AutoBackupWork.schedule(this, days > 0)
+        AutoBackupWork.refresh(this)
+        if (days > 0) lifecycleScope.launch { AutoBackupWork.backUp(this@MainActivity, now) }
+    }
+
     /** Since Android 12, links open in an app only once the person allows it, on this system page. */
     private fun openLinkSettings() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
@@ -771,6 +828,9 @@ private fun kindOf(name: String): String = when (name.substringAfterLast('.', ""
 
 /** How long the phone must be held one way before that counts. */
 private const val HOLD_MS = 350L
+
+/** For this long after a widget or shortcut asked for a place, the player doesn't open over it. */
+private const val PLACE_ASKED_MS = 2_000L
 
 /** The system takes picture-in-picture windows between these shapes, width over height. */
 private const val MIN_PIP_RATIO = 0.42f

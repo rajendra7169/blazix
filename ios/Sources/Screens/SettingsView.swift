@@ -52,6 +52,7 @@ struct SettingsView: View {
     @State private var pasting = false
     @State private var skipping = false
     @State private var unhiding = false
+    @State private var quieting = false
     /// What is typed to find a setting.
     @State private var query = ""
     @FocusState private var searching: Bool
@@ -125,11 +126,20 @@ struct SettingsView: View {
                         toggle(.lock, "Hide members-only videos", "Leave out videos only a channel's paying members can watch", current.hideMembersOnly) { on in prefs.update { $0.with(hideMembersOnly: on) } }
                         toggle(.check, "Hide watched videos", "Leave out videos you have already watched to the end", current.hideWatched) { on in prefs.update { $0.with(hideWatched: on) } }
                         toggle(.shorts, "Short videos move on", "When a short video ends, the next one plays, instead of the same one again", current.shortsAutoAdvance) { on in prefs.update { $0.with(shortsAutoAdvance: on) } }
+                        toggle(.globe, "Original titles", "Show titles as their makers wrote them, not translated", current.originalTitles) { on in prefs.update { $0.with(originalTitles: on) } }
                         // Only where the iPhone lets the app look in the background.
                         if NewVideoAlerts.possible {
                             toggle(.bell, "New video alerts", "A notification when a channel you follow puts out a video, looked for about every hour", current.uploadAlerts) { on in
                                 prefs.update { $0.with(uploadAlerts: on) }
                                 NewVideoAlerts.shared.turn(on: on)
+                            }
+                            if current.uploadAlerts {
+                                ValueRow(
+                                    glyph: .moon,
+                                    title: "Quiet hours",
+                                    value: current.quietFrom < 0 ? "Off" : "\(hourText(Int(current.quietFrom)))\u{2013}\(hourText(Int(current.quietTo)))",
+                                    help: "Alerts wait until these hours end, then come together"
+                                ) { quieting = true }
                             }
                         }
                         let hidden = library.state.hiddenVideos.count + library.state.hiddenChannels.count
@@ -253,6 +263,18 @@ struct SettingsView: View {
                                 done: "Backed up your history, likes, Watch later, follows, playlists, settings and look."
                             ))
                         }
+                        ValueRow(
+                            glyph: .calendar,
+                            title: "Back up automatically",
+                            value: AutoBackups.shared.periodText(everyDays: current.autoBackupDays),
+                            help: AutoBackup.status(every: current.autoBackupDays)
+                        ) {
+                            picking = Picking("Back up automatically", backupEvery, current.autoBackupDays) { days in
+                                prefs.update { $0.with(autoBackupDays: days) }
+                                // Turned on, the first backup is made at once, then whenever one is due.
+                                if days > 0 { AutoBackup.backUp(library: library.store, preferences: prefs.store, appearance: theme.store) }
+                            }
+                        }
                         ValueRow(glyph: .importFile, title: "Restore a backup", value: nil, help: "Joined with what is here, so nothing is lost") { importing = .restore }
                         ValueRow(glyph: .bell, title: "Import subscriptions", value: nil, help: "From another app, a feed reader, or the service's own data export") { importing = .subscriptions }
                         ValueRow(glyph: .share, title: "Export subscriptions", value: nil, help: "The channels you follow, as a file other apps and the service can read") {
@@ -326,13 +348,19 @@ struct SettingsView: View {
         .sheet(isPresented: $reporting) { ReportSheet() }
         .sheet(isPresented: $skipping) { SkipSheet() }
         .sheet(isPresented: $unhiding) { HiddenSheet() }
+        .sheet(isPresented: $quieting) { QuietHoursSheet() }
         .confirmDialog(
             clearing == "history" ? "Clear history?" : "Clear searches?",
             isPresented: Binding(get: { clearing != nil }, set: { if !$0 { clearing = nil } }),
             message: clearing == "history" ? "Everything you watched goes, along with where you stopped." : "Your recent searches go.",
             confirm: "Clear"
         ) {
-            if clearing == "history" { library.store.clearHistory() } else { library.store.clearSearches() }
+            if clearing == "history" {
+                library.store.clearHistory()
+                Services.engine.originalTitles.clear()
+            } else {
+                library.store.clearSearches()
+            }
             clearing = nil
         }
     }
@@ -476,12 +504,14 @@ struct SettingsView: View {
             SettingEntry("feeds", "Hide members-only videos", "Leave out videos only a channel's paying members can watch"),
             SettingEntry("feeds", "Hide watched videos", "Leave out videos you have already watched to the end"),
             SettingEntry("feeds", "Short videos move on", "When a short video ends, the next one plays, instead of the same one again"),
+            SettingEntry("feeds", "Original titles", "Show titles as their makers wrote them, not translated", words: "language translated translation"),
         ]
         // Shown only while leaving the app keeps the sound, as its row is.
         if current.onLeave == LeaveAction.background {
             all.append(SettingEntry("playing", "Only with headphones or a speaker", "Without them, leaving the app pauses, so the sound never plays out loud by surprise", words: "headphones speaker background"))
         }
         all.append(SettingEntry("feeds", "New video alerts", "A notification when a channel you follow puts out a video, looked for about every hour", words: "notifications"))
+        all.append(SettingEntry("feeds", "Quiet hours", "Alerts wait until these hours end, then come together", words: "night sleep do not disturb notifications"))
         all.append(SettingEntry("feeds", "Hidden from feeds", "Videos marked not interesting, channels not to recommend"))
         all.append(SettingEntry("feeds", "Blocked words", "Videos, channels and comments with them are left out"))
         all.append(SettingEntry("community", "Skip sponsors", "Jump over parts that other viewers marked", words: "sponsorblock ads adverts"))
@@ -508,6 +538,7 @@ struct SettingsView: View {
             SettingEntry("wellbeing", "Daily limit for short videos", words: "wellbeing shorts limit"),
             SettingEntry("wellbeing", "Bedtime reminder", words: "wellbeing sleep night"),
             SettingEntry("data", "Back up everything", "History, likes, follows, playlists, settings and look, in one file"),
+            SettingEntry("data", "Back up automatically", "Every day or every week, into the Files app", words: "schedule auto daily weekly"),
             SettingEntry("data", "Restore a backup", "Joined with what is here, so nothing is lost"),
             SettingEntry("data", "Import subscriptions", "From another app, a feed reader, or the service's own data export", words: "takeout export"),
             SettingEntry("data", "Export subscriptions", "The channels you follow, as a file other apps and the service can read", words: "takeout share json csv"),
@@ -726,6 +757,13 @@ private struct Saving {
     let done: String
 }
 
+/// How often everything can be backed up by itself, in days.
+private let backupEvery: [Choice<Int32>] = [
+    Choice(value: Int32(0), title: "Off", help: "Back up only when you ask"),
+    Choice(value: Int32(1), title: "Every day", help: "The newest five are kept in the Files app, On My iPhone › Blazix"),
+    Choice(value: Int32(7), title: "Every week", help: "The newest five are kept in the Files app, On My iPhone › Blazix"),
+]
+
 /// The ways the channels followed can be saved: the list other apps read, or the service's own table.
 private let exportChoices: [Choice<String>] = [
     Choice(value: "json", title: "As a list for other apps (JSON)", help: "Most video apps that bring in subscriptions read it"),
@@ -831,6 +869,61 @@ private struct SkipSheet: View {
             let skipped = now.sponsorCategories.filter { $0 != key } + (way == .off ? [] : [key])
             let asked = now.sponsorAsk.filter { $0 != key } + (way == .ask ? [key] : [])
             return now.with(sponsorCategories: skipped, sponsorAsk: asked)
+        }
+    }
+}
+
+/// Quiet hours for new video alerts, as on Android: on or off, and from which hour until which, an hour at
+/// a time. Alerts found in them wait, and come together once they end.
+private struct QuietHoursSheet: View {
+    @EnvironmentObject private var prefs: PreferencesModel
+    @Environment(\.colors) private var colors
+
+    var body: some View {
+        let current = prefs.current
+        let on = current.quietFrom >= 0
+        FitScroll {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Quiet hours").font(TextStyle.heading).foregroundStyle(colors.text)
+                Text("New video alerts found in these hours wait, and come together once they end, as one alert saying how many when there are several.")
+                    .font(TextStyle.caption)
+                    .foregroundStyle(colors.muted)
+                ToggleRow(
+                    title: "Quiet hours",
+                    help: on ? "From \(hourText(Int(current.quietFrom))) until \(hourText(Int(current.quietTo)))" : "Alerts show as soon as they are found",
+                    isOn: Binding(get: { on }, set: { now in
+                        prefs.update { $0.with(quietFrom: now ? QuietHours.shared.FROM : -1, quietTo: now ? QuietHours.shared.TO : $0.quietTo) }
+                    }),
+                    glyph: .moon
+                )
+                if on {
+                    hours("From", current.quietFrom, except: current.quietTo) { hour in prefs.update { $0.with(quietFrom: hour) } }
+                    hours("Until", current.quietTo, except: current.quietFrom) { hour in prefs.update { $0.with(quietTo: hour) } }
+                }
+            }
+            .padding(EdgeInsets(top: 28, leading: 20, bottom: 16, trailing: 20))
+        }
+        .tint(colors.accent)
+        // Rises only as high as what it holds, as every sheet does.
+        .fitsSheet(colors.surface)
+    }
+
+    /// The hours of the day as chips in a row, brought to `hour`, which is picked; `except` can't be, so the two ends never meet.
+    private func hours(_ title: String, _ hour: Int32, except: Int32, pick: @escaping (Int32) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text)
+            ScrollViewReader { reader in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach((Int32(0)...Int32(23)).filter { $0 != except }, id: \.self) { each in
+                            Chip(label: hourText(Int(each)), selected: each == hour) { pick(each) }.id(each)
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                }
+                .padding(.horizontal, -20)
+                .onAppear { reader.scrollTo(hour, anchor: .center) }
+            }
         }
     }
 }

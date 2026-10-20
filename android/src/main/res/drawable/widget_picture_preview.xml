@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The picture's place in the Continue watching widget before a video's picture comes: a dark card with how far it got. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp"
+    android:height="90dp"
+    android:viewportWidth="160"
+    android:viewportHeight="90">
+    <group>
+        <clip-path android:pathData="M12 0h136a12 12 0 0 1 12 12v66a12 12 0 0 1-12 12H12A12 12 0 0 1 0 78V12A12 12 0 0 1 12 0z" />
+        <path android:fillColor="#FF2A2622" android:pathData="M0 0h160v90H0z" />
+        <path android:fillColor="#59FFFFFF" android:pathData="M0 86h160v4H0z" />
+        <path android:fillColor="#FFFF8A4C" android:pathData="M0 86h96v4H0z" />
+        <path android:fillColor="#99FFFFFF" android:pathData="M72 33l20 12-20 12z" />
+    </group>
+</vector>

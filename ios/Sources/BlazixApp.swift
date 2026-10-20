@@ -41,6 +41,8 @@ struct BlazixApp: App {
                     playback.downloads = downloads.downloads
                     playback.preferences = prefs.store
                     playback.library = library.store
+                    // Titles as their makers wrote them, learnt as videos open, kept only while what is watched is.
+                    OriginalTitlesModel.shared.start(preferences: prefs.store)
                     // The first video starts sooner when the one-time set-up is done already.
                     _ = try? await Services.engine.warmUp()
                 }
