@@ -34,6 +34,3 @@ keystore.properties
 ios/*.xcodeproj/
 ios/Sources/Generated-Info.plist
 ios/ShareExtension/Generated-Info.plist
-ios/Widgets/Generated-Info.plist
-ios/Sources/Blazix.entitlements
-ios/Widgets/BlazixWidgets.entitlements
