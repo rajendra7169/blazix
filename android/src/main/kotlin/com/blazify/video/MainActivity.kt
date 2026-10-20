@@ -158,6 +158,11 @@ class MainActivity : ComponentActivity() {
                             signInPage = { onSignedIn, _ -> SignInPage(onSignedIn) },
                             forgetSignIn = ::forgetSignInPage,
                             share = ::share,
+                            saveFrame = { title ->
+                                FrameSaver.save(this, title) { saved ->
+                                    Toast.makeText(this, if (saved) "Frame saved to Pictures › Blazix" else "Couldn't save the frame", Toast.LENGTH_SHORT).show()
+                                }
+                            },
                             fullscreen = ::fullscreen,
                             popupAllowed = { PopupService.allowed(this) },
                             allowPopup = ::allowPopup,
@@ -328,7 +333,7 @@ class MainActivity : ComponentActivity() {
         // on-the-go mode is open, which plays the sound only.
         // Back from the popup player, the video carries on in the full player too.
         if (PopupService.hide(this) && navigator.player.video != null) navigator.player.expand()
-        if (!navigator.player.onTheGo) playback.soundOnly(false)
+        if (!navigator.player.onTheGo && !navigator.player.soundOnly) playback.soundOnly(false)
         // TVs and speakers on the Wi-Fi are followed while the app is in front.
         app.castFinder.start()
         Diagnostics.back()

@@ -97,11 +97,18 @@ fun PlayerSettingsSheet(
                     if (state.audioTracks.size > 1) {
                         ChoiceRow("Audio", state.audioTracks.firstOrNull { it.id == state.audioTrack }?.name ?: "Auto") { page = Page.Audio }
                     }
+                    ToggleRow("Sound only", "Saves data and battery: the picture isn't fetched, until you turn this off", sheet.soundOnly, { on -> sheet.soundOnly = on })
                     ToggleRow("Repeat", "Play this video again when it ends", sheet.looping, { on ->
                         sheet.looping = on
                         playback.setLooping(on)
                     })
                     ChoiceRow("Sleep timer", sheet.sleep.label) { page = Page.Sleep }
+                    services.saveFrame?.let { save ->
+                        ChoiceRow("Save this frame", "To your photos") {
+                            onClose()
+                            save(sheet.video?.title)
+                        }
+                    }
                     ChoiceRow("On-the-go mode", "Big buttons, sound only") {
                         sheet.onTheGo = true
                         onClose()
