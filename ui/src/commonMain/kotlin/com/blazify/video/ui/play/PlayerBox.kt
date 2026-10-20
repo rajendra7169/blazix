@@ -146,8 +146,24 @@ fun PlayerBox(
     holdSpeed: Float = 2f,
     storyboard: Storyboard? = null,
     extras: FullscreenExtras? = null,
+    locked: Boolean = false,
+    onUnlock: () -> Unit = {},
 ) {
     var controls by remember { mutableStateOf(true) }
+    // Locked, a tap shows the way to unlock for a few seconds; nothing else answers a touch.
+    var lockShown by remember { mutableStateOf(false) }
+    LaunchedEffect(locked) {
+        if (locked) {
+            controls = false
+            lockShown = true
+        }
+    }
+    LaunchedEffect(lockShown) {
+        if (lockShown) {
+            delay(LOCK_SHOWN_MS)
+            lockShown = false
+        }
+    }
     // In full screen, more videos risen from the foot on a swipe up, and the chapters down the right.
     var showMore by remember { mutableStateOf(false) }
     var showChapters by remember { mutableStateOf(false) }
@@ -204,7 +220,8 @@ fun PlayerBox(
         modifier
             .clipToBounds()
             .background(Color.Black)
-            .then(if (bare) Modifier else Modifier.pointerInput(state.durationMs, seekSeconds, state.live) {
+            .then(if (locked) Modifier.pointerInput(Unit) { detectTapGestures { lockShown = true } } else Modifier)
+            .then(if (bare || locked) Modifier else Modifier.pointerInput(state.durationMs, seekSeconds, state.live) {
                 detectTapGestures(
                     onPress = {
                         tryAwaitRelease()
@@ -237,7 +254,7 @@ fun PlayerBox(
                 )
             })
             .then(
-                if (fullscreen && !bare) {
+                if (fullscreen && !bare && !locked) {
                     Modifier.pointerInput(Unit) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
@@ -348,6 +365,21 @@ fun PlayerBox(
             ),
             fill = fill || (fullscreen && zoomed && !inWindow),
         )
+        AnimatedVisibility(
+            visible = locked && lockShown,
+            enter = fadeIn(tween(BlazixMotion.QUICK_MS)),
+            exit = fadeOut(tween(BlazixMotion.QUICK_MS)),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp),
+        ) {
+            Row(
+                Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)).clickable(onClick = onUnlock).padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(BlazixIcons.Lock, null, tint = WHITE, modifier = Modifier.size(18.dp))
+                Text("Screen locked · Tap to unlock", style = Blazix.type.label.copy(color = WHITE))
+            }
+        }
         zoomSaid?.let { (words, _) ->
             Text(
                 words,
@@ -405,7 +437,7 @@ fun PlayerBox(
         }
         if (!showMore) upNext?.let { card -> UpNext(card, compact = !fullscreen) }
         AnimatedVisibility(
-            visible = controls && state.problem == null && upNext == null && !showMore && !showChapters,
+            visible = controls && !locked && state.problem == null && upNext == null && !showMore && !showChapters,
             enter = fadeIn(tween(BlazixMotion.QUICK_MS)),
             exit = fadeOut(tween(BlazixMotion.ENTER_MS / 2)),
             modifier = Modifier.fillMaxSize(),
@@ -1013,3 +1045,6 @@ private const val ZOOM_SAID_MS = 900L
 
 /** How far a finger must travel up or down the middle of the full-screen picture to count as a swipe. */
 private val SWIPE = 64.dp
+
+/** How long the way to unlock stays after a tap on a locked screen. */
+private const val LOCK_SHOWN_MS = 3_000L
