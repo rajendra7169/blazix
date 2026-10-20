@@ -344,6 +344,11 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
                     )
                 }
             }
+            // On-the-go mode plays only the sound, over everything, until it is left.
+            LaunchedEffect(sheet.onTheGo) { playback.setSoundOnly(sheet.onTheGo) }
+            if (sheet.onTheGo) {
+                OnTheGo(mine, video, playback, onPrevious = actions.onPrevious, onNext = actions.onNext, onClose = { sheet.onTheGo = false })
+            }
             if (settings) {
                 PlayerSettingsSheet(
                     state, playback, sheet, prefs.autoplay, { on -> services.preferences.update { it.copy(autoplay = on) } }, onClose = { settings = false },

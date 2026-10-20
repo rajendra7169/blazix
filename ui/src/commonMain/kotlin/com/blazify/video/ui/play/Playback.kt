@@ -91,6 +91,9 @@ interface Playback {
      */
     fun setSkips(next: (() -> Unit)?, previous: (() -> Unit)?) {}
 
+    /** With [on], only the sound is fetched and played, to save data and battery, as in on-the-go mode; off, the picture comes back. */
+    fun setSoundOnly(on: Boolean) {}
+
     /** How what plays now is played: where it was found, its formats, the buffer and the connection. Null when nothing plays. */
     fun stats(): PlaybackStats? = null
 

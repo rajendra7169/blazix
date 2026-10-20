@@ -327,9 +327,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // Back in the app: the popup player gives way to the app's own, and the picture comes back.
+        // Back in the app: the popup player gives way to the app's own, and the picture comes back, unless
+        // on-the-go mode is open, which plays the sound only.
         PopupService.hide(this)
-        playback.soundOnly(false)
+        if (!navigator.player.onTheGo) playback.soundOnly(false)
         // TVs and speakers on the Wi-Fi are followed while the app is in front.
         app.castFinder.start()
         Diagnostics.back()

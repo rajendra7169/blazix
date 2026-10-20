@@ -129,7 +129,7 @@ class Navigator(start: Tab = Tab.Home) {
 
     val current: Entry get() = stacks.getValue(tab).last()
 
-    val canGoBack: Boolean get() = player.fullscreen || (player.video != null && player.expanded) || stacks.getValue(tab).size > 1 || tab != Tab.Home
+    val canGoBack: Boolean get() = player.onTheGo || player.fullscreen || (player.video != null && player.expanded) || stacks.getValue(tab).size > 1 || tab != Tab.Home
 
     /** Counts the times the Shorts tab was opened from another tab, so each visit starts somewhere new. */
     var shortsVisits by mutableStateOf(0)

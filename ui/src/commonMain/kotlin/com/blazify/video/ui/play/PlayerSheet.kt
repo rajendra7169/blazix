@@ -51,6 +51,9 @@ class PlayerSheet {
     /** In full screen, every touch on the picture is ignored until it is unlocked, as in the service's app. */
     var locked by mutableStateOf(false)
 
+    /** On-the-go mode: big buttons, sound only, over everything. */
+    var onTheGo by mutableStateOf(false)
+
     /**
      * How far it is pulled down: 0 is the full page, 1 is the mini player. Follows the finger while dragging.
      * Bounded, because the settling spring overshoots a little past either end, and a page pulled past
@@ -343,6 +346,7 @@ class PlayerSheet {
 
     fun close() {
         if (video != null) Diagnostics.info("screen", "player closed")
+        onTheGo = false
         fullscreen = false
         expanded = false
         video = null
@@ -355,6 +359,10 @@ class PlayerSheet {
 
     /** One step back: out of full screen, then down to the mini player. False when there was nothing to do. */
     fun back(): Boolean = when {
+        onTheGo -> {
+            onTheGo = false
+            true
+        }
         commentsOpen && expanded -> {
             commentsOpen = false
             true

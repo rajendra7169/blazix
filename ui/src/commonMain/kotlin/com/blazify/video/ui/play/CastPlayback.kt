@@ -188,6 +188,8 @@ class CastPlayback(
 
     override fun setSkips(next: (() -> Unit)?, previous: (() -> Unit)?) = local.setSkips(next, previous)
 
+    override fun setSoundOnly(on: Boolean) = local.setSoundOnly(on)
+
     override fun stats(): PlaybackStats? = if (onTv() != null) null else local.stats()
 
     override fun setLooping(loop: Boolean) = local.setLooping(loop)

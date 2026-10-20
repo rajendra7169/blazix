@@ -669,6 +669,8 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
      * With [on], the picture is no longer fetched, only the sound, as when the app is
      * left to keep playing the sound: it saves data and battery. Off, the picture comes back.
      */
+    override fun setSoundOnly(on: Boolean) = soundOnly(on)
+
     fun soundOnly(on: Boolean) {
         val now = player.trackSelectionParameters
         if (now.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO) == on) return

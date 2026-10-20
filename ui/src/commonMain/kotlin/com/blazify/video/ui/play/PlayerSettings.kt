@@ -102,6 +102,10 @@ fun PlayerSettingsSheet(
                         playback.setLooping(on)
                     })
                     ChoiceRow("Sleep timer", sheet.sleep.label) { page = Page.Sleep }
+                    ChoiceRow("On-the-go mode", "Big buttons, sound only") {
+                        sheet.onTheGo = true
+                        onClose()
+                    }
                     // As in the service's app: full screen with every touch ignored until unlocked.
                     ChoiceRow("Lock the screen", if (sheet.fullscreen) "" else "Goes full screen") {
                         sheet.fullscreen = true
