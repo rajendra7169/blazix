@@ -97,6 +97,11 @@ import com.blazify.video.ui.theme.BlazixShapes
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import com.blazify.video.ui.blocks.Selection
+import com.blazify.video.ui.blocks.SelectionBar
+import com.blazify.video.ui.blocks.LocalSelection
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.statusBarsPadding
 
 /**
  * Library: everything the person keeps on this device. Where they left off,
@@ -235,10 +240,23 @@ fun SavedScreen(list: SavedList, navigator: Navigator) {
     val library = rememberLibrary()
     val items = itemsOf(library, list)
     val state = rememberKept("list") { LazyListState() }
+    // Videos in History, Liked and Watch later can be picked together with a hold, to act on at once.
+    val selection = remember(list) { Selection() }
+    val pickable = list == SavedList.History || list == SavedList.Liked || list == SavedList.WatchLater
     Column(Modifier.fillMaxSize()) {
         var grouping by remember { mutableStateOf(false) }
         if (grouping) ChannelGroupsSheet(onClose = { grouping = false })
-        ScreenHeader(list.title, { navigator.back() }) {
+        if (selection.active) {
+            SelectionBar(selection, items.filterIsInstance<Item.Video>(), navigator, removeLabel = "Take these out of ${list.title}", onRemove = { picked ->
+                picked.forEach { video ->
+                    when (list) {
+                        SavedList.History -> services.library.removeFromHistory(video.id.value)
+                        SavedList.Liked -> services.library.removeLike(video.id.value)
+                        else -> services.library.removeFromWatchLater(video.id.value)
+                    }
+                }
+            })
+        } else ScreenHeader(list.title, { navigator.back() }) {
             // The channels followed can be put in groups, which show as chips over the subscriptions.
             if (list == SavedList.Subscriptions && items.isNotEmpty()) {
                 Text(
@@ -263,6 +281,7 @@ fun SavedScreen(list: SavedList, navigator: Navigator) {
         var shortsShown by rememberKept("shorts") { mutableStateOf(false) }
         val part = if (!split) items else items.filter { (it is Item.Video && it.isShort) == shortsShown }
         val shown = if (typed.isBlank()) part else part.filter { item -> words(item).any { it.contains(typed.trim(), ignoreCase = true) } }
+        CompositionLocalProvider(LocalSelection provides selection.takeIf { pickable }) {
         LazyColumn(Modifier.weight(1f), state = state, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (split) {
                 item("switch") {
@@ -306,6 +325,7 @@ fun SavedScreen(list: SavedList, navigator: Navigator) {
             } else {
                 feed(shown, layout, navigator::open)
             }
+        }
         }
     }
 }
@@ -399,6 +419,11 @@ fun OfflineScreen(navigator: Navigator) {
         downloads.keepAllPictures()
     }
 
+    // Downloads can be picked together with a hold, to play, add to a playlist or delete at once.
+    val selection = remember { Selection() }
+    var deletingPicked by remember { mutableStateOf<List<Item.Video>>(emptyList()) }
+    Box(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalSelection provides selection) {
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item("title") {
             Column(Modifier.padding(top = 12.dp).riseIn(0), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -459,6 +484,23 @@ fun OfflineScreen(navigator: Navigator) {
             feed(saved.filterNot { it.isShort }, layout, navigator::open, keyPrefix = "ready:", withShorts = false)
             if (shorts.isNotEmpty()) item("ready-shorts") { ShortsGrid(shorts, navigator::open, limit = Int.MAX_VALUE) }
         }
+    }
+    }
+    if (selection.active) {
+        SelectionBar(selection, ready.mapNotNull { it.toItem() }, navigator, Modifier.statusBarsPadding(), canDownload = false, removeLabel = "Delete these from this device", onRemove = { picked -> deletingPicked = picked })
+    }
+    }
+    if (deletingPicked.isNotEmpty()) {
+        ConfirmDialog(
+            "Delete ${videosText(deletingPicked.size)}?",
+            "They go from this device. You can download them again any time.",
+            "Delete",
+            onConfirm = {
+                deletingPicked.forEach { downloads?.remove(it.id.value) }
+                deletingPicked = emptyList()
+            },
+            onDismiss = { deletingPicked = emptyList() },
+        )
     }
     if (settings) OfflineSettingsSheet(onClose = { settings = false })
     if (clearing) {
@@ -614,8 +656,14 @@ fun MyPlaylistScreen(id: String, navigator: Navigator) {
         playlist?.videos.orEmpty().filter { it.id in done }.mapTo(HashSet()) { it.id }
     }
 
+    // Its videos can be picked together with a hold, to play, download, add elsewhere or take out at once.
+    val selection = remember(id) { Selection() }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(playlist?.name ?: "Playlist", { navigator.back() }) {
+        if (selection.active && playlist != null) {
+            SelectionBar(selection, playlist.videos.mapNotNull { it.toItem() }, navigator, removeLabel = "Take these out of this playlist", onRemove = { picked ->
+                services.library.removeVideosFromPlaylist(id, picked.mapTo(HashSet()) { it.id.value })
+            })
+        } else ScreenHeader(playlist?.name ?: "Playlist", { navigator.back() }) {
             if (playlist != null && playlist.videos.isNotEmpty()) {
                 Text(
                     if (editing) "Done" else "Edit",
@@ -628,6 +676,7 @@ fun MyPlaylistScreen(id: String, navigator: Navigator) {
             EmptyState(BlazixIcons.Save, "This playlist is gone", "It was deleted.")
             return@Column
         }
+        CompositionLocalProvider(LocalSelection provides selection.takeIf { !editing }) {
         LazyColumn(Modifier.weight(1f), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item("cover") {
                 Thumbnail(playlist.picture, Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = BlazixShapes.card, corner = videosText(playlist.videos.size))
@@ -671,6 +720,7 @@ fun MyPlaylistScreen(id: String, navigator: Navigator) {
                 }
                 else -> feed(playlist.videos.mapNotNull { it.toItem() }, layout, navigator::open)
             }
+        }
         }
     }
     if (sorting) {
