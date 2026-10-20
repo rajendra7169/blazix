@@ -358,26 +358,22 @@ private struct LayoutChoices: View {
             ChoiceCards(options: labels, selected: theme.appearance.tabLabels) { shown in
                 theme.update { $0.with(tabLabels: shown) }
             }
-            SectionHeader(title: "Tabs in the bottom bar")
-            Text("Home and the Library always stay.").font(TextStyle.caption).foregroundStyle(colors.muted)
-            CardGroup {
-                ForEach(tabs, id: \.tab) { each in
-                    ToggleRow(title: each.title, help: each.help, isOn: Binding(
-                        get: { !theme.appearance.hiddenTabs.contains(each.tab.name) },
-                        set: { shown in
-                            theme.update { look in
-                                let hidden = look.hiddenTabs.filter { $0 != each.tab.name }
-                                return look.with(hiddenTabs: shown ? hidden : hidden + [each.tab.name])
-                            }
-                        }
-                    ))
+            HStack(alignment: .firstTextBaseline) {
+                SectionHeader(title: "Tabs in the bottom bar")
+                Spacer(minLength: 0)
+                if !theme.appearance.tabOrder.isEmpty {
+                    Button("Reset order") { theme.update { $0.with(tabOrder: []) } }
+                        .font(TextStyle.label)
+                        .foregroundStyle(colors.accent)
                 }
             }
+            Text("Drag the handles to change their order. Home and the Library always stay.").font(TextStyle.caption).foregroundStyle(colors.muted)
+            TabOrderList()
             // The tab the app opens on, of those in the bar.
             SectionHeader(title: "Opens on")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(AppTab.shown(hiding: theme.appearance.hiddenTabs), id: \.self) { each in
+                    ForEach(AppTab.shown(hiding: theme.appearance.hiddenTabs, order: theme.appearance.tabOrder), id: \.self) { each in
                         Chip(label: each.title, selected: prefs.current.startTab == each.name) {
                             prefs.update { $0.with(startTab: each.name) }
                         }
@@ -387,11 +383,125 @@ private struct LayoutChoices: View {
         }
     }
 
-    private let tabs: [(tab: AppTab, title: String, help: String)] = [
-        (.shorts, "Shorts", "Short videos in a feed of their own; they still show in Home"),
-        (.explore, "Explore", "Topics, music and what you may like"),
-        (.offline, "Offline", "Your downloads; they also open from the Library"),
-    ]
+}
+
+/// The tabs of the bottom bar in their order, each with a handle to drag it up or down and, where it can be taken
+/// out of the bar, its switch. The order is kept once a tab is let go.
+private struct TabOrderList: View {
+    @EnvironmentObject private var theme: ThemeModel
+    @Environment(\.colors) private var colors
+    @State private var order: [AppTab] = []
+    @State private var dragging: AppTab?
+    /// How far the dragged row is from its place now, and how far its place has moved since the drag began.
+    @State private var offset: CGFloat = 0
+    @State private var moved: CGFloat = 0
+
+    var body: some View {
+        let shown = order.isEmpty ? AppTab.ordered(theme.appearance.tabOrder) : order
+        VStack(spacing: 0) {
+            ForEach(shown, id: \.self) { tab in
+                row(tab)
+                    .frame(height: Self.rowHeight)
+                    .background(dragging == tab ? colors.raised : colors.surface)
+                    .offset(y: dragging == tab ? offset : 0)
+                    .zIndex(dragging == tab ? 1 : 0)
+            }
+        }
+        .background(colors.surface)
+        .clipShape(RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
+        .onChange(of: theme.appearance.tabOrder, initial: true) { _, now in
+            if dragging == nil { order = AppTab.ordered(now) }
+        }
+    }
+
+    private func row(_ tab: AppTab) -> some View {
+        HStack(spacing: 12) {
+            LineIcon(.grip, size: 20)
+                .foregroundStyle(colors.muted)
+                .frame(width: 44, height: Self.rowHeight)
+                .contentShape(Rectangle())
+                .gesture(drag(tab))
+                .accessibilityLabel("Move \(tab.title)")
+                .accessibilityAdjustableAction { direction in
+                    step(tab, by: direction == .increment ? 1 : -1)
+                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tab.title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text)
+                Text(Self.help(tab)).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if AppTab.alwaysShown.contains(tab) {
+                Text("Always").font(TextStyle.caption).foregroundStyle(colors.muted).padding(.trailing, 14)
+            } else {
+                Toggle("", isOn: Binding(
+                    get: { !theme.appearance.hiddenTabs.contains(tab.name) },
+                    set: { shown in
+                        theme.update { look in
+                            let hidden = look.hiddenTabs.filter { $0 != tab.name }
+                            return look.with(hiddenTabs: shown ? hidden : hidden + [tab.name])
+                        }
+                    }
+                ))
+                .labelsHidden()
+                .toggleStyle(EmberToggleStyle())
+                .padding(.trailing, 14)
+            }
+        }
+    }
+
+    /// The dragged row follows the finger; passing half a row, it takes the next place, the others moving up or down.
+    private func drag(_ tab: AppTab) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { drag in
+                if dragging == nil {
+                    dragging = tab
+                    moved = 0
+                }
+                offset = drag.translation.height - moved
+                guard let from = order.firstIndex(of: tab) else { return }
+                let steps = Int((offset / Self.rowHeight).rounded())
+                let to = min(max(from + steps, 0), order.count - 1)
+                guard to != from else { return }
+                withAnimation(.easeOut(duration: 0.15)) { order.insert(order.remove(at: from), at: to) }
+                moved += CGFloat(to - from) * Self.rowHeight
+                offset = drag.translation.height - moved
+            }
+            .onEnded { _ in
+                withAnimation(.easeOut(duration: 0.15)) {
+                    dragging = nil
+                    offset = 0
+                }
+                moved = 0
+                keep()
+            }
+    }
+
+    /// One place up or down, for VoiceOver.
+    private func step(_ tab: AppTab, by steps: Int) {
+        guard let from = order.firstIndex(of: tab) else { return }
+        let to = min(max(from + steps, 0), order.count - 1)
+        guard to != from else { return }
+        order.insert(order.remove(at: from), at: to)
+        keep()
+    }
+
+    private func keep() {
+        let names = order.map(\.name)
+        // The usual order is kept as none, so tabs added later still find their place.
+        theme.update { $0.with(tabOrder: names == AppTab.allCases.map(\.name) ? [] : names) }
+    }
+
+    private static func help(_ tab: AppTab) -> String {
+        switch tab {
+        case .home: "Videos picked for you"
+        case .shorts: "Short videos in a feed of their own; they still show in Home"
+        case .explore: "Topics, music and what you may like"
+        case .offline: "Your downloads; they also open from the Library"
+        case .library: "History, playlists, downloads and settings"
+        }
+    }
+
+    private static let rowHeight: CGFloat = 68
 }
 
 /// How big the words are everywhere.

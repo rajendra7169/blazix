@@ -29,9 +29,18 @@ enum AppTab: CaseIterable, Hashable {
     /// The tabs that can never be taken out of the bar.
     static let alwaysShown: Set<AppTab> = [.home, .library]
 
-    /// The tabs in the bar, less any taken out in Look & feel.
-    static func shown(hiding hidden: [String]) -> [AppTab] {
-        allCases.filter { alwaysShown.contains($0) || !hidden.contains($0.name) }
+    /// The tabs in the bar, in the order chosen in Look & feel, less any taken out there.
+    static func shown(hiding hidden: [String], order: [String] = []) -> [AppTab] {
+        ordered(order).filter { alwaysShown.contains($0) || !hidden.contains($0.name) }
+    }
+
+    /// Every tab in the order chosen; those the order doesn't name keep their usual places after it.
+    static func ordered(_ order: [String]) -> [AppTab] {
+        var named: [AppTab] = []
+        for name in order {
+            if let tab = allCases.first(where: { $0.name == name }), !named.contains(tab) { named.append(tab) }
+        }
+        return named + allCases.filter { !named.contains($0) }
     }
 
     /// The same line icons as on Android.
@@ -438,7 +447,7 @@ struct BottomBar: View {
         VStack(spacing: 0) {
             Rectangle().fill(colors.raised).frame(height: 1)
             HStack(spacing: 0) {
-                ForEach(AppTab.shown(hiding: appearance.hiddenTabs), id: \.self) { tab in
+                ForEach(AppTab.shown(hiding: appearance.hiddenTabs, order: appearance.tabOrder), id: \.self) { tab in
                     let chosen = tab == selected
                     Button {
                         if chosen { onReselect(tab) }
