@@ -219,13 +219,17 @@ class MainActivity : ComponentActivity() {
         openLinkIn(intent)
     }
 
-    /** Opens the link another app sent, whether opened as a link or shared as words with one in them. */
+    /**
+     * Opens the link another app sent, whether opened as a link or shared as words with one in them,
+     * or one of the app's own places, from a shortcut or widget on the home screen.
+     */
     private fun openLinkIn(intent: Intent?) {
         val text = when (intent?.action) {
             Intent.ACTION_VIEW -> intent.dataString
             Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
             else -> null
         } ?: return
+        if (navigator.openPlace(text, app.appearance.current.hiddenTabs)) return
         val link = Regex("""https?://\S+""").find(text)?.value ?: text
         if (!navigator.openLink(link)) {
             Toast.makeText(this, "There's no video link in that", Toast.LENGTH_SHORT).show()
@@ -492,6 +496,7 @@ class MainActivity : ComponentActivity() {
         app.castFinder.stop()
         // A new home screen icon goes on only once the app is out of sight, as changing it closes the app.
         if (!isChangingConfigurations && !isInPictureInPictureMode) app.appIcons.applyChosen()
+        if (!isChangingConfigurations) AppShortcuts.refresh(this, app.library.current)
         if (!isChangingConfigurations) Diagnostics.left()
         if (app.preferences.current.onLeave == LeaveAction.Pause && !isChangingConfigurations) playback.pause()
         // Left to keep playing the sound, with no window showing the picture: only the sound is fetched. Asked
