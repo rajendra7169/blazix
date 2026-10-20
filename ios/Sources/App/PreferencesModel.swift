@@ -99,7 +99,8 @@ extension Preferences {
         pitchSemitones: Int32? = nil,
         quietFrom: Int32? = nil,
         quietTo: Int32? = nil,
-        autoBackupDays: Int32? = nil
+        autoBackupDays: Int32? = nil,
+        originalTitles: Bool? = nil
     ) -> Preferences {
         doCopy(
             autoplay: autoplay ?? self.autoplay,
@@ -162,7 +163,8 @@ extension Preferences {
             pitchSemitones: pitchSemitones ?? self.pitchSemitones,
             quietFrom: quietFrom ?? self.quietFrom,
             quietTo: quietTo ?? self.quietTo,
-            autoBackupDays: autoBackupDays ?? self.autoBackupDays
+            autoBackupDays: autoBackupDays ?? self.autoBackupDays,
+            originalTitles: originalTitles ?? self.originalTitles
         )
     }
 }

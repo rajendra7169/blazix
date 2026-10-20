@@ -1,6 +1,7 @@
 package com.blazify.video.ui.blocks
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -20,12 +21,16 @@ private fun rememberBranding(id: String): Branding? {
     return branding
 }
 
-/** The title shown for the video [id]: viewers' own in place of clickbait, and shouting calmed, as asked for. */
+/**
+ * The title shown for the video [id]: viewers' own in place of clickbait, else the one its maker wrote where
+ * the service shows it translated and that is known, and shouting calmed, as asked for.
+ */
 @Composable
 fun shownTitle(id: String, title: String): String {
-    val calm = rememberPreferences().calmTitles
-    val given = rememberBranding(id)?.title ?: title
-    return if (calm) remember(given) { calmTitle(given) } else given
+    val prefs = rememberPreferences()
+    val original = if (prefs.originalTitles) services.engine.originalTitles.titles.collectAsState().value[id] else null
+    val given = rememberBranding(id)?.title ?: original ?: title
+    return if (prefs.calmTitles) remember(given) { calmTitle(given) } else given
 }
 
 /** The picture shown for the video [id]: a frame from the moment viewers picked, in place of clickbait, when asked for. */

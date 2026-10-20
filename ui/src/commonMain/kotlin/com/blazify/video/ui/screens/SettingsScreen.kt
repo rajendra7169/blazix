@@ -261,6 +261,7 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                     ToggleRow("Hide members-only videos", "Leave out videos only a channel's paying members can watch", prefs.hideMembersOnly, { on -> update { it.copy(hideMembersOnly = on) } }, icon = BlazixIcons.Lock)
                     ToggleRow("Hide watched videos", "Leave out videos you have already watched to the end", prefs.hideWatched, { on -> update { it.copy(hideWatched = on) } }, icon = BlazixIcons.Check)
                     ToggleRow("Short videos move on", "When a short video ends, the next one plays, instead of the same one again", prefs.shortsAutoAdvance, { on -> update { it.copy(shortsAutoAdvance = on) } }, icon = BlazixIcons.Shorts)
+                    ToggleRow("Original titles", "Show titles as their makers wrote them, not translated", prefs.originalTitles, { on -> update { it.copy(originalTitles = on) } }, icon = BlazixIcons.Globe)
                     services.uploadAlerts?.let { alerts ->
                         ToggleRow("New video alerts", "A notification when a channel you follow puts out a video, looked for about every hour", prefs.uploadAlerts, { on ->
                             update { it.copy(uploadAlerts = on) }
@@ -481,7 +482,12 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
             if (what == "history") "Everything you watched goes, along with where you stopped." else "Your recent searches go.",
             "Clear",
             onConfirm = {
-                if (what == "history") services.library.clearHistory() else services.library.clearSearches()
+                if (what == "history") {
+                    services.library.clearHistory()
+                    services.engine.originalTitles.clear()
+                } else {
+                    services.library.clearSearches()
+                }
                 clearing = null
             },
             onDismiss = { clearing = null },
@@ -980,6 +986,7 @@ private val SETTINGS = listOf(
     SettingEntry("feeds", "Hide members-only videos", "Leave out videos only a channel's paying members can watch", ""),
     SettingEntry("feeds", "Hide watched videos", "Leave out videos you have already watched to the end", ""),
     SettingEntry("feeds", "Short videos move on", "When a short video ends, the next one plays, instead of the same one again", ""),
+    SettingEntry("feeds", "Original titles", "Show titles as their makers wrote them, not translated", "language translated translation"),
     SettingEntry("feeds", "New video alerts", "A notification when a channel you follow puts out a video, looked for about every hour", "notifications"),
     SettingEntry("feeds", "Quiet hours", "Alerts wait until these hours end, then come together", "night sleep do not disturb notifications"),
     SettingEntry("feeds", "Hidden from feeds", "Videos marked not interesting, channels not to recommend", ""),

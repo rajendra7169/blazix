@@ -162,6 +162,8 @@ data class Preferences(
     val quietTo: Int = QuietHours.TO,
     /** How many days apart everything is backed up by itself: 1 every day, 7 every week, 0 never. */
     val autoBackupDays: Int = 0,
+    /** Titles shown as their makers wrote them, where the service shows them translated and the original is known. */
+    val originalTitles: Boolean = false,
 ) {
     /** Whether what is watched, and where it was left, is kept now. */
     val keepsHistory: Boolean get() = !pauseHistory && !incognito

@@ -1,5 +1,7 @@
 package com.blazify.video.ui.play
 
+import com.blazify.video.ui.blocks.shownTitle
+
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -410,7 +412,7 @@ fun DescriptionSheet(page: VideoPage, likes: String?, onClose: () -> Unit, onTim
             Modifier.fillMaxWidth().fillMaxHeight(0.9f).navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(page.title, style = Blazix.type.heading)
+            Text(shownTitle(page.id.value, page.title), style = Blazix.type.heading)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 Stat(likes ?: page.likesText ?: "–", "Likes")
                 Stat(page.viewsText?.substringBefore(' ') ?: "–", "Views")

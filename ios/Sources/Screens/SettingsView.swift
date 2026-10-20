@@ -126,6 +126,7 @@ struct SettingsView: View {
                         toggle(.lock, "Hide members-only videos", "Leave out videos only a channel's paying members can watch", current.hideMembersOnly) { on in prefs.update { $0.with(hideMembersOnly: on) } }
                         toggle(.check, "Hide watched videos", "Leave out videos you have already watched to the end", current.hideWatched) { on in prefs.update { $0.with(hideWatched: on) } }
                         toggle(.shorts, "Short videos move on", "When a short video ends, the next one plays, instead of the same one again", current.shortsAutoAdvance) { on in prefs.update { $0.with(shortsAutoAdvance: on) } }
+                        toggle(.globe, "Original titles", "Show titles as their makers wrote them, not translated", current.originalTitles) { on in prefs.update { $0.with(originalTitles: on) } }
                         // Only where the iPhone lets the app look in the background.
                         if NewVideoAlerts.possible {
                             toggle(.bell, "New video alerts", "A notification when a channel you follow puts out a video, looked for about every hour", current.uploadAlerts) { on in
@@ -340,7 +341,12 @@ struct SettingsView: View {
             message: clearing == "history" ? "Everything you watched goes, along with where you stopped." : "Your recent searches go.",
             confirm: "Clear"
         ) {
-            if clearing == "history" { library.store.clearHistory() } else { library.store.clearSearches() }
+            if clearing == "history" {
+                library.store.clearHistory()
+                Services.engine.originalTitles.clear()
+            } else {
+                library.store.clearSearches()
+            }
             clearing = nil
         }
     }
@@ -484,6 +490,7 @@ struct SettingsView: View {
             SettingEntry("feeds", "Hide members-only videos", "Leave out videos only a channel's paying members can watch"),
             SettingEntry("feeds", "Hide watched videos", "Leave out videos you have already watched to the end"),
             SettingEntry("feeds", "Short videos move on", "When a short video ends, the next one plays, instead of the same one again"),
+            SettingEntry("feeds", "Original titles", "Show titles as their makers wrote them, not translated", words: "language translated translation"),
         ]
         // Shown only while leaving the app keeps the sound, as its row is.
         if current.onLeave == LeaveAction.background {

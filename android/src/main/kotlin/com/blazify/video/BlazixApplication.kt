@@ -33,7 +33,7 @@ import com.blazify.video.ui.play.AutoSpeedRunner
  */
 class BlazixApplication : Application() {
     val account by lazy { AccountStore() }
-    val engine by lazy { Engine(account) }
+    val engine by lazy { Engine(account).also { it.originalTitles.follow(preferences) } }
     val appearance by lazy { AppearanceStore() }
 
     /** The home screen icon's look, chosen in Look & feel and put on when the app is left. */
