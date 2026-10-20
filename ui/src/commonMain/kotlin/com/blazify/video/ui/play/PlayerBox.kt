@@ -149,6 +149,7 @@ fun PlayerBox(
     extras: FullscreenExtras? = null,
     locked: Boolean = false,
     onUnlock: () -> Unit = {},
+    soundOnly: Boolean = false,
 ) {
     var controls by remember { mutableStateOf(true) }
     // Locked, a tap shows the way to unlock for a few seconds; nothing else answers a touch.
@@ -366,6 +367,17 @@ fun PlayerBox(
             ),
             fill = fill || (fullscreen && zoomed && !inWindow),
         )
+        // Sound only: the video's picture stands in for the moving one, with a word saying why.
+        if (soundOnly && state.id != null) {
+            AsyncImage("https://i.ytimg.com/vi/${state.id}/mqdefault.jpg", null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.5f)
+            if (!bare) {
+                Text(
+                    "Sound only",
+                    style = Blazix.type.label.copy(color = WHITE),
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 14.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 14.dp, vertical = 6.dp),
+                )
+            }
+        }
         AnimatedVisibility(
             visible = locked && lockShown,
             enter = fadeIn(tween(BlazixMotion.QUICK_MS)),

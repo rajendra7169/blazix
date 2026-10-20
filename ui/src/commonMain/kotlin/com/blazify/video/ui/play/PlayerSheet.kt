@@ -54,6 +54,9 @@ class PlayerSheet {
     /** On-the-go mode: big buttons, sound only, over everything. */
     var onTheGo by mutableStateOf(false)
 
+    /** Only the sound is fetched and played, to save data, the video's picture standing in; kept from video to video until turned off. */
+    var soundOnly by mutableStateOf(false)
+
     /**
      * How far it is pulled down: 0 is the full page, 1 is the mini player. Follows the finger while dragging.
      * Bounded, because the settling spring overshoots a little past either end, and a page pulled past

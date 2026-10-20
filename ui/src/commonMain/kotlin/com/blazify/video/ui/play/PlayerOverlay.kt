@@ -332,7 +332,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
                 fullscreen = sheet.fullscreen, segments = segments + listOfNotNull(loopPart) + moments, seekSeconds = prefs.seekSeconds, caption = caption,
                 chapters = sheet.chapters, upNext = upNext, replays = sheet.replays, mostReplayedMs = sheet.mostReplayedMs,
                 bare = bare, fill = fill, holdSpeed = prefs.holdSpeed, storyboard = storyboard, extras = extras,
-                locked = sheet.locked && sheet.fullscreen, onUnlock = { sheet.locked = false },
+                locked = sheet.locked && sheet.fullscreen, onUnlock = { sheet.locked = false }, soundOnly = sheet.soundOnly,
             )
         }
         if (!pictureInPicture) {
@@ -363,7 +363,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
                 }
             }
             // On-the-go mode plays only the sound, over everything, until it is left.
-            LaunchedEffect(sheet.onTheGo) { playback.setSoundOnly(sheet.onTheGo) }
+            LaunchedEffect(sheet.onTheGo, sheet.soundOnly) { playback.setSoundOnly(sheet.onTheGo || sheet.soundOnly) }
             if (sheet.onTheGo) {
                 OnTheGo(mine, video, playback, onPrevious = actions.onPrevious, onNext = actions.onNext, onClose = { sheet.onTheGo = false })
             }
