@@ -230,7 +230,8 @@ struct PlayerOverlay: View {
                 id: video.id, actions: actions, fullscreen: whole, segments: skip.segments(of: video.id) + loopSegment + momentSegments(video.id), seekSeconds: Int(prefs.current.seekSeconds),
                 caption: caption, chapters: sheet.chapters, replays: sheet.replays, mostReplayed: sheet.mostReplayed,
                 bare: small, fill: small, storyboard: storyboard, hideControls: countdown != nil,
-                extras: whole ? fullscreenExtras(video) : nil
+                extras: whole ? fullscreenExtras(video) : nil,
+                locked: sheet.locked && whole, onUnlock: { sheet.locked = false }
             )
             .overlay { if !small { upNextCard(compact: !whole) } }
             .overlay { if moving { floatControls } }

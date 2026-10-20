@@ -560,6 +560,11 @@ struct PlayerBox: View {
     var hideControls = false
     /// In full screen, the video's own buttons, autoplay and more videos, as in the service's app.
     var extras: FullscreenExtras?
+    /// In full screen, every touch is ignored but a tap, which shows the way to unlock.
+    var locked = false
+    var onUnlock: () -> Void = {}
+    /// Locked, the way to unlock shows for a few seconds after a tap; a count, so each tap shows it afresh.
+    @State private var lockShown = 0
     @State private var controls = true
     /// In full screen, more videos risen from the foot on a swipe up, and the chapters down the right.
     @State private var showMore = false
@@ -657,7 +662,7 @@ struct PlayerBox: View {
                     .padding(.horizontal, 32)
                     .transition(.opacity)
             }
-            if controls && !hideControls && !showMore && !showChapters && !(mine && playback.problem != nil) {
+            if controls && !locked && !hideControls && !showMore && !showChapters && !(mine && playback.problem != nil) {
                 controlsLayer
                     .transition(.opacity)
             }
@@ -682,6 +687,40 @@ struct PlayerBox: View {
             }
         }
         .contentShape(Rectangle())
+        // Locked, the way to unlock: a pill at the foot, shown at once and for a few seconds after each tap.
+        .overlay(alignment: .bottom) {
+            if locked && lockShown > 0 {
+                Button(action: onUnlock) {
+                    HStack(spacing: 10) {
+                        LineIcon(.lock, size: 18)
+                        Text("Screen locked · Tap to unlock").font(TextStyle.label)
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
+                    .background(Color.black.opacity(0.6), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.bottom, 32)
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.16), value: locked && lockShown > 0)
+        .onChange(of: locked, initial: true) { _, now in
+            if now {
+                controls = false
+                showMore = false
+                showChapters = false
+                lockShown += 1
+            } else {
+                lockShown = 0
+            }
+        }
+        .task(id: lockShown) {
+            guard lockShown > 0 else { return }
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { lockShown = 0 }
+        }
         .onChange(of: fullscreen) { _, now in
             if !now {
                 showMore = false
@@ -725,13 +764,14 @@ struct PlayerBox: View {
                     height = now.height
                 }
         })
-        .simultaneousGesture(fullscreen && !bare ? pinch : nil)
-        .simultaneousGesture(fullscreen && !bare ? adjusting : nil)
+        // Locked, no pinch, zoom or swipe answers.
+        .simultaneousGesture(fullscreen && !bare && !locked ? pinch : nil)
+        .simultaneousGesture(fullscreen && !bare && !locked ? adjusting : nil)
         // Holding the picture plays at twice the speed until it is let go. On the iPhone's newer systems a
         // drag that starts at once, as a hold followed by a drag, takes every tap from the picture, so the
         // hold is read on its own and only its letting go ends it.
         .onLongPressGesture(minimumDuration: 0.45, maximumDistance: 10, perform: {
-            guard !bare, hurried == nil, playback.id == id, !playback.live, !pinching else { return }
+            guard !bare, !locked, hurried == nil, playback.id == id, !playback.live, !pinching else { return }
             hurried = playback.speed
             playback.setSpeed(prefs.current.holdSpeed)
             withAnimation(.easeOut(duration: 0.2)) { controls = false }
@@ -956,6 +996,11 @@ struct PlayerBox: View {
     /// A tap on the picture: the second of two quick taps jumps back or on, by the side it lands on; a
     /// single one closes an open panel first, then shows or hides the controls.
     private func tapped(at x: CGFloat) {
+        // Locked, a tap only shows the way to unlock.
+        if locked {
+            lockShown += 1
+            return
+        }
         // The finger lifting after a hold isn't a tap.
         if heldJustNow {
             heldJustNow = false
