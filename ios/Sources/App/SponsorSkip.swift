@@ -11,10 +11,11 @@ import SwiftUI
 final class SponsorSkip: ObservableObject {
     static let shared = SponsorSkip()
 
-    /// The marked parts of one video.
+    /// The marked parts of one video, and what viewers say the whole of it is.
     struct Found {
         let id: String
         let segments: [Segment]
+        let whole: [WholeVideo]
     }
 
     /// The marked parts of the video playing, once found, its highlight among them.
@@ -38,6 +39,11 @@ final class SponsorSkip: ObservableObject {
     /// The marked parts of `id` for the seek bar and the highlight, or none while they belong to another video.
     func segments(of id: String) -> [Segment] {
         found.flatMap { $0.id == id ? $0.segments : nil } ?? []
+    }
+
+    /// What viewers say the whole of `id` is, such as a sponsored video, or nothing while that isn't known.
+    func labels(of id: String) -> [WholeVideo] {
+        found.flatMap { $0.id == id ? $0.whole : nil } ?? []
     }
 
     /// Skips the part on offer.
@@ -69,8 +75,10 @@ final class SponsorSkip: ObservableObject {
         let key = "\(id ?? "")|\(on)|\(categories.joined(separator: ","))"
         if key != asked { look(key, id: id, on: on, categories: categories) }
         guard let id, let found, found.id == id else { return }
-        let inside = found.segments.first { part in
-            part.category != CommunityKt.HIGHLIGHT && positionMs >= part.startMs && positionMs < part.endMs - Self.roomMs
+        // Parts shorter than the person wants skipped play through, with no button either.
+        let skippable = CommunityKt.skippableParts(parts: found.segments, shortestSeconds: preferences?.sponsorMinSeconds ?? 0)
+        let inside = skippable.first { part in
+            positionMs >= part.startMs && positionMs < part.endMs - Self.roomMs
         }
         // Kinds that ask first are offered for as long as they play, and never skipped by themselves.
         let asks = inside.map { preferences?.sponsorAsk.contains($0.category) ?? false } ?? false
@@ -100,10 +108,10 @@ final class SponsorSkip: ObservableObject {
         done = []
         guard let id, on, id != ShortsNow.id else { return }
         finding = Task { [weak self] in
-            // The best part too, a moment the player offers to jump to.
-            let parts = ((try? await Services.engine.community.segments(videoId: id, categories: categories + [CommunityKt.HIGHLIGHT])) ?? nil) ?? []
+            // The best part too, a moment the player offers to jump to, and labels for the whole video.
+            let marks = try? await Services.engine.community.marks(videoId: id, categories: categories + [CommunityKt.HIGHLIGHT])
             guard !Task.isCancelled, let self, self.asked == key else { return }
-            self.found = Found(id: id, segments: parts)
+            self.found = Found(id: id, segments: marks?.parts ?? [], whole: marks?.whole ?? [])
         }
     }
 

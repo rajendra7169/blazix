@@ -956,7 +956,8 @@ private fun BoxScope.Problem(message: String, onRetry: () -> Unit) {
 private val WHITE = Color(0xFFF7F4EF)
 
 /** The parts viewers marked to skip, in a calm yellow that reads on any picture. */
-private val SEGMENT = Color(0xFFE8C547)
+/** The colour of the parts viewers marked, on the seek bar, and of the labels they give whole videos under the title. */
+internal val SEGMENT = Color(0xFFE8C547)
 private const val JUMP_SHOWN_MS = 650L
 
 /** How far two fingers must spread, or close, to fill the screen or fit the picture again. */
