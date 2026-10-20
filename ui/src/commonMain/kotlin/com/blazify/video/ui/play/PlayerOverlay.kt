@@ -326,6 +326,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
                 fullscreen = sheet.fullscreen, segments = segments + listOfNotNull(loopPart) + moments, seekSeconds = prefs.seekSeconds, caption = caption,
                 chapters = sheet.chapters, upNext = upNext, replays = sheet.replays, mostReplayedMs = sheet.mostReplayedMs,
                 bare = bare, fill = fill, holdSpeed = prefs.holdSpeed, storyboard = storyboard, extras = extras,
+                locked = sheet.locked && sheet.fullscreen, onUnlock = { sheet.locked = false },
             )
         }
         if (!pictureInPicture) {

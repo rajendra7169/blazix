@@ -38,7 +38,18 @@ class PlayerSheet {
     var expanded by mutableStateOf(false)
         private set
 
-    var fullscreen by mutableStateOf(false)
+    private var fullscreenNow by mutableStateOf(false)
+
+    /** Full screen; leaving it unlocks the screen too. */
+    var fullscreen: Boolean
+        get() = fullscreenNow
+        set(value) {
+            fullscreenNow = value
+            if (!value) locked = false
+        }
+
+    /** In full screen, every touch on the picture is ignored until it is unlocked, as in the service's app. */
+    var locked by mutableStateOf(false)
 
     /**
      * How far it is pulled down: 0 is the full page, 1 is the mini player. Follows the finger while dragging.

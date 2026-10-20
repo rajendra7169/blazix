@@ -101,6 +101,12 @@ fun PlayerSettingsSheet(
                         playback.setLooping(on)
                     })
                     ChoiceRow("Sleep timer", sheet.sleep.label) { page = Page.Sleep }
+                    // As in the service's app: full screen with every touch ignored until unlocked.
+                    ChoiceRow("Lock the screen", if (sheet.fullscreen) "" else "Goes full screen") {
+                        sheet.fullscreen = true
+                        sheet.locked = true
+                        onClose()
+                    }
                     if (!state.live && state.durationMs > 0) {
                         ChoiceRow("Mark this moment", clock(state.positionMs)) { marking = state.positionMs }
                     }
