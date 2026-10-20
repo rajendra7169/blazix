@@ -10,16 +10,18 @@ enum Services {
         .appendingPathComponent("downloads", isDirectory: true)
     /// Downloads kept inside the app: the one downloader, for the screens and for Offline picks.
     static let downloads: Downloads = {
-        let made = Services.engine.downloads(folder: downloadsFolder.path) {
-            // AVPlayer plays H.264 video and AAC sound everywhere, so downloads are made of those.
-            PlaybackWish(maxHeight: nil, videoCodecs: [VideoCodec.h264], audioCodecs: [AudioCodec.aac], allowHdr: false, preferDrc: false, audioTrackId: nil, originalAudio: true, decodeLimits: [:])
-        }
+        let made = Services.engine.downloads(folder: downloadsFolder.path) { downloadWish }
         // Picked downloads wait for Wi-Fi when the person wants that.
         made.mayFetch = { item in KotlinBoolean(value: PickGate.shared.mayFetch(picked: item.picked)) }
         // The files come through a background session, so they keep coming when the app is left.
         made.fetcher = BackgroundFetcher.shared
         return made
     }()
+    /// What downloads are made of: AVPlayer plays H.264 video and AAC sound everywhere. Taller pictures come
+    /// from the stream of one address, kept whole as a package.
+    static var downloadWish: PlaybackWish {
+        PlaybackWish(maxHeight: nil, videoCodecs: [VideoCodec.h264], audioCodecs: [AudioCodec.aac], allowHdr: false, preferDrc: false, audioTrackId: nil, originalAudio: true, decodeLimits: [:])
+    }
     /// What videos fetched over mobile data this month, such as "2026-10", for the data budget.
     static let dataUsage = DataUsageStore {
         let now = Calendar.current.dateComponents([.year, .month], from: Date())
