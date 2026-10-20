@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.feedRules
 import com.blazify.video.core.settings.MiniPlayer
-import com.blazify.video.ui.blocks.BuildingBlocks
 import com.blazify.video.ui.blocks.ItemMenu
 import com.blazify.video.ui.blocks.LocalItemMenu
 import com.blazify.video.ui.blocks.feedRules
@@ -72,15 +71,15 @@ import com.blazify.video.ui.screens.TopicScreen
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixMotion
 import com.blazify.video.core.music.isSong
+import com.blazify.video.ui.screens.PlaylistsScreen
 
 /**
  * The whole app inside its frame: the screen for the current tab, with the
  * bottom bar under it. Moving between screens fades the old one out while the
  * new one rises in.
  *
- * [devTools] is shown in the Library tab while the engine is being built, so
- * each platform can open its own test screen. In [pictureInPicture] only the
- * video shows, the same one as in the app, so the window opens without a gap.
+ * In [pictureInPicture] only the video shows, the same one as in the app, so
+ * the window opens without a gap.
  */
 /** True while the app is the system's picture-in-picture window, where only the video shows. */
 val LocalPictureInPicture = compositionLocalOf { false }
@@ -89,7 +88,6 @@ val LocalPictureInPicture = compositionLocalOf { false }
 fun BlazixApp(
     services: Services,
     navigator: Navigator = remember { Navigator() },
-    devTools: (@Composable () -> Unit)? = null,
     pictureInPicture: Boolean = false,
 ) {
     CompositionLocalProvider(LocalServices provides services) {
@@ -168,7 +166,7 @@ fun BlazixApp(
                         label = "screen",
                     ) { entry ->
                         CompositionLocalProvider(LocalEntry provides entry) {
-                            Route(entry.screen, navigator, devTools)
+                            Route(entry.screen, navigator)
                         }
                     }
                 }
@@ -219,14 +217,14 @@ private const val ACCOUNT_SYNC_MS = 10 * 60_000L
 private const val HISTORY_SYNC_MS = 20_000L
 
 @Composable
-private fun Route(screen: Screen, navigator: Navigator, devTools: (@Composable () -> Unit)?) {
+private fun Route(screen: Screen, navigator: Navigator) {
     when (screen) {
         is Screen.Root -> when (screen.tab) {
             Tab.Home -> HomeScreen(navigator)
             Tab.Shorts -> ShortsScreen(startId = null, navigator)
             Tab.Explore -> ExploreScreen(navigator)
             Tab.Offline -> OfflineScreen(navigator)
-            Tab.Library -> LibraryScreen(navigator, devTools)
+            Tab.Library -> LibraryScreen(navigator)
         }
         is Screen.Watch -> Unit
         is Screen.Shorts -> ShortsScreen(screen.startId, navigator, screen.fixed)
@@ -240,8 +238,9 @@ private fun Route(screen: Screen, navigator: Navigator, devTools: (@Composable (
         is Screen.MyPlaylist -> MyPlaylistScreen(screen.id, navigator)
         Screen.Account -> AccountScreen(navigator)
         Screen.Settings -> SettingsScreen(navigator)
+        Screen.Playlists -> PlaylistsScreen(navigator)
+        is Screen.SettingsPage -> SettingsScreen(navigator, screen.section)
         Screen.SignIn -> SignInScreen(navigator)
-        Screen.BuildingBlocks -> BuildingBlocks()
         Screen.LookAndFeel -> LookAndFeel(services.appearance, services.wallpaperAvailable, onBack = { navigator.back() })
         Screen.Music -> MusicScreen(navigator)
         Screen.Moments -> MomentsScreen(navigator)

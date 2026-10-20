@@ -84,6 +84,11 @@ import com.blazify.video.ui.play.LocalPreview
 import com.blazify.video.ui.play.rememberPreview
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 
 /**
  * Home: what to pick up again, then shelves made from what the person watched
@@ -198,10 +203,20 @@ fun HomeScreen(navigator: Navigator) {
     val density = LocalDensity.current
     var topHeight by remember { mutableIntStateOf(0) }
     var topShift by remember { mutableFloatStateOf(0f) }
+    // As in the service's app, the chips fold away under the header a second after the app opens,
+    // and any scroll back up brings them back with it.
+    var chipsShown by remember { mutableStateOf(!chipsFolded) }
+    LaunchedEffect(Unit) {
+        if (chipsFolded) return@LaunchedEffect
+        delay(CHIPS_FOLD_MS)
+        chipsFolded = true
+        chipsShown = false
+    }
     val quickReturn = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 topShift = (topShift + available.y).coerceIn(-topHeight.toFloat(), 0f)
+                if (available.y > 0f) chipsShown = true
                 return Offset.Zero
             }
         }
@@ -316,7 +331,7 @@ fun HomeScreen(navigator: Navigator) {
                 IconButton(BlazixIcons.Search, "Search", { navigator.openSearch(Tab.Explore.name in hiddenTabs) })
                 AvatarButton { navigator.open(Screen.Account) }
             }
-            if (online && !unreachable) {
+            AnimatedVisibility(visible = online && !unreachable && chipsShown, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 LazyRow(Modifier.padding(top = 12.dp, bottom = 10.dp).riseIn(1), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
                         Chip("All", topic == null && !subscriptions, {
@@ -369,3 +384,9 @@ private const val BACK_ONLINE_MS = 2_500L
 
 /** How long Home waits before trying a feed again that failed while the phone says it is online. */
 private const val RETRY_UNREACHABLE_MS = 6_000L
+
+/** The chips have folded away once since the app opened; Home coming back later keeps them as the scroll left them. */
+private var chipsFolded = false
+
+/** How long after the app opens the chips fold away. */
+private const val CHIPS_FOLD_MS = 1_000L

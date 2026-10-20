@@ -34,6 +34,11 @@ import com.blazify.video.ui.theme.Blazix
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.abs
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.offset
+import com.blazify.video.ui.blocks.durationText
 
 /** The video previewing in a feed right now, by id, for its card to show it playing. */
 val LocalPreview = compositionLocalOf<String?> { null }
@@ -107,15 +112,53 @@ fun BoxScope.PreviewLayer(id: String) {
             .padding(horizontal = 12.dp, vertical = 6.dp),
     )
     if (state.durationMs > 0) {
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.25f))) {
-            Box(
-                Modifier
-                    .fillMaxWidth((state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f))
-                    .fillMaxHeight()
-                    .background(Blazix.colors.accent),
+        // The line along the foot can be dragged or tapped to move through the preview, as in the service's
+        // app; its touch strip is taller than the line, and a sideways drag on it neither opens the video
+        // nor scrolls the feed.
+        val length = state.durationMs
+        var dragged by remember(id) { mutableStateOf<Float?>(null) }
+        val shown = dragged ?: (state.positionMs.toFloat() / length).coerceIn(0f, 1f)
+        dragged?.let { at ->
+            Text(
+                "${durationText((at * length).toLong() / 1000)} / ${durationText(length / 1000)}",
+                style = Blazix.type.label.copy(color = Color.White),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 14.dp, vertical = 6.dp),
             )
+        }
+        Box(
+            Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .height(SCRUB_TOUCH)
+                .pointerInput(length) { detectTapGestures { at -> playback.seekTo((at.x / size.width * length).toLong().coerceIn(0, length)) } }
+                .pointerInput(length) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { at -> dragged = (at.x / size.width).coerceIn(0f, 1f) },
+                        onDragEnd = {
+                            dragged?.let { playback.seekTo((it * length).toLong()) }
+                            dragged = null
+                        },
+                        onDragCancel = { dragged = null },
+                    ) { change, _ ->
+                        change.consume()
+                        dragged = (change.position.x / size.width).coerceIn(0f, 1f)
+                    }
+                },
+            contentAlignment = Alignment.BottomStart,
+        ) {
+            Box(Modifier.fillMaxWidth().height(if (dragged != null) 5.dp else 3.dp).background(Color.White.copy(alpha = 0.25f))) {
+                Box(Modifier.fillMaxWidth(shown).fillMaxHeight().background(Blazix.colors.accent))
+            }
+            if (dragged != null) {
+                Box(Modifier.fillMaxWidth(shown).padding(bottom = 0.dp), contentAlignment = Alignment.BottomEnd) {
+                    Box(Modifier.offset(x = 6.dp, y = 4.dp).size(12.dp).clip(CircleShape).background(Blazix.colors.accent))
+                }
+            }
         }
     }
 }
 
 private const val PREVIEW_AFTER_MS = 900L
+
+/** How tall the strip that takes a drag along the preview's line is. */
+private val SCRUB_TOUCH = 28.dp

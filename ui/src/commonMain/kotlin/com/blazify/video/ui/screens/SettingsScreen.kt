@@ -85,6 +85,15 @@ import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import com.blazify.video.ui.frame.rememberAccount
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.style.TextAlign
+import org.jetbrains.compose.resources.painterResource
+import com.blazify.video.ui.resources.Res
+import com.blazify.video.ui.resources.developer_photo
 
 /** A choice with several answers, picked in a sheet. */
 private class Picker<T>(val title: String, val options: List<Choice<T>>, val selected: T, val onPick: (T) -> Unit)
@@ -94,7 +103,7 @@ private class Picker<T>(val title: String, val options: List<Choice<T>>, val sel
  * and showing its current value. Changes are kept at once.
  */
 @Composable
-fun SettingsScreen(navigator: Navigator) {
+fun SettingsScreen(navigator: Navigator, section: String? = null) {
     val services = services
     val prefs = rememberPreferences()
     val list = rememberKept("list") { LazyListState() }
@@ -110,20 +119,52 @@ fun SettingsScreen(navigator: Navigator) {
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     fun update(change: (Preferences) -> Preferences) = services.preferences.update(change)
-    // A setting found by searching: the search clears, and the list goes to its section.
+    // A setting found by searching opens the page it is on.
     fun goTo(entry: SettingEntry) {
         query = ""
-        scope.launch {
-            snapshotFlow { list.layoutInfo.visibleItemsInfo.none { (it.key as? String)?.startsWith("found:") == true } }.first { it }
-            list.animateScrollToItem(1 + 2 * SECTIONS.indexOf(entry.section))
-        }
+        if (entry.section in PAGES) navigator.open(Screen.SettingsPage(entry.section))
     }
+    val account = rememberAccount()
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Settings", { navigator.back() })
+        ScreenHeader(section?.let { SECTION_TITLES[it] } ?: "Settings", { navigator.back() })
         LazyColumn(Modifier.weight(1f), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item("search") { SearchSettings(query, { query = it }) }
-            if (query.isNotBlank()) {
+            // The first page: search over every setting, then a row for each page, under headings, as the
+            // service's app lays its settings out, and the developer at the foot.
+            if (section == null) item("search") { SearchSettings(query, { query = it }) }
+            if (section == null && query.isBlank()) {
+                item("watching") { SectionHeader("Watching") }
+                item("watching-rows") {
+                    Card {
+                        PageRow(BlazixIcons.Play, "playing", "Quality, speed, captions and what leaving the app does", navigator)
+                        PageRow(BlazixIcons.Home, "feeds", "Home, Shorts, previews, new video alerts and what's hidden", navigator)
+                        PageRow(BlazixIcons.Offline, "downloads", "Download quality, mobile data and Offline picks", navigator)
+                        PageRow(BlazixIcons.Shield, "community", "Skipping sponsors, dislike counts and clickbait-free titles", navigator)
+                    }
+                }
+                item("you") { SectionHeader("You", Modifier.padding(top = 8.dp)) }
+                item("you-rows") {
+                    Card {
+                        ValueRow(BlazixIcons.Person, "Account", null, help = account?.name ?: if (account != null) "Signed in" else "Not signed in") { navigator.open(Screen.Account) }
+                        PageRow(BlazixIcons.Lock, "privacy", "History, searches and incognito", navigator)
+                        PageRow(BlazixIcons.Timer, "wellbeing", "Break reminders and time watched", navigator)
+                        PageRow(BlazixIcons.Save, "data", "Back up, restore and bring in subscriptions", navigator)
+                    }
+                }
+                item("app") { SectionHeader("App", Modifier.padding(top = 8.dp)) }
+                item("app-rows") {
+                    Card {
+                        ValueRow(BlazixIcons.Palette, "Look & feel", null, help = "Theme, colours, player, seek bar, layout and text") { navigator.open(Screen.LookAndFeel) }
+                        services.linkSettings?.let { open -> ValueRow(BlazixIcons.Link, "Open video links here", null, help = "Let links from other apps play in Blazix", onClick = open) }
+                        ValueRow(BlazixIcons.Info, "Report a problem", null, help = "Copy everything that went wrong in the app, to send when you want; nothing is ever sent by itself") {
+                            reporting = true
+                        }
+                    }
+                }
+                item("developer") { SectionHeader("Know about the developer", Modifier.padding(top = 8.dp)) }
+                item("developer-card") { DeveloperCard() }
+            }
+            if (section == null && query.isNotBlank()) {
                 val found = SETTINGS.filter { it.matches(query) }
                 if (found.isEmpty()) {
                     item("found:none") { Text("No setting matches \u201c${query.trim()}\u201d.", style = Blazix.type.caption, modifier = Modifier.padding(4.dp)) }
@@ -138,8 +179,7 @@ fun SettingsScreen(navigator: Navigator) {
                     }
                 }
             }
-            item("playing") { SectionHeader("Playing") }
-            item("playing-rows") {
+            if (section == "playing") item("playing-rows") {
                 Card {
                     ToggleRow("Autoplay", "Play the next video when one ends", prefs.autoplay, { on -> update { it.copy(autoplay = on) } }, icon = BlazixIcons.Next)
                     ValueRow(BlazixIcons.Wifi, "Quality on Wi-Fi", prefs.qualityOnWifi.label) {
@@ -204,8 +244,7 @@ fun SettingsScreen(navigator: Navigator) {
                     }
                 }
             }
-            item("feeds") { SectionHeader("Feeds", Modifier.padding(top = 8.dp)) }
-            item("feeds-rows") {
+            if (section == "feeds") item("feeds-rows") {
                 Card {
                     ToggleRow("Continue watching on Home", "Show the videos you didn't finish at the top of Home. They're always in Library", prefs.homeContinueWatching, { on -> update { it.copy(homeContinueWatching = on) } }, icon = BlazixIcons.History)
                     ToggleRow("Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only", prefs.shortsInFeeds, { on -> update { it.copy(shortsInFeeds = on) } }, icon = BlazixIcons.Shorts)
@@ -228,8 +267,7 @@ fun SettingsScreen(navigator: Navigator) {
                     ValueRow(BlazixIcons.Block, "Blocked words", if (prefs.blockedWords.isEmpty()) "None" else prefs.blockedWords.joinToString(), help = "Videos, channels and comments with them are left out") { blocking = true }
                 }
             }
-            item("community") { SectionHeader("Help from the community", Modifier.padding(top = 8.dp)) }
-            item("community-rows") {
+            if (section == "community") item("community-rows") {
                 Card {
                     ToggleRow("Skip sponsors", "Jump over parts that other viewers marked", prefs.skipSponsors, { on -> update { it.copy(skipSponsors = on) } }, icon = BlazixIcons.Skip)
                     if (prefs.skipSponsors) {
@@ -246,8 +284,7 @@ fun SettingsScreen(navigator: Navigator) {
                     ToggleRow("Calm ALL-CAPS titles", "Titles shouting in capitals written normally, keeping initials such as NASA", prefs.calmTitles, { on -> update { it.copy(calmTitles = on) } }, icon = BlazixIcons.Edit)
                 }
             }
-            item("downloads") { SectionHeader("Downloads", Modifier.padding(top = 8.dp)) }
-            item("downloads-rows") {
+            if (section == "downloads") item("downloads-rows") {
                 Card {
                     ValueRow(BlazixIcons.Quality, "Download quality", if (prefs.downloadQuality == Quality.Automatic) "Best available" else prefs.downloadQuality.label) {
                         picker = Picker("Download quality", QUALITIES.map { if (it.value == Quality.Automatic) Choice(Quality.Automatic, "Best available", "The highest quality this device plays") else it }, prefs.downloadQuality) { q ->
@@ -284,8 +321,7 @@ fun SettingsScreen(navigator: Navigator) {
                     }
                 }
             }
-            item("privacy") { SectionHeader("Privacy", Modifier.padding(top = 8.dp)) }
-            item("privacy-rows") {
+            if (section == "privacy") item("privacy-rows") {
                 Card {
                     ToggleRow("Incognito", "Nothing you watch or search is kept, and no places are saved, until you turn it off", prefs.incognito, { on -> update { it.copy(incognito = on) } }, icon = BlazixIcons.Eye)
                     ToggleRow("Pause history", "Don't keep what you watch while this is on", prefs.pauseHistory, { on -> update { it.copy(pauseHistory = on) } }, icon = BlazixIcons.History)
@@ -294,16 +330,14 @@ fun SettingsScreen(navigator: Navigator) {
                     ValueRow(BlazixIcons.Trash, "Clear searches", null) { clearing = "searches" }
                 }
             }
-            item("wellbeing") { SectionHeader("Wellbeing", Modifier.padding(top = 8.dp)) }
-            item("wellbeing-rows") {
+            if (section == "wellbeing") item("wellbeing-rows") {
                 Card {
                     ValueRow(BlazixIcons.Timer, "Remind me to take a break", if (prefs.breakMinutes == 0) "Off" else "Every ${prefs.breakMinutes} min") {
                         picker = Picker("Remind me to take a break", BREAKS, prefs.breakMinutes) { m -> update { it.copy(breakMinutes = m) } }
                     }
                 }
             }
-            item("data") { SectionHeader("Your data", Modifier.padding(top = 8.dp)) }
-            item("data-rows") {
+            if (section == "data") item("data-rows") {
                 Column {
                     Card {
                         services.saveFile?.let { save ->
@@ -330,17 +364,6 @@ fun SettingsScreen(navigator: Navigator) {
                         ValueRow(BlazixIcons.Link, "Follow channels by link", null, help = "Paste channel links or @handles") { pasting = true }
                     }
                     note?.let { Text(it, style = Blazix.type.caption.copy(color = Blazix.colors.accent), modifier = Modifier.padding(top = 8.dp, start = 4.dp)) }
-                }
-            }
-            item("more") { SectionHeader("More", Modifier.padding(top = 8.dp)) }
-            item("more-rows") {
-                Card {
-                    ValueRow(BlazixIcons.Palette, "Look & feel", null, help = "Theme, colours, player, seek bar, layout and text") { navigator.open(Screen.LookAndFeel) }
-                    services.linkSettings?.let { open -> ValueRow(BlazixIcons.Link, "Open video links here", null, help = "Let links from other apps play in Blazix", onClick = open) }
-                    ValueRow(BlazixIcons.Person, "Account", null) { navigator.open(Screen.Account) }
-                    ValueRow(BlazixIcons.Info, "Report a problem", null, help = "Copy everything that went wrong in the app, to send when you want; nothing is ever sent by itself") {
-                        reporting = true
-                    }
                 }
             }
         }
@@ -731,6 +754,15 @@ private fun SearchSettings(query: String, onQuery: (String) -> Unit) {
 /** The sections, in the order they come, each a header and then its rows. */
 private val SECTIONS = listOf("playing", "feeds", "community", "downloads", "privacy", "wellbeing", "data", "more")
 
+/** The sections that are pages of their own; the rest sit on the first page. */
+private val PAGES = SECTIONS - "more"
+
+/** A row on the first page that opens one of the settings' pages. */
+@Composable
+private fun PageRow(icon: ImageVector, section: String, help: String, navigator: Navigator) {
+    ValueRow(icon, SECTION_TITLES.getValue(section), null, help = help) { navigator.open(Screen.SettingsPage(section)) }
+}
+
 private val SECTION_TITLES = mapOf(
     "playing" to "Playing",
     "feeds" to "Feeds",
@@ -799,3 +831,60 @@ private val SETTINGS = listOf(
 private const val SKIP_AUTO = 0
 private const val SKIP_ASK = 1
 private const val SKIP_OFF = 2
+
+/**
+ * Who makes Blazix: a card with the developer's picture, name and a link to their work, which opens a little
+ * more about them.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DeveloperCard() {
+    val uri = LocalUriHandler.current
+    var open by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().clip(BlazixShapes.card).background(Blazix.colors.surface).clickable { open = true }.padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Image(painterResource(Res.drawable.developer_photo), null, Modifier.size(40.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+        Column(Modifier.weight(1f)) {
+            Text(DEVELOPER, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), maxLines = 1)
+            Text("Developer, Kathmandu", style = Blazix.type.caption, maxLines = 1)
+        }
+        Row(
+            Modifier.clip(BlazixShapes.pill).border(1.dp, Blazix.colors.line, BlazixShapes.pill).clickable { uri.openUri(DEVELOPER_GITHUB) }.padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(BlazixIcons.Link, null, tint = Blazix.colors.text, modifier = Modifier.size(15.dp))
+            Text("GitHub", style = Blazix.type.label)
+        }
+    }
+    if (open) {
+        ModalBottomSheet(onDismissRequest = { open = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
+            Column(
+                Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Image(painterResource(Res.drawable.developer_photo), null, Modifier.size(96.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                Text(DEVELOPER, style = Blazix.type.title, modifier = Modifier.padding(top = 8.dp))
+                Text("Builds Blazix, from Kathmandu", style = Blazix.type.caption)
+                Text(
+                    "I build Blazix on my own. It began because I wanted a video app that looked and felt the way I thought one should. What goes into each version is mostly what people tell me is broken or missing.",
+                    style = Blazix.type.body.copy(color = Blazix.colors.muted),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 10.dp, bottom = 6.dp),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Website", style = Blazix.type.label.copy(color = Blazix.colors.accent), modifier = Modifier.clip(BlazixShapes.pill).clickable { uri.openUri(DEVELOPER_WEBSITE) }.padding(12.dp))
+                    Text("GitHub", style = Blazix.type.label.copy(color = Blazix.colors.accent), modifier = Modifier.clip(BlazixShapes.pill).clickable { uri.openUri(DEVELOPER_GITHUB) }.padding(12.dp))
+                }
+            }
+        }
+    }
+}
+
+private const val DEVELOPER = "Rajendra Pandey"
+private const val DEVELOPER_WEBSITE = "https://rajendrapandey.info.np"
+private const val DEVELOPER_GITHUB = "https://github.com/rajendra7169"

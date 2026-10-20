@@ -47,6 +47,9 @@ sealed interface Screen {
     /** A playlist the person made. */
     data class MyPlaylist(val id: String) : Screen
 
+    /** Every playlist the person made or saved. */
+    data object Playlists : Screen
+
     /** Every item of one shelf, from its "See all". */
     data class Shelf(val reason: String?, val title: String, val items: List<Item>) : Screen
 
@@ -56,6 +59,9 @@ sealed interface Screen {
     /** Every setting. */
     data object Settings : Screen
 
+    /** One page of the settings, such as "playing". */
+    data class SettingsPage(val section: String) : Screen
+
     /** The person's account, signed in or not. */
     data object Account : Screen
 
@@ -63,7 +69,6 @@ sealed interface Screen {
     data object SignIn : Screen
 
     /** A developer screen showing every building block, while the app is being built. */
-    data object BuildingBlocks : Screen
 
     /** The customisation hub. */
     data object LookAndFeel : Screen

@@ -142,13 +142,8 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(artwork) { artwork?.let { Diagnostics.info("look", "colours from the playing video: #${(it and 0xFFFFFF).toString(16).padStart(6, '0')}") } }
             BlazixTheme(appearance = look, artworkSeed = artwork, wallpaperSeed = wallpaper) {
                 SystemBarIcons(dark = Blazix.colors.isDark)
-                var testing by remember { mutableStateOf(false) }
-                BackHandler(enabled = testing || navigator.canGoBack) {
-                    if (testing) testing = false else navigator.back()
-                }
-                if (testing) {
-                    Surface(Modifier.fillMaxSize(), color = Blazix.colors.ground) { TestScreen(app.engine) }
-                } else {
+                BackHandler(enabled = navigator.canGoBack) { navigator.back() }
+                run {
                     val services = remember {
                         Services(
                             app.engine, app.appearance, app.library, app.account, app.preferences, app.pagePlayback,
@@ -190,9 +185,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     // In the system's floating window only the video shows: the same one, so it never goes black.
-                    BlazixApp(services, navigator, pictureInPicture = inPictureInPicture, devTools = {
-                        Button(onClick = { testing = true }) { Text("Open the engine test screen") }
-                    })
+                    BlazixApp(services, navigator, pictureInPicture = inPictureInPicture)
                 }
             }
         }
@@ -333,7 +326,8 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         // Back in the app: the popup player gives way to the app's own, and the picture comes back, unless
         // on-the-go mode is open, which plays the sound only.
-        PopupService.hide(this)
+        // Back from the popup player, the video carries on in the full player too.
+        if (PopupService.hide(this) && navigator.player.video != null) navigator.player.expand()
         if (!navigator.player.onTheGo) playback.soundOnly(false)
         // TVs and speakers on the Wi-Fi are followed while the app is in front.
         app.castFinder.start()
@@ -448,6 +442,11 @@ class MainActivity : ComponentActivity() {
         inPictureInPicture = isInPictureInPictureMode
         // The floating window was closed rather than opened back into the app.
         if (!isInPictureInPictureMode && lifecycle.currentState == Lifecycle.State.CREATED) playback.pause()
+        // Opened back into the app, the video comes back in the full player, as in the service's app,
+        // not the mini player it may have been in.
+        if (!isInPictureInPictureMode && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && navigator.player.video != null) {
+            navigator.player.expand()
+        }
     }
 
     /** The app and the device, for the problem report. */
@@ -662,95 +661,6 @@ private const val MIN_PIP_RATIO = 0.42f
 private const val MAX_PIP_RATIO = 2.39f
 
 /** The phase-1 test screen: paste a link, see which door answered, watch it play. */
-@Composable
-private fun TestScreen(engine: Engine) {
-    val context = LocalContext.current
-    val player = remember { testPlayer(context) }
-    DisposableEffect(player) { onDispose { player.release() } }
-    val scope = rememberCoroutineScope()
-    val codecs = remember { deviceVideoCodecs() }
-    val limits = remember { deviceDecodeLimits() }
-
-    var link by remember { mutableStateOf("") }
-    var report by remember {
-        mutableStateOf(
-            "Hardware video codecs: " + codecs.joinToString { codec ->
-                limits[codec]?.let { "$codec (${it.maxHeight}p, ${it.maxHeightAtHighFrameRate}p at 60 fps)" } ?: "$codec"
-            },
-        )
-    }
-    var busy by remember { mutableStateOf(false) }
-    var progress by remember { mutableStateOf("") }
-    var pressedAt by remember { mutableStateOf(0L) }
-    var startedIn by remember { mutableStateOf<Long?>(null) }
-    DisposableEffect(player) {
-        val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying && startedIn == null && pressedAt > 0) {
-                    startedIn = System.currentTimeMillis() - pressedAt
-                }
-            }
-        }
-        player.addListener(listener)
-        onDispose { player.removeListener(listener) }
-    }
-    val frames = remember { DroppedFrames().also(player::addAnalyticsListener) }
-
-    // Where playback is against the clock, so a phone falling behind shows.
-    LaunchedEffect(player) {
-        while (true) {
-            if (player.duration > 0) {
-                progress = "started in %s, at %.1f s of %.1f s, buffered to %.1f s, dropped frames %d".format(
-                    startedIn?.let { "%.1f s".format(it / 1000.0) } ?: "…",
-                    player.currentPosition / 1000.0, player.duration / 1000.0,
-                    player.bufferedPosition / 1000.0, frames.count,
-                )
-            }
-            delay(1000)
-        }
-    }
-
-    fun play() {
-        if (busy) return
-        busy = true
-        report = "Asking…"
-        pressedAt = System.currentTimeMillis()
-        startedIn = null
-        scope.launch {
-            val wish = PlaybackWish(videoCodecs = codecs, decodeLimits = limits)
-            val resolution = resolveThroughOneDoor(link, wish) ?: engine.resolve(link, wish)
-            report = describe(resolution)
-            if (resolution is Resolution.Playable) player.play(resolution)
-            busy = false
-        }
-    }
-
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("blazix", style = Blazix.type.display)
-            Box(Modifier.padding(bottom = 9.dp).size(8.dp).background(Blazix.colors.accent, CircleShape))
-        }
-        Text("Engine test screen", style = Blazix.type.caption)
-        PlayerSurface(player = player, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = link,
-                onValueChange = { link = it },
-                label = { Text("Video link or id") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { play() }),
-                modifier = Modifier.weight(1f),
-            )
-            Button(onClick = ::play, enabled = !busy, modifier = Modifier.padding(top = 8.dp)) { Text("Play") }
-        }
-        if (progress.isNotEmpty()) Text(progress, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
-        Text(report, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
-    }
-}
 
 private fun describe(resolution: Resolution?): String = when (resolution) {
     null -> "That isn't a video link."
