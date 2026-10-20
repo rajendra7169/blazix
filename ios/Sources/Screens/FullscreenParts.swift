@@ -21,6 +21,8 @@ struct FullscreenExtras {
     /// Videos to go on to: the queue, then the related ones.
     let more: [VideoData]
     let onOpen: (VideoData) -> Void
+    /// True when the comments button opens a broadcast's live chat instead.
+    var liveChat = false
 }
 
 /// The full-screen controls: leave full screen, the title and channel, then autoplay, cast, captions
@@ -128,7 +130,7 @@ struct FullscreenControls: View {
             HStack(spacing: 0) {
                 FullscreenBare(glyph: extras.liked ? .thumbUpFilled : .thumbUp, label: extras.liked ? "Liked" : "Like", on: extras.liked, action: extras.onLike)
                 FullscreenBare(glyph: extras.disliked ? .thumbDownFilled : .thumbDown, label: extras.disliked ? "Disliked" : "Dislike", on: extras.disliked, action: extras.onDislike)
-                FullscreenBare(glyph: .comment, label: "Comments", action: extras.onComments)
+                FullscreenBare(glyph: .comment, label: extras.liveChat ? "Live chat" : "Comments", action: extras.onComments)
                 FullscreenBare(glyph: extras.saved ? .saveFilled : .save, label: "Save", on: extras.saved, action: extras.onSave)
                 FullscreenBare(glyph: .share, label: "Share", action: extras.onShare)
                 FullscreenBare(glyph: .dots, label: "More", action: extras.onMenu)

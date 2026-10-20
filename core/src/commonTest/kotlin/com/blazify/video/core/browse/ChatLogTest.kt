@@ -30,10 +30,10 @@ class ChatLogTest {
         assertEquals(0, log.take(live("b", "c", "d", "e"), nowMs = 1_000))
         assertEquals(listOf("a"), log.messages.map { it.id })
         // Half way through the wait, half of them are in.
-        assertEquals(2, log.release(3_000))
+        assertEquals(2, log.letOut(3_000))
         assertEquals(listOf("a", "b", "c"), log.messages.map { it.id })
-        assertEquals(2, log.release(5_000))
-        assertEquals(0, log.release(6_000))
+        assertEquals(2, log.letOut(5_000))
+        assertEquals(0, log.letOut(6_000))
         assertEquals(listOf("a", "b", "c", "d", "e"), log.messages.map { it.id })
     }
 
@@ -51,7 +51,7 @@ class ChatLogTest {
         val log = ChatLog()
         log.take(live("a", "b"), nowMs = 0)
         log.take(live("b", "c"), nowMs = 0)
-        log.release(10_000)
+        log.letOut(10_000)
         assertEquals(listOf("a", "b", "c"), log.messages.map { it.id })
     }
 

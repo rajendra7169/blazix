@@ -71,6 +71,9 @@ final class PlayerSheetModel: ObservableObject {
     @Published var captions = false
     /// Whether the comments fill the page under the video.
     @Published var commentsOpen = false
+
+    /// Whether a broadcast's chat, live or replayed, fills the page under the video.
+    @Published var chatOpen = false
     /// Whether the person disliked the video playing, shared by its page and the full-screen buttons.
     @Published var disliked = false
     /// Whether the queue shows every video on the video's page, or folds away to what plays next.
@@ -145,6 +148,7 @@ final class PlayerSheetModel: ObservableObject {
         replays = []
         mostReplayed = []
         commentsOpen = false
+        chatOpen = false
         looping = false
         loopFromMs = nil
         loopToMs = nil

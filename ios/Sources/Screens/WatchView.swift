@@ -34,6 +34,8 @@ struct WatchPage: View {
     @State private var more = false
     @State private var moreChoice: MoreChoice?
     @State private var comments: CommentListModel?
+    /// A broadcast's chat, live or replayed, where the comments would be; it reads only while it is open.
+    @State private var chat: ChatFeedModel?
     /// Chapters people wrote out for a video with none of its own, the video they are for, and where they came from.
     @State private var written: (id: String, chapters: [Chapter], from: String)?
     /// The chip picked over Up next, and what it shows; nil while those videos are found.
@@ -58,6 +60,9 @@ struct WatchPage: View {
                     ChaptersRow(chapters: chapters, picture: video.picture)
                 } else if let written, written.id == video.id {
                     ChaptersRow(chapters: written.chapters, from: written.from, picture: video.picture)
+                }
+                if let chat {
+                    ChatTeaser(replay: chat.replay) { withAnimation(appearance.moving(Motion.change)) { sheet.chatOpen = true } }
                 }
                 // Focus in Settings can leave the comments out.
                 if let comments, !prefs.current.hideComments {
@@ -88,7 +93,7 @@ struct WatchPage: View {
             .padding(EdgeInsets(top: 12, leading: Self.pageMargin, bottom: 32, trailing: Self.pageMargin))
         }
             // The whole list opens over the page the same way, unless the comments are showing.
-            if sheet.queueOpen && !(sheet.commentsOpen && comments != nil) {
+            if sheet.queueOpen && !(sheet.commentsOpen && comments != nil) && !(sheet.chatOpen && chat != nil) {
                 PlaylistPanel(
                     liked: library.state.isLiked(id: video.id),
                     onLike: like,
@@ -99,13 +104,21 @@ struct WatchPage: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             // The comments open over the page, under the video, which goes on playing above them.
-            if sheet.commentsOpen, let comments {
+            if sheet.commentsOpen, !(sheet.chatOpen && chat != nil), let comments {
                 CommentsBody(list: comments) { withAnimation(appearance.moving(Motion.change)) { sheet.commentsOpen = false } }
                     .padding(.top, 8)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .background(colors.ground)
                     // A time in a comment plays from there with the comments still open, the video in sight above.
                     .followsLinks(playback: playback, open: open, sheet: sheet) {}
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            // The chat opens over the page the same way.
+            if sheet.chatOpen, let chat {
+                LiveChatBody(feed: chat) { withAnimation(appearance.moving(Motion.change)) { sheet.chatOpen = false } }
+                    .padding(.top, 8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .background(colors.ground)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -466,6 +479,7 @@ struct WatchPage: View {
         }
         related.seed(found.related)
         page = .ready(found)
+        chat = found.chatKey.map { ChatFeedModel(first: $0, replay: found.chatReplay) }
         // A video opened from a link starts with no title; its page says what it is, for the player and the library.
         if video.title.isEmpty {
             sheet.describe(title: found.title, channelName: found.channel?.name, channelId: found.channel?.id)

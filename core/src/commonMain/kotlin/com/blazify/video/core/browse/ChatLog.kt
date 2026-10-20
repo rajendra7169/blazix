@@ -23,7 +23,10 @@ enum class ReplayNeed {
  * said before the sheet opened, shows at once. For a chat replay, messages are held until the video
  * reaches the moment each was written at, and a jump in the video starts the replay again from there.
  */
-class ChatLog(private val most: Int = MOST_SHOWN) {
+class ChatLog(private val most: Int) {
+
+    /** A chat that keeps the last 250 messages. */
+    constructor() : this(MOST_SHOWN)
 
     /** The messages shown, oldest first. */
     var messages: List<ChatMessage> = emptyList()
@@ -53,7 +56,7 @@ class ChatLog(private val most: Int = MOST_SHOWN) {
     private var held: List<ChatMessage> = emptyList()
     private var heldFrom = 0L
     private var heldOver = 1L
-    private var letOut = 0
+    private var shownOfHeld = 0
 
     // For a replay: where the video was last time, and when the last answer came.
     private var lastPositionMs: Long? = null
@@ -77,19 +80,19 @@ class ChatLog(private val most: Int = MOST_SHOWN) {
         held = fresh
         heldFrom = nowMs
         heldOver = waitMs
-        letOut = 0
+        shownOfHeld = 0
         return flushed
     }
 
     /** Lets out the live messages whose turn has come by [nowMs]; returns how many came in. */
-    fun release(nowMs: Long): Int {
+    fun letOut(nowMs: Long): Int {
         if (held.isEmpty()) return 0
         val share = ((nowMs - heldFrom).toDouble() / heldOver).coerceIn(0.0, 1.0)
-        val due = ceil(held.size * share).toInt().coerceIn(letOut, held.size)
-        val coming = held.subList(letOut, due)
-        letOut = due
+        val due = ceil(held.size * share).toInt().coerceIn(shownOfHeld, held.size)
+        val coming = held.subList(shownOfHeld, due)
+        shownOfHeld = due
         show(coming)
-        if (letOut >= held.size) held = emptyList()
+        if (shownOfHeld >= held.size) held = emptyList()
         return coming.size
     }
 
@@ -138,7 +141,7 @@ class ChatLog(private val most: Int = MOST_SHOWN) {
     fun clear() {
         messages = emptyList()
         held = emptyList()
-        letOut = 0
+        shownOfHeld = 0
         next = null
         started = false
         lastPositionMs = null
@@ -152,9 +155,9 @@ class ChatLog(private val most: Int = MOST_SHOWN) {
 
     private fun flush(): Int {
         if (held.isEmpty()) return 0
-        val rest = held.drop(letOut)
+        val rest = held.drop(shownOfHeld)
         held = emptyList()
-        letOut = 0
+        shownOfHeld = 0
         show(rest)
         return rest.size
     }
@@ -167,7 +170,7 @@ class ChatLog(private val most: Int = MOST_SHOWN) {
         messages = messages.filter(::keep)
         val before = held.size
         held = held.filter(::keep)
-        if (held.size != before) letOut = letOut.coerceAtMost(held.size)
+        if (held.size != before) shownOfHeld = shownOfHeld.coerceAtMost(held.size)
     }
 
     private companion object {

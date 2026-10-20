@@ -169,7 +169,7 @@ class ChatFeed(private val chat: LiveChat, private val firstKey: String, val rep
                     ended = current.next == null
                 }
             } else {
-                came = current.release(now)
+                came = current.letOut(now)
             }
             failing = failures >= 2
             if (current.started) loading = false
