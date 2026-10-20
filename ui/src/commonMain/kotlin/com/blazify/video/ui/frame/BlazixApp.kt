@@ -71,7 +71,6 @@ import com.blazify.video.ui.screens.SignInScreen
 import com.blazify.video.ui.screens.TopicScreen
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixMotion
-import kotlin.math.abs
 
 /**
  * The whole app inside its frame: the screen for the current tab, with the
@@ -93,7 +92,8 @@ fun BlazixApp(
     pictureInPicture: Boolean = false,
 ) {
     CompositionLocalProvider(LocalServices provides services) {
-        NoteProgress(services, navigator)
+        // What plays is noted by the player's own notes, which outlive this window; it only says which video is open.
+        LaunchedEffect(services, navigator) { services.notes?.notesFor = { id -> id == navigator.player.video?.id?.value } }
         // Feeds leave out what the person hid; the lists follow the library.
         val library = rememberLibrary()
         LaunchedEffect(library.hiddenVideos, library.hiddenChannels) {
@@ -130,15 +130,6 @@ fun BlazixApp(
             if (last != null && last.elapsedNow().inWholeMilliseconds < HISTORY_SYNC_MS) return@LaunchedEffect
             historySynced = TimeSource.Monotonic.markNow()
             services.engine.syncHistory(services.library)
-        }
-        // What plays is told to the account as it plays, as the service's own players do, so its history
-        // and where each video was left are the same on every device: never while history is paused,
-        // in incognito, with the sound off (as for previews in feeds) or on a TV, which tells it itself.
-        LaunchedEffect(services) {
-            services.playback.state.collect { now ->
-                val allowed = services.engine.signedIn && services.preferences.current.keepsHistory && !now.muted && now.castTo == null
-                services.engine.watching.update(now.id, now.positionMs, now.playing, allowed)
-            }
         }
         // The connection coming and going goes in the problem report, so a failure can be read against it.
         LaunchedEffect(services) {
@@ -218,27 +209,6 @@ private fun HiddenWhile(hidden: Boolean, content: @Composable () -> Unit) {
         }
     }
 }
-
-/** Notes where the person is in the open video, every few seconds, wherever they are in the app. */
-@Composable
-private fun NoteProgress(services: Services, navigator: Navigator) {
-    LaunchedEffect(services) {
-        var notedId: String? = null
-        var noted = -1L
-        services.playback.state.collect { now ->
-            val id = navigator.player.video?.id?.value
-            if (id == null || now.id != id || now.durationMs <= 0 || !services.preferences.current.keepsHistory) return@collect
-            val seconds = now.positionMs / 1000
-            if (id != notedId || abs(seconds - noted) >= NOTE_EVERY_SECONDS) {
-                notedId = id
-                noted = seconds
-                services.library.progress(id, seconds, now.durationMs / 1000)
-            }
-        }
-    }
-}
-
-private const val NOTE_EVERY_SECONDS = 5
 
 /** How often, at most, the account's whole library is read again, and its history alone. */
 private const val ACCOUNT_SYNC_MS = 10 * 60_000L

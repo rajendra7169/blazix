@@ -134,6 +134,11 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         playback.setMuted(false)
         playback.setSpeed(prefs.speed)
     }
+    // A channel given its own speed: its videos start there, as soon as the video's channel is known, which
+    // for a link opened from elsewhere is once its page has been read.
+    LaunchedEffect(id, video.channelId) {
+        video.channelId?.let { prefs.channelSpeeds[it] }?.let(playback::setSpeed)
+    }
     // A TV keeps its own queue, so it plays on with the phone locked or away.
     LaunchedEffect(sheet.queue) { playback.setQueue(sheet.queue.map { it.id.value }) }
     // On a TV, what plays may move on by itself, through the TV's queue, its own autoplay or its
