@@ -103,6 +103,7 @@ import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 import kotlinx.coroutines.launch
+import com.blazify.video.ui.blocks.DownloadManySheet
 
 /** The tabs a channel's page shows; a store and the like are left out. */
 private val SHOWN_TABS = setOf(
@@ -308,9 +309,14 @@ private fun PlayUploads(id: String, name: String, navigator: Navigator) {
             if (videos.isNotEmpty()) navigator.player.playList(PlayingList("Videos from $name", if (shuffle) videos.shuffled() else videos, owner = name))
         }
     }
+    var downloading by remember { mutableStateOf(false) }
+    if (downloading) {
+        DownloadManySheet("the latest from $name", load = { services.engine.uploads(id) }, counts = listOf(10, 25, 50), onClose = { downloading = false })
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         ActionPill(BlazixIcons.Play, "Play all", { play(shuffle = false) }, enabled = !busy)
         ActionPill(BlazixIcons.Shuffle, "Shuffle", { play(shuffle = true) }, enabled = !busy)
+        if (services.downloads != null) ActionPill(BlazixIcons.Offline, "Download", { downloading = true })
     }
 }
 
