@@ -64,6 +64,9 @@ targets:
         NSBonjourServices:
           - _googlecast._tcp
         UILaunchScreen: {}
+        # Backups made by themselves are kept in the app's own folder, which the Files app shows under On My iPhone › Blazix.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
         # blazix:// links: the share sheet's "Open in Blazix", Shortcuts and other apps hand links over through them.
         CFBundleURLTypes:
           - CFBundleURLName: com.blazify.video

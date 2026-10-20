@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.blazify.video.core.browse.SkipKind
+import com.blazify.video.core.library.AutoBackups
 import com.blazify.video.core.library.Backups
 import com.blazify.video.core.library.SavedChannel
 import com.blazify.video.core.net.Trouble
@@ -60,6 +61,9 @@ import com.blazify.video.core.settings.LeaveAction
 import com.blazify.video.core.settings.MiniPlayer
 import com.blazify.video.core.settings.Preferences
 import com.blazify.video.core.settings.Quality
+import com.blazify.video.core.settings.QuietHours
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import com.blazify.video.ui.blocks.Chip
 import com.blazify.video.ui.blocks.Choice
 import com.blazify.video.ui.blocks.ChoiceCards
@@ -117,6 +121,7 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
     var pasting by remember { mutableStateOf(false) }
     var skipping by remember { mutableStateOf(false) }
     var unhiding by remember { mutableStateOf(false) }
+    var quieting by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     fun update(change: (Preferences) -> Preferences) = services.preferences.update(change)
@@ -256,11 +261,20 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                     ToggleRow("Hide members-only videos", "Leave out videos only a channel's paying members can watch", prefs.hideMembersOnly, { on -> update { it.copy(hideMembersOnly = on) } }, icon = BlazixIcons.Lock)
                     ToggleRow("Hide watched videos", "Leave out videos you have already watched to the end", prefs.hideWatched, { on -> update { it.copy(hideWatched = on) } }, icon = BlazixIcons.Check)
                     ToggleRow("Short videos move on", "When a short video ends, the next one plays, instead of the same one again", prefs.shortsAutoAdvance, { on -> update { it.copy(shortsAutoAdvance = on) } }, icon = BlazixIcons.Shorts)
+                    ToggleRow("Original titles", "Show titles as their makers wrote them, not translated", prefs.originalTitles, { on -> update { it.copy(originalTitles = on) } }, icon = BlazixIcons.Globe)
                     services.uploadAlerts?.let { alerts ->
                         ToggleRow("New video alerts", "A notification when a channel you follow puts out a video, looked for about every hour", prefs.uploadAlerts, { on ->
                             update { it.copy(uploadAlerts = on) }
                             alerts(on)
                         }, icon = BlazixIcons.Bell)
+                        if (prefs.uploadAlerts) {
+                            ValueRow(
+                                BlazixIcons.Moon,
+                                "Quiet hours",
+                                if (prefs.quietFrom < 0) "Off" else "${hourText(prefs.quietFrom)}\u2013${hourText(prefs.quietTo)}",
+                                help = "Alerts wait until these hours end, then come together",
+                            ) { quieting = true }
+                        }
                     }
                     val library = rememberLibrary()
                     val hidden = library.hiddenVideos.size + library.hiddenChannels.size
@@ -400,6 +414,17 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                                 }
                             }
                         }
+                        services.autoBackup?.let { auto ->
+                            val status by auto.status.collectAsState()
+                            ValueRow(BlazixIcons.Calendar, "Back up automatically", AutoBackups.periodText(prefs.autoBackupDays), help = status.ifEmpty { null }) {
+                                val choices = BACKUP_EVERY + listOfNotNull(
+                                    Choice(PICK_FOLDER, "Pick another folder", "Where the backups go from now on").takeIf { prefs.autoBackupDays > 0 },
+                                )
+                                picker = Picker("Back up automatically", choices, prefs.autoBackupDays) { days ->
+                                    if (days == PICK_FOLDER) auto.pickFolder() else auto.every(days)
+                                }
+                            }
+                        }
                         services.openFile?.let { open ->
                             ValueRow(BlazixIcons.ImportFile, "Restore a backup", null, help = "Joined with what is here, so nothing is lost") {
                                 open { text ->
@@ -440,6 +465,7 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
     picker?.let { open -> PickerSheet(open) { picker = null } }
     if (reporting) ReportSheet { reporting = false }
     if (unhiding) HiddenSheet(onClose = { unhiding = false })
+    if (quieting) QuietHoursSheet(prefs, ::update, onClose = { quieting = false })
     if (skipping) {
         SkipSheet(prefs.sponsorCategories, prefs.sponsorAsk, { kinds, asking -> update { it.copy(sponsorCategories = kinds, sponsorAsk = asking) } }, onClose = { skipping = false })
     }
@@ -456,7 +482,12 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
             if (what == "history") "Everything you watched goes, along with where you stopped." else "Your recent searches go.",
             "Clear",
             onConfirm = {
-                if (what == "history") services.library.clearHistory() else services.library.clearSearches()
+                if (what == "history") {
+                    services.library.clearHistory()
+                    services.engine.originalTitles.clear()
+                } else {
+                    services.library.clearSearches()
+                }
                 clearing = null
             },
             onDismiss = { clearing = null },
@@ -515,6 +546,16 @@ private val PICK_HEIGHTS = listOf(
     Choice(720, "720p", "HD, twice the room"),
     Choice(1080, "1080p", "Full HD, the most room"),
 )
+
+/** How often everything can be backed up by itself, in days. */
+private val BACKUP_EVERY = listOf(
+    Choice(0, "Off", "Back up only when you ask"),
+    Choice(1, "Every day", "The newest five are kept in the folder you pick"),
+    Choice(7, "Every week", "The newest five are kept in the folder you pick"),
+)
+
+/** The choice that picks another folder for backups, beside how often. */
+private const val PICK_FOLDER = -1
 
 /** The ways the channels followed can be saved: the list other apps read, or the service's own table. */
 private val EXPORTS = listOf(
@@ -685,6 +726,51 @@ private fun SkipSheet(chosen: List<String>, asking: List<String>, onChange: (Lis
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Quiet hours for new video alerts: on or off, and from which hour until which, an hour at a time. Alerts
+ * found in them wait, and come together once they end.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuietHoursSheet(prefs: Preferences, update: ((Preferences) -> Preferences) -> Unit, onClose: () -> Unit) {
+    val on = prefs.quietFrom >= 0
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Quiet hours", style = Blazix.type.heading, modifier = Modifier.padding(horizontal = 20.dp))
+            Text(
+                "New video alerts found in these hours wait, and come together once they end, as one alert saying how many when there are several.",
+                style = Blazix.type.caption,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+            ToggleRow(
+                "Quiet hours",
+                if (on) "From ${hourText(prefs.quietFrom)} until ${hourText(prefs.quietTo)}" else "Alerts show as soon as they are found",
+                on,
+                { now -> update { it.copy(quietFrom = if (now) QuietHours.FROM else -1, quietTo = if (now) QuietHours.TO else it.quietTo) } },
+                Modifier.padding(horizontal = 6.dp),
+                icon = BlazixIcons.Moon,
+            )
+            if (on) {
+                HourChips("From", prefs.quietFrom, except = prefs.quietTo) { hour -> update { it.copy(quietFrom = hour) } }
+                HourChips("Until", prefs.quietTo, except = prefs.quietFrom) { hour -> update { it.copy(quietTo = hour) } }
+            }
+        }
+    }
+}
+
+/** The hours of the day as chips in a row, starting near [hour], which is picked; [except] can't be, so the two ends never meet. */
+@Composable
+private fun HourChips(title: String, hour: Int, except: Int, onPick: (Int) -> Unit) {
+    val hours = (0..23).filter { it != except }
+    val row = rememberLazyListState(initialFirstVisibleItemIndex = (hours.indexOf(hour) - 2).coerceAtLeast(0))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), modifier = Modifier.padding(horizontal = 20.dp))
+        LazyRow(state = row, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(hours) { each -> Chip(hourText(each), each == hour, { onPick(each) }) }
         }
     }
 }
@@ -900,7 +986,9 @@ private val SETTINGS = listOf(
     SettingEntry("feeds", "Hide members-only videos", "Leave out videos only a channel's paying members can watch", ""),
     SettingEntry("feeds", "Hide watched videos", "Leave out videos you have already watched to the end", ""),
     SettingEntry("feeds", "Short videos move on", "When a short video ends, the next one plays, instead of the same one again", ""),
+    SettingEntry("feeds", "Original titles", "Show titles as their makers wrote them, not translated", "language translated translation"),
     SettingEntry("feeds", "New video alerts", "A notification when a channel you follow puts out a video, looked for about every hour", "notifications"),
+    SettingEntry("feeds", "Quiet hours", "Alerts wait until these hours end, then come together", "night sleep do not disturb notifications"),
     SettingEntry("feeds", "Hidden from feeds", "Videos marked not interesting, channels not to recommend", ""),
     SettingEntry("feeds", "Blocked words", "Videos, channels and comments with them are left out", ""),
     SettingEntry("community", "Skip sponsors", "Jump over parts that other viewers marked", "sponsorblock ads adverts"),
@@ -926,6 +1014,7 @@ private val SETTINGS = listOf(
     SettingEntry("wellbeing", "Bedtime reminder", "", "wellbeing sleep night"),
     SettingEntry("privacy", "Lock Blazix", "Ask for your face, fingerprint or screen lock", "app lock password pin biometric"),
     SettingEntry("data", "Back up everything", "History, likes, follows, playlists, settings and look, in one file", ""),
+    SettingEntry("data", "Back up automatically", "Every day or every week, into a folder you pick", "schedule auto daily weekly"),
     SettingEntry("data", "Restore a backup", "Joined with what is here, so nothing is lost", ""),
     SettingEntry("data", "Import subscriptions", "From another app, a feed reader, or the service's own data export", "takeout export"),
     SettingEntry("data", "Export subscriptions", "The channels you follow, as a file other apps and the service can read", "takeout share json csv"),

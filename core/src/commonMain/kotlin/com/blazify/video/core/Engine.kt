@@ -32,6 +32,7 @@ import com.blazify.video.core.library.FromLinks
 import com.blazify.video.core.library.PlaylistLinks
 import com.blazify.video.core.library.SavedVideo
 import com.blazify.video.core.browse.VideoNames
+import com.blazify.video.core.browse.OriginalTitles
 import com.blazify.video.core.music.Music
 import com.blazify.video.core.music.MusicApi
 import com.blazify.video.core.net.Http
@@ -73,8 +74,11 @@ class Engine internal constructor(private val http: Http, private val account: A
     private val resolver = StreamResolver(players, scripts, StreamCheck(http), visitor, Challenges(runner))
     private val web = WebApi(http, visitor, country = feedCountry, cookies = { account?.current?.cookies })
 
+    /** Videos' titles as their makers wrote them, where the service shows them translated. */
+    val originalTitles = OriginalTitles(Settings())
+
     val search = Search(web)
-    val videos = VideoPages(web, ::nowMillis)
+    val videos = VideoPages(web, ::nowMillis, heard = originalTitles::heardFromPage)
     val channels = Channels(web, ::nowMillis)
     val playlists = Playlists(web, ::nowMillis)
     val captions = CaptionService(http, players, scripts, visitor)
@@ -210,7 +214,17 @@ class Engine internal constructor(private val http: Http, private val account: A
 
     /** What to play for a pasted [link] or id, or null when it isn't a video. */
     suspend fun resolve(link: String, wish: PlaybackWish, audioOnly: Boolean = false): Resolution? =
-        VideoId.fromLink(link)?.let { resolver.resolve(it, wish, audioOnly) }
+        VideoId.fromLink(link)?.let { resolver.resolve(it, wish, audioOnly) }?.also { noteTitle(it) }
+
+    /** The player's answer carries the title as its maker wrote it, kept when the page shows another. */
+    private suspend fun noteTitle(found: Resolution) {
+        val info = when (found) {
+            is Resolution.Playable -> found.info
+            is Resolution.Live -> found.info
+            else -> return
+        }
+        originalTitles.heardFromPlayer(info.id.value, info.title)
+    }
 
     /**
      * Playing to TVs and speakers. A TV shows this phone as [remoteName]; [sockets] reaches cast
@@ -233,7 +247,7 @@ class Engine internal constructor(private val http: Http, private val account: A
      * a door with one is taken at once, without checking its files' links.
      */
     suspend fun resolveStreaming(link: String, wish: PlaybackWish): Resolution? =
-        VideoId.fromLink(link)?.let { resolver.resolve(it, wish, audioOnly = false, streamFirst = true) }
+        VideoId.fromLink(link)?.let { resolver.resolve(it, wish, audioOnly = false, streamFirst = true) }?.also { noteTitle(it) }
 
     fun close() {
         runner.close()

@@ -112,7 +112,21 @@ class Services(
     val openElsewhere: ((url: String, title: String?) -> Unit)? = null,
     /** Says a few words over the app for a moment, such as a playlist made, wherever the person is by then. */
     val say: (words: String) -> Unit = {},
+    /** Backing up everything by itself, every day or every week, where the platform can; null where it can't. */
+    val autoBackup: AutoBackup? = null,
 )
+
+/** Backing up everything by itself into a folder the person picked, every day or every week. */
+interface AutoBackup {
+    /** What its row says under it: when it last backed up and where, or that the folder can't be reached. */
+    val status: StateFlow<String>
+
+    /** Backs up every [days] days, 0 never; with no folder that can be reached, the person picks one first, and a backup is made at once. */
+    fun every(days: Int)
+
+    /** Lets the person pick another folder for the backups, and backs up into it at once. */
+    fun pickFolder()
+}
 
 val LocalServices = staticCompositionLocalOf<Services> { error("BlazixApp provides the services") }
 

@@ -63,14 +63,19 @@ data class ChannelSummary(
     val handle: String? = null,
 )
 
-/** Reads the page under the player for a video, and more of its related videos. */
-class VideoPages(private val api: WebApi, now: () -> Long = { 0 }) {
+/**
+ * Reads the page under the player for a video, and more of its related videos. [heard] is told each page's
+ * title as the service shows it, which may be translated, to compare with the player's.
+ */
+class VideoPages(private val api: WebApi, now: () -> Long = { 0 }, private val heard: suspend (id: String, title: String) -> Unit = { _, _ -> }) {
 
     // A page looked up ahead, or opened again soon after, shows at once.
     private val recent = Recent<String, VideoPage>(PAGES_KEPT, KEEP_MS, now)
 
     suspend fun get(id: VideoId): VideoPage? =
-        recent.get(id.value) { api.call("next") { put("videoId", id.value) }?.let { readVideoPage(id, it) } }
+        recent.get(id.value) {
+            api.call("next") { put("videoId", id.value) }?.let { readVideoPage(id, it) }?.also { page -> heard(id.value, page.title) }
+        }
 
     /** The related videos after the page whose [Page.next] key is [next]. */
     suspend fun moreRelated(next: String): Page? =

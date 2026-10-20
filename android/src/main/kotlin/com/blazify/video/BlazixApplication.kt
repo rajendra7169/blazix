@@ -36,7 +36,7 @@ import com.blazify.video.ui.play.AutoSpeedRunner
  */
 class BlazixApplication : Application() {
     val account by lazy { AccountStore() }
-    val engine by lazy { Engine(account) }
+    val engine by lazy { Engine(account).also { it.originalTitles.follow(preferences) } }
     val appearance by lazy { AppearanceStore() }
 
     /** The home screen icon's look, chosen in Look & feel and put on when the app is left. */
@@ -127,6 +127,7 @@ class BlazixApplication : Application() {
         MainScope().launch(Dispatchers.Default) {
             if (preferences.current.uploadAlerts) UploadAlerts.schedule(this@BlazixApplication, true)
             if (preferences.current.offlinePicks) OfflinePicksWork.schedule(this@BlazixApplication, true, again = false)
+            if (preferences.current.autoBackupDays > 0) AutoBackupWork.schedule(this@BlazixApplication, true)
         }
     }
 

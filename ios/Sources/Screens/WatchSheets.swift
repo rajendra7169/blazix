@@ -561,6 +561,7 @@ struct RepliesView: View {
 /// The whole description, with the video's numbers above it. The words can be
 /// selected and copied; times in them jump the video there and links open.
 struct DescriptionSheet: View {
+    @EnvironmentObject private var prefs: PreferencesModel
     @Environment(\.colors) private var colors
     let page: VideoPage
     let likes: String?
@@ -568,7 +569,7 @@ struct DescriptionSheet: View {
     var body: some View {
         FitScroll {
             VStack(alignment: .leading, spacing: 16) {
-                Text(page.title).font(TextStyle.heading).foregroundStyle(colors.text)
+                Text(shownTitle("\(page.id)", page.title, prefs.current)).font(TextStyle.heading).foregroundStyle(colors.text)
                 HStack {
                     // No likes or views while Focus hides counts.
                     if !Focus.countsHidden {

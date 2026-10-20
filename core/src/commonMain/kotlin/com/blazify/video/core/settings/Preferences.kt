@@ -156,6 +156,14 @@ data class Preferences(
     val pitchFollowsSpeed: Boolean = false,
     /** Semitones the sound is moved up or down, from -6 to 6, where the platform can. */
     val pitchSemitones: Int = 0,
+    /** The hour, 0 to 23, from which new video alerts wait, to come together once quiet hours end; -1 never waits. */
+    val quietFrom: Int = -1,
+    /** The hour, 0 to 23, quiet hours end at. */
+    val quietTo: Int = QuietHours.TO,
+    /** How many days apart everything is backed up by itself: 1 every day, 7 every week, 0 never. */
+    val autoBackupDays: Int = 0,
+    /** Titles shown as their makers wrote them, where the service shows them translated and the original is known. */
+    val originalTitles: Boolean = false,
 ) {
     /** Whether what is watched, and where it was left, is kept now. */
     val keepsHistory: Boolean get() = !pauseHistory && !incognito

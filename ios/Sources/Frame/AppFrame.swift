@@ -208,8 +208,11 @@ struct AppFrame: View {
             if now == .background { WidgetNotes.leave(library.state, appearance: appearance) }
             // Lock Blazix: away long enough, the app is covered again until it is unlocked.
             if now == .background { lock.left() } else if now == .active { lock.cameBack(prefs.current) }
-            // Back in front, the account's history is looked at again.
-            if now == .active { AccountSync.shared.look(library.store) }
+            // Back in front, the account's history is looked at again, and everything is backed up when that is due.
+            if now == .active {
+                AccountSync.shared.look(library.store)
+                AutoBackup.backUp(library: library.store, preferences: prefs.store, appearance: AppearanceStore())
+            }
             // Opened again while the video shows in the floating window: the full player opens with it, as the
             // service's app does, not the small one.
             if now == .active, models.playback?.inPictureInPicture == true, sheet.video != nil {
@@ -234,6 +237,8 @@ struct AppFrame: View {
         .sheet(isPresented: $cast.chooserOpen) { CastSheet() }
         // Signed in, the account's whole library joins the phone's as the app opens.
         .task { AccountSync.shared.look(library.store) }
+        // A backup by itself, when one is due, as the app opens.
+        .task { AutoBackup.backUp(library: library.store, preferences: prefs.store, appearance: AppearanceStore()) }
         .task { await countWatchTime() }
         // Over today's limit already, a short stops as it starts, once it has had a moment to, rather than half a minute in.
         .task {
