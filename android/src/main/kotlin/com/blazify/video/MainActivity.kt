@@ -97,6 +97,7 @@ import kotlinx.coroutines.withContext
 import com.blazify.video.ui.blocks.rememberPictureSeed
 import com.blazify.video.core.look.ColorSource
 import android.media.AudioDeviceInfo
+import com.blazify.video.ui.frame.Tab
 
 class MainActivity : ComponentActivity() {
 
@@ -127,6 +128,11 @@ class MainActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch { snapshotFlow { shortShowing }.collect { refreshPictureInPicture() } }
+        // A fresh start opens on the tab chosen in Look & feel, unless a link says where to go.
+        if (savedInstanceState == null && intent?.data == null) {
+            val start = Tab.entries.firstOrNull { it.name == app.preferences.current.startTab }
+            if (start != null && start != Tab.Home && start.name !in app.appearance.current.hiddenTabs) navigator.select(start)
+        }
         setContent {
             val wallpaper = remember { wallpaperSeed(this) }
             val look by app.appearance.appearance.collectAsState()

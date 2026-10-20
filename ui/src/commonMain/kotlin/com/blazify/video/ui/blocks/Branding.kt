@@ -30,4 +30,9 @@ fun shownTitle(id: String, title: String): String {
 
 /** The picture shown for the video [id]: a frame from the moment viewers picked, in place of clickbait, when asked for. */
 @Composable
-fun shownPicture(id: String, picture: String?): String? = rememberBranding(id)?.pictureFor(id) ?: picture
+fun shownPicture(id: String, picture: String?): String? = when (rememberPreferences().thumbnails) {
+    // A still from the middle of the video, one of the frames the service keeps for every video.
+    "frame" -> "https://i.ytimg.com/vi/$id/mq2.jpg"
+    "hidden" -> null
+    else -> rememberBranding(id)?.pictureFor(id) ?: picture
+}

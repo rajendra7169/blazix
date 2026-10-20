@@ -140,6 +140,10 @@ data class Preferences(
     val hideComments: Boolean = false,
     /** No list of videos to watch next under a video; autoplay still goes on to one. */
     val hideUpNext: Boolean = false,
+    /** How video pictures show: "normal", "frame" (a frame from the middle of the video), "blur" or "hidden". */
+    val thumbnails: String = "normal",
+    /** The tab the app opens on: Home, Shorts, Explore, Offline or Library, by name. */
+    val startTab: String = "Home",
 ) {
     /** Whether what is watched, and where it was left, is kept now. */
     val keepsHistory: Boolean get() = !pauseHistory && !incognito

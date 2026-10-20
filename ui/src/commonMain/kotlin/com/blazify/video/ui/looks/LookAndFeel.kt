@@ -89,6 +89,7 @@ import com.blazify.video.ui.play.SeekBar
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixMotion
 import com.blazify.video.ui.theme.BlazixShapes
+import com.blazify.video.ui.blocks.Chip
 
 private enum class Section(val title: String) {
     Theme("Theme"),
@@ -301,6 +302,15 @@ private fun LayoutChoices(store: AppearanceStore) {
                 ToggleRow(title, help, tab.name !in appearance.hiddenTabs, { shown ->
                     store.update { it.copy(hiddenTabs = if (shown) it.hiddenTabs - tab.name else (it.hiddenTabs + tab.name).distinct()) }
                 })
+            }
+        }
+        // The tab the app opens on, of those in the bar.
+        Heading("Opens on")
+        val services = services
+        val start = rememberPreferences().startTab
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Tab.entries.filter { it.name !in appearance.hiddenTabs }.forEach { tab ->
+                Chip(tab.name, start == tab.name, { services.preferences.update { it.copy(startTab = tab.name) } })
             }
         }
     }
