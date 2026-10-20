@@ -12,6 +12,7 @@ import com.blazify.video.core.cast.Casting
 import com.blazify.video.core.browse.Channels
 import com.blazify.video.core.browse.Comments
 import com.blazify.video.core.browse.Community
+import com.blazify.video.core.browse.DeArrow
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.Playlists
 import com.blazify.video.core.browse.Search
@@ -82,6 +83,9 @@ class Engine internal constructor(private val http: Http, private val account: A
     val accounts = Accounts(web)
     val comments = Comments(web)
     val community = Community(http)
+
+    /** What viewers gave videos in place of clickbait titles and pictures. */
+    val dearrow = DeArrow(http, ::nowMillis)
 
     /** The music side: home shelves, charts, moods, albums, artists, music search, radio and lyrics. */
     val music = Music(MusicApi(http, visitor, country = feedCountry, cookies = { account?.current?.cookies }), http)

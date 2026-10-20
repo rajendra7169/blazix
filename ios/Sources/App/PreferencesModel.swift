@@ -72,7 +72,9 @@ extension Preferences {
         channelSpeeds: [String: KotlinFloat]? = nil,
         autoSpeed: Bool? = nil,
         sponsorAsk: [String]? = nil,
-        sponsorOffChannels: [String]? = nil
+        sponsorOffChannels: [String]? = nil,
+        dearrow: Bool? = nil,
+        calmTitles: Bool? = nil
     ) -> Preferences {
         doCopy(
             autoplay: autoplay ?? self.autoplay,
@@ -118,7 +120,9 @@ extension Preferences {
             channelSpeeds: channelSpeeds ?? self.channelSpeeds,
             autoSpeed: autoSpeed ?? self.autoSpeed,
             sponsorAsk: sponsorAsk ?? self.sponsorAsk,
-            sponsorOffChannels: sponsorOffChannels ?? self.sponsorOffChannels
+            sponsorOffChannels: sponsorOffChannels ?? self.sponsorOffChannels,
+            dearrow: dearrow ?? self.dearrow,
+            calmTitles: calmTitles ?? self.calmTitles
         )
     }
 }
