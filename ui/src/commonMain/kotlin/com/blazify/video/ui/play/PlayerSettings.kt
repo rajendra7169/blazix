@@ -193,6 +193,15 @@ fun PlayerSettingsSheet(
                             },
                         )
                     }
+                    ToggleRow(
+                        "Pitch follows speed",
+                        "Faster sounds higher and slower lower, like a record",
+                        chosen.pitchFollowsSpeed,
+                        { on -> services.preferences.update { it.copy(pitchFollowsSpeed = on) } },
+                    )
+                    if (playback.canShiftPitch) {
+                        PitchControl(chosen.pitchSemitones, { semitones -> services.preferences.update { it.copy(pitchSemitones = semitones) } })
+                    }
                 }
                 Page.Captions -> {
                     Header("Captions") { page = Page.Main }

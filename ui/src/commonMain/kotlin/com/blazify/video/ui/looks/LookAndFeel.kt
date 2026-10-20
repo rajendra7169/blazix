@@ -1,5 +1,10 @@
 package com.blazify.video.ui.looks
 
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.runtime.key
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.Brush
 import com.blazify.video.ui.frame.APP_ICONS
@@ -353,7 +358,7 @@ private fun LayoutChoices(store: AppearanceStore) {
     val options = listOf(
         Choice(CardLayout.Large, "Large cards", "One video across the width, picture first"),
         Choice(CardLayout.List, "List", "Picture on the left, more videos on screen"),
-        Choice(CardLayout.Grid, "Grid", "Two columns, for browsing quickly"),
+        Choice(CardLayout.Grid, "Grid", "Videos side by side, for browsing quickly"),
     )
     val labels = listOf(
         Choice(TabLabels.Always, "Always", "Every tab shows its name under its icon"),
@@ -363,32 +368,124 @@ private fun LayoutChoices(store: AppearanceStore) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Heading("Lists of videos")
         ChoiceCards(options, appearance.cards, { layout -> store.update { it.copy(cards = layout) } })
+        if (appearance.cards == CardLayout.Grid) {
+            Heading("Columns")
+            Segments(listOf(0, 2, 3, 4), appearance.gridColumns.takeIf { it in 2..4 } ?: 0, { if (it == 0) "Auto" else "$it" }, { n ->
+                store.update { it.copy(gridColumns = n) }
+            })
+        }
         Heading("Names in the bottom bar")
         ChoiceCards(labels, appearance.tabLabels, { shown -> store.update { it.copy(tabLabels = shown) } })
         Heading("Tabs in the bottom bar")
-        Text("Home and the Library always stay.", style = Blazix.type.caption)
-        Column(Modifier.fillMaxWidth().clip(BlazixShapes.card).background(Blazix.colors.surface)) {
-            listOf(
-                Triple(Tab.Shorts, "Shorts", "Short videos in a feed of their own; they still show in Home"),
-                Triple(Tab.Explore, "Explore", "Topics, music and what you may like"),
-                Triple(Tab.Offline, "Offline", "Your downloads; they also open from the Library"),
-            ).forEach { (tab, title, help) ->
-                ToggleRow(title, help, tab.name !in appearance.hiddenTabs, { shown ->
-                    store.update { it.copy(hiddenTabs = if (shown) it.hiddenTabs - tab.name else (it.hiddenTabs + tab.name).distinct()) }
-                })
-            }
+        Text("Drag the handles to change their order. Home and the Library always stay.", style = Blazix.type.caption)
+        TabOrder(store)
+        if (appearance.tabOrder.isNotEmpty()) {
+            Text(
+                "Reset order",
+                style = Blazix.type.label.copy(color = Blazix.colors.accent),
+                modifier = Modifier.clip(BlazixShapes.pill).clickable { store.update { it.copy(tabOrder = emptyList()) } }.padding(horizontal = 4.dp, vertical = 6.dp),
+            )
         }
         // The tab the app opens on, of those in the bar.
         Heading("Opens on")
         val services = services
         val start = rememberPreferences().startTab
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Tab.entries.filter { it.name !in appearance.hiddenTabs }.forEach { tab ->
-                Chip(tab.name, start == tab.name, { services.preferences.update { it.copy(startTab = tab.name) } })
+            appearance.tabsInOrder(Tab.entries.map { it.name }).filter { it !in appearance.hiddenTabs }.forEach { name ->
+                Chip(name, start == name, { services.preferences.update { it.copy(startTab = name) } })
             }
         }
     }
 }
+
+/**
+ * The bottom bar's tabs as rows to drag by their handles into the person's order, each with
+ * its switch, except Home and the Library, which always stay. The order is kept as the drag ends.
+ */
+@Composable
+private fun TabOrder(store: AppearanceStore) {
+    val appearance by store.appearance.collectAsState()
+    val all = Tab.entries.map { it.name }
+    var order by remember(appearance.tabOrder) { mutableStateOf(appearance.tabsInOrder(all)) }
+    var dragging by remember { mutableStateOf<String?>(null) }
+    var offset by remember { mutableStateOf(0f) }
+    val heights = remember { mutableMapOf<String, Int>() }
+    Column(Modifier.fillMaxWidth().clip(BlazixShapes.card).background(Blazix.colors.surface)) {
+        order.forEach { name ->
+            key(name) {
+                val (title, help) = TAB_ROWS.getValue(name)
+                val lifted = dragging == name
+                Row(
+                    Modifier.fillMaxWidth()
+                        .onSizeChanged { heights[name] = it.height }
+                        .zIndex(if (lifted) 1f else 0f)
+                        .graphicsLayer { translationY = if (lifted) offset else 0f }
+                        .background(if (lifted) Blazix.colors.raised else Color.Transparent),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        BlazixIcons.Grip,
+                        "Move $title",
+                        Modifier.padding(start = 10.dp).size(22.dp).pointerInput(name) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    dragging = name
+                                    offset = 0f
+                                },
+                                onDragEnd = {
+                                    dragging = null
+                                    offset = 0f
+                                    store.update { it.copy(tabOrder = order) }
+                                },
+                                onDragCancel = {
+                                    dragging = null
+                                    offset = 0f
+                                },
+                            ) { change, drag ->
+                                change.consume()
+                                offset += drag.y
+                                val at = order.indexOf(name)
+                                // Past half of the next row, the two swap places and the lifted row keeps under the finger.
+                                val below = order.getOrNull(at + 1)
+                                val above = order.getOrNull(at - 1)
+                                if (below != null && offset > (heights[below] ?: 0) / 2f) {
+                                    order = order.toMutableList().apply { add(at + 1, removeAt(at)) }
+                                    offset -= heights[below] ?: 0
+                                } else if (above != null && offset < -(heights[above] ?: 0) / 2f) {
+                                    order = order.toMutableList().apply { add(at - 1, removeAt(at)) }
+                                    offset += heights[above] ?: 0
+                                }
+                            }
+                        },
+                        tint = Blazix.colors.muted,
+                    )
+                    if (name == Tab.Home.name || name == Tab.Library.name) {
+                        Row(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize))
+                                Text(help, style = Blazix.type.caption)
+                            }
+                            Text("Always", style = Blazix.type.caption)
+                        }
+                    } else {
+                        ToggleRow(title, help, name !in appearance.hiddenTabs, { shown ->
+                            store.update { it.copy(hiddenTabs = if (shown) it.hiddenTabs - name else (it.hiddenTabs + name).distinct()) }
+                        }, Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Each tab's name and what it holds, for the rows that order them. */
+private val TAB_ROWS = mapOf(
+    "Home" to ("Home" to "Your feed, opened first unless you choose another"),
+    "Shorts" to ("Shorts" to "Short videos in a feed of their own; they still show in Home"),
+    "Explore" to ("Explore" to "Topics, music and what you may like"),
+    "Offline" to ("Offline" to "Your downloads; they also open from the Library"),
+    "Library" to ("Library" to "History, playlists, settings and more"),
+)
 
 @Composable
 private fun TextChoices(store: AppearanceStore) {

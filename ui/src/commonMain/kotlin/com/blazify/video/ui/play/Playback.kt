@@ -59,6 +59,15 @@ data class PlayerState(
 interface Playback {
     val state: StateFlow<PlayerState>
 
+    /** Whether the sound's pitch can be moved by semitones on its own, apart from the speed. */
+    val canShiftPitch: Boolean get() = false
+
+    /** Whether the picture can be moved one frame at a time. */
+    val canStepFrames: Boolean get() = false
+
+    /** Moves the paused picture exactly one frame on, or back when not [forward]. */
+    fun stepFrame(forward: Boolean) = Unit
+
     /** Plays [id] from [startSeconds]. Loading the video already loaded keeps it playing. [loop] repeats it, for short videos. */
     fun load(id: String, startSeconds: Long, loop: Boolean)
 
