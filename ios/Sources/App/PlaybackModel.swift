@@ -855,6 +855,8 @@ final class PlaybackModel: NSObject, ObservableObject {
         if loading != nowLoading { loading = nowLoading }
         let now = player.currentTime().seconds
         if now.isFinite { position = now }
+        // The marked parts are skipped from here, where the readings go on with the sound in the background.
+        if let id, !live { SponsorSkip.shared.moved(id: id, positionMs: Int64(position * 1000), preferences: preferences?.current) { seek(to: $0) } }
         let loaded = player.currentItem?.loadedTimeRanges.map(\.timeRangeValue).first { $0.start.seconds <= position + 0.5 && $0.end.seconds >= position }
         buffered = loaded.map { max($0.end.seconds, position) } ?? position
         if let length = player.currentItem?.duration.seconds, length.isFinite, length > 0, length != duration {
