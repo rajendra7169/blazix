@@ -849,13 +849,11 @@ struct PlayerSettingsSheet: View {
                         }
                     }
                     .padding(.bottom, 4)
-                    // As a record played faster or slower; the iPhone's player can't move the pitch on its own.
                     ToggleRow(
-                        title: "Pitch follows speed",
-                        help: "Faster sounds higher and slower lower, like a record",
-                        isOn: Binding(get: { prefs.current.pitchFollowsSpeed }, set: { on in prefs.update { $0.with(pitchFollowsSpeed: on) } })
+                        title: "Auto speed",
+                        help: "Faster while they talk slowly, up to 2×, worked out from what's said in the captions",
+                        isOn: Binding(get: { prefs.current.autoSpeed }, set: { on in prefs.update { $0.with(autoSpeed: on) } })
                     )
-                    .padding(.bottom, channel == nil ? 8 : 0)
                     if let channel {
                         ToggleRow(
                             title: "Always this speed for \(sheet.video?.channel ?? "this channel")",
@@ -869,12 +867,13 @@ struct PlayerSettingsSheet: View {
                                 }
                             })
                         )
-                        .padding(.bottom, 8)
                     }
+                    // As a record played faster or slower; the iPhone's player can't move the pitch on its own, so
+                    // it has no slider for the pitch alone.
                     ToggleRow(
-                        title: "Auto speed",
-                        help: "Faster while they talk slowly, up to 2×, worked out from what's said in the captions",
-                        isOn: Binding(get: { prefs.current.autoSpeed }, set: { on in prefs.update { $0.with(autoSpeed: on) } })
+                        title: "Pitch follows speed",
+                        help: "Faster sounds higher and slower lower, like a record",
+                        isOn: Binding(get: { prefs.current.pitchFollowsSpeed }, set: { on in prefs.update { $0.with(pitchFollowsSpeed: on) } })
                     )
                     .padding(.bottom, 8)
                 case .captions:
