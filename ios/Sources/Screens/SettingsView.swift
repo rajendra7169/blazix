@@ -92,6 +92,14 @@ struct SettingsView: View {
                         ValueRow(glyph: .pictureInPicture, title: "When you leave the app", value: leaveChoices.first(where: { $0.value == leaving })?.title) {
                             picking = Picking("When you leave the app", leaveChoices, leaving) { a in prefs.update { $0.with(onLeave: a) } }
                         }
+                        if current.onLeave == LeaveAction.background {
+                            toggle(.volume, "Only with headphones or a speaker", "Without them, leaving the app pauses, so the sound never plays out loud by surprise", current.backgroundOnlyWithHeadphones) { on in
+                                prefs.update { $0.with(backgroundOnlyWithHeadphones: on) }
+                            }
+                        }
+                        toggle(.touch, "Headphone buttons jump", "Next and previous on headphones, a watch or in the car jump \(current.seekSeconds) seconds instead of changing video", current.buttonsJump) { on in
+                            prefs.update { $0.with(buttonsJump: on) }
+                        }
                         ValueRow(glyph: .exitFullscreen, title: "Mini player", value: miniPlayers.first(where: { $0.value == current.miniPlayer })?.title) {
                             picking = Picking("Mini player", miniPlayers, current.miniPlayer) { m in prefs.update { $0.with(miniPlayer: m) } }
                         }

@@ -66,7 +66,9 @@ extension Preferences {
         offlinePicksHeight: Int32? = nil,
         offlinePicksWifiOnly: Bool? = nil,
         homeContinueWatching: Bool? = nil,
-        offlineList: Bool? = nil
+        offlineList: Bool? = nil,
+        buttonsJump: Bool? = nil,
+        backgroundOnlyWithHeadphones: Bool? = nil
     ) -> Preferences {
         doCopy(
             autoplay: autoplay ?? self.autoplay,
@@ -106,7 +108,9 @@ extension Preferences {
             offlinePicksHeight: offlinePicksHeight ?? self.offlinePicksHeight,
             offlinePicksWifiOnly: offlinePicksWifiOnly ?? self.offlinePicksWifiOnly,
             homeContinueWatching: homeContinueWatching ?? self.homeContinueWatching,
-            offlineList: offlineList ?? self.offlineList
+            offlineList: offlineList ?? self.offlineList,
+            buttonsJump: buttonsJump ?? self.buttonsJump,
+            backgroundOnlyWithHeadphones: backgroundOnlyWithHeadphones ?? self.backgroundOnlyWithHeadphones
         )
     }
 }

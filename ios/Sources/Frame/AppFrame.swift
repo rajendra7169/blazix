@@ -156,6 +156,8 @@ struct AppFrame: View {
             // Signed in, what was watched on another device shows here soon after, as on Android.
             AccountSync.shared.look(library.store)
         }
+        // The buttons outside the app follow "Headphone buttons jump" and the double-tap jump.
+        .onChange(of: "\(prefs.current.buttonsJump)|\(prefs.current.seekSeconds)", initial: true) { _, _ in models.playback?.applyButtons(prefs.current) }
         .onChange(of: phase) { _, now in
             models.page?.leftApp(now == .background)
             turner.front(now == .active)

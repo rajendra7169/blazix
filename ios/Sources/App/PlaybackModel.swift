@@ -789,6 +789,10 @@ final class PlaybackModel: NSObject, ObservableObject {
             }
             if leave == LeaveAction.pause {
                 pause()
+            } else if leave == LeaveAction.background, playing, preferences?.current.backgroundOnlyWithHeadphones == true, !Self.listeningPrivately() {
+                // Kept to headphones, a car or a speaker: with none connected, the sound never plays out loud by surprise.
+                pause()
+                Diagnostics.shared.info(area: "player", text: "paused on leaving: no headphones or speaker connected")
             } else if leave == LeaveAction.background, playing {
                 // The picture lets go of the player, which is what lets the sound go on in the background,
                 // and is switched off, so only the sound plays, saving battery.
@@ -804,6 +808,12 @@ final class PlaybackModel: NSObject, ObservableObject {
             // Back in the app, the picture comes back.
             pictureOff(false)
         }
+    }
+
+    /// Whether the sound goes to headphones, a car, a speaker or a screen, rather than the phone's own speaker.
+    static func listeningPrivately() -> Bool {
+        let away: Set<AVAudioSession.Port> = [.headphones, .bluetoothA2DP, .bluetoothLE, .bluetoothHFP, .carAudio, .airPlay, .usbAudio, .lineOut, .HDMI]
+        return AVAudioSession.sharedInstance().currentRoute.outputs.contains { away.contains($0.portType) }
     }
 
     /// Switches the picture of what plays off, so only the sound plays, or back on. Kept up as videos
@@ -914,6 +924,41 @@ final class PlaybackModel: NSObject, ObservableObject {
         }
         center.nextTrackCommand.isEnabled = false
         center.previousTrackCommand.isEnabled = false
+        // With "Headphone buttons jump", the buttons outside the app jump instead: headphones, a watch or the car,
+        // and the lock screen's own, which can't be told apart on the iPhone.
+        center.skipForwardCommand.addTarget { [weak self] event in
+            let seconds = (event as? MPSkipIntervalCommandEvent)?.interval ?? 10
+            Task { @MainActor in self?.jump(by: seconds) }
+            return .success
+        }
+        center.skipBackwardCommand.addTarget { [weak self] event in
+            let seconds = (event as? MPSkipIntervalCommandEvent)?.interval ?? 10
+            Task { @MainActor in self?.jump(by: -seconds) }
+            return .success
+        }
+        center.skipForwardCommand.isEnabled = false
+        center.skipBackwardCommand.isEnabled = false
+    }
+
+    /// Jumps on or back by `seconds`, kept inside the video.
+    private func jump(by seconds: Double) {
+        guard id != nil, !live else { return }
+        seek(to: min(max(position + seconds, 0), duration > 0 ? duration : position + max(seconds, 0)))
+    }
+
+    /// Puts the buttons outside the app as the settings say: Next and Previous changing video, or, with
+    /// "Headphone buttons jump", jumps of the double-tap jump in their place. Called as the settings change.
+    func applyButtons(_ given: Preferences? = nil) {
+        let prefs = given ?? preferences?.current
+        let jumps = prefs?.buttonsJump ?? false
+        let seconds = [NSNumber(value: Int(prefs?.seekSeconds ?? 10))]
+        let center = MPRemoteCommandCenter.shared()
+        center.skipForwardCommand.preferredIntervals = seconds
+        center.skipBackwardCommand.preferredIntervals = seconds
+        center.skipForwardCommand.isEnabled = jumps
+        center.skipBackwardCommand.isEnabled = jumps
+        center.nextTrackCommand.isEnabled = !jumps && skipNext != nil
+        center.previousTrackCommand.isEnabled = !jumps && skipPrevious != nil
     }
 
     /// What Next and Previous do outside the app: on the lock screen, in Control Center and on headphones.
@@ -924,9 +969,7 @@ final class PlaybackModel: NSObject, ObservableObject {
     func setSkips(next: (() -> Void)?, previous: (() -> Void)?) {
         skipNext = next
         skipPrevious = previous
-        let center = MPRemoteCommandCenter.shared()
-        center.nextTrackCommand.isEnabled = next != nil
-        center.previousTrackCommand.isEnabled = previous != nil
+        applyButtons()
     }
 
     private func updateNowPlaying() {
