@@ -180,6 +180,22 @@ fun SettingsScreen(navigator: Navigator) {
                             if (a == LeaveAction.Popup && services.popupAllowed?.invoke() == false) services.allowPopup()
                         }
                     }
+                    if (prefs.onLeave == LeaveAction.Background) {
+                        ToggleRow(
+                            "Only with headphones or a speaker",
+                            "Without them, leaving the app pauses, so the sound never plays out loud by surprise",
+                            prefs.backgroundOnlyWithHeadphones,
+                            { on -> update { it.copy(backgroundOnlyWithHeadphones = on) } },
+                            icon = BlazixIcons.Volume,
+                        )
+                    }
+                    ToggleRow(
+                        "Headphone buttons jump",
+                        "Next and previous on headphones, a watch or in the car jump ${prefs.seekSeconds} seconds instead of changing video",
+                        prefs.buttonsJump,
+                        { on -> update { it.copy(buttonsJump = on) } },
+                        icon = BlazixIcons.Touch,
+                    )
                     ValueRow(BlazixIcons.ExitFullscreen, "Mini player", MINI_PLAYERS.first { it.value == prefs.miniPlayer }.title) {
                         picker = Picker("Mini player", MINI_PLAYERS, prefs.miniPlayer) { m -> update { it.copy(miniPlayer = m) } }
                     }

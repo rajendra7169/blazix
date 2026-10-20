@@ -96,6 +96,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.blazify.video.ui.blocks.rememberPictureSeed
 import com.blazify.video.core.look.ColorSource
+import android.media.AudioDeviceInfo
 
 class MainActivity : ComponentActivity() {
 
@@ -462,9 +463,23 @@ class MainActivity : ComponentActivity() {
         app.castFinder.stop()
         if (!isChangingConfigurations) Diagnostics.left()
         if (app.preferences.current.onLeave == LeaveAction.Pause && !isChangingConfigurations) playback.pause()
-        // Left to keep playing the sound, with no window showing the picture: only the sound is fetched.
-        if (app.preferences.current.onLeave == LeaveAction.Background && !isChangingConfigurations && !isInPictureInPictureMode) playback.soundOnly(true)
+        // Left to keep playing the sound, with no window showing the picture: only the sound is fetched. Asked
+        // to play on only with headphones or a speaker, and with none connected, it pauses instead.
+        if (app.preferences.current.onLeave == LeaveAction.Background && !isChangingConfigurations && !isInPictureInPictureMode) {
+            if (app.preferences.current.backgroundOnlyWithHeadphones && !listeningPrivately()) {
+                if (playback.state.value.playing) Diagnostics.info("player", "paused on leaving: no headphones or speaker connected")
+                playback.pause()
+            } else {
+                playback.soundOnly(true)
+            }
+        }
         super.onStop()
+    }
+
+    /** Whether the sound goes to headphones, a car, a speaker or another device, rather than the phone's own speaker. */
+    private fun listeningPrivately(): Boolean {
+        val audio = getSystemService(AudioManager::class.java) ?: return false
+        return audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in ELSEWHERE }
     }
 
     override fun onDestroy() {
@@ -747,3 +762,12 @@ private fun describe(resolution: Resolution?): String = when (resolution) {
 
 private fun attemptsText(attempts: List<DoorAttempt>) =
     attempts.joinToString("\n") { "  ${it.door}: ${it.outcome}" }
+
+/** Where sound goes other than the phone's own speaker: headphones, cars, speakers and hearing aids. */
+private val ELSEWHERE = setOf(
+    AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+    AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE,
+    AudioDeviceInfo.TYPE_LINE_ANALOG, AudioDeviceInfo.TYPE_LINE_DIGITAL, AudioDeviceInfo.TYPE_AUX_LINE,
+    AudioDeviceInfo.TYPE_HEARING_AID, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER,
+    AudioDeviceInfo.TYPE_BLE_BROADCAST,
+)

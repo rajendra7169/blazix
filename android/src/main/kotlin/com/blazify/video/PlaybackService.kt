@@ -12,6 +12,8 @@ import androidx.media3.session.MediaSessionService
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import android.view.KeyEvent
+import androidx.core.content.IntentCompat
 
 /**
  * Keeps the one player going when the app's screen is gone, with play, pause
@@ -32,7 +34,7 @@ class PlaybackService : MediaSessionService() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, Skipping(app.playback.player)).setSessionActivity(openApp).build()
+        session = MediaSession.Builder(this, Skipping(app.playback.player)).setSessionActivity(openApp).setCallback(Buttons()).build()
         // When the short video got ready ahead is played, its player takes over: the controls follow it.
         scope.launch {
             app.playback.players.collect { now ->
@@ -53,6 +55,29 @@ class PlaybackService : MediaSessionService() {
      * The player as the system sees it, with Next and Previous going to the app's own queue,
      * since the player itself only ever holds the one video playing.
      */
+    /**
+     * Next and previous from headphones, a watch or the car, which come as button presses: asked to, they
+     * jump by the double-tap jump instead of changing video. The notification's own buttons still change it.
+     */
+    private inner class Buttons : MediaSession.Callback {
+        override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent): Boolean {
+            val prefs = app.preferences.current
+            if (!prefs.buttonsJump) return false
+            val event = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java) ?: return false
+            val direction = when (event.keyCode) {
+                KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD -> 1
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD -> -1
+                else -> return false
+            }
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                val now = app.playback.state.value
+                val to = (now.positionMs + direction * prefs.seekSeconds * 1000L).coerceIn(0, now.durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE)
+                app.playback.seekTo(to)
+            }
+            return true
+        }
+    }
+
     private inner class Skipping(player: Player) : ForwardingPlayer(player) {
         private val listeners = mutableListOf<Player.Listener>()
         private var shown = availableCommands

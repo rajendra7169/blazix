@@ -116,6 +116,10 @@ data class Preferences(
     val homeContinueWatching: Boolean = false,
     /** Offline shows its videos in a list, small pictures beside their words, instead of Home's cards. */
     val offlineList: Boolean = false,
+    /** Next and previous on headphones, a watch or in the car jump by the double-tap jump instead of changing video. */
+    val buttonsJump: Boolean = false,
+    /** Leaving the app keeps the sound playing only while headphones, a car or a speaker are connected; otherwise it pauses. */
+    val backgroundOnlyWithHeadphones: Boolean = false,
 ) {
     /** Whether what is watched, and where it was left, is kept now. */
     val keepsHistory: Boolean get() = !pauseHistory && !incognito
