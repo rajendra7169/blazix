@@ -403,7 +403,11 @@ struct ShortsView: View {
 /// The short video the Shorts screen last started, so what follows the player knows a short from a video.
 @MainActor
 enum ShortsNow {
-    static var id: String?
+    static var id: String? {
+        didSet { if let id, id != oldValue { started?(id) } }
+    }
+    /// Told as each short starts, for the daily limit on short videos.
+    static var started: ((String) -> Void)?
 }
 
 /// A short video's id, for the sheet of its menu.

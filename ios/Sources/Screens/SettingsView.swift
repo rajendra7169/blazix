@@ -201,9 +201,27 @@ struct SettingsView: View {
                     }
                     }
                     if page == "wellbeing" {
+                    TimeWatchedView()
+                    SectionHeader(title: "Tools to watch less").padding(.top, 8)
                     CardGroup {
                         ValueRow(glyph: .timer, title: "Remind me to take a break", value: current.breakMinutes == 0 ? "Off" : "Every \(current.breakMinutes) min") {
                             picking = Picking("Remind me to take a break", breaks, current.breakMinutes) { m in prefs.update { $0.with(breakMinutes: m) } }
+                        }
+                        ValueRow(
+                            glyph: .shorts,
+                            title: "Daily limit for short videos",
+                            value: current.shortsLimitMinutes == 0 ? "Off" : "\(current.shortsLimitMinutes) min",
+                            help: "Short videos pause and ask once you reach it"
+                        ) {
+                            picking = Picking("Daily limit for short videos", shortsLimits, current.shortsLimitMinutes) { m in prefs.update { $0.with(shortsLimitMinutes: m) } }
+                        }
+                        ValueRow(
+                            glyph: .moon,
+                            title: "Bedtime reminder",
+                            value: current.bedtime < 0 ? "Off" : hourText(Int(current.bedtime)),
+                            help: "Pauses once a night, from then until morning"
+                        ) {
+                            picking = Picking("Bedtime reminder", bedtimes, current.bedtime) { h in prefs.update { $0.with(bedtime: h) } }
                         }
                     }
                     }
@@ -356,7 +374,7 @@ struct SettingsView: View {
         CardGroup {
             ValueRow(glyph: .person, title: "Account", value: nil, help: account.account.map { $0.name ?? "Signed in" } ?? "Not signed in") { open(.account) }
             ValueRow(glyph: .lock, title: "Privacy", value: nil, help: "History, searches and incognito") { open(.settingsPage("privacy")) }
-            ValueRow(glyph: .timer, title: "Wellbeing", value: nil, help: "Break reminders and time watched") { open(.settingsPage("wellbeing")) }
+            ValueRow(glyph: .timer, title: "Wellbeing", value: nil, help: "Time watched, breaks, bedtime and a limit for short videos") { open(.settingsPage("wellbeing")) }
             ValueRow(glyph: .save, title: "Your data", value: nil, help: "Back up, restore and bring in subscriptions") { open(.settingsPage("data")) }
         }
         SectionHeader(title: "App").padding(.top, 8)
@@ -439,7 +457,10 @@ struct SettingsView: View {
             SettingEntry("privacy", "Keep searches", "Remember what you search for, to find it again"),
             SettingEntry("privacy", "Clear history"),
             SettingEntry("privacy", "Clear searches"),
+            SettingEntry("wellbeing", "Time watched", "Charts of each day and week", words: "wellbeing screen time chart"),
             SettingEntry("wellbeing", "Remind me to take a break", words: "wellbeing screen time"),
+            SettingEntry("wellbeing", "Daily limit for short videos", words: "wellbeing shorts limit"),
+            SettingEntry("wellbeing", "Bedtime reminder", words: "wellbeing sleep night"),
             SettingEntry("data", "Back up everything", "History, likes, follows, playlists, settings and look, in one file"),
             SettingEntry("data", "Restore a backup", "Joined with what is here, so nothing is lost"),
             SettingEntry("data", "Import subscriptions", "From another app, a feed reader, or the service's own data export", words: "takeout export"),
@@ -512,6 +533,14 @@ private let leaveChoices: [Choice<LeaveAction>] = [
 
 private let breaks: [Choice<Int32>] = [Choice(value: Int32(0), title: "Off", help: "Never pause for a break")] +
     [Int32(15), 30, 45, 60, 90, 120].map { Choice(value: $0, title: "Every \($0) minutes", help: "Pause and ask after \($0) minutes of watching") }
+
+/// Daily limits for short videos, in minutes.
+private let shortsLimits: [Choice<Int32>] = [Choice(value: Int32(0), title: "Off", help: "Short videos play for as long as you like")] +
+    [Int32(15), 30, 45, 60, 90, 120].map { Choice(value: $0, title: "\($0) minutes a day", help: nil) }
+
+/// Hours to be reminded of bedtime at.
+private let bedtimes: [Choice<Int32>] = [Choice(value: Int32(-1), title: "Off", help: "Never pause for bedtime")] +
+    [Int32(21), 22, 23, 0, 1].map { Choice(value: $0, title: hourText(Int($0)), help: "Until 05:00") }
 
 private let miniPlayers: [Choice<MiniPlayer>] = [
     Choice(value: MiniPlayer.floating, title: "Floating", help: "A small window you can move anywhere; drop it on the tabs to close it"),
