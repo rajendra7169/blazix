@@ -146,6 +146,69 @@ private struct ThemeChoices: View {
                     }
                 }
             }
+
+            AppIconChoices()
+        }
+    }
+}
+
+/// The app's icon on the home screen, as four tiles drawn as the icons look; the chosen one ringed. The choice
+/// is the system's own, read back from it, so nothing else keeps it.
+private struct AppIconChoices: View {
+    @Environment(\.colors) private var colors
+    @State private var chosen = AppIconChoices.current
+
+    private static let names = ["Classic", "Midnight", "Ember", "Mono"]
+
+    /// The look in use now: Classic when the system has no other icon set.
+    private static var current: String {
+        UIApplication.shared.alternateIconName.map { $0.replacingOccurrences(of: "AppIcon-", with: "") } ?? "Classic"
+    }
+
+    var body: some View {
+        if UIApplication.shared.supportsAlternateIcons {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeader(title: "App icon")
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(Self.names, id: \.self) { name in
+                        let selected = name == chosen
+                        Button { pick(name) } label: {
+                            VStack(spacing: 6) {
+                                Image("IconPreview-\(name)")
+                                    .resizable()
+                                    .scaledToFit()
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .padding(selected ? 4 : 0)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: selected ? 18 : 14, style: .continuous)
+                                            .strokeBorder(selected ? colors.accent : colors.line, lineWidth: selected ? 2.5 : 1)
+                                    )
+                                Text(name).font(TextStyle.caption).foregroundStyle(selected ? colors.text : colors.muted)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressStyle())
+                        .accessibilityLabel("\(name) icon")
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }
+                Text("The home screen shows the new icon at once.").font(TextStyle.caption).foregroundStyle(colors.muted)
+            }
+        }
+    }
+
+    private func pick(_ name: String) {
+        guard name != chosen else { return }
+        Task { @MainActor in
+            do {
+                try await UIApplication.shared.setAlternateIconName(name == "Classic" ? nil : "AppIcon-\(name)")
+                chosen = name
+                Diagnostics.shared.info(area: "look", text: "the app's icon is now \(name)")
+            } catch {
+                Diagnostics.shared.warn(area: "look", text: "the app's icon couldn't change to \(name): \(error.localizedDescription)")
+            }
         }
     }
 }
