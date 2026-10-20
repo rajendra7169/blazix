@@ -102,6 +102,8 @@ class Services(
     val openFile: ((onRead: (String?) -> Unit) -> Unit)? = null,
     /** Saves [text] as a file the person names and places, starting from [name], and says whether it was saved. */
     val saveFile: ((name: String, text: String, onDone: (Boolean) -> Unit) -> Unit)? = null,
+    /** The app's icon on the home screen, where the platform lets it change; null where it can't. */
+    val appIcon: AppIcon? = null,
 )
 
 val LocalServices = staticCompositionLocalOf<Services> { error("BlazixApp provides the services") }

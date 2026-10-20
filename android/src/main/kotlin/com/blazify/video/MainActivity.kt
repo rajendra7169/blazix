@@ -192,6 +192,7 @@ class MainActivity : ComponentActivity() {
                             pictureMoved = ::pictureMoved,
                             openFile = ::openFile,
                             saveFile = ::saveFile,
+                            appIcon = app.appIcons,
                             uploadAlerts = ::uploadAlerts,
                             outputPicker = ::pickOutput,
                             casting = app.casting,
@@ -489,6 +490,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         app.castFinder.stop()
+        // A new home screen icon goes on only once the app is out of sight, as changing it closes the app.
+        if (!isChangingConfigurations && !isInPictureInPictureMode) app.appIcons.applyChosen()
         if (!isChangingConfigurations) Diagnostics.left()
         if (app.preferences.current.onLeave == LeaveAction.Pause && !isChangingConfigurations) playback.pause()
         // Left to keep playing the sound, with no window showing the picture: only the sound is fetched. Asked

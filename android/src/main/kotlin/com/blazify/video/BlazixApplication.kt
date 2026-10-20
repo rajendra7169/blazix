@@ -35,6 +35,9 @@ class BlazixApplication : Application() {
     val account by lazy { AccountStore() }
     val engine by lazy { Engine(account) }
     val appearance by lazy { AppearanceStore() }
+
+    /** The home screen icon's look, chosen in Look & feel and put on when the app is left. */
+    val appIcons by lazy { AppIcons(this) }
     val library by lazy { LibraryStore() }
     val preferences by lazy { PreferencesStore() }
     val playback by lazy { ExoPlayback(this, engine, preferences) }
