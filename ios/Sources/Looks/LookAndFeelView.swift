@@ -328,7 +328,7 @@ private struct LayoutChoices: View {
     private let options = [
         Choice(value: CardLayout.large, title: "Large cards", help: "One video across the width, picture first"),
         Choice(value: CardLayout.list, title: "List", help: "Picture on the left, more videos on screen"),
-        Choice(value: CardLayout.grid, title: "Grid", help: "Two columns, for browsing quickly"),
+        Choice(value: CardLayout.grid, title: "Grid", help: "Videos side by side, for browsing quickly"),
     ]
     private let labels = [
         Choice(value: TabLabels.always, title: "Always", help: "Every tab shows its name under its icon"),
@@ -344,31 +344,25 @@ private struct LayoutChoices: View {
             }
             // How many videos the grid has across; Auto keeps two.
             if theme.appearance.cards == CardLayout.grid {
-                HStack(spacing: 8) {
-                    Text("Columns").font(TextStyle.title).foregroundStyle(colors.text)
-                    Spacer(minLength: 0)
-                    ForEach([Int32(0), 2, 3, 4], id: \.self) { count in
-                        Chip(label: count == 0 ? "Auto" : "\(count)", selected: theme.appearance.gridColumns == count) {
-                            theme.update { $0.with(gridColumns: count) }
-                        }
-                    }
+                SectionHeader(title: "Columns")
+                let columns = (2...4).contains(theme.appearance.gridColumns) ? theme.appearance.gridColumns : 0
+                Segments(options: [Int32(0), 2, 3, 4], selected: columns, label: { $0 == 0 ? "Auto" : "\($0)" }) { count in
+                    theme.update { $0.with(gridColumns: count) }
                 }
             }
             SectionHeader(title: "Names in the bottom bar")
             ChoiceCards(options: labels, selected: theme.appearance.tabLabels) { shown in
                 theme.update { $0.with(tabLabels: shown) }
             }
-            HStack(alignment: .firstTextBaseline) {
-                SectionHeader(title: "Tabs in the bottom bar")
-                Spacer(minLength: 0)
-                if !theme.appearance.tabOrder.isEmpty {
-                    Button("Reset order") { theme.update { $0.with(tabOrder: []) } }
-                        .font(TextStyle.label)
-                        .foregroundStyle(colors.accent)
-                }
-            }
+            SectionHeader(title: "Tabs in the bottom bar")
             Text("Drag the handles to change their order. Home and the Library always stay.").font(TextStyle.caption).foregroundStyle(colors.muted)
             TabOrderList()
+            if !theme.appearance.tabOrder.isEmpty {
+                Button("Reset order") { theme.update { $0.with(tabOrder: []) } }
+                    .font(TextStyle.label)
+                    .foregroundStyle(colors.accent)
+                    .buttonStyle(.plain)
+            }
             // The tab the app opens on, of those in the bar.
             SectionHeader(title: "Opens on")
             ScrollView(.horizontal, showsIndicators: false) {
