@@ -9,6 +9,12 @@ func openShareSheet(for link: String) {
     present([url])
 }
 
+/// Shows the phone's share sheet for a file, such as a download's sound to keep in Files.
+@MainActor
+func openShareSheet(file: URL) {
+    present([file])
+}
+
 /// Shows the phone's share sheet for words, such as a problem report.
 @MainActor
 func openShareSheet(text: String) {

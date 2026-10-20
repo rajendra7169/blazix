@@ -639,6 +639,18 @@ struct ItemMenuSheet: View {
                 row(.save, "Save") { step = .save }
                 // A video on the phone, or on its way, is deleted here instead of downloaded again.
                 if let kept {
+                    // A finished download can be kept as a copy outside the app too, to play or send anywhere.
+                    if kept.isDone {
+                        row(.exportFile, "Save to phone") {
+                            let store = downloads.downloads
+                            dismiss()
+                            Task { @MainActor in
+                                // Once the menu has gone, so the share sheet, for a sound, has somewhere to open.
+                                try? await Task.sleep(for: .milliseconds(350))
+                                await DownloadExport.save(kept, downloads: store)
+                            }
+                        }
+                    }
                     row(.trash, kept.isDone ? "Delete from this device" : "Cancel download") { deleting = true }
                 } else {
                     row(.offline, "Download") { step = .download }
