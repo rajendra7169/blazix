@@ -14,11 +14,11 @@ class AppearanceStoreTest {
     @Test
     fun aChangeIsKeptForTheNextStart() {
         val storage = MapSettings()
-        AppearanceStore(storage).update { it.copy(mode = ThemeMode.Light, pureBlack = true, miniPlayer = MiniPlayerStyle.Pill) }
+        AppearanceStore(storage).update { it.copy(mode = ThemeMode.Light, pureBlack = true, popup = PopupStyle.Circle) }
         val reopened = AppearanceStore(storage).current
         assertEquals(ThemeMode.Light, reopened.mode)
         assertEquals(true, reopened.pureBlack)
-        assertEquals(MiniPlayerStyle.Pill, reopened.miniPlayer)
+        assertEquals(PopupStyle.Circle, reopened.popup)
     }
 
     @Test

@@ -71,7 +71,6 @@ extension Appearance {
             pureBlack: pureBlack ?? self.pureBlack,
             colorSource: colorSource ?? self.colorSource,
             accent: accent ?? self.accent,
-            miniPlayer: miniPlayer,
             seekBar: seekBar ?? self.seekBar,
             popup: popup,
             player: player ?? self.player,

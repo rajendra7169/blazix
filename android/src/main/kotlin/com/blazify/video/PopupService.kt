@@ -27,6 +27,7 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.blazify.video.core.look.PopupStyle
 import com.blazify.video.ui.play.PopupPlayer
 import com.blazify.video.ui.theme.BlazixTheme
 import kotlin.math.abs
@@ -47,6 +48,12 @@ class PopupService : LifecycleService(), SavedStateRegistryOwner {
     private lateinit var params: WindowManager.LayoutParams
     private var view: FrameLayout? = null
 
+    /** The shape chosen in Look & feel, as the popup opens; a circle is as tall as it is wide. */
+    private val shape by lazy { app.appearance.current.popup }
+    private val round get() = shape == PopupStyle.Circle
+
+    private fun heightFor(width: Int) = if (round) width else width * 9 / 16
+
     override fun onCreate() {
         savedState.performAttach()
         savedState.performRestore(null)
@@ -54,10 +61,10 @@ class PopupService : LifecycleService(), SavedStateRegistryOwner {
         startInForeground()
         windows = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val screen = resources.displayMetrics
-        val width = (screen.widthPixels * START_WIDTH).roundToInt()
+        val width = (screen.widthPixels * if (round) CIRCLE_START_WIDTH else START_WIDTH).roundToInt()
         params = WindowManager.LayoutParams(
             width,
-            width * 9 / 16,
+            heightFor(width),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
@@ -75,6 +82,7 @@ class PopupService : LifecycleService(), SavedStateRegistryOwner {
                 BlazixTheme(appearance = look) {
                     PopupPlayer(
                         playback,
+                        shape = shape,
                         onClose = {
                             playback.pause()
                             stopSelf()
@@ -106,9 +114,10 @@ class PopupService : LifecycleService(), SavedStateRegistryOwner {
 
     private fun resize(scale: Float) {
         val screen = resources.displayMetrics
-        val width = (params.width * scale).roundToInt().coerceIn((screen.widthPixels * 0.35f).roundToInt(), screen.widthPixels)
+        val smallest = screen.widthPixels * if (round) CIRCLE_SMALLEST else SMALLEST
+        val width = (params.width * scale).roundToInt().coerceIn(smallest.roundToInt(), screen.widthPixels)
         params.width = width
-        params.height = width * 9 / 16
+        params.height = heightFor(width)
         place(params.x, params.y)
     }
 
@@ -194,6 +203,10 @@ class PopupService : LifecycleService(), SavedStateRegistryOwner {
         private const val CHANNEL = "popup"
         private const val NOTIFICATION = 7
         private const val START_WIDTH = 0.6f
+        private const val SMALLEST = 0.35f
+        // A circle shows less of the screen behind it at the same width, so it starts and can go smaller.
+        private const val CIRCLE_START_WIDTH = 0.4f
+        private const val CIRCLE_SMALLEST = 0.25f
 
         /** True when the person has allowed Blazix to show over other apps. */
         fun allowed(context: Context): Boolean = Settings.canDrawOverlays(context)

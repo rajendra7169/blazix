@@ -847,14 +847,22 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     private val pictures = mutableStateListOf<Any>()
 
     @Composable
-    override fun Picture(modifier: Modifier, fill: Boolean) {
+    override fun Picture(modifier: Modifier, fill: Boolean) = PictureOn(modifier, fill, PICTURE_SURFACE)
+
+    // A surface is drawn by the screen apart from the app, so no shape the app clips to cuts it: a shaped
+    // picture, such as the round popup, is drawn on a texture instead, which costs a little more but obeys the shape.
+    @Composable
+    override fun ShapedPicture(modifier: Modifier, fill: Boolean) = PictureOn(modifier, fill, SURFACE_TYPE_TEXTURE_VIEW)
+
+    @Composable
+    private fun PictureOn(modifier: Modifier, fill: Boolean, surface: Int) {
         val me = remember { Any() }
         DisposableEffect(me) {
             pictures.add(me)
             onDispose { pictures.remove(me) }
         }
         val showing = pictures.lastOrNull() === me
-        ContentFrame(player = if (showing) holders.front else null, modifier = modifier, surfaceType = PICTURE_SURFACE, contentScale = if (fill) ContentScale.Crop else ContentScale.Fit)
+        ContentFrame(player = if (showing) holders.front else null, modifier = modifier, surfaceType = surface, contentScale = if (fill) ContentScale.Crop else ContentScale.Fit)
     }
 
     // Each short video's own picture: the player standing by draws the next one's first picture on its page,

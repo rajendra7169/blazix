@@ -36,16 +36,16 @@ enum class Accent(val argb: Int) {
     Pink(0xFFFF7AC6.toInt()),
 }
 
-/** How the small player above the tabs looks. */
-enum class MiniPlayerStyle { Floating, Bar, Pill }
-
 /**
  * How the seek bar under a video looks: a thin line, the standard bar with its
  * chapter gaps, a wave while it plays, a thick rounded bar, or a bar with its dot always showing.
  */
 enum class SeekBarStyle { Slim, Chapters, Wave, Bold, Dot }
 
-/** The shape of the floating popup player. */
+/**
+ * The shape of the popup player that floats over other apps: a card with
+ * small corners, a softer rounded one, or a circle with the video filling it.
+ */
 enum class PopupStyle { Card, Rounded, Circle }
 
 /**
@@ -81,7 +81,6 @@ data class Appearance(
     val pureBlack: Boolean = false,
     val colorSource: ColorSource = ColorSource.Artwork,
     val accent: Accent = Accent.Ember,
-    val miniPlayer: MiniPlayerStyle = MiniPlayerStyle.Floating,
     val seekBar: SeekBarStyle = SeekBarStyle.Chapters,
     val popup: PopupStyle = PopupStyle.Card,
     val player: PlayerStyle = PlayerStyle.Classic,

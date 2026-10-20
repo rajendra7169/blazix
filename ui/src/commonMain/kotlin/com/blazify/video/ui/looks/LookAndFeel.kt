@@ -60,6 +60,7 @@ import com.blazify.video.core.look.CardLayout
 import com.blazify.video.core.look.ColorSource
 import com.blazify.video.core.look.MotionLevel
 import com.blazify.video.core.look.PlayerStyle
+import com.blazify.video.core.look.PopupStyle
 import com.blazify.video.core.look.SeekBarStyle
 import com.blazify.video.core.look.TabLabels
 import com.blazify.video.core.look.TextScale
@@ -154,7 +155,7 @@ fun LookAndFeel(store: AppearanceStore, wallpaperAvailable: Boolean, onBack: () 
                     Section.Theme -> ThemeChoices(store, wallpaperAvailable)
                     Section.Player -> PlayerChoices(store)
                     Section.SeekBar -> SeekBarChoices(store)
-                    Section.MiniPlayer -> MiniPlayerChoices()
+                    Section.MiniPlayer -> MiniPlayerChoices(store)
                     Section.Layout -> LayoutChoices(store)
                     Section.Text -> TextChoices(store)
                     Section.Captions -> CaptionChoices(store)
@@ -260,8 +261,9 @@ private fun SeekChoice(style: SeekBarStyle, title: String, help: String, selecte
 }
 
 @Composable
-private fun MiniPlayerChoices() {
+private fun MiniPlayerChoices(store: AppearanceStore) {
     val prefs = rememberPreferences()
+    val appearance by store.appearance.collectAsState()
     val services = services
     val options = listOf(
         Choice(MiniPlayer.Floating, "Floating", "A small window you can move anywhere; drop it on the tabs to close it"),
@@ -270,8 +272,19 @@ private fun MiniPlayerChoices() {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Heading("When a video is put away")
         ChoiceCards(options, prefs.miniPlayer, { style -> services.preferences.update { it.copy(miniPlayer = style) } })
+        // Only where a player can float over other apps.
+        if (services.popupAllowed != null) {
+            Heading("The popup over other apps")
+            ChoiceCards(POPUP_SHAPES, appearance.popup, { shape -> store.update { it.copy(popup = shape) } })
+        }
     }
 }
+
+private val POPUP_SHAPES = listOf(
+    Choice(PopupStyle.Card, "Card", "The whole picture, with small corners"),
+    Choice(PopupStyle.Rounded, "Rounded", "The whole picture, with soft round corners"),
+    Choice(PopupStyle.Circle, "Circle", "A round bubble, the video filling it, with its progress around the edge"),
+)
 
 @Composable
 private fun LayoutChoices(store: AppearanceStore) {

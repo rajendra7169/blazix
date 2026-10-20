@@ -210,6 +210,13 @@ class CastPlayback(
     }
 
     @Composable
+    override fun ShapedPicture(modifier: Modifier, fill: Boolean) {
+        val now by casting.connection.collectAsState()
+        val tv = now?.takeIf { it.link != CastLink.Gone }
+        if (tv == null) local.ShapedPicture(modifier, fill) else PlayingThere(tv, merged.value.id, modifier)
+    }
+
+    @Composable
     override fun PictureOf(id: String, modifier: Modifier, fill: Boolean, cover: @Composable () -> Unit) = local.PictureOf(id, modifier, fill, cover)
 
     private fun nowMs(): Long = Clock.System.now().toEpochMilliseconds()

@@ -134,6 +134,13 @@ interface Playback {
     fun Picture(modifier: Modifier, fill: Boolean)
 
     /**
+     * As [Picture], for a picture cut to a shape, such as the round popup player: drawn so the
+     * shape can cut it, where a platform's quickest way to draw video can't be cut.
+     */
+    @Composable
+    fun ShapedPicture(modifier: Modifier, fill: Boolean) = Picture(modifier, fill)
+
+    /**
      * The moving picture of [id] wherever it is held: playing, or got [ready] with its first picture
      * drawn. [cover] shows until there is a picture, and whenever no player holds [id]. One per short
      * video, so the video got ready is already showing on its page when it is swiped to.
