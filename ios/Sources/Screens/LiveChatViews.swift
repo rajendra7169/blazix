@@ -257,7 +257,7 @@ struct ChatRowView: View {
 
     var body: some View {
         switch message.kind {
-        case ChatKind.superChat, ChatKind.sticker: paidCard
+        case ChatKind.superchat, ChatKind.sticker: paidCard
         case ChatKind.membership, ChatKind.gift: memberCard
         case ChatKind.notice:
             Text(message.text)
