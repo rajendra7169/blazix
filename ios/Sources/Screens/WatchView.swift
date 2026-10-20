@@ -759,6 +759,8 @@ struct PlayerBox: View {
                 panLast = nil
             }
         }
+        // The phone's volume buttons say their level here too, in the open player and full screen.
+        .overlay(alignment: .top) { if !bare && level == nil && zoomSaid == nil { VolumeSaid() } }
         .overlay(alignment: .top) {
             if let words = level.map({ "\($0.kind) \(Int($0.value * 100))%" }) ?? zoomSaid?.words {
                 Text(words)
@@ -892,6 +894,7 @@ struct PlayerBox: View {
             .updating($pinching) { _, now, _ in now = true }
             .onChanged { value in
                 // A pinch is not a swipe: whatever a finger started to change stops.
+                if swipe?.kind == "Volume" { SystemVolume.shared.done() }
                 swipe = nil
                 level = nil
                 let change = value.magnification / (lastMagnification ?? 1)
@@ -1004,6 +1007,7 @@ struct PlayerBox: View {
                         }
                     }
                 }
+                if swipe?.kind == "Volume" { SystemVolume.shared.done() }
                 swipe = nil
                 level = nil
             }
@@ -1647,22 +1651,92 @@ struct ChaptersRow: View {
     }
 }
 
-/// The system volume, set through the system's own volume control, the only way an app may change it.
+/// The system volume, set through the system's own volume control, the only way an app may change it, and
+/// said in the player as the phone's buttons change it.
 @MainActor
-final class SystemVolume {
+final class SystemVolume: ObservableObject {
     static let shared = SystemVolume()
     private let control = MPVolumeView(frame: CGRect(x: -1000, y: -1000, width: 1, height: 1))
+    private var watching: NSKeyValueObservation?
+    private var removing: Task<Void, Never>?
+    /// While a swipe sets the volume, its own marker says the level, so the buttons' one stays away.
+    private var swiping = false
+
+    /// The level the phone's buttons last set, in percent, and a count that changes each time so it shows again.
+    @Published private(set) var said: (percent: Int, count: Int)?
+
+    init() {
+        watching = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.new]) { [weak self] _, change in
+            guard let level = change.newValue else { return }
+            Task { @MainActor in self?.changed(level) }
+        }
+    }
 
     var level: Double { Double(AVAudioSession.sharedInstance().outputVolume) }
 
     func set(_ value: Double) {
-        // The control works only while it is in a window, so it sits off screen in one.
+        swiping = true
+        removing?.cancel()
+        // The control works only while it is in a window, so it sits off screen in one, only while a swipe
+        // sets the volume: while it is there, the system shows no volume of its own for the buttons.
         if control.superview == nil,
            let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first {
             window.addSubview(control)
         }
         let slider = control.subviews.compactMap { $0 as? UISlider }.first
         slider?.value = Float(value)
+        // Should the swipe's end never be told, as when the system takes the touch, it goes all the same.
+        remove(after: 2_000)
+    }
+
+    /// The swipe ended: once its last change has gone through, the control leaves the window again.
+    func done() {
+        guard swiping else { return }
+        remove(after: 600)
+    }
+
+    private func remove(after ms: Int) {
+        removing?.cancel()
+        removing = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(ms))
+            guard !Task.isCancelled else { return }
+            self.control.removeFromSuperview()
+            self.swiping = false
+        }
+    }
+
+    private func changed(_ level: Float) {
+        guard !swiping else { return }
+        said = (Int((level * 100).rounded()), (said?.count ?? 0) + 1)
+    }
+
+    func quiet() { said = nil }
+}
+
+/// The level the phone's volume buttons set, said over the player for a moment, as a swipe's level is.
+struct VolumeSaid: View {
+    @ObservedObject private var volume = SystemVolume.shared
+
+    var body: some View {
+        ZStack {
+            if let said = volume.said {
+                Text("Volume \(said.percent)%")
+                    .font(TextStyle.label)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(Color.black.opacity(0.6), in: Capsule())
+                    .padding(.top, 24)
+                    .transition(.opacity)
+            }
+        }
+        .allowsHitTesting(false)
+        .animation(.easeOut(duration: 0.2), value: volume.said?.count)
+        .task(id: volume.said?.count ?? 0) {
+            guard volume.said != nil else { return }
+            try? await Task.sleep(for: .milliseconds(1_500))
+            if !Task.isCancelled { volume.quiet() }
+        }
     }
 }
 
