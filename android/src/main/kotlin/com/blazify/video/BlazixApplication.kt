@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import com.blazify.video.core.settings.SecretStorage
+import com.blazify.video.ui.play.SponsorSkip
 
 /**
  * What lives as long as the app does, not just a screen: the engine, the
@@ -42,6 +43,9 @@ class BlazixApplication : Application() {
 
     /** The player the video's page uses: the phone's own, or a TV or speaker while one is connected. */
     val pagePlayback by lazy { CastPlayback(playback, casting, MainScope(), autoplay = { preferences.current.autoplay }) }
+
+    /** Skips marked parts as videos play, for as long as the app plays, whether its window is open or not. */
+    val sponsors by lazy { SponsorSkip(engine.community, pagePlayback, preferences.preferences, MainScope()) }
 
     /** Whether the phone can reach the internet now, followed as networks come and go. */
     val connected: StateFlow<Boolean> by lazy {

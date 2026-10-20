@@ -23,6 +23,7 @@ import com.blazify.video.core.settings.PreferencesStore
 import com.blazify.video.ui.play.Playback
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import com.blazify.video.ui.play.SponsorSkip
 
 /** What every screen needs from the platform: the engine, the stores and the player. */
 @Stable
@@ -33,6 +34,8 @@ class Services(
     val account: AccountStore,
     val preferences: PreferencesStore,
     val playback: Playback,
+    /** Skips marked parts as the player plays; kept with the player, so it outlives the screen. */
+    val sponsors: SponsorSkip? = null,
     /** True where the system offers wallpaper colours (Android 12 and later). */
     val wallpaperAvailable: Boolean = false,
     /**

@@ -151,6 +151,7 @@ class MainActivity : ComponentActivity() {
                     val services = remember {
                         Services(
                             app.engine, app.appearance, app.library, app.account, app.preferences, app.pagePlayback,
+                            sponsors = app.sponsors.also { skip -> skip.skipsIn = { id -> id != navigator.shortPlaying } },
                             wallpaperAvailable = wallpaper != null,
                             signInPage = { onSignedIn, _ -> SignInPage(onSignedIn) },
                             forgetSignIn = ::forgetSignInPage,

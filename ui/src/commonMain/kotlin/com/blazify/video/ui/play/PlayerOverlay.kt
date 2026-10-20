@@ -86,6 +86,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /** How long autoplay counts down before the next video starts. */
 private const val AUTOPLAY_SECONDS = 5
@@ -114,7 +115,11 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
     val scope = rememberCoroutineScope()
     val id = video.id.value
     var settings by remember { mutableStateOf(false) }
-    var skipped by remember { mutableStateOf<String?>(null) }
+    // Marked parts are skipped by the player itself, so it goes on with the screen off; here they show on
+    // the seek bar, with a note as one goes by.
+    val sponsors = services.sponsors
+    val found by (sponsors?.segments ?: NO_SEGMENTS).collectAsState()
+    val skipped by (sponsors?.skipped ?: NOTHING_SKIPPED).collectAsState()
 
     // A new video starts where the person stopped last time, unless they asked not to.
     LaunchedEffect(id) {
@@ -212,23 +217,8 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         }
     }
 
-    // The parts viewers marked as sponsors, skipped once each as they come up.
-    val segments by produceState(emptyList<Segment>(), id, prefs.skipSponsors) {
-        value = if (prefs.skipSponsors) offScreen { services.engine.community.segments(id, prefs.sponsorCategories) } else emptyList()
-    }
-    LaunchedEffect(segments) {
-        if (segments.isEmpty()) return@LaunchedEffect
-        val done = mutableSetOf<Segment>()
-        playback.state.collect { now ->
-            if (now.id != id) return@collect
-            val part = segments.firstOrNull { it !in done && now.positionMs in it.startMs until it.endMs - 500 } ?: return@collect
-            done += part
-            playback.seekTo(part.endMs)
-            skipped = part.category
-            delay(2500)
-            skipped = null
-        }
-    }
+    // The parts viewers marked as sponsors in this video, from the player's skipper.
+    val segments = found?.takeIf { it.id == id }?.segments.orEmpty()
 
     // A part looped for practice: at its end the video goes back to its start, a little faster each
     // time round when asked, up to normal speed.
@@ -653,3 +643,6 @@ private fun com.blazify.video.core.browse.VideoPage.asVideo(): Item.Video = Item
     publishedText = relativeDateText, thumbnails = emptyList(), isLive = false, isShort = false, badges = emptyList(),
     channelPicture = channel?.thumbnails?.lastOrNull()?.url,
 )
+
+private val NO_SEGMENTS = MutableStateFlow<VideoSegments?>(null)
+private val NOTHING_SKIPPED = MutableStateFlow<String?>(null)
