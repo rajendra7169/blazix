@@ -108,6 +108,10 @@ class Services(
     val unlock: ((onDone: (Boolean) -> Unit) -> Unit)? = null,
     /** Whether the phone has a lock of its own to ask for. */
     val canLock: () -> Boolean = { false },
+    /** Hands [url], a video's picture and sound, to another player app the person picks, titled [title]; null where it can't. */
+    val openElsewhere: ((url: String, title: String?) -> Unit)? = null,
+    /** Says a few words over the app for a moment, such as a playlist made, wherever the person is by then. */
+    val say: (words: String) -> Unit = {},
 )
 
 val LocalServices = staticCompositionLocalOf<Services> { error("BlazixApp provides the services") }

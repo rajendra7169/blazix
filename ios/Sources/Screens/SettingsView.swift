@@ -43,8 +43,11 @@ struct SettingsView: View {
     @State private var reporting = false
     /// What happened to the last backup, restore or import, said under Your data.
     @State private var note: String?
-    @State private var exporting = false
-    @State private var backup = TextFile(text: "")
+    /// The file the system's save dialog is open for, and the one to open it for once the sheet before it has gone.
+    @State private var saving: Saving?
+    @State private var savingNext: Saving?
+    /// What to say once the file being saved is saved.
+    @State private var savedNote = ""
     @State private var importing: DataImport?
     @State private var pasting = false
     @State private var skipping = false
@@ -243,11 +246,29 @@ struct SettingsView: View {
                     CardGroup {
                         ValueRow(glyph: .exportFile, title: "Back up everything", value: nil, help: "History, likes, follows, playlists, settings and look, in one file") {
                             let made = Int64(Date().timeIntervalSince1970 * 1000)
-                            backup = TextFile(text: Backups.shared.export(library: library.store, preferences: prefs.store, appearance: theme.store, made: made))
-                            exporting = true
+                            save(Saving(
+                                file: TextFile(text: Backups.shared.export(library: library.store, preferences: prefs.store, appearance: theme.store, made: made)),
+                                type: .json,
+                                name: "blazix-backup",
+                                done: "Backed up your history, likes, Watch later, follows, playlists, settings and look."
+                            ))
                         }
                         ValueRow(glyph: .importFile, title: "Restore a backup", value: nil, help: "Joined with what is here, so nothing is lost") { importing = .restore }
                         ValueRow(glyph: .bell, title: "Import subscriptions", value: nil, help: "From another app, a feed reader, or the service's own data export") { importing = .subscriptions }
+                        ValueRow(glyph: .share, title: "Export subscriptions", value: nil, help: "The channels you follow, as a file other apps and the service can read") {
+                            let channels = library.state.subscriptions
+                            guard !channels.isEmpty else { return note = "You don't follow any channels yet." }
+                            picking = Picking("Export subscriptions", exportChoices, "") { format in
+                                let csv = format == "csv"
+                                // Saved once the choice's sheet has gone, as the iPhone opens one sheet at a time.
+                                savingNext = Saving(
+                                    file: TextFile(text: csv ? Backups.shared.subscriptionsCsv(channels: channels) : Backups.shared.subscriptionsJson(channels: channels)),
+                                    type: csv ? .commaSeparatedText : .json,
+                                    name: "blazix-subscriptions",
+                                    done: channels.count == 1 ? "Saved the channel you follow." : "Saved the \(channels.count) channels you follow."
+                                )
+                            }
+                        }
                         ValueRow(glyph: .link, title: "Follow channels by link", value: nil, help: "Paste channel links or @handles") { pasting = true }
                     }
                     if let note {
@@ -262,9 +283,19 @@ struct SettingsView: View {
             .scrollDismissesKeyboard(.immediately)
         }
         .background(colors.ground)
-        .sheet(item: $picking) { PickerSheet(picking: $0) }
-        .fileExporter(isPresented: $exporting, document: backup, contentType: .json, defaultFilename: "blazix-backup") { result in
-            if case .success = result { note = "Backed up your history, likes, Watch later, follows, playlists, settings and look." }
+        .sheet(item: $picking, onDismiss: {
+            if let next = savingNext {
+                savingNext = nil
+                save(next)
+            }
+        }) { PickerSheet(picking: $0) }
+        .fileExporter(
+            isPresented: Binding(get: { saving != nil }, set: { if !$0 { saving = nil } }),
+            document: saving?.file,
+            contentType: saving?.type ?? .json,
+            defaultFilename: saving?.name
+        ) { result in
+            if case .success = result { note = savedNote }
         }
         .fileImporter(isPresented: Binding(get: { importing != nil }, set: { if !$0 { importing = nil } }), allowedContentTypes: [.json, .commaSeparatedText, .plainText, .xml, .data]) { result in
             let kind = importing
@@ -479,6 +510,7 @@ struct SettingsView: View {
             SettingEntry("data", "Back up everything", "History, likes, follows, playlists, settings and look, in one file"),
             SettingEntry("data", "Restore a backup", "Joined with what is here, so nothing is lost"),
             SettingEntry("data", "Import subscriptions", "From another app, a feed reader, or the service's own data export", words: "takeout export"),
+            SettingEntry("data", "Export subscriptions", "The channels you follow, as a file other apps and the service can read", words: "takeout share json csv"),
             SettingEntry("data", "Follow channels by link", "Paste channel links or @handles"),
             SettingEntry("more", "Look & feel", "Theme, colours, player, seek bar, layout and text", words: "theme dark light colour color accent captions tabs"),
             SettingEntry("more", "Account"),
@@ -514,6 +546,12 @@ struct SettingsView: View {
 
     /// 5120 MB as "5 GB".
     private func budgetText(_ mb: Int32) -> String { mb % 1024 == 0 ? "\(mb / 1024) GB" : "\(mb) MB" }
+
+    /// Opens the system's save dialog for `file`.
+    private func save(_ file: Saving) {
+        savedNote = file.done
+        saving = file
+    }
 
     private func toggle(_ glyph: Glyph, _ title: String, _ help: String, _ value: Bool, _ change: @escaping (Bool) -> Void) -> some View {
         ToggleRow(title: title, help: help, isOn: Binding(get: { value }, set: change), glyph: glyph)
@@ -680,6 +718,20 @@ private struct BlockedWordsSheet: View {
     }
 }
 
+/// A file for the system's save dialog: its words, its kind and the name it starts with, and what to say once it is saved.
+private struct Saving {
+    let file: TextFile
+    let type: UTType
+    let name: String
+    let done: String
+}
+
+/// The ways the channels followed can be saved: the list other apps read, or the service's own table.
+private let exportChoices: [Choice<String>] = [
+    Choice(value: "json", title: "As a list for other apps (JSON)", help: "Most video apps that bring in subscriptions read it"),
+    Choice(value: "csv", title: "As the service's own export (CSV)", help: "The same table the service's data export gives"),
+]
+
 /// Which file the importer was opened for.
 private enum DataImport {
     case restore, subscriptions
@@ -687,7 +739,7 @@ private enum DataImport {
 
 /// A file of text, such as a backup, for the system's save dialog.
 struct TextFile: FileDocument {
-    static var readableContentTypes: [UTType] { [.json, .plainText] }
+    static var readableContentTypes: [UTType] { [.json, .commaSeparatedText, .plainText] }
     var text: String
 
     init(text: String) {

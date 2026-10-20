@@ -1,5 +1,6 @@
 package com.blazify.video
 
+import com.blazify.video.core.video.linkForOtherApps
 import androidx.media3.exoplayer.SeekParameters
 import kotlin.math.pow
 import androidx.media3.common.PlaybackParameters
@@ -822,6 +823,9 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     override val canShiftPitch: Boolean get() = true
 
     override val canStepFrames: Boolean get() = true
+
+    override fun linkForOtherApps(): String? =
+        playing?.let { now -> now.info.linkForOtherApps((now.choice as? FormatChoice.Combined)?.stream) }
 
     // One frame is as long as the video's own frame rate says, 30 a second when it doesn't say.
     override fun stepFrame(forward: Boolean) {

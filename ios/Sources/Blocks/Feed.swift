@@ -613,6 +613,8 @@ struct ItemMenuSheet: View {
     @Environment(\.colors) private var colors
     @Environment(\.dismiss) private var dismiss
     @Environment(\.open) private var open
+    /// In a playlist of the person's own, takes the video out of it.
+    @Environment(\.removeFromList) private var removeFromList
     let video: VideoData
     let onShare: () -> Void
     @State private var step = Step.menu
@@ -640,6 +642,12 @@ struct ItemMenuSheet: View {
                     }
                 }
                 row(.save, "Save") { step = .save }
+                if let removeFromList {
+                    row(.trash, "Remove from playlist") {
+                        dismiss()
+                        removeFromList(video)
+                    }
+                }
                 // A video on the phone, or on its way, is deleted here instead of downloaded again.
                 if let kept {
                     // A finished download can be kept as a copy outside the app too, to play or send anywhere.
@@ -788,10 +796,20 @@ private struct VideoTapKey: EnvironmentKey {
     static let defaultValue: ((VideoData) -> Void)? = nil
 }
 
+private struct RemoveFromListKey: EnvironmentKey {
+    static let defaultValue: ((VideoData) -> Void)? = nil
+}
+
 extension EnvironmentValues {
     /// What a tap on a video in a feed does, when the screen wants other than opening its page.
     var videoTap: ((VideoData) -> Void)? {
         get { self[VideoTapKey.self] }
         set { self[VideoTapKey.self] = newValue }
+    }
+
+    /// Takes a video out of the list on show, from its menu, in a playlist of the person's own.
+    var removeFromList: ((VideoData) -> Void)? {
+        get { self[RemoveFromListKey.self] }
+        set { self[RemoveFromListKey.self] = newValue }
     }
 }

@@ -109,6 +109,16 @@ fun PlayerSettingsSheet(
                             save(sheet.video?.title)
                         }
                     }
+                    services.openElsewhere?.let { open ->
+                        // Offered only when there is an address with picture and sound together to hand over.
+                        playback.linkForOtherApps()?.let { link ->
+                            ChoiceRow("Open in another player", "Such as a media player on this phone") {
+                                playback.pause()
+                                onClose()
+                                open(link, sheet.video?.title)
+                            }
+                        }
+                    }
                     ChoiceRow("On-the-go mode", "Big buttons, sound only") {
                         sheet.onTheGo = true
                         onClose()

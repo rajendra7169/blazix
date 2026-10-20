@@ -146,13 +146,31 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
      * Fills in the title and channel of the video [id] wherever it was kept without them,
      * as a video opened from a link is, once its page has said what they are.
      */
-    fun describe(id: String, title: String, channelName: String?, channelId: String?) = change { library ->
-        fun SavedVideo.filled() =
-            if (this.id == id && this.title.isBlank()) copy(title = title, channelName = channelName ?: this.channelName, channelId = channelId ?: this.channelId) else this
+    fun describe(id: String, title: String, channelName: String?, channelId: String?) =
+        describeVideos(listOf(SavedVideo(id, title, channelName = channelName, channelId = channelId)))
+
+    /**
+     * Fills in the title and channel of each of [named], matched by id, wherever it was kept without
+     * them: in history, likes, Watch later and the person's own playlists, as in one made from links.
+     */
+    fun describeVideos(named: List<SavedVideo>) = change { library ->
+        val known = named.filter { it.title.isNotBlank() }.associateBy { it.id }
+        if (known.isEmpty()) return@change library
+        fun SavedVideo.filled(): SavedVideo {
+            val found = known[id]
+            return if (found != null && title.isBlank()) {
+                copy(title = found.title, channelName = found.channelName ?: channelName, channelId = found.channelId ?: channelId)
+            } else {
+                this
+            }
+        }
         library.copy(
             history = library.history.map { it.filled() },
             liked = library.liked.map { it.filled() },
             watchLater = library.watchLater.map { it.filled() },
+            myPlaylists = library.myPlaylists.map { playlist ->
+                if (playlist.videos.none { it.id in known && it.title.isBlank() }) playlist else playlist.copy(videos = playlist.videos.map { it.filled() })
+            },
         )
     }
 
@@ -200,6 +218,17 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
     fun createPlaylist(name: String, first: SavedVideo?): String {
         val id = "my-${now()}-${kept.value.myPlaylists.size}"
         val playlist = MyPlaylist(id, name.trim().ifEmpty { "My playlist" }, listOfNotNull(first), now())
+        change { it.copy(myPlaylists = listOf(playlist) + it.myPlaylists) }
+        return id
+    }
+
+    /** Makes a playlist called [name] holding [videos], in their order and each once, and gives back its id. */
+    fun makePlaylist(name: String, videos: List<SavedVideo>): String {
+        val made = now()
+        val id = "my-$made-${kept.value.myPlaylists.size}"
+        // Each a moment after the one before, so "Oldest added first" keeps the order they came in.
+        val kept = videos.distinctBy { it.id }.mapIndexed { index, video -> video.copy(positionSeconds = 0, at = made + index) }
+        val playlist = MyPlaylist(id, name.trim().ifEmpty { "My playlist" }, kept, made)
         change { it.copy(myPlaylists = listOf(playlist) + it.myPlaylists) }
         return id
     }
@@ -364,6 +393,22 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
         change { it.copy(subscriptions = toggled(it.subscriptions, channel.copy(at = now())) { saved -> saved.id }) }
 
     fun toggleSound(sound: SavedSound) = change { it.copy(sounds = toggled(it.sounds, sound.copy(at = now())) { saved -> saved.key }) }
+
+    /**
+     * Keeps [playlist] among the saved ones: a new one first, one already there changed in its place,
+     * such as a playlist made or renamed on the account.
+     */
+    fun keepPlaylist(playlist: SavedPlaylist) = change { library ->
+        val at = library.playlists.indexOfFirst { it.id == playlist.id }
+        if (at < 0) {
+            library.copy(playlists = listOf(playlist.copy(at = now())) + library.playlists)
+        } else {
+            library.copy(playlists = library.playlists.toMutableList().also { it[at] = playlist.copy(at = it[at].at) })
+        }
+    }
+
+    /** Takes the playlist [id] out of the saved ones, as when it was deleted from the account. */
+    fun forgetPlaylist(id: String) = change { it.copy(playlists = it.playlists.filter { saved -> saved.id != id }) }
 
     fun togglePlaylist(playlist: SavedPlaylist) =
         change { it.copy(playlists = toggled(it.playlists, playlist.copy(at = now())) { saved -> saved.id }) }
