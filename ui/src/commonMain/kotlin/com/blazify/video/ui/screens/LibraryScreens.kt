@@ -103,7 +103,7 @@ import androidx.compose.foundation.rememberScrollState
  * the channels they follow, their lists, and the ways to make the app theirs.
  */
 @Composable
-fun LibraryScreen(navigator: Navigator, devTools: (@Composable () -> Unit)?) {
+fun LibraryScreen(navigator: Navigator) {
     val services = services
     val library = rememberLibrary()
     val account = rememberAccount()
@@ -118,7 +118,13 @@ fun LibraryScreen(navigator: Navigator, devTools: (@Composable () -> Unit)?) {
     var filling by remember { mutableStateOf(false) }
     if (filling) FillTimeSheet(onPlay = { videos -> navigator.player.playList(PlayingList("Fill my time", videos)) }, onClose = { filling = false })
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        item("title") { Text("Library", style = Blazix.type.display, modifier = Modifier.padding(top = 12.dp).riseIn(0)) }
+        // Settings at the top right, as the service's app keeps it.
+        item("title") {
+            Row(Modifier.padding(top = 12.dp).riseIn(0), verticalAlignment = Alignment.CenterVertically) {
+                Text("Library", style = Blazix.type.display, modifier = Modifier.weight(1f))
+                IconButton(BlazixIcons.Settings, "Settings", { navigator.open(Screen.Settings) })
+            }
+        }
         if (library.unfinished.isNotEmpty()) {
             item("continue") { ContinueRail(library.unfinished.take(12), { it.toItem()?.let(navigator::open) }, Modifier.riseIn(1)) }
         }
@@ -196,13 +202,6 @@ fun LibraryScreen(navigator: Navigator, devTools: (@Composable () -> Unit)?) {
                 )
             }
         }
-        item("developer-title") { SectionHeader("While Blazix is being built", Modifier.padding(top = 4.dp)) }
-        item("developer") {
-            Group {
-                PlaceRow(BlazixIcons.Wrench, "Building blocks", "Every part of the design on one screen", { navigator.open(Screen.BuildingBlocks) })
-            }
-        }
-        devTools?.let { tools -> item("tools") { tools() } }
     }
 }
 

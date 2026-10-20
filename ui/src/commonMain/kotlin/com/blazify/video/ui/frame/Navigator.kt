@@ -63,7 +63,6 @@ sealed interface Screen {
     data object SignIn : Screen
 
     /** A developer screen showing every building block, while the app is being built. */
-    data object BuildingBlocks : Screen
 
     /** The customisation hub. */
     data object LookAndFeel : Screen
