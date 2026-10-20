@@ -636,6 +636,18 @@ final class PlaybackModel: NSObject, ObservableObject {
         if player.timeControlStatus == .playing { player.rate = value }
     }
 
+    /// Frame by frame, while paused: exactly one frame back or on, the time read again at once.
+    func step(_ frames: Int) {
+        guard let item = player.currentItem, player.rate == 0 else { return }
+        if frames < 0 ? item.canStepBackward : item.canStepForward { item.step(byCount: frames) }
+        readPlayer()
+        Task { @MainActor in
+            // The step lands a moment later; the time follows it.
+            try? await Task.sleep(for: .milliseconds(120))
+            self.readPlayer()
+        }
+    }
+
     func setMuted(_ value: Bool) {
         muted = value
         player.isMuted = value

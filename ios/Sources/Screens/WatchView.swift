@@ -856,6 +856,12 @@ struct PlayerBox: View {
         return EdgeInsets(top: insets.top, leading: insets.left, bottom: insets.bottom, trailing: insets.right)
     }
 
+    /// Frame by frame, while the video is paused, not live and not loading; nil hides the pill.
+    private func frameStep(_ mine: Bool) -> ((Int) -> Void)? {
+        guard mine, !playback.playing, !playback.live, !playback.loading, playback.onTv == nil, playback.duration > 0 else { return nil }
+        return { playback.step($0) }
+    }
+
     @ViewBuilder private var controlsLayer: some View {
         let mine = playback.id == id
         if fullscreen, let extras {
@@ -872,6 +878,7 @@ struct PlayerBox: View {
                 replays: replays,
                 storyboard: storyboard,
                 buffered: mine ? playback.buffered : 0,
+                onStep: frameStep(mine),
                 onToggle: { playback.toggle() },
                 onSeek: { playback.seek(to: $0) },
                 onMoreVideos: {
@@ -900,6 +907,7 @@ struct PlayerBox: View {
                 mostReplayed: mostReplayed,
                 storyboard: storyboard,
                 buffered: mine ? playback.buffered : 0,
+                onStep: frameStep(mine),
                 onToggle: { playback.toggle() },
                 onSeek: { playback.seek(to: $0) }
             )
@@ -1117,6 +1125,32 @@ struct CaptionText: View {
     private static let yellow = Color(red: 1, green: 225 / 255, blue: 77 / 255)
 }
 
+/// Frame by frame, while a video is paused: "‹ frame ›", one frame back or on with each arrow. A word between
+/// the arrows, so it is never taken for the previous or next video.
+struct FramePill: View {
+    let onStep: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            arrow(.back, "One frame back", -1)
+            Text("frame").font(Typeface.sans(12, weight: 600)).foregroundStyle(.white)
+            arrow(.forward, "One frame on", 1)
+        }
+        .background(Color.white.opacity(0.16), in: Capsule())
+    }
+
+    private func arrow(_ glyph: Glyph, _ label: String, _ frames: Int) -> some View {
+        Button { onStep(frames) } label: {
+            LineIcon(glyph, size: 14)
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
 /// How far two fingers must spread, or close, to fill the screen or fit the picture again.
 private let pinchToFill: CGFloat = 1.15
 
@@ -1145,6 +1179,8 @@ struct PlayerControls: View {
     var storyboard: Storyboard? = nil
     /// How far it has loaded, in seconds.
     var buffered: Double = 0
+    /// Frame by frame, while paused: one frame back (-1) or on (1); nil hides it.
+    var onStep: ((Int) -> Void)? = nil
     let onToggle: () -> Void
     let onSeek: (Double) -> Void
 
@@ -1186,6 +1222,7 @@ struct PlayerControls: View {
                         if let next = actions.onNext { glyph(.next, "Next video", next) }
                         time.padding(.leading, 6)
                         Spacer(minLength: 0)
+                        if let onStep { FramePill(onStep: onStep).padding(.trailing, 4) }
                         fullscreenButton
                     }
                     .padding(.horizontal, 4)
@@ -1203,6 +1240,7 @@ struct PlayerControls: View {
                         if layout == PlayerStyle.classic, !live, let peak = mostReplayed.first(where: { $0 > position + 5 }) {
                             smallPill("Most replayed ▸") { onSeek(peak - 2) }
                         }
+                        if let onStep { FramePill(onStep: onStep).padding(.leading, 2) }
                         fullscreenButton
                     }
                     .padding(.leading, 14)

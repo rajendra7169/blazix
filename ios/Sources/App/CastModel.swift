@@ -431,6 +431,11 @@ final class PagePlayer: ObservableObject {
         if onTv != nil { cast.casting.setSpeed(speed: value) } else { local.setSpeed(value) }
     }
 
+    /// Frame by frame, on the phone only.
+    func step(_ frames: Int) {
+        if onTv == nil { local.step(frames) }
+    }
+
     func setMuted(_ value: Bool) {
         if onTv != nil { cast.casting.setMuted(muted: value) } else { local.setMuted(value) }
     }
