@@ -76,6 +76,9 @@ import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 
 /** Comments loaded page by page, from a first key. Used for a video's comments and for one comment's replies. */
 @Stable
@@ -242,8 +245,16 @@ private fun CommentsBody(list: CommentList, modifier: Modifier, onClose: (() -> 
             },
         )
         WriteBox(list, Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp))
+        // The first comments come in above the loading row, which the list would keep in place, opening
+        // part way down; once they are in, and on a new order, it starts from the very top.
+        val listState = rememberLazyListState()
+        LaunchedEffect(list, order) {
+            snapshotFlow { list.items.isNotEmpty() }.first { it }
+            listState.scrollToItem(0)
+        }
         LazyColumn(
             Modifier.weight(1f).navigationBarsPadding(),
+            state = listState,
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
