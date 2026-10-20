@@ -775,7 +775,9 @@ struct PlayerSettingsSheet: View {
                     header("Quality")
                     pick("Auto", help: "Follows your settings for Wi-Fi and mobile data", chosen: !playback.qualityPicked) { playback.setQuality(nil) }
                     ForEach(playback.qualities, id: \.self) { height in
-                        pick("\(height)p", help: qualityName(height), chosen: playback.qualityPicked && playback.quality == height) { playback.setQuality(height) }
+                        // A quality this iPhone may not keep up with says so, as on Android.
+                        let help = [qualityName(height), playback.qualityNotes[height]].compactMap { $0 }.joined(separator: " · ")
+                        pick("\(height)p", help: help.isEmpty ? nil : help, chosen: playback.qualityPicked && playback.quality == height) { playback.setQuality(height) }
                     }
                 case .speed:
                     header("Speed")

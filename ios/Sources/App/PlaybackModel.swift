@@ -73,6 +73,14 @@ final class PlaybackModel: NSObject, ObservableObject {
     @Published private(set) var muted = false
     /// The heights this video can play at here, best first.
     @Published private(set) var qualities: [Int] = []
+    /// Words beside a quality in the menu, such as one this iPhone may not keep up with, by height.
+    @Published private(set) var qualityNotes: [Int: String] = [:]
+    /// The stream of one address's master list for the video playing, its variants read: the way to the
+    /// qualities its files don't come in, 1440p and 4K among them.
+    private var stream: (id: String, url: URL, userAgent: String, text: String, variants: [HLSVariant])?
+    private var readingStream: Task<Void, Never>?
+    /// What hands the player a variant picked alone, kept for as long as that plays.
+    private var pick: HLSPick?
     @Published private(set) var quality: Int?
     @Published private(set) var qualityPicked = false
     /// The different sound tracks the video comes with, when there is more than one: a dubbed video's languages.
@@ -360,6 +368,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         nowPlaying = playable
         online = nil
         findingOnline?.cancel()
+        forgetStream()
         streaming = playable.choice
         title = playable.info.title
         channelName = playable.info.channelName
@@ -433,6 +442,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         streaming = nil
         online = nil
         findingOnline?.cancel()
+        forgetStream()
 
         // Downloaded videos play from the phone, with no connection.
         if let local = downloads?.local(id: id) {
@@ -457,6 +467,7 @@ final class PlaybackModel: NSObject, ObservableObject {
                 quality = Self.height(of: playable.choice)
                 audioTracks = Self.tracks(of: playable.info)
                 audioTrack = Self.track(of: playable.choice)
+                readStream(playable)
                 await self.start(playable, playable.choice, at: start, play: !paused)
             } else if let broadcast = resolution as? ResolutionLive {
                 startLive(broadcast)
@@ -530,7 +541,10 @@ final class PlaybackModel: NSObject, ObservableObject {
         finding = Task { @MainActor in
             let audio = AVURLAsset(url: URL(fileURLWithPath: local.audioFile))
             let made: AVPlayerItem?
-            if let video = local.videoFile {
+            if local.audioFile.hasSuffix(".movpkg") {
+                // A stream package, kept whole by the iPhone's own downloader: it plays as it is.
+                made = AVPlayerItem(asset: audio)
+            } else if let video = local.videoFile {
                 made = try? await Self.combine(video: AVURLAsset(url: URL(fileURLWithPath: video)), audio: audio)
             } else {
                 made = AVPlayerItem(asset: audio)
@@ -604,6 +618,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         findingOnline = Task { @MainActor in
             guard let found = await search.value as? ResolutionPlayable, !Task.isCancelled, self.id == id, nowPlaying == nil else { return }
             online = found
+            readStream(found)
             let kept = Int(downloads?.state(id: id)?.height ?? 0)
             let all = FormatChoiceKt.qualitiesFor(streams: found.info.streams, wish: baseWish).map { $0.intValue } + (kept > 0 ? [kept] : [])
             qualities = Array(Set(all)).sorted(by: >)
@@ -626,10 +641,93 @@ final class PlaybackModel: NSObject, ObservableObject {
         guard let playable = nowPlaying else { return }
         let wish = wishNow().preferringTrack(audioPicked)
         guard let choice = FormatChoiceKt.chooseFormats(streams: playable.info.streams, wish: height.map { wish.capped(height: Int32($0)) } ?? wish, audioOnly: false) else { return }
+        // Taller than the files come in: the stream's own variant of that height, alone.
+        if let height, (Self.height(of: choice) ?? 0) < height, let stream, stream.id == "\(playable.info.id)",
+           let variant = HLSMaster.variant(for: height, in: stream.variants) {
+            return playVariant(variant, playable, fallback: choice)
+        }
+        pick = nil
         quality = Self.height(of: choice)
         qualityPicked = height != nil
         audioTrack = Self.track(of: choice)
         rechoose(playable, choice)
+    }
+
+    /// Reads the variants of the video's stream of one address, for the qualities its files don't come in:
+    /// they join the menu, each this iPhone may not keep up with marked so.
+    private func readStream(_ playable: ResolutionPlayable) {
+        let video = "\(playable.info.id)"
+        guard let address = playable.info.hlsManifestUrl, let url = URL(string: address) else { return }
+        readingStream?.cancel()
+        readingStream = Task { @MainActor in
+            guard let found = await HLSMaster.load(url, userAgent: playable.userAgent), !Task.isCancelled, self.id == video else { return }
+            stream = (video, url, playable.userAgent, found.text, found.variants)
+            let heights = HLSMaster.heights(found.variants)
+            let all = Array(Set(qualities + heights)).sorted(by: >)
+            if all != qualities { qualities = all }
+            var notes: [Int: String] = [:]
+            for height in heights {
+                if let variant = HLSMaster.variant(for: height, in: found.variants), HLSMaster.mayStutter(variant) {
+                    notes[height] = "May not play smoothly on this phone"
+                }
+            }
+            qualityNotes = notes
+            mark("its stream comes in \(heights.map { "\($0)p" }.joined(separator: ", "))")
+        }
+    }
+
+    private func forgetStream() {
+        readingStream?.cancel()
+        stream = nil
+        pick = nil
+        if !qualityNotes.isEmpty { qualityNotes = [:] }
+    }
+
+    /// Plays `variant` of the stream alone, from where the video is: the player can't climb or drop to
+    /// another. Should this iPhone not play it, the files go on at `fallback`, and the menu says so.
+    private func playVariant(_ variant: HLSVariant, _ playable: ResolutionPlayable, fallback: FormatChoice) {
+        guard let stream, let (asset, picked) = HLSPick.asset(variant, of: stream.text, url: stream.url, userAgent: stream.userAgent) else { return }
+        pick = picked
+        let item = AVPlayerItem(asset: asset)
+        item.preferredMaximumResolution = variant.size
+        item.preferredForwardBufferDuration = Self.startBufferSeconds
+        let at = position
+        let going = player.rate != 0
+        let video = "\(playable.info.id)"
+        quality = variant.shortSide
+        qualityPicked = true
+        streaming = nil
+        prepared.removeAll { $0.id == video }
+        countData()
+        player.replaceCurrentItem(with: item)
+        level(gain(playable.info.loudnessDb))
+        Diagnostics.shared.info(area: "player", text: "\(video): playing \(variant.shortSide)p from \(variant.pictureCodec) HLS")
+        Task { @MainActor in
+            if at > 0 { _ = await player.seek(to: CMTime(seconds: at, preferredTimescale: 600)) }
+            player.isMuted = muted
+            if going {
+                player.play()
+                player.rate = speed
+            }
+            for _ in 0..<120 {
+                if item.status != .unknown { break }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            guard player.currentItem === item, id == video else { return }
+            if item.status == .readyToPlay {
+                let shown = item.presentationSize
+                mark("the \(variant.shortSide)p variant is ready\(shown.width > 0 ? ", \(Int(shown.width))×\(Int(shown.height))" : "")")
+                return
+            }
+            // Not played here: the files go on, the quality marked for next time.
+            noteFailure(item)
+            Diagnostics.shared.warn(area: "player", text: "\(video): the \(variant.shortSide)p \(variant.pictureCodec) variant didn't play here, so the files go on")
+            qualityNotes[variant.shortSide] = "Doesn't play on this phone"
+            pick = nil
+            quality = Self.height(of: fallback)
+            audioTrack = Self.track(of: fallback)
+            await start(playable, fallback, at: position > 0 ? position : at, play: going)
+        }
     }
 
     /// Plays the video's sound in the track `id` from now on, keeping its place and the quality picked:
