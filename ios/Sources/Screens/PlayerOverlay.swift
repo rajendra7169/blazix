@@ -192,7 +192,6 @@ struct PlayerOverlay: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: sheet.onTheGo)
-        .onChange(of: sheet.onTheGo, initial: true) { _, on in playback.setSoundOnly(on) }
     }
 
     /// The player in whichever form it takes: the open page with the video on top, full
