@@ -604,30 +604,52 @@ private let skipKinds: [SkipKind] = [
     SkipKind.preview, SkipKind.hook, SkipKind.filler, SkipKind.offtopic,
 ]
 
-/// Which kinds of marked parts are skipped: each a switch, with what it is.
+/// What happens to each kind of marked part, as on Android: skipped as it comes up, offered with a button to
+/// skip it, or left to play.
 private struct SkipSheet: View {
     @EnvironmentObject private var prefs: PreferencesModel
     @Environment(\.colors) private var colors
 
+    private enum Way { case skip, ask, off }
+
     var body: some View {
         let chosen = prefs.current.sponsorCategories
+        let asks = prefs.current.sponsorAsk
         FitScroll {
             VStack(alignment: .leading, spacing: 4) {
                 Text("What to skip").font(TextStyle.heading).foregroundStyle(colors.text)
-                Text("Parts of videos other viewers marked, skipped as they come up.")
+                Text("Parts of videos other viewers marked: skipped as they come up, or a button to skip them, or left to play.")
                     .font(TextStyle.caption).foregroundStyle(colors.muted)
                     .padding(.bottom, 8)
                 ForEach(skipKinds, id: \.key) { kind in
-                    ToggleRow(title: kind.title, help: kind.help, isOn: Binding(
-                        get: { chosen.contains(kind.key) },
-                        set: { on in prefs.update { $0.with(sponsorCategories: on ? chosen + [kind.key] : chosen.filter { $0 != kind.key }) } }
-                    ))
+                    let on = chosen.contains(kind.key)
+                    let asking = on && asks.contains(kind.key)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(kind.title).font(TextStyle.title).foregroundStyle(colors.text)
+                        Text(kind.help).font(TextStyle.caption).foregroundStyle(colors.muted)
+                        HStack(spacing: 8) {
+                            Chip(label: "Skip", selected: on && !asking) { set(kind.key, .skip) }
+                            Chip(label: "Ask", selected: asking) { set(kind.key, .ask) }
+                            Chip(label: "Off", selected: !on) { set(kind.key, .off) }
+                        }
+                        .padding(.top, 6)
+                    }
+                    .padding(.vertical, 10)
                 }
             }
             .padding(EdgeInsets(top: 28, leading: 20, bottom: 16, trailing: 20))
         }
         // Rises only as high as what it holds, as every sheet does.
         .fitsSheet(colors.surface)
+    }
+
+    /// Off isn't among the kinds skipped; Ask is among them and among those that ask first; Skip among them only.
+    private func set(_ key: String, _ way: Way) {
+        prefs.update { now in
+            let skipped = now.sponsorCategories.filter { $0 != key } + (way == .off ? [] : [key])
+            let asked = now.sponsorAsk.filter { $0 != key } + (way == .ask ? [key] : [])
+            return now.with(sponsorCategories: skipped, sponsorAsk: asked)
+        }
     }
 }
 
