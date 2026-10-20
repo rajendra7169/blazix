@@ -52,4 +52,18 @@ class AppearanceStoreTest {
         val moved = Appearance(tabOrder = listOf("Library", "Home", "Gone", "Home"))
         assertEquals(listOf("Library", "Home", "Shorts", "Explore", "Offline"), moved.tabsInOrder(all))
     }
+
+    @Test
+    fun theGlowTakesItsColoursFromEachThirdOfThePicture() {
+        val red = 0xFFE0201A.toInt()
+        val grey = 0xFF808080.toInt()
+        val blue = 0xFF1A40E0.toInt()
+        // Six across and two down: red on the left, grey in the middle, blue on the right.
+        val pixels = IntArray(12) { i -> listOf(red, red, grey, grey, blue, blue)[i % 6] }
+        val (left, middle, right) = Palettes.ambientFrom(pixels, width = 6, dark = true)
+        val l = com.materialkolor.hct.Hct.fromInt(left)
+        assertEquals(true, l.hue < 40 || l.hue > 340, "the left is red")
+        assertEquals(true, com.materialkolor.hct.Hct.fromInt(middle).chroma < 8, "the middle stays grey")
+        assertEquals(true, com.materialkolor.hct.Hct.fromInt(right).hue in 240.0..300.0, "the right is blue")
+    }
 }

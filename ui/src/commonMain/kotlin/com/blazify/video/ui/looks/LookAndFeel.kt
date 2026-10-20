@@ -282,6 +282,15 @@ private fun PlayerChoices(store: AppearanceStore) {
         Heading("Controls over the video")
         Text("Tap the preview's picture to see the controls the way they appear.", style = Blazix.type.caption)
         ChoiceCards(options, appearance.player, { style -> store.update { it.copy(player = style) } })
+        Box(Modifier.fillMaxWidth().clip(BlazixShapes.card).background(Blazix.colors.surface)) {
+            ToggleRow(
+                "Ambient mode",
+                "The video's colours glow softly around it, as light from a screen would",
+                appearance.ambient,
+                { on -> store.update { it.copy(ambient = on) } },
+                icon = BlazixIcons.Sparkle,
+            )
+        }
     }
 }
 

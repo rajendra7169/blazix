@@ -50,6 +50,9 @@ import com.blazify.video.ui.theme.Blazix
 /** A picture's pixels, a few hundred of them, read from it once it has loaded; null when it can't be read. */
 internal expect fun pixelsOf(image: Image): IntArray?
 
+/** As [pixelsOf], from one part of a picture, its edges given as shares of its width and height, from 0 to 1. */
+internal expect fun pixelsIn(image: Image, left: Float, top: Float, right: Float, bottom: Float): IntArray?
+
 internal const val SAMPLE_WIDTH = 32
 internal const val SAMPLE_HEIGHT = 18
 
