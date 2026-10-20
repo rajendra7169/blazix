@@ -19,6 +19,9 @@ targets:
       # Blazify's mark on the music card, the shared module's own picture too.
       - path: ../ui/src/commonMain/composeResources/drawable/blazify_logo.png
         buildPhase: resources
+      # The developer's photo, for the card at the foot of Settings, the shared module's own picture too.
+      - path: ../ui/src/commonMain/composeResources/drawable/developer_photo.webp
+        buildPhase: resources
     dependencies:
       # The shared engine, built by Gradle before this project is generated.
       # It is a static framework, so it is linked in and not embedded.

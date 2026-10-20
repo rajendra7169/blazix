@@ -207,6 +207,8 @@ struct SettingsView: View {
                             reporting = true
                         }
                     }
+                    SectionHeader(title: "Know about the developer").padding(.top, 8)
+                    DeveloperCard()
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 32)
