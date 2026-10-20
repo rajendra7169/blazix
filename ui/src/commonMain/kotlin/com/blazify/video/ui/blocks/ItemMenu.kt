@@ -119,6 +119,21 @@ fun ItemMenu(video: Item.Video, navigator: Navigator, onClose: () -> Unit) {
                     onClose()
                 }
             }
+            // Watched or not, by hand, for the bar under its picture, Continue watching and Hide watched.
+            video.lengthSeconds?.takeIf { it > 0 }?.let { length ->
+                if ((watchedPart(video.id.value) ?: 0f) >= WATCHED_SHARE) {
+                    MenuRow(BlazixIcons.Refresh, "Mark as not watched") {
+                        services.library.progress(video.id.value, 0, length)
+                        onClose()
+                    }
+                } else {
+                    MenuRow(BlazixIcons.Check, "Mark as watched") {
+                        services.library.watched(SavedVideo.from(video), positionSeconds = length)
+                        services.library.progress(video.id.value, length, length)
+                        onClose()
+                    }
+                }
+            }
             MenuRow(BlazixIcons.Share, "Share") {
                 services.share("https://youtu.be/${video.id.value}")
                 onClose()
@@ -148,3 +163,6 @@ internal fun MenuRow(icon: ImageVector, title: String, onClick: () -> Unit) {
         Text(title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/** Watched this far, a video counts as watched, as History has it. */
+private const val WATCHED_SHARE = 0.95f
