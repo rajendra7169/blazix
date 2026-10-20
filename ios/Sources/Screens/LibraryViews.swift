@@ -70,22 +70,12 @@ struct LibraryView: View {
                     }
                 }
                 .riseIn(3)
-                SectionHeader(title: "Your playlists", action: "New playlist") {
+                // The playlists, made or saved, as the service's app shows them: stacked cards in a row.
+                PlaylistsShelf(playlists: shelfPlaylists(state)) {
                     newName = ""
                     naming = true
                 }
                 .padding(.top, 4)
-                if state.myPlaylists.isEmpty {
-                    Text("Make playlists of your own: tap Save under any video and pick New playlist.")
-                        .font(TextStyle.caption).foregroundStyle(colors.muted)
-                } else {
-                    ForEach(state.myPlaylists, id: \.id) { playlist in
-                        Button { open(.myPlaylist(playlist.id)) } label: {
-                            PlaylistRow(title: playlist.name, detail: videosText(playlist.videos.count), picture: playlist.picture.flatMap { URL(string: $0) }, size: "\(playlist.videos.count)", pictureWidth: 120)
-                        }
-                        .buttonStyle(PressStyle(pressed: 0.98))
-                    }
-                }
                 SectionHeader(title: "Make it yours").padding(.top, 4)
                 CardGroup {
                     PlaceRow(glyph: .music, title: "Music", detail: "Songs, albums, artists and the words to songs") { open(.music) }

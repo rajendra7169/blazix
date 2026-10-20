@@ -21,6 +21,8 @@ enum Route: Hashable {
     case saved(SavedKind)
     /// A playlist the person made.
     case myPlaylist(String)
+    /// Every playlist, made or saved.
+    case playlists
     case account
     case signIn
     case settings
@@ -57,6 +59,7 @@ enum Route: Hashable {
         case .shelf: "Shelf"
         case .saved: "Saved"
         case .myPlaylist: "MyPlaylist"
+        case .playlists: "Playlists"
         case .account: "Account"
         case .signIn: "SignIn"
         case .settings: "Settings"
