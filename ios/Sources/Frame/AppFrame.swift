@@ -177,8 +177,11 @@ struct AppFrame: View {
             if now == .active { cast.appActive(true) } else if now == .background { cast.appActive(false) }
             // Noted, so the app stopping in the background isn't taken for a crash.
             if now == .background { Diagnostics.shared.left() } else if now == .active { Diagnostics.shared.back() }
-            // Back in front, the account's history is looked at again.
-            if now == .active { AccountSync.shared.look(library.store) }
+            // Back in front, the account's history is looked at again, and everything is backed up when that is due.
+            if now == .active {
+                AccountSync.shared.look(library.store)
+                AutoBackup.backUp(library: library.store, preferences: prefs.store, appearance: AppearanceStore())
+            }
             // Opened again while the video shows in the floating window: the full player opens with it, as the
             // service's app does, not the small one.
             if now == .active, models.playback?.inPictureInPicture == true, sheet.video != nil {
@@ -203,6 +206,8 @@ struct AppFrame: View {
         .sheet(isPresented: $cast.chooserOpen) { CastSheet() }
         // Signed in, the account's whole library joins the phone's as the app opens.
         .task { AccountSync.shared.look(library.store) }
+        // A backup by itself, when one is due, as the app opens.
+        .task { AutoBackup.backUp(library: library.store, preferences: prefs.store, appearance: AppearanceStore()) }
         .task { await countWatchTime() }
         // Over today's limit already, a short stops as it starts, once it has had a moment to, rather than half a minute in.
         .task {

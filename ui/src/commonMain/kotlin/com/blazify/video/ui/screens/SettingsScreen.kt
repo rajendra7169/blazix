@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.blazify.video.core.browse.SkipKind
+import com.blazify.video.core.library.AutoBackups
 import com.blazify.video.core.library.Backups
 import com.blazify.video.core.library.SavedChannel
 import com.blazify.video.core.net.Trouble
@@ -412,6 +413,17 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                                 }
                             }
                         }
+                        services.autoBackup?.let { auto ->
+                            val status by auto.status.collectAsState()
+                            ValueRow(BlazixIcons.Calendar, "Back up automatically", AutoBackups.periodText(prefs.autoBackupDays), help = status.ifEmpty { null }) {
+                                val choices = BACKUP_EVERY + listOfNotNull(
+                                    Choice(PICK_FOLDER, "Pick another folder", "Where the backups go from now on").takeIf { prefs.autoBackupDays > 0 },
+                                )
+                                picker = Picker("Back up automatically", choices, prefs.autoBackupDays) { days ->
+                                    if (days == PICK_FOLDER) auto.pickFolder() else auto.every(days)
+                                }
+                            }
+                        }
                         services.openFile?.let { open ->
                             ValueRow(BlazixIcons.ImportFile, "Restore a backup", null, help = "Joined with what is here, so nothing is lost") {
                                 open { text ->
@@ -528,6 +540,16 @@ private val PICK_HEIGHTS = listOf(
     Choice(720, "720p", "HD, twice the room"),
     Choice(1080, "1080p", "Full HD, the most room"),
 )
+
+/** How often everything can be backed up by itself, in days. */
+private val BACKUP_EVERY = listOf(
+    Choice(0, "Off", "Back up only when you ask"),
+    Choice(1, "Every day", "The newest five are kept in the folder you pick"),
+    Choice(7, "Every week", "The newest five are kept in the folder you pick"),
+)
+
+/** The choice that picks another folder for backups, beside how often. */
+private const val PICK_FOLDER = -1
 
 /** The ways the channels followed can be saved: the list other apps read, or the service's own table. */
 private val EXPORTS = listOf(
@@ -985,6 +1007,7 @@ private val SETTINGS = listOf(
     SettingEntry("wellbeing", "Bedtime reminder", "", "wellbeing sleep night"),
     SettingEntry("privacy", "Lock Blazix", "Ask for your face, fingerprint or screen lock", "app lock password pin biometric"),
     SettingEntry("data", "Back up everything", "History, likes, follows, playlists, settings and look, in one file", ""),
+    SettingEntry("data", "Back up automatically", "Every day or every week, into a folder you pick", "schedule auto daily weekly"),
     SettingEntry("data", "Restore a backup", "Joined with what is here, so nothing is lost", ""),
     SettingEntry("data", "Import subscriptions", "From another app, a feed reader, or the service's own data export", "takeout export"),
     SettingEntry("data", "Export subscriptions", "The channels you follow, as a file other apps and the service can read", "takeout share json csv"),

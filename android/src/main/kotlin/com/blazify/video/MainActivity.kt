@@ -85,6 +85,7 @@ import com.blazify.video.core.service.Resolution
 import com.blazify.video.core.service.streams
 import com.blazify.video.core.settings.LeaveAction
 import com.blazify.video.core.video.PlaybackWish
+import com.blazify.video.ui.frame.AutoBackup
 import com.blazify.video.ui.frame.BlazixApp
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Services
@@ -201,6 +202,11 @@ class MainActivity : ComponentActivity() {
                             openFile = ::openFile,
                             saveFile = ::saveFile,
                             say = { words -> Toast.makeText(this, words, Toast.LENGTH_SHORT).show() },
+                            autoBackup = object : AutoBackup {
+                                override val status = AutoBackupWork.status
+                                override fun every(days: Int) = backUpEvery(days)
+                                override fun pickFolder() = pickBackupFolder(app.preferences.current.autoBackupDays)
+                            },
                             appIcon = app.appIcons,
                             unlock = ::unlock,
                             canLock = { getSystemService(KeyguardManager::class.java).isDeviceSecure },
@@ -412,6 +418,11 @@ class MainActivity : ComponentActivity() {
         app.castFinder.start()
         Diagnostics.back()
         AppFront.cameBack()
+        // A backup by itself is made when one is due, and its row says how it went.
+        lifecycleScope.launch(Dispatchers.Default) {
+            AutoBackupWork.refresh(this@MainActivity)
+            AutoBackupWork.backUp(this@MainActivity)
+        }
         // Connecting to the playback service starts it, so playing carries on when the app is left.
         if (session == null) {
             session = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlaybackService::class.java))).buildAsync()
@@ -724,6 +735,33 @@ class MainActivity : ComponentActivity() {
     private fun saveFile(name: String, text: String, onDone: (Boolean) -> Unit) {
         saving = text to onDone
         runCatching { saver.launch(name) }.onFailure { saving = null; onDone(false) }
+    }
+
+    /** How often backups are made by themselves, kept while the person picks their folder. */
+    private var backupDays = 0
+
+    private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder ->
+        if (folder == null) return@registerForActivityResult
+        AutoBackupWork.useFolder(this, folder)
+        turnBackups(backupDays, now = true)
+    }
+
+    /** Backs up by itself every [days] days, 0 never; the folder is picked first when none can be reached. */
+    private fun backUpEvery(days: Int) {
+        if (days > 0 && !AutoBackupWork.reachable(this)) pickBackupFolder(days) else turnBackups(days, now = false)
+    }
+
+    /** The system's folder picker, for backups made every [days] days. */
+    private fun pickBackupFolder(days: Int) {
+        backupDays = days
+        runCatching { folderPicker.launch(AutoBackupWork.folder(this)) }
+    }
+
+    private fun turnBackups(days: Int, now: Boolean) {
+        app.preferences.update { it.copy(autoBackupDays = days) }
+        AutoBackupWork.schedule(this, days > 0)
+        AutoBackupWork.refresh(this)
+        if (days > 0) lifecycleScope.launch { AutoBackupWork.backUp(this@MainActivity, now) }
     }
 
     /** Since Android 12, links open in an app only once the person allows it, on this system page. */

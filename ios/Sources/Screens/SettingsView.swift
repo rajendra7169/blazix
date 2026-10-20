@@ -248,6 +248,18 @@ struct SettingsView: View {
                                 done: "Backed up your history, likes, Watch later, follows, playlists, settings and look."
                             ))
                         }
+                        ValueRow(
+                            glyph: .calendar,
+                            title: "Back up automatically",
+                            value: AutoBackups.shared.periodText(everyDays: current.autoBackupDays),
+                            help: AutoBackup.status(every: current.autoBackupDays)
+                        ) {
+                            picking = Picking("Back up automatically", backupEvery, current.autoBackupDays) { days in
+                                prefs.update { $0.with(autoBackupDays: days) }
+                                // Turned on, the first backup is made at once, then whenever one is due.
+                                if days > 0 { AutoBackup.backUp(library: library.store, preferences: prefs.store, appearance: theme.store) }
+                            }
+                        }
                         ValueRow(glyph: .importFile, title: "Restore a backup", value: nil, help: "Joined with what is here, so nothing is lost") { importing = .restore }
                         ValueRow(glyph: .bell, title: "Import subscriptions", value: nil, help: "From another app, a feed reader, or the service's own data export") { importing = .subscriptions }
                         ValueRow(glyph: .share, title: "Export subscriptions", value: nil, help: "The channels you follow, as a file other apps and the service can read") {
@@ -504,6 +516,7 @@ struct SettingsView: View {
             SettingEntry("wellbeing", "Daily limit for short videos", words: "wellbeing shorts limit"),
             SettingEntry("wellbeing", "Bedtime reminder", words: "wellbeing sleep night"),
             SettingEntry("data", "Back up everything", "History, likes, follows, playlists, settings and look, in one file"),
+            SettingEntry("data", "Back up automatically", "Every day or every week, into the Files app", words: "schedule auto daily weekly"),
             SettingEntry("data", "Restore a backup", "Joined with what is here, so nothing is lost"),
             SettingEntry("data", "Import subscriptions", "From another app, a feed reader, or the service's own data export", words: "takeout export"),
             SettingEntry("data", "Export subscriptions", "The channels you follow, as a file other apps and the service can read", words: "takeout share json csv"),
@@ -713,6 +726,13 @@ private struct Saving {
     let name: String
     let done: String
 }
+
+/// How often everything can be backed up by itself, in days.
+private let backupEvery: [Choice<Int32>] = [
+    Choice(value: Int32(0), title: "Off", help: "Back up only when you ask"),
+    Choice(value: Int32(1), title: "Every day", help: "The newest five are kept in the Files app, On My iPhone › Blazix"),
+    Choice(value: Int32(7), title: "Every week", help: "The newest five are kept in the Files app, On My iPhone › Blazix"),
+]
 
 /// The ways the channels followed can be saved: the list other apps read, or the service's own table.
 private let exportChoices: [Choice<String>] = [

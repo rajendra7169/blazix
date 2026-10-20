@@ -118,6 +118,7 @@ class BlazixApplication : Application() {
         MainScope().launch(Dispatchers.Default) {
             if (preferences.current.uploadAlerts) UploadAlerts.schedule(this@BlazixApplication, true)
             if (preferences.current.offlinePicks) OfflinePicksWork.schedule(this@BlazixApplication, true, again = false)
+            if (preferences.current.autoBackupDays > 0) AutoBackupWork.schedule(this@BlazixApplication, true)
         }
     }
 

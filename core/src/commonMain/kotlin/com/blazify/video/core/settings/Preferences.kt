@@ -160,6 +160,8 @@ data class Preferences(
     val quietFrom: Int = -1,
     /** The hour, 0 to 23, quiet hours end at. */
     val quietTo: Int = QuietHours.TO,
+    /** How many days apart everything is backed up by itself: 1 every day, 7 every week, 0 never. */
+    val autoBackupDays: Int = 0,
 ) {
     /** Whether what is watched, and where it was left, is kept now. */
     val keepsHistory: Boolean get() = !pauseHistory && !incognito
