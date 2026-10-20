@@ -149,7 +149,10 @@ struct AppFrame: View {
         .onChange(of: sheet.expanded) { _, _ in turner.turnScreen() }
         .onChange(of: sheet.video?.id) { _, _ in turner.turnScreen() }
         // The player keeps the place of the video open in it as it plays, here or in the background.
-        .onChange(of: sheet.video?.id, initial: true) { _, now in models.playback?.keepsPlaceOf = now }
+        .onChange(of: sheet.video?.id, initial: true) { _, now in
+            models.playback?.keepsPlaceOf = now
+            models.playback?.openIsSong = sheet.video?.isSong ?? false
+        }
         .onAppear { SystemWatch.firstScreen() }
         .onChange(of: tab) { _, now in
             Diagnostics.shared.info(area: "screen", text: "\(now.title) tab")

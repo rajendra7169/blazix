@@ -45,6 +45,8 @@ final class PlaybackModel: NSObject, ObservableObject {
     /// The video open in the player's page, whose place is kept in the history; a short or a preview in a
     /// feed isn't, nor anything once the player is closed.
     var keepsPlaceOf: String?
+    /// Whether the video open in the player is a song, which auto speed leaves alone.
+    var openIsSong = false
     /// The place last kept, so it is kept every few seconds rather than at every reading.
     private var kept: (id: String, seconds: Int64) = ("", -1)
 
@@ -887,6 +889,10 @@ final class PlaybackModel: NSObject, ObservableObject {
         keepPlace()
         // The marked parts are skipped from here, where the readings go on with the sound in the background.
         if let id, !live { SponsorSkip.shared.moved(id: id, positionMs: Int64(position * 1000), preferences: preferences?.current) { seek(to: $0) } }
+        // Auto speed follows the talking from here too, for the video open in the player and not a song.
+        if let id, !live {
+            AutoSpeedRunner.shared.moved(id: id, open: id == keepsPlaceOf && !openIsSong, positionMs: Int64(position * 1000), speed: speed, preferences: preferences?.current) { setSpeed($0) }
+        }
         let loaded = player.currentItem?.loadedTimeRanges.map(\.timeRangeValue).first { $0.start.seconds <= position + 0.5 && $0.end.seconds >= position }
         buffered = loaded.map { max($0.end.seconds, position) } ?? position
         if let length = player.currentItem?.duration.seconds, length.isFinite, length > 0, length != duration {
