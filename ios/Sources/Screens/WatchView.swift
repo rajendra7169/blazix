@@ -880,21 +880,24 @@ struct PlayerBox: View {
         let mine = playback.id == id
         if fullscreen, let extras {
             FullscreenControls(
-                position: mine ? playback.position : 0,
+                position: mine ? playback.barPosition : 0,
                 duration: mine ? playback.duration : 0,
                 playing: mine && playback.playing,
                 loading: !mine || playback.loading,
                 live: mine && playback.live,
+                liveWindow: mine ? playback.liveWindow : 0,
+                behindLive: mine ? playback.behindLive : 0,
+                onLive: { playback.goLive() },
                 actions: actions,
                 extras: extras,
                 segments: segments,
                 chapters: chapters,
                 replays: replays,
                 storyboard: storyboard,
-                buffered: mine ? playback.buffered : 0,
+                buffered: mine ? playback.barBuffered : 0,
                 onStep: frameStep(mine),
                 onToggle: { playback.toggle() },
-                onSeek: { playback.seek(to: $0) },
+                onSeek: { playback.seekWithin($0) },
                 onMoreVideos: {
                     withAnimation(.easeOut(duration: 0.25)) { showMore = true }
                     controls = false
@@ -908,11 +911,14 @@ struct PlayerBox: View {
             .padding(fullscreenRoom)
         } else {
             PlayerControls(
-                position: mine ? playback.position : 0,
+                position: mine ? playback.barPosition : 0,
                 duration: mine ? playback.duration : 0,
                 playing: mine && playback.playing,
                 loading: !mine || playback.loading,
                 live: mine && playback.live,
+                liveWindow: mine ? playback.liveWindow : 0,
+                behindLive: mine ? playback.behindLive : 0,
+                onLive: { playback.goLive() },
                 actions: actions,
                 fullscreen: fullscreen,
                 segments: segments,
@@ -920,10 +926,10 @@ struct PlayerBox: View {
                 replays: replays,
                 mostReplayed: mostReplayed,
                 storyboard: storyboard,
-                buffered: mine ? playback.buffered : 0,
+                buffered: mine ? playback.barBuffered : 0,
                 onStep: frameStep(mine),
                 onToggle: { playback.toggle() },
-                onSeek: { playback.seek(to: $0) }
+                onSeek: { playback.seekWithin($0) }
             )
         }
     }
@@ -1104,8 +1110,9 @@ struct PlayerBox: View {
     private static let doubleTapGap: Double = 0.28
 
     private func skip(_ seconds: Int) {
-        guard playback.id == id, playback.duration > 0 else { return }
-        playback.seek(to: min(max(playback.position + Double(seconds), 0), playback.duration))
+        // A rewindable broadcast jumps within its window, up to its live edge.
+        guard playback.id == id, playback.duration > 0 || playback.liveWindow > 0 else { return }
+        playback.seekWithin(playback.barPosition + Double(seconds))
         withAnimation(.easeOut(duration: 0.15)) { jump = (seconds, jump.count + 1) }
     }
 }
@@ -1180,6 +1187,12 @@ struct PlayerControls: View {
     let playing: Bool
     let loading: Bool
     let live: Bool
+    /// For a broadcast that can be rewound, how far back it reaches, in seconds, `position` counted from there; 0 when it can't be.
+    var liveWindow: Double = 0
+    /// How far behind the live edge a rewound broadcast plays, in seconds.
+    var behindLive: Double = 0
+    /// Jumps a rewound broadcast back to its live edge.
+    var onLive: () -> Void = {}
     let actions: PlayerActions
     let fullscreen: Bool
     var segments: [Segment] = []
@@ -1266,8 +1279,11 @@ struct PlayerControls: View {
     }
 
     @ViewBuilder private var bar: some View {
-        if live {
+        if live && liveWindow <= 0 {
             Spacer().frame(height: 12)
+        } else if live {
+            // A rewindable broadcast's window, with the live edge at its end.
+            SeekBar(position: position, duration: liveWindow, playing: playing, style: seekStyle, buffered: buffered, onSeek: onSeek)
         } else {
             SeekBar(position: position, duration: duration, segments: segments, chapters: chapters, replays: replays, playing: playing, style: seekStyle, storyboard: storyboard, buffered: buffered, onSeek: onSeek)
         }
@@ -1275,7 +1291,7 @@ struct PlayerControls: View {
 
     @ViewBuilder private var time: some View {
         if live {
-            LivePill()
+            LiveTime(behind: behindLive, rewindable: liveWindow > 0, onLive: onLive)
         } else {
             let now = durationText(Int64(position))
             let chapter = chapters.last { Double($0.startMs) / 1000 <= position }?.title
@@ -1811,18 +1827,49 @@ struct VolumeSaid: View {
     }
 }
 
-/// Marks a broadcast that is live now, where the time would be.
+/// Marks a broadcast that is live now, where the time would be: red at the live edge, grey behind it,
+/// where a tap takes it back to the edge.
 struct LivePill: View {
+    var behind = false
+    var onTap: (() -> Void)? = nil
+
     var body: some View {
-        HStack(spacing: 5) {
+        let pill = HStack(spacing: 5) {
             Circle().fill(.white).frame(width: 6, height: 6)
             Text("LIVE").font(Typeface.sans(12, weight: 700)).foregroundStyle(.white)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
-        .background(Color(hex: 0xE53935), in: Capsule())
+        .background(behind ? Color(hex: 0x6B6B6B) : Color(hex: 0xE53935), in: Capsule())
+        if let onTap {
+            Button(action: onTap) { pill }
+                .buttonStyle(.plain)
+                .accessibilityHint("Goes to the live edge")
+        } else {
+            pill
+        }
     }
 }
+
+/// How far behind the live edge a rewound broadcast plays, as -12:34, then LIVE, grey while behind.
+struct LiveTime: View {
+    let behind: Double
+    let rewindable: Bool
+    let onLive: () -> Void
+
+    var body: some View {
+        let back = behind > liveEdgeSlack
+        HStack(spacing: 8) {
+            if back {
+                Text("-\(durationText(Int64(behind)))").font(TextStyle.label).foregroundStyle(.white).lineLimit(1)
+            }
+            LivePill(behind: back, onTap: rewindable ? onLive : nil)
+        }
+    }
+}
+
+/// Within this many seconds of the live edge, a broadcast counts as live, not rewound.
+let liveEdgeSlack: Double = 8
 
 /// A hill whose height at each point is how much that part of the video is replayed.
 struct ReplayHill: Shape {

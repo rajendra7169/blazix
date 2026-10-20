@@ -36,6 +36,12 @@ struct FullscreenControls: View {
     let playing: Bool
     let loading: Bool
     let live: Bool
+    /// For a broadcast that can be rewound, how far back it reaches, in seconds, `position` counted from there; 0 when it can't be.
+    var liveWindow: Double = 0
+    /// How far behind the live edge a rewound broadcast plays, in seconds.
+    var behindLive: Double = 0
+    /// Jumps a rewound broadcast back to its live edge.
+    var onLive: () -> Void = {}
     let actions: PlayerActions
     let extras: FullscreenExtras
     var segments: [Segment] = []
@@ -63,8 +69,10 @@ struct FullscreenControls: View {
                 top
                 Spacer(minLength: 0)
                 overBar
-                if live {
+                if live && liveWindow <= 0 {
                     Spacer().frame(height: 8)
+                } else if live {
+                    SeekBar(position: position, duration: liveWindow, playing: playing, style: appearance.seekBar, buffered: buffered, onSeek: onSeek)
                 } else {
                     SeekBar(position: position, duration: duration, segments: segments, chapters: chapters, replays: replays, playing: playing,
                             style: appearance.seekBar, storyboard: storyboard, buffered: buffered, onSeek: onSeek)
@@ -100,7 +108,9 @@ struct FullscreenControls: View {
     private var overBar: some View {
         HStack(spacing: 8) {
             if live {
-                LivePill()
+                // Rewound, how far behind the live edge it plays; LIVE turns grey, and a tap goes back to the edge.
+                if behindLive > liveEdgeSlack { FullscreenChip(words: "-\(durationText(Int64(behindLive)))") }
+                LivePill(behind: behindLive > liveEdgeSlack, onTap: liveWindow > 0 ? onLive : nil)
             } else {
                 FullscreenChip(words: duration > 0 ? "\(durationText(Int64(position))) / \(durationText(Int64(duration)))" : durationText(Int64(position)))
             }
