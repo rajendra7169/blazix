@@ -83,6 +83,8 @@ final class PlaybackModel: NSObject, ObservableObject {
     @Published private(set) var live = false
     /// True while the app is in the background with the picture hidden, so only the sound plays.
     @Published private(set) var backgrounded = false
+    /// True while on-the-go mode plays only the sound: no picture is decoded or drawn, coming back to the app included.
+    @Published private(set) var soundOnly = false
     /// True while the system's floating window shows the picture, which always shows it whole.
     @Published private(set) var inPictureInPicture = false
 
@@ -814,9 +816,18 @@ final class PlaybackModel: NSObject, ObservableObject {
             }
         } else {
             backgrounded = false
-            // Back in the app, the picture comes back.
-            pictureOff(false)
+            // Back in the app, the picture comes back, unless on-the-go mode plays the sound only.
+            pictureOff(soundOnly)
         }
+    }
+
+    /// Plays only the sound, as on-the-go mode does, the way leaving the app does: the picture's track is
+    /// switched off and the picture lets go of the player; or brings the picture back.
+    func setSoundOnly(_ on: Bool) {
+        guard soundOnly != on else { return }
+        soundOnly = on
+        pictureOff(on || backgrounded)
+        Diagnostics.shared.info(area: "player", text: on ? "sound only, for on-the-go mode" : "the picture is back")
     }
 
     /// Keeps where the video open in the player is, every few seconds, while history is kept.
@@ -898,7 +909,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         if let length = player.currentItem?.duration.seconds, length.isFinite, length > 0, length != duration {
             duration = length
         }
-        pictureOff(backgrounded)
+        pictureOff(backgrounded || soundOnly)
         // The data used is counted each second, not at every reading: the player's log is copied to count it.
         reads &+= 1
         if reads % 4 == 0 { countData() }
@@ -1279,7 +1290,7 @@ struct VideoSurface: UIViewRepresentable {
 
     private func update(_ view: PictureView) {
         // In the background with the sound only, the picture lets go of the player.
-        view.picture.player = playback.backgrounded ? nil : player
+        view.picture.player = playback.backgrounded || playback.soundOnly ? nil : player
         view.picture.videoGravity = fill ? .resizeAspectFill : .resizeAspect
         if main { playback.attach(view.picture) }
     }
