@@ -1,5 +1,6 @@
 import BlazixCore
 import SwiftUI
+import UIKit
 
 /// Comments loaded page by page from a first key: a video's comments, or one comment's replies.
 @MainActor
@@ -127,6 +128,35 @@ struct CommentsSheet: View {
             .presentationDetents([.medium, .large])
             .presentationBackground(colors.surface)
     }
+}
+
+/// A short's comments, as the service's app shows them: a panel over the lower two thirds with nothing
+/// dimmed behind it, so the short goes on playing, shrunk into the room above; a tap on the short or the
+/// cross puts them away.
+struct ShortCommentsSheet: View {
+    @Environment(\.colors) private var colors
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject var list: CommentListModel
+    /// The panel's height, the share of the screen in `shortCommentsShare`.
+    let height: CGFloat
+
+    var body: some View {
+        CommentsBody(list: list, onClose: { dismiss() })
+            .padding(.top, 14)
+            .background(colors.surface)
+            .presentationDetents([.height(height)])
+            .presentationBackgroundInteraction(.enabled(upThrough: .height(height)))
+            .presentationDragIndicator(.visible)
+            .presentationBackground(colors.surface)
+    }
+}
+
+/// How much of the screen a short's comments take, as on Android.
+let shortCommentsShare: CGFloat = 0.66
+
+/// The key window's height, for laying a short out above its comments.
+@MainActor func windowHeight() -> CGFloat {
+    UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.bounds.height ?? 0
 }
 
 /// The comments themselves: their count, the orders the service offers (Top and Newest), a field to

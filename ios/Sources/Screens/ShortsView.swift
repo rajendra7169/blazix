@@ -157,6 +157,8 @@ struct ShortsView: View {
     let startId: String?
     /// Only these short videos, from `startId`, such as a sound's.
     let fixed: [String]?
+    /// The current short's comments are open, so the icons along the top fade and swiping waits.
+    @State private var commentsOpen = false
     @StateObject private var queue: ShortsQueue
     @State private var current: String?
     /// The tab was left since its short videos started, so the next visit starts somewhere new.
@@ -189,7 +191,7 @@ struct ShortsView: View {
                 ScrollView(.vertical) {
                     LazyVStack(spacing: 0) {
                         ForEach(queue.ids, id: \.self) { id in
-                            ShortPage(id: id, active: id == current && showing)
+                            ShortPage(id: id, active: id == current && showing) { open in if id == current { commentsOpen = open } }
                                 .containerRelativeFrame([.horizontal, .vertical])
                         }
                     }
@@ -197,6 +199,8 @@ struct ShortsView: View {
                 }
                 .scrollTargetBehavior(.paging)
                 .scrollPosition(id: $current)
+                // A short's comments open: it stays put under them.
+                .scrollDisabled(commentsOpen)
                 .scrollIndicators(.hidden)
                 // One short fills the screen, up under the status bar, as in the service's app. Left inside the
                 // safe area, the list's top inset shifted every page down by the status bar's height, so the end of
@@ -230,7 +234,11 @@ struct ShortsView: View {
             } else {
                 ShortsSkeleton()
             }
+            // A short's comments open: the icons along the top fade, leaving the shrunk short alone above them.
             topBar
+                .opacity(commentsOpen ? 0 : 1)
+                .allowsHitTesting(!commentsOpen)
+                .animation(.easeOut(duration: 0.2), value: commentsOpen)
         }
         .toolbar(.hidden, for: .navigationBar)
         .onChange(of: showing, initial: true) { _, now in front.set(tabShowing: now) }
@@ -399,6 +407,8 @@ struct ShortPage: View {
     @Environment(\.open) private var open
     let id: String
     let active: Bool
+    /// Hears when this short's comments open or close.
+    var onComments: (Bool) -> Void = { _ in }
     @State private var noted = false
     @State private var comments: CommentListModel?
     @State private var showComments = false
@@ -415,22 +425,30 @@ struct ShortPage: View {
     @State private var heldJustNow = false
     /// The hearts double taps left, each rising from where its finger was.
     @State private var hearts: [HeartTap] = []
+    /// Where the page is on the screen, so the short knows the room above its comments.
+    @State private var pageFrame: CGRect = .zero
 
     var body: some View {
         let mine = active && playback.id == id
         ZStack {
-            // Its own upright picture until the video starts, or its wide one where it has none.
-            Color.black.overlay {
-                RemotePicture(url: URL(string: "https://i.ytimg.com/vi/\(id)/oardefault.jpg"), points: 900, placeholder: .black, fallback: picture)
+            ZStack {
+                // Its own upright picture until the video starts, or its wide one where it has none.
+                Color.black.overlay {
+                    RemotePicture(url: URL(string: "https://i.ytimg.com/vi/\(id)/oardefault.jpg"), points: 900, placeholder: .black, fallback: picture)
+                }
+                .clipped()
+                // The video over it, already showing its first picture when it was got ready ahead; until
+                // the player has a picture its layer is clear, so swiping never shows a black screen.
+                // The short playing is also the picture the system's floating window takes over when the app is left,
+                // unless it was opened in the usual player, which shows it then.
+                if let holder = playback.holder(of: id), sheet.video?.id != id {
+                    VideoSurface(player: holder, fill: true, main: active && holder === playback.player)
+                }
             }
-            .clipped()
-            // The video over it, already showing its first picture when it was got ready ahead; until
-            // the player has a picture its layer is clear, so swiping never shows a black screen.
-            // The short playing is also the picture the system's floating window takes over when the app is left,
-            // unless it was opened in the usual player, which shows it then.
-            if let holder = playback.holder(of: id), sheet.video?.id != id {
-                VideoSurface(player: holder, fill: true, main: active && holder === playback.player)
-            }
+            // While its comments are open the short shrinks into the room above them, still playing, as in
+            // the service's app.
+            .scaleEffect(showComments ? shrunk : 1, anchor: .top)
+            .animation(.spring(response: 0.35, dampingFraction: 0.9), value: showComments)
             if mine, let problem = playback.problem {
                 VStack(spacing: 12) {
                     Text(problem).font(TextStyle.body).foregroundStyle(.white).multilineTextAlignment(.center)
@@ -463,7 +481,16 @@ struct ShortPage: View {
                     }
                 }
             }
+            // Its words and buttons fade while the comments are open.
+            .opacity(showComments ? 0 : 1)
+            .allowsHitTesting(!showComments)
+            .animation(.easeOut(duration: 0.2), value: showComments)
         }
+        .background(GeometryReader { box in
+            Color.clear
+                .onAppear { pageFrame = box.frame(in: .global) }
+                .onChange(of: box.frame(in: .global)) { _, frame in pageFrame = frame }
+        })
         .overlay(alignment: .top) {
             if hurried {
                 Text("\(speedText(prefs.current.holdSpeed))  ▸▸")
@@ -487,7 +514,7 @@ struct ShortPage: View {
         .contentShape(Rectangle())
         // Held down, it plays faster until let go; a swipe still moves to the next short.
         .onLongPressGesture(minimumDuration: 0.5, maximumDistance: 10, perform: {
-            guard mine, !titleOpen else { return }
+            guard mine, !titleOpen, !showComments else { return }
             playback.setSpeed(prefs.current.holdSpeed)
             withAnimation(.easeOut(duration: 0.15)) { hurried = true }
         }, onPressingChanged: { pressing in
@@ -499,7 +526,7 @@ struct ShortPage: View {
         // Tapped twice, it is liked, never unliked, with a heart rising where the finger was, as in the
         // service's app. Set before the single tap, so a single tap waits to see it isn't a double one.
         .onTapGesture(count: 2, coordinateSpace: .local) { at in
-            guard active, !titleOpen else { return }
+            guard active, !titleOpen, !showComments else { return }
             likeIt()
             hearts.append(HeartTap(at: at, tilt: Double.random(in: -15...15)))
         }
@@ -509,12 +536,18 @@ struct ShortPage: View {
                 heldJustNow = false
                 return
             }
+            // With the comments open, a tap on the shrunk short puts them away.
+            if showComments {
+                showComments = false
+                return
+            }
             if titleOpen { withAnimation(.easeOut(duration: 0.2)) { titleOpen = false } } else if mine { playback.toggle() }
         }
         // The ones beside it are read too, so the counts are there before a swipe.
         .task(id: id) { page = (try? await Services.engine.videoPage(id: id)) ?? nil }
         .task(id: id) { details = (try? await Services.engine.shorts.details(id: id)) ?? nil }
-        .sheet(isPresented: $showComments) { if let comments { CommentsSheet(list: comments) } }
+        .sheet(isPresented: $showComments) { if let comments { ShortCommentsSheet(list: comments, height: windowHeight() * shortCommentsShare) } }
+        .onChange(of: showComments) { _, open in onComments(open) }
         .onChange(of: playback.title) { _, title in
             guard mine, let title, !noted else { return }
             noted = true
@@ -603,6 +636,14 @@ struct ShortPage: View {
                 .buttonStyle(PressStyle())
             }
         }
+    }
+
+    /// How small the short gets while its comments are open: as tall as the room above them, the same shape.
+    private var shrunk: CGFloat {
+        let window = windowHeight()
+        guard pageFrame.height > 0, window > 0 else { return 1 }
+        let room = window * (1 - shortCommentsShare) - pageFrame.minY
+        return min(1, max(0.1, room / pageFrame.height))
     }
 
     /// Likes the short, here and on the account when signed in; a short already liked stays liked.
