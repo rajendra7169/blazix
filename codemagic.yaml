@@ -52,7 +52,17 @@ workflows:
           exit $status
 
       - name: Fix __LINKEDIT so third-party signing survives
-        script: python3 ios/scripts/fix_linkedit.py ios/build/Build/Products/Release-iphoneos/Blazix.app/Blazix
+        script: |
+          APP=ios/build/Build/Products/Release-iphoneos/Blazix.app
+          # The app binary AND every extension inside it: the share extension's .appex is its own Mach-O,
+          # and left unpatched it crashes the same way once signed.
+          BINARIES="$APP/Blazix"
+          for ext in "$APP"/PlugIns/*.appex; do
+            [ -d "$ext" ] || continue
+            BINARIES="$BINARIES $ext/$(basename "$ext" .appex)"
+          done
+          echo "Patching: $BINARIES"
+          python3 ios/scripts/fix_linkedit.py $BINARIES
 
       - name: Package into an .ipa
         script: |

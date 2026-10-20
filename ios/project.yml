@@ -24,6 +24,9 @@ targets:
       # It is a static framework, so it is linked in and not embedded.
       - framework: ../core/build/bin/iosArm64/releaseFramework/BlazixCore.framework
         embed: false
+      # "Open in Blazix" in the share sheet, inside the app as its own small extension.
+      - target: BlazixShare
+        embed: true
     info:
       path: Sources/Generated-Info.plist
       properties:
@@ -73,3 +76,35 @@ targets:
         SWIFT_STRICT_CONCURRENCY: minimal
         # The engine is Kotlin; its static framework needs the C++ runtime.
         OTHER_LDFLAGS: ["-lc++"]
+
+  # "Open in Blazix" in the share sheet: it takes the link shared from the YouTube app or Safari and opens
+  # the app through its blazix:// address. Small on purpose: no engine, only UIKit.
+  BlazixShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - ShareExtension
+    info:
+      path: ShareExtension/Generated-Info.plist
+      properties:
+        CFBundleDisplayName: Open in Blazix
+        CFBundleShortVersionString: "0.0.1"
+        CFBundleVersion: "1"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsText: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.blazify.video.share
+        MARKETING_VERSION: "0.0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_VERSION: "5.0"
+        SWIFT_STRICT_CONCURRENCY: minimal
+        # It asks the app it runs in to open the blazix:// address, which the extension-only API set leaves out.
+        APPLICATION_EXTENSION_API_ONLY: NO

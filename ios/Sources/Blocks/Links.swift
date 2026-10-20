@@ -96,7 +96,12 @@ enum IncomingLink {
         func value(_ name: String) -> String? { query.first { $0.name == name }?.value?.trimmingCharacters(in: .whitespacesAndNewlines) }
         switch url.host?.lowercased() {
         case "open":
-            return (value("url") ?? value("text")).flatMap(firstLink)
+            // Everything after url=, so a link put in without encoding keeps its own &t= as well.
+            if let query = url.query, let at = query.range(of: "url=") {
+                let rest = String(query[at.upperBound...])
+                return firstLink(in: rest.removingPercentEncoding ?? rest)
+            }
+            return value("text").flatMap(firstLink)
         case "watch":
             guard let id = value("v"), !id.isEmpty else { return nil }
             return "https://www.youtube.com/watch?v=\(id)" + (value("t").map { "&t=\($0)" } ?? "")
