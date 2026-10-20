@@ -108,6 +108,15 @@ fun ItemMenu(video: Item.Video, navigator: Navigator, onClose: () -> Unit) {
             MenuRow(BlazixIcons.Save, "Save") { saving = true }
             if (services.downloads != null) {
                 if (kept != null) {
+                    // A finished download can be kept as a copy outside the app too, to play or send anywhere.
+                    if (kept.isDone) {
+                        services.saveToPhone?.let { save ->
+                            MenuRow(BlazixIcons.ExportFile, "Save to phone") {
+                                save(kept.id)
+                                onClose()
+                            }
+                        }
+                    }
                     MenuRow(BlazixIcons.Trash, if (kept.isDone) "Delete from this device" else "Cancel download") { deleting = true }
                 } else {
                     MenuRow(BlazixIcons.Offline, "Download") { downloading = true }

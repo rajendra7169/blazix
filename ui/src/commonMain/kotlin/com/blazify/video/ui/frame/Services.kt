@@ -55,6 +55,8 @@ class Services(
     val share: (text: String) -> Unit = {},
     /** Keeps the frame the video shows now in the phone's photos, named after [title]; null where it can't. */
     val saveFrame: ((title: String?) -> Unit)? = null,
+    /** Saves a finished download as a copy in the phone's own videos or music, to play or send anywhere; null where it can't. */
+    val saveToPhone: ((id: String) -> Unit)? = null,
     /** Turns the device sideways and hides the system bars for full screen, or back. */
     val fullscreen: (on: Boolean) -> Unit = {},
     /** Whether the popup player may show over other apps; null where there is no popup player. */

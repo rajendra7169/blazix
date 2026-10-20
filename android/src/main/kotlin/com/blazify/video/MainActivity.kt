@@ -158,6 +158,17 @@ class MainActivity : ComponentActivity() {
                             signInPage = { onSignedIn, _ -> SignInPage(onSignedIn) },
                             forgetSignIn = ::forgetSignInPage,
                             share = ::share,
+                            saveToPhone = { id ->
+                                val item = app.downloads.items.value.firstOrNull { it.id == id }
+                                if (item != null) {
+                                    Toast.makeText(this, "Saving a copy to your phone…", Toast.LENGTH_SHORT).show()
+                                    lifecycleScope.launch {
+                                        val saved = DownloadExport.save(this@MainActivity, item)
+                                        val where = if (item.audioOnly) "Music › Blazix" else "Movies › Blazix"
+                                        Toast.makeText(this@MainActivity, if (saved) "Saved to $where" else "Couldn't save a copy of this download", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            },
                             saveFrame = { title ->
                                 FrameSaver.save(this, title) { saved ->
                                     Toast.makeText(this, if (saved) "Frame saved to Pictures › Blazix" else "Couldn't save the frame", Toast.LENGTH_SHORT).show()
