@@ -41,6 +41,8 @@ struct FullscreenControls: View {
     var replays: [Float] = []
     var storyboard: Storyboard? = nil
     var buffered: Double = 0
+    /// Frame by frame, while paused; nil hides it.
+    var onStep: ((Int) -> Void)? = nil
     let onToggle: () -> Void
     let onSeek: (Double) -> Void
     let onMoreVideos: () -> Void
@@ -106,6 +108,7 @@ struct FullscreenControls: View {
                     .frame(maxWidth: 320, alignment: .leading)
             }
             Spacer(minLength: 0)
+            if let onStep { FramePill(onStep: onStep) }
             if let leave = actions.onFullscreen {
                 Button(action: leave) {
                     LineIcon(.exitFullscreen, size: 22)

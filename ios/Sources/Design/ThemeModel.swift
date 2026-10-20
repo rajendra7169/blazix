@@ -10,7 +10,10 @@ final class ThemeModel: ObservableObject {
     private var watching: KotlinAutoCloseable?
 
     @Published private(set) var appearance: Appearance {
-        didSet { Typeface.scale = CGFloat(appearance.text.factor) }
+        didSet {
+            Typeface.scale = CGFloat(appearance.text.factor)
+            GridColumns.follow(appearance)
+        }
     }
 
     /// The colour the playing video's picture gives, while the colours come from what's playing; nil for the accent.
@@ -23,6 +26,7 @@ final class ThemeModel: ObservableObject {
     init() {
         appearance = store.current
         Typeface.scale = CGFloat(store.current.text.factor)
+        GridColumns.follow(store.current)
         watching = store.watch { [weak self] next in
             DispatchQueue.main.async {
                 guard let self, self.appearance != next else { return }
@@ -46,6 +50,16 @@ final class ThemeModel: ObservableObject {
         var colors = ThemeColors(appearance.palette(systemIsDark: systemIsDark, artworkSeed: artworkSeed.map { KotlinInt(value: $0) }, wallpaperSeed: nil))
         colors.textScale = CGFloat(appearance.text.factor)
         return colors
+    }
+}
+
+/// How many videos a row of the grid holds: the number chosen in Look & feel, or two for Auto. Kept in step by
+/// the look itself, for the rows made away from it.
+enum GridColumns {
+    static var count = 2
+
+    static func follow(_ appearance: Appearance) {
+        count = appearance.gridColumns > 0 ? Int(appearance.gridColumns) : 2
     }
 }
 

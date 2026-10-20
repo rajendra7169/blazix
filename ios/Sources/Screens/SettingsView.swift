@@ -196,6 +196,20 @@ struct SettingsView: View {
                         toggle(.eye, "Incognito", "Nothing you watch or search is kept, and no places are saved, until you turn it off", current.incognito) { on in prefs.update { $0.with(incognito: on) } }
                         toggle(.history, "Pause history", "Don't keep what you watch while this is on", current.pauseHistory) { on in prefs.update { $0.with(pauseHistory: on) } }
                         toggle(.search, "Keep searches", "Remember what you search for, to find it again", current.keepSearches) { on in prefs.update { $0.with(keepSearches: on) } }
+                        let canLock = AppLock.canLock
+                        toggle(.lock, "Lock Blazix", canLock ? "Ask for your face, fingerprint or screen lock to open the app" : "Set a screen lock on this phone first", current.appLock && canLock) { on in
+                            if !on {
+                                prefs.update { $0.with(appLock: false) }
+                            } else if canLock {
+                                // Turning it on asks once first, so it is never turned on by someone who can't open it.
+                                Task { if await AppLock.shared.ask("Turn on Lock Blazix") { prefs.update { $0.with(appLock: true) } } }
+                            }
+                        }
+                        if current.appLock {
+                            ValueRow(glyph: .timer, title: "Lock again after", value: lockAfterChoices.first { $0.value == current.lockAfter }?.title ?? "Right away") {
+                                picking = Picking("Lock again after", lockAfterChoices, current.lockAfter) { m in prefs.update { $0.with(lockAfter: m) } }
+                            }
+                        }
                         ValueRow(glyph: .trash, title: "Clear history", value: nil) { clearing = "history" }
                         ValueRow(glyph: .trash, title: "Clear searches", value: nil) { clearing = "searches" }
                     }
@@ -457,6 +471,7 @@ struct SettingsView: View {
             SettingEntry("privacy", "Keep searches", "Remember what you search for, to find it again"),
             SettingEntry("privacy", "Clear history"),
             SettingEntry("privacy", "Clear searches"),
+            SettingEntry("privacy", "Lock Blazix", "Ask for your face, fingerprint or screen lock", words: "app lock password pin biometric face id passcode"),
             SettingEntry("wellbeing", "Time watched", "Charts of each day and week", words: "wellbeing screen time chart"),
             SettingEntry("wellbeing", "Remind me to take a break", words: "wellbeing screen time"),
             SettingEntry("wellbeing", "Daily limit for short videos", words: "wellbeing shorts limit"),
@@ -533,6 +548,14 @@ private let leaveChoices: [Choice<LeaveAction>] = [
 
 private let breaks: [Choice<Int32>] = [Choice(value: Int32(0), title: "Off", help: "Never pause for a break")] +
     [Int32(15), 30, 45, 60, 90, 120].map { Choice(value: $0, title: "Every \($0) minutes", help: "Pause and ask after \($0) minutes of watching") }
+
+/// How long the app can be away before it asks to be unlocked again, in minutes.
+private let lockAfterChoices: [Choice<Int32>] = [
+    Choice(value: Int32(0), title: "Right away", help: "Every time the app is opened or comes back"),
+    Choice(value: Int32(1), title: "1 minute", help: nil),
+    Choice(value: Int32(5), title: "5 minutes", help: nil),
+    Choice(value: Int32(15), title: "15 minutes", help: nil),
+]
 
 /// Daily limits for short videos, in minutes.
 private let shortsLimits: [Choice<Int32>] = [Choice(value: Int32(0), title: "Off", help: "Short videos play for as long as you like")] +
