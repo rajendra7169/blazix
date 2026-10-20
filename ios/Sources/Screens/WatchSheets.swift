@@ -714,7 +714,6 @@ struct PlayerSettingsSheet: View {
     @State private var marking = false
     @State private var markingAt: Int64 = 0
 
-    private let speeds: [Float] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4]
     private let timers: [SleepTimer] = [.off, SleepTimer(minutes: 15), SleepTimer(minutes: 30), SleepTimer(minutes: 45), SleepTimer(minutes: 60), SleepTimer(minutes: nil, atEnd: true)]
 
     var body: some View {
@@ -756,9 +755,8 @@ struct PlayerSettingsSheet: View {
                     }
                 case .speed:
                     header("Speed")
-                    ForEach(speeds, id: \.self) { speed in
-                        pick(speedText(speed), help: nil, chosen: playback.speed == speed) { playback.setSpeed(speed) }
-                    }
+                    SpeedControl(speed: playback.speed) { playback.setSpeed($0) }
+                        .padding(.bottom, 12)
                 case .captions:
                     header("Captions")
                     pick("Off", help: nil, chosen: !sheet.captions) { sheet.captions = false }
@@ -957,6 +955,5 @@ func qualityName(_ height: Int) -> String? {
 /// 1 as "Normal", 1.5 as "1.5×".
 func speedText(_ speed: Float) -> String {
     if speed == 1 { return "Normal" }
-    let text = String(format: "%g", speed)
-    return "\(text)×"
+    return speedShort(speed)
 }

@@ -84,7 +84,7 @@ struct SettingsView: View {
                         toggle(.volume, "Even volume", "Quieten videos mastered louder than the rest", current.evenVolume) { on in prefs.update { $0.with(evenVolume: on) } }
                         toggle(.bolt, "Save battery when low", "Below 20%, or with the battery saver on, and not charging: videos play at 480p at most", current.saveBattery) { on in prefs.update { $0.with(saveBattery: on) } }
                         ValueRow(glyph: .bolt, title: "Hold to speed up", value: speedText(current.holdSpeed)) {
-                            picking = Picking("Hold to speed up", [Float(1.5), 2, 2.5, 3, 4].map { Choice(value: $0, title: speedText($0), help: nil) }, current.holdSpeed) { s in prefs.update { $0.with(holdSpeed: s) } }
+                            picking = Picking("Hold to speed up", [Float(1.5), 2, 2.5, 3, 4, 5, 6, 8, 10].map { Choice(value: $0, title: speedText($0), help: nil) }, current.holdSpeed) { s in prefs.update { $0.with(holdSpeed: s) } }
                         }
                         ValueRow(glyph: .touch, title: "Double tap jumps", value: "\(current.seekSeconds) seconds") {
                             picking = Picking("Double tap jumps", [Int32(5), 10, 15, 30].map { Choice(value: $0, title: "\($0) seconds", help: nil) }, current.seekSeconds) { s in prefs.update { $0.with(seekSeconds: s) } }
@@ -416,7 +416,7 @@ private let qualities: [Choice<Quality>] = [
     Choice(value: Quality.p360, title: "360p", help: "Saves the most data"),
 ]
 
-private let speeds: [Float] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4]
+private let speeds: [Float] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5, 6, 8, 10]
 
 private let leaveChoices: [Choice<LeaveAction>] = [
     Choice(value: LeaveAction.pictureinpicture, title: "Picture in picture", help: "The system's floating video window"),
