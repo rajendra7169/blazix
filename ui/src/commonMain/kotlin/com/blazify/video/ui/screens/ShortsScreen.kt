@@ -335,6 +335,7 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
     val inWindow = LocalPictureInPicture.current
     // A short's comments open: the icons along the top fade, leaving the shrunk short alone above them.
     var commentsOpen by remember { mutableStateOf(false) }
+    var clean by remember { mutableStateOf(shortsClean) }
     val topIcons by animateFloatAsState(if (commentsOpen) 0f else 1f, label = "top icons")
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         when {
@@ -345,7 +346,7 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
                 beyondViewportPageCount = 1,
                 userScrollEnabled = !inWindow,
             ) { index ->
-                ShortPage(queue.ids[index], index == showing, playback, navigator, onComments = { open -> if (index == showing) commentsOpen = open })
+                ShortPage(queue.ids[index], index == showing, playback, navigator, clean = clean, onComments = { open -> if (index == showing) commentsOpen = open })
             }
             queue.failed && offline -> Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(BlazixIcons.Offline, null, tint = Blazix.colors.accent, modifier = Modifier.size(32.dp))
@@ -362,17 +363,25 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
         if (!inWindow) {
             // Back when opened from somewhere, and on the right sound, search and more, as in the service's app.
             Row(Modifier.fillMaxWidth().graphicsLayer { alpha = topIcons }.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (startId != null) TopIcon(BlazixIcons.Back, "Back") { navigator.back() }
+                if (startId != null && !clean) TopIcon(BlazixIcons.Back, "Back") { navigator.back() }
                 Spacer(Modifier.weight(1f))
-                if (queue.ids.isNotEmpty()) {
+                // A clean screen: everything over the shorts goes, until this is tapped again; it stays as
+                // shorts are swiped, and only this stays, faintly, to bring the rest back.
+                Box(Modifier.graphicsLayer { alpha = if (clean) 0.55f else 1f }) {
+                    TopIcon(if (clean) BlazixIcons.EyeOff else BlazixIcons.Eye, if (clean) "Show everything" else "Clean screen") {
+                        clean = !clean
+                        shortsClean = clean
+                    }
+                }
+                if (queue.ids.isNotEmpty() && !clean) {
                     TopIcon(if (muted) BlazixIcons.VolumeOff else BlazixIcons.Volume, if (muted) "Sound on" else "Sound off") {
                         muted = !muted
                         playback.setMuted(muted)
                     }
                 }
                 val hiddenTabs = Blazix.appearance.hiddenTabs
-                TopIcon(BlazixIcons.Search, "Search") { navigator.openSearch(Tab.Explore.name in hiddenTabs) }
-                if (active != null) TopIcon(BlazixIcons.DotsUpright, "More") { menuFor = active }
+                if (!clean) TopIcon(BlazixIcons.Search, "Search") { navigator.openSearch(Tab.Explore.name in hiddenTabs) }
+                if (active != null && !clean) TopIcon(BlazixIcons.DotsUpright, "More") { menuFor = active }
             }
         }
     }
@@ -385,7 +394,7 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
 }
 
 @Composable
-private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator: Navigator, onComments: (Boolean) -> Unit = {}) {
+private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator: Navigator, clean: Boolean = false, onComments: (Boolean) -> Unit = {}) {
     val services = services
     val library = rememberLibrary()
     val scope = rememberCoroutineScope()
@@ -407,7 +416,7 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
     var commentsTop by remember(id) { mutableStateOf<Float?>(null) }
     var pageTop by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(showComments) { onComments(showComments) }
-    val chrome by animateFloatAsState(if (showComments) 0f else 1f, label = "short words")
+    val chrome by animateFloatAsState(if (showComments || clean) 0f else 1f, label = "short words")
     if (showComments) comments?.let { list -> ShortCommentsSheet(list, onClose = { showComments = false }, onTop = { commentsTop = it }) }
     LaunchedEffect(active, mine.title) {
         val title = mine.title
@@ -507,105 +516,108 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
             )
         }
 
-        // The words at the bottom, over a soft shade so they read on any picture; darker while the title is open.
-        Box(
-            Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .graphicsLayer { alpha = chrome }
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = if (open) 0.85f else 0.6f))))
-                .padding(start = 12.dp, top = 48.dp, end = SIDE_ROOM, bottom = 20.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val toChannel = Modifier.clickable(enabled = channelId != null, interactionSource = remember { MutableInteractionSource() }, indication = null) { openChannel() }
-                    Thumbnail(channelPicture, Modifier.size(32.dp).then(toChannel), shape = CircleShape)
-                    (details?.handle ?: channelName)?.let { name ->
-                        Text(name, style = Blazix.type.label.copy(color = WHITE, shadow = SHADE), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).then(toChannel))
-                    }
-                    channelId?.let { channel ->
-                        val following = library.isSubscribed(channel)
-                        Text(
-                            if (following) "Subscribed" else "Subscribe",
-                            style = Blazix.type.label.copy(color = if (following) WHITE else Color.Black, fontSize = 13.sp),
-                            maxLines = 1,
-                            modifier = Modifier
-                                .clip(BlazixShapes.pill)
-                                .background(if (following) WHITE.copy(alpha = 0.22f) else WHITE)
-                                .clickable {
-                                    services.library.toggleSubscription(SavedChannel(channel, channelName ?: details?.handle.orEmpty(), channelPicture))
-                                    if (services.engine.signedIn) scope.launch { if (following) services.engine.actions.unsubscribe(channel) else services.engine.actions.subscribe(channel) }
-                                }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                    }
-                }
-                title?.let { words ->
-                    val toggle = Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { open = !open }
-                    if (open) {
-                        Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()).then(toggle), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(words, style = Blazix.type.body.copy(color = WHITE, shadow = SHADE))
-                            listOfNotNull(page?.viewsText, page?.relativeDateText).joinToString(" · ").takeIf { it.isNotEmpty() }?.let {
-                                Text(it, style = Blazix.type.caption.copy(color = WHITE.copy(alpha = 0.75f)))
-                            }
-                            page?.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = Blazix.type.caption.copy(color = WHITE.copy(alpha = 0.9f))) }
+        // Faded out for a clean screen, the words and buttons go altogether, so no tap lands on them unseen.
+        if (chrome > 0f) {
+            // The words at the bottom, over a soft shade so they read on any picture; darker while the title is open.
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .graphicsLayer { alpha = chrome }
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = if (open) 0.85f else 0.6f))))
+                    .padding(start = 12.dp, top = 48.dp, end = SIDE_ROOM, bottom = 20.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val toChannel = Modifier.clickable(enabled = channelId != null, interactionSource = remember { MutableInteractionSource() }, indication = null) { openChannel() }
+                        Thumbnail(channelPicture, Modifier.size(32.dp).then(toChannel), shape = CircleShape)
+                        (details?.handle ?: channelName)?.let { name ->
+                            Text(name, style = Blazix.type.label.copy(color = WHITE, shadow = SHADE), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).then(toChannel))
                         }
-                    } else {
-                        Text(words, style = Blazix.type.body.copy(color = WHITE, shadow = SHADE), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = toggle)
+                        channelId?.let { channel ->
+                            val following = library.isSubscribed(channel)
+                            Text(
+                                if (following) "Subscribed" else "Subscribe",
+                                style = Blazix.type.label.copy(color = if (following) WHITE else Color.Black, fontSize = 13.sp),
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .clip(BlazixShapes.pill)
+                                    .background(if (following) WHITE.copy(alpha = 0.22f) else WHITE)
+                                    .clickable {
+                                        services.library.toggleSubscription(SavedChannel(channel, channelName ?: details?.handle.orEmpty(), channelPicture))
+                                        if (services.engine.signedIn) scope.launch { if (following) services.engine.actions.unsubscribe(channel) else services.engine.actions.subscribe(channel) }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                    title?.let { words ->
+                        val toggle = Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { open = !open }
+                        if (open) {
+                            Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()).then(toggle), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(words, style = Blazix.type.body.copy(color = WHITE, shadow = SHADE))
+                                listOfNotNull(page?.viewsText, page?.relativeDateText).joinToString(" · ").takeIf { it.isNotEmpty() }?.let {
+                                    Text(it, style = Blazix.type.caption.copy(color = WHITE.copy(alpha = 0.75f)))
+                                }
+                                page?.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = Blazix.type.caption.copy(color = WHITE.copy(alpha = 0.9f))) }
+                            }
+                        } else {
+                            Text(words, style = Blazix.type.body.copy(color = WHITE, shadow = SHADE), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = toggle)
+                        }
+                    }
+                    sound?.let { heard ->
+                        Row(
+                            Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { openSound() },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(BlazixIcons.Music, null, tint = WHITE, modifier = Modifier.size(14.dp))
+                            Text(heard.title, style = Blazix.type.caption.copy(color = WHITE, shadow = SHADE), maxLines = 1, modifier = Modifier.basicMarquee())
+                        }
                     }
                 }
+            }
+
+            Column(
+                Modifier.align(Alignment.BottomEnd).graphicsLayer { alpha = chrome }.padding(end = 4.dp, bottom = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ShortAction(if (liked) BlazixIcons.HeartFilled else BlazixIcons.Heart, if (liked) "Liked" else "Like", page?.likesText ?: "Like", lit = liked) { setLiked(!liked) }
+                ShortAction(if (disliked) BlazixIcons.ThumbDownFilled else BlazixIcons.ThumbDown, if (disliked) "Disliked" else "Dislike", "Dislike") {
+                    disliked = !disliked
+                    if (disliked && liked) services.library.toggleLike(saved)
+                    if (services.engine.signedIn) scope.launch { if (disliked) services.engine.actions.dislike(id) else services.engine.actions.unrate(id) }
+                }
+                ShortAction(BlazixIcons.Comment, "Comments", page?.commentsText ?: "Comments") { showComments = true }
+                ShortAction(BlazixIcons.Share, "Share", "Share") { services.share("https://youtube.com/shorts/$id") }
+                services.downloads?.let { downloads ->
+                    val (label, lit) = downloadLabel(id)
+                    ShortAction(if (lit) BlazixIcons.Check else BlazixIcons.Offline, label, label) {
+                        if (!lit) {
+                            val best = services.preferences.current.downloadQuality.maxHeight ?: 0
+                            downloads.add(id, saved.title, saved.channelName, picture(id), mine.durationMs / 1000, true, best, false)
+                        }
+                    }
+                }
+                // The sound's picture, as the service's app has it at the foot of the column, opening the sound.
                 sound?.let { heard ->
-                    Row(
-                        Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { openSound() },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(BlazixIcons.Music, null, tint = WHITE, modifier = Modifier.size(14.dp))
-                        Text(heard.title, style = Blazix.type.caption.copy(color = WHITE, shadow = SHADE), maxLines = 1, modifier = Modifier.basicMarquee())
-                    }
+                    Thumbnail(
+                        heard.picture ?: channelPicture,
+                        Modifier
+                            .padding(top = 4.dp)
+                            .size(38.dp)
+                            .border(2.dp, WHITE, SOUND_SHAPE)
+                            .clickable { openSound() },
+                        shape = SOUND_SHAPE,
+                    )
                 }
             }
-        }
 
-        Column(
-            Modifier.align(Alignment.BottomEnd).graphicsLayer { alpha = chrome }.padding(end = 4.dp, bottom = 22.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            ShortAction(if (liked) BlazixIcons.HeartFilled else BlazixIcons.Heart, if (liked) "Liked" else "Like", page?.likesText ?: "Like", lit = liked) { setLiked(!liked) }
-            ShortAction(if (disliked) BlazixIcons.ThumbDownFilled else BlazixIcons.ThumbDown, if (disliked) "Disliked" else "Dislike", "Dislike") {
-                disliked = !disliked
-                if (disliked && liked) services.library.toggleLike(saved)
-                if (services.engine.signedIn) scope.launch { if (disliked) services.engine.actions.dislike(id) else services.engine.actions.unrate(id) }
-            }
-            ShortAction(BlazixIcons.Comment, "Comments", page?.commentsText ?: "Comments") { showComments = true }
-            ShortAction(BlazixIcons.Share, "Share", "Share") { services.share("https://youtube.com/shorts/$id") }
-            services.downloads?.let { downloads ->
-                val (label, lit) = downloadLabel(id)
-                ShortAction(if (lit) BlazixIcons.Check else BlazixIcons.Offline, label, label) {
-                    if (!lit) {
-                        val best = services.preferences.current.downloadQuality.maxHeight ?: 0
-                        downloads.add(id, saved.title, saved.channelName, picture(id), mine.durationMs / 1000, true, best, false)
-                    }
-                }
-            }
-            // The sound's picture, as the service's app has it at the foot of the column, opening the sound.
-            sound?.let { heard ->
-                Thumbnail(
-                    heard.picture ?: channelPicture,
-                    Modifier
-                        .padding(top = 4.dp)
-                        .size(38.dp)
-                        .border(2.dp, WHITE, SOUND_SHAPE)
-                        .clickable { openSound() },
-                    shape = SOUND_SHAPE,
-                )
-            }
         }
-
         // How far it has played, along the foot, staying where it is while the video catches up after a jump;
         // loading shows as a small spinner in the middle instead, as in the service's app.
-        if (active && mine.durationMs > 0) {
+        if (active && mine.durationMs > 0 && !clean) {
             ShortSeekBar(mine.positionMs, mine.durationMs, Modifier.align(Alignment.BottomStart)) { ms -> services.playback.onThisDevice.seekTo(ms) }
         }
         if (active && mine.loading && mine.problem == null) LoadingSpinner(Modifier.align(Alignment.Center))
@@ -888,3 +900,6 @@ private const val SPINNER_DELAY_MS = 400L
 
 /** How long after the app opens, or a visit ends, the next visit's short videos are got ready. */
 private const val AHEAD_DELAY_MS = 3_000L
+
+/** Shorts show clean, with nothing over them, since the clean-screen button was last turned on; kept while the app runs. */
+private var shortsClean = false
