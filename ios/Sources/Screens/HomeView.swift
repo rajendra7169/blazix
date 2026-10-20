@@ -64,6 +64,13 @@ struct HomeView: View {
     /// The chips fold away under the header a second after the app opens, as in the service's app; any
     /// scroll back up brings them back.
     @State private var chipsShown = !HomeChips.folded
+    /// The chips' own height, so they fold by closing like a drawer instead of being taken out and put
+    /// back, which made them flash in from nothing each time.
+    @State private var chipsHeight: CGFloat = 58
+    /// Room kept over the feed for the header. It follows the header's height only at the top of the
+    /// feed, so the chips folding or coming back while the feed is scrolled never move the feed under
+    /// the finger.
+    @State private var feedTop: CGFloat = 0
     @State private var subscriptions = false
     /// The group of followed channels picked over the subscriptions, kept while the app is open; nil is all of them.
     @State private var group: String?
@@ -154,7 +161,7 @@ struct HomeView: View {
             }
             .scrollTargetLayout()
             .padding(.horizontal, 20)
-            .padding(.top, headerHeight + 8)
+            .padding(.top, feedTop + 8)
             .padding(.bottom, 32)
             // How far the feed has scrolled, read as it moves, for the header to follow.
             .background(GeometryReader { box in
@@ -189,11 +196,12 @@ struct HomeView: View {
             try? await Task.sleep(for: .milliseconds(HomeChips.foldMs))
             guard !Task.isCancelled else { return }
             HomeChips.folded = true
-            withAnimation(.easeInOut(duration: 0.25)) { chipsShown = false }
+            withAnimation(.easeOut(duration: 0.25)) { chipsShown = false }
         }
         .onAppear {
             front.set(onScreen: true)
-            slide.onUp = { if !chipsShown { withAnimation(.easeInOut(duration: 0.25)) { chipsShown = true } } }
+            slide.onUp = { if !chipsShown { withAnimation(.easeOut(duration: 0.25)) { chipsShown = true } } }
+            slide.onTop = { settleFeedTop() }
             middle.settled = { id in choosePreview(id) }
         }
         // Out of sight, under another tab or a screen opened over it, Home previews nothing.
@@ -253,7 +261,7 @@ struct HomeView: View {
             }
             .padding(.top, 12)
             .riseIn(0)
-            if network.online && !unreachable && chipsShown {
+            if network.online && !unreachable {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         Chip(label: "All", selected: topic == nil && !subscriptions) {
@@ -279,9 +287,18 @@ struct HomeView: View {
                 }
                 .padding(.top, 12)
                 .padding(.bottom, 10)
+                .fixedSize(horizontal: false, vertical: true)
+                .background(GeometryReader { box in
+                    Color.clear
+                        .onAppear { chipsHeight = box.size.height }
+                        .onChange(of: box.size.height) { _, now in chipsHeight = now }
+                })
                 .riseIn(1)
-                // Folding, it shrinks away under the header with a fade.
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                // Folding, the row closes upward under the header with a fade, and opens the same way.
+                .frame(height: chipsShown ? chipsHeight : 0, alignment: .top)
+                .clipped()
+                .opacity(chipsShown ? 1 : 0)
+                .allowsHitTesting(chipsShown)
             }
         }
         .clipped()
@@ -297,8 +314,19 @@ struct HomeView: View {
 
     private func measured(_ height: CGFloat) {
         slide.height = height
-        // The feed follows the header as the chips fold and come back.
-        if headerHeight != height { withAnimation(.easeInOut(duration: 0.25)) { headerHeight = height } }
+        headerHeight = height
+        if slide.atTop { settleFeedTop() }
+    }
+
+    /// At the top of the feed, the feed makes room for the header as it is now: gliding, when the chips
+    /// fold or come back there, and at once the first time.
+    private func settleFeedTop() {
+        guard feedTop != headerHeight else { return }
+        if feedTop == 0 {
+            feedTop = headerHeight
+        } else {
+            withAnimation(.easeOut(duration: 0.25)) { feedTop = headerHeight }
+        }
     }
 
     /// Home's frame, named, for how far the feed has scrolled within it.
@@ -364,30 +392,64 @@ struct HomeView: View {
 /// How far Home's floating header has slid away: down the feed it slides off by as much as the feed
 /// moved, up to its own height; any move back up brings it back by as much, so a small swipe up shows it
 /// at once; at the very top it always shows, and pulled down past the top it follows the feed down,
-/// so the refresh's spinner shows above it. Only the header observes it, so Home isn't drawn again as it scrolls.
+/// so the refresh's spinner shows above it. Once the feed stands still, a header left part way glides
+/// the rest of the way in or out, never stopping half shown. Only the header observes it, so Home isn't
+/// drawn again as it scrolls.
 @MainActor
 final class HeaderSlide: ObservableObject {
     @Published private(set) var shift: CGFloat = 0
     var height: CGFloat = 0
-    /// Told when the feed moves toward its top.
+    /// Told when the feed has moved a little way toward its top, not on every small shake of the finger.
     var onUp: (() -> Void)?
+    /// Told when the feed comes back to its very top.
+    var onTop: (() -> Void)?
+    /// The feed is at its very top, or pulled past it.
+    private(set) var atTop = true
     private var last: CGFloat?
+    /// How far the feed has moved toward its top since it last moved the other way.
+    private var upward: CGFloat = 0
+    private var settling: Task<Void, Never>?
 
     nonisolated init() {}
 
     /// The feed has scrolled to `offset` points from its top.
     func scrolled(to offset: CGFloat) {
         defer { last = offset }
-        // Any move toward the top, even pulled past it, brings the folded chips back.
-        if let last, offset < last { onUp?() }
+        let wasAtTop = atTop
+        atTop = offset <= 1
+        if atTop && !wasAtTop { onTop?() }
+        if let last {
+            let moved = offset - last
+            upward = moved < 0 ? upward - moved : 0
+            if upward >= Self.revealDistance { onUp?() }
+        }
         if offset <= 0 {
+            settling?.cancel()
             if shift != -offset { shift = -offset }
             return
         }
         guard let last else { return }
         let next = min(max(min(shift, 0) - (offset - last), -height), 0)
         if next != shift { shift = next }
+        settleLater(at: offset)
     }
+
+    /// Once the feed has stood still a moment, a header part way out glides all the way: back in when
+    /// mostly showing or near the top, away otherwise.
+    private func settleLater(at offset: CGFloat) {
+        settling?.cancel()
+        settling = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(Self.settleMs))
+            guard let self, !Task.isCancelled, self.shift < 0, self.shift > -self.height else { return }
+            let target: CGFloat = offset < self.height || self.shift > -self.height / 2 ? 0 : -self.height
+            withAnimation(.easeOut(duration: 0.22)) { self.shift = target }
+        }
+    }
+
+    /// How far the feed moves toward its top before the folded chips come back.
+    private static let revealDistance: CGFloat = 24
+    /// How long the feed stands still before a header part way out settles.
+    private static let settleMs = 140
 }
 
 /// The chips have folded away once since the app opened: Home shown again later keeps them folded until
