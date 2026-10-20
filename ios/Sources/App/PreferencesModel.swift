@@ -92,7 +92,11 @@ extension Preferences {
         thumbnails: String? = nil,
         startTab: String? = nil,
         shortsLimitMinutes: Int32? = nil,
-        bedtime: Int32? = nil
+        bedtime: Int32? = nil,
+        appLock: Bool? = nil,
+        lockAfter: Int32? = nil,
+        pitchFollowsSpeed: Bool? = nil,
+        pitchSemitones: Int32? = nil
     ) -> Preferences {
         doCopy(
             autoplay: autoplay ?? self.autoplay,
@@ -148,7 +152,11 @@ extension Preferences {
             thumbnails: thumbnails ?? self.thumbnails,
             startTab: startTab ?? self.startTab,
             shortsLimitMinutes: shortsLimitMinutes ?? self.shortsLimitMinutes,
-            bedtime: bedtime ?? self.bedtime
+            bedtime: bedtime ?? self.bedtime,
+            appLock: appLock ?? self.appLock,
+            lockAfter: lockAfter ?? self.lockAfter,
+            pitchFollowsSpeed: pitchFollowsSpeed ?? self.pitchFollowsSpeed,
+            pitchSemitones: pitchSemitones ?? self.pitchSemitones
         )
     }
 }

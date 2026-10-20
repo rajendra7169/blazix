@@ -64,7 +64,10 @@ extension Appearance {
         tabLabels: TabLabels? = nil,
         captionSize: CaptionSize? = nil,
         captionLook: CaptionLook? = nil,
-        hiddenTabs: [String]? = nil
+        hiddenTabs: [String]? = nil,
+        ambient: Bool? = nil,
+        gridColumns: Int32? = nil,
+        tabOrder: [String]? = nil
     ) -> Appearance {
         doCopy(
             mode: mode ?? self.mode,
@@ -80,7 +83,10 @@ extension Appearance {
             tabLabels: tabLabels ?? self.tabLabels,
             captionSize: captionSize ?? self.captionSize,
             captionLook: captionLook ?? self.captionLook,
-            hiddenTabs: hiddenTabs ?? self.hiddenTabs
+            hiddenTabs: hiddenTabs ?? self.hiddenTabs,
+            ambient: ambient ?? self.ambient,
+            gridColumns: gridColumns ?? self.gridColumns,
+            tabOrder: tabOrder ?? self.tabOrder
         )
     }
 }

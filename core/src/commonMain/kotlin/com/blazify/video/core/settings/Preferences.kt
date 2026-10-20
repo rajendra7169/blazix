@@ -148,6 +148,14 @@ data class Preferences(
     val shortsLimitMinutes: Int = 0,
     /** The hour of the evening, 0 to 23, from which watching pauses once to say it's bedtime; -1 never does. */
     val bedtime: Int = -1,
+    /** Opening the app asks for the phone's own lock: face, fingerprint or passcode. */
+    val appLock: Boolean = false,
+    /** Minutes the app can be away before it asks again; 0 asks every time. */
+    val lockAfter: Int = 0,
+    /** The voice's pitch rises and falls with the speed, like a record, instead of staying natural. */
+    val pitchFollowsSpeed: Boolean = false,
+    /** Semitones the sound is moved up or down, from -6 to 6, where the platform can. */
+    val pitchSemitones: Int = 0,
 ) {
     /** Whether what is watched, and where it was left, is kept now. */
     val keepsHistory: Boolean get() = !pauseHistory && !incognito
