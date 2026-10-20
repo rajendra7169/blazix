@@ -134,12 +134,7 @@ fun PlayerSettingsSheet(
                 }
                 Page.Speed -> {
                     Header("Speed") { page = Page.Main }
-                    SPEEDS.forEach { speed ->
-                        Pick(speedLabel(speed), null, state.speed == speed) {
-                            playback.setSpeed(speed)
-                            onClose()
-                        }
-                    }
+                    SpeedControl(state.speed, playback::setSpeed, Modifier.padding(bottom = 12.dp))
                 }
                 Page.Captions -> {
                     Header("Captions") { page = Page.Main }
@@ -292,7 +287,5 @@ internal fun qualityName(height: Int): String? = when {
     else -> null
 }
 
-private val SPEEDS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f, 4f)
-
 /** 1 as "Normal", 1.5 as "1.5×". */
-fun speedLabel(speed: Float): String = if (speed == 1f) "Normal" else "${speed.toString().removeSuffix(".0")}×"
+fun speedLabel(speed: Float): String = if (speed == 1f) "Normal" else speedShort(speed)

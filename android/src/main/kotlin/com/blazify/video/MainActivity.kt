@@ -94,6 +94,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.blazify.video.ui.blocks.rememberPictureSeed
+import com.blazify.video.core.look.ColorSource
 
 class MainActivity : ComponentActivity() {
 
@@ -127,7 +129,17 @@ class MainActivity : ComponentActivity() {
         setContent {
             val wallpaper = remember { wallpaperSeed(this) }
             val look by app.appearance.appearance.collectAsState()
-            BlazixTheme(appearance = look, wallpaperSeed = wallpaper) {
+            // Colours from what's playing: the video's picture gives them, kept while short videos are swiped
+            // through so they don't flash at every one, and the accent again once nothing plays.
+            val playingId by remember { playback.state.map { it.id }.distinctUntilChanged() }.collectAsState(null)
+            var artworkId by remember { mutableStateOf<String?>(null) }
+            LaunchedEffect(playingId) {
+                val id = playingId
+                if (id == null) artworkId = null else if (id != navigator.shortPlaying) artworkId = id
+            }
+            val artwork = rememberPictureSeed(artworkId?.takeIf { look.colorSource == ColorSource.Artwork }?.let { "https://i.ytimg.com/vi/$it/mqdefault.jpg" })
+            LaunchedEffect(artwork) { artwork?.let { Diagnostics.info("look", "colours from the playing video: #${(it and 0xFFFFFF).toString(16).padStart(6, '0')}") } }
+            BlazixTheme(appearance = look, artworkSeed = artwork, wallpaperSeed = wallpaper) {
                 SystemBarIcons(dark = Blazix.colors.isDark)
                 var testing by remember { mutableStateOf(false) }
                 BackHandler(enabled = testing || navigator.canGoBack) {

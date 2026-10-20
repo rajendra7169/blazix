@@ -21,6 +21,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import com.blazify.video.core.settings.SecretStorage
 
 /**
  * What lives as long as the app does, not just a screen: the engine, the
@@ -80,6 +81,8 @@ class BlazixApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Secret storage first, before anything reads the sign-in.
+        SecretStorage.use(this)
         // Everything that goes wrong is noted from here on, for Settings, Report a problem.
         Diagnostics.keepIn(filesDir.path, "Blazix ${versionName()} on Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}")
         val main = Handler(Looper.getMainLooper())

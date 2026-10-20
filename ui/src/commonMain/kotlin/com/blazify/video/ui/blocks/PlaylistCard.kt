@@ -59,16 +59,26 @@ private val seeds = mutableStateMapOf<String, Int?>()
 /** The colours of a playlist card for the picture at [url], from a small copy of it; a quiet grey until then. */
 @Composable
 fun rememberCardTints(url: String?): CardTints {
-    val context = LocalPlatformContext.current
     val dark = Blazix.colors.isDark
+    val seed = rememberPictureSeed(url)
+    return remember(seed, dark) { Palettes.cardTints(seed, dark) }
+}
+
+/**
+ * The colour the picture at [url] gives, worked out from a small copy of it: what a playlist card is
+ * tinted with, and what the app takes its colours from while it plays. Null until then, and for a
+ * picture with no colour worth using.
+ */
+@Composable
+fun rememberPictureSeed(url: String?): Int? {
+    val context = LocalPlatformContext.current
     LaunchedEffect(url) {
         if (url == null || url in seeds) return@LaunchedEffect
         val answer = SingletonImageLoader.get(context).execute(ImageRequest.Builder(context).data(url).size(SAMPLE_WIDTH * 2, SAMPLE_HEIGHT * 2).build())
         val pixels = (answer as? SuccessResult)?.image?.let { runCatching { pixelsOf(it) }.getOrNull() } ?: return@LaunchedEffect
         seeds[url] = Palettes.seedFrom(pixels)
     }
-    val seed = url?.let { seeds[it] }
-    return remember(seed, dark) { Palettes.cardTints(seed, dark) }
+    return url?.let { seeds[it] }
 }
 
 /**

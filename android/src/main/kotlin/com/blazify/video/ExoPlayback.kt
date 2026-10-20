@@ -72,6 +72,7 @@ import com.blazify.video.core.video.levelledVolume
 import com.blazify.video.core.video.qualitiesFor
 import com.blazify.video.core.video.quality
 import com.blazify.video.core.video.qualityForScreen
+import com.blazify.video.ui.play.MAX_SOUND_SPEED
 import com.blazify.video.ui.play.Playback
 import com.blazify.video.ui.play.PlaybackStats
 import com.blazify.video.ui.play.PlayerState
@@ -779,9 +780,19 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     }
 
     override fun setSpeed(speed: Float) {
+        // The player's sound stops at 8×; faster than that the picture runs on alone, at the speed asked,
+        // where leaving the sound in would hold the whole video to 8×.
+        val silent = speed > MAX_SOUND_SPEED
+        if (silent != soundDropped) {
+            soundDropped = silent
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, silent).build()
+        }
         player.setPlaybackSpeed(speed)
         readPlayer()
     }
+
+    /** The sound is left out for a speed above 8×. */
+    private var soundDropped = false
 
     override fun setMuted(muted: Boolean) {
         player.volume = if (muted) 0f else gain * fade
