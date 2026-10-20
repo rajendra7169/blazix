@@ -567,7 +567,7 @@ struct TranscriptSheet: View {
         .fitsSheet(colors.surface)
         .task(id: id) {
             let language = prefs.current.captionLanguage ?? phoneLanguage
-            let found = ((try? await Services.engine.captions.linesFor(id: id, language: language)) ?? nil) ?? []
+            let found = await captionLines(id: id, language: language)
             if !Task.isCancelled { lines = found }
         }
     }
@@ -969,7 +969,7 @@ struct PlayerSettingsSheet: View {
         .fitsSheet(colors.surface)
         .task(id: playback.id) {
             guard let id = playback.id else { return tracks = [] }
-            let found = (try? await Services.engine.captions.tracks(id: id)) ?? []
+            let found = await captionTracks(id: id)
             if !Task.isCancelled { tracks = found }
         }
         .nameDialog("Moment at \(clock(markingAt))", isPresented: $marking, initial: "", confirm: "Save", hint: "A note, if you like") { note in

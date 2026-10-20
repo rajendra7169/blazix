@@ -54,3 +54,18 @@ func sizeText(_ bytes: Int64) -> String {
     if bytes >= 1 << 10 { return "\(bytes >> 10) KB" }
     return "\(bytes) B"
 }
+
+/// A video's caption lines in `language`: those kept with its download first, so they show with no
+/// connection, then the service's.
+@MainActor
+func captionLines(id: String, language: String) async -> [CaptionLine] {
+    if let kept = Services.downloads.keptLinesFor(id: id, language: language), !kept.isEmpty { return kept }
+    return ((try? await Services.engine.captions.linesFor(id: id, language: language)) ?? nil) ?? []
+}
+
+/// A video's caption tracks: the service's, or with no connection, those kept with its download.
+@MainActor
+func captionTracks(id: String) async -> [CaptionTrack] {
+    let found = (try? await Services.engine.captions.tracks(id: id)) ?? []
+    return found.isEmpty ? Services.downloads.keptCaptionTracks(id: id) : found
+}

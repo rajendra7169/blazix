@@ -117,7 +117,7 @@ struct PlayerOverlay: View {
                     lines = []
                     guard sheet.captions else { return }
                     let language = sheet.captionsLanguage(prefs.current)
-                    let found = ((try? await Services.engine.captions.linesFor(id: video.id, language: language)) ?? nil) ?? []
+                    let found = await captionLines(id: video.id, language: language)
                     if !Task.isCancelled { lines = found }
                 }
                 .sheet(isPresented: $settings) { PlayerSettingsSheet() }
