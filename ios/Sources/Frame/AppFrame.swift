@@ -155,6 +155,10 @@ struct AppFrame: View {
             models.playback?.keepsPlaceOf = now
             models.playback?.openIsSong = sheet.video?.isSong ?? false
         }
+        // Its channel, as soon as it is known, which for a link opened from elsewhere is once its page is read.
+        .onChange(of: "\(sheet.video?.id ?? "")|\(sheet.video?.item?.channelId ?? "")", initial: true) { _, _ in
+            models.playback?.openChannel = sheet.video?.item?.channelId
+        }
         .onAppear { SystemWatch.firstScreen() }
         .onChange(of: tab) { _, now in
             Diagnostics.shared.info(area: "screen", text: "\(now.title) tab")

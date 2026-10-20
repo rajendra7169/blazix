@@ -757,6 +757,19 @@ struct PlayerSettingsSheet: View {
                     ToggleRow(title: "Autoplay", help: "Play the next video when this one ends", isOn: Binding(get: { prefs.current.autoplay }, set: { on in
                         prefs.update { $0.with(autoplay: on) }
                     }))
+                    // Some channels' marked parts are worth watching: skipping can be turned off for them alone.
+                    if let channel = sheet.video?.item?.channelId, prefs.current.skipSponsors {
+                        ToggleRow(
+                            title: "Skip marked parts on this channel",
+                            help: "Sponsors and the other parts chosen in Settings, for \(sheet.video?.channel ?? "this channel")",
+                            isOn: Binding(get: { !prefs.current.sponsorOffChannels.contains(channel) }, set: { on in
+                                prefs.update { now in
+                                    let others = now.sponsorOffChannels.filter { $0 != channel }
+                                    return now.with(sponsorOffChannels: on ? others : others + [channel])
+                                }
+                            })
+                        )
+                    }
                     choiceRow("Stats for nerds", "") { page = .stats }
                 case .quality:
                     header("Quality")

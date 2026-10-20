@@ -162,6 +162,9 @@ struct VideoCard: View {
     var edgeToEdge = false
     var action: () -> Void = {}
     @State private var menuOpen = false
+    @EnvironmentObject private var prefs: PreferencesModel
+    /// What viewers gave the video in place of clickbait, when asked for.
+    @State private var branding: Branding?
 
     var body: some View {
         // Home's chapters go under the card, with taps of their own.
@@ -179,7 +182,7 @@ struct VideoCard: View {
     private var card: some View {
         Button { if !menuOpen { action() } } label: {
             VStack(alignment: .leading, spacing: 10) {
-                Thumbnail(url: video.picture, corner: preview == video.id ? nil : video.corner, badge: video.badge,
+                Thumbnail(url: shownPicture(video.id, video.picture, prefs.current, branding), corner: preview == video.id ? nil : video.corner, badge: video.badge,
                           radius: edgeToEdge ? 0 : Corners.card, watchedId: preview == video.id ? nil : video.id)
                     .overlay { if preview == video.id { PreviewLayer(id: video.id) } }
                     .aspectRatio(16 / 9, contentMode: .fit)
@@ -191,7 +194,7 @@ struct VideoCard: View {
                         channelPicture.padding(.trailing, 10)
                     }
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(video.title).font(TextStyle.title).foregroundStyle(colors.text).lineLimit(2)
+                        Text(shownTitle(video.id, video.title, prefs.current, branding)).font(TextStyle.title).foregroundStyle(colors.text).lineLimit(2)
                         Text([video.channel, video.meta].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
                         if let why {
@@ -213,6 +216,7 @@ struct VideoCard: View {
         }
         .buttonStyle(PressStyle(pressed: 0.98, onPress: { findStreams(video, models) }))
         .holdsMenu(for: video, open: $menuOpen)
+        .findsBranding(video.id, on: prefs.current.dearrow, into: $branding)
     }
 
     /// The channel's picture, which opens the channel, as in the service's app, rather than playing the
@@ -275,14 +279,17 @@ struct VideoRow: View {
     let video: VideoData
     var action: () -> Void = {}
     @State private var menuOpen = false
+    @EnvironmentObject private var prefs: PreferencesModel
+    /// What viewers gave the video in place of clickbait, when asked for.
+    @State private var branding: Branding?
 
     var body: some View {
         Button { if !menuOpen { action() } } label: {
             HStack(alignment: .top, spacing: 12) {
-                Thumbnail(url: video.picture, corner: video.corner, radius: Corners.small, watchedId: video.id, points: 160)
+                Thumbnail(url: shownPicture(video.id, video.picture, prefs.current, branding), corner: video.corner, radius: Corners.small, watchedId: video.id, points: 160)
                     .frame(width: 160, height: 90)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(video.title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text).lineLimit(2)
+                    Text(shownTitle(video.id, video.title, prefs.current, branding)).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text).lineLimit(2)
                     if let channel = video.channel {
                         Text(channel).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
                     }
@@ -296,6 +303,7 @@ struct VideoRow: View {
         }
         .buttonStyle(PressStyle(pressed: 0.98, onPress: { findStreams(video, models) }))
         .holdsMenu(for: video, open: $menuOpen)
+        .findsBranding(video.id, on: prefs.current.dearrow, into: $branding)
     }
 }
 
@@ -308,6 +316,9 @@ struct CompactVideoRow: View {
     let video: VideoData
     var action: () -> Void = {}
     @State private var menuOpen = false
+    @EnvironmentObject private var prefs: PreferencesModel
+    /// What viewers gave the video in place of clickbait, when asked for.
+    @State private var branding: Branding?
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -316,7 +327,7 @@ struct CompactVideoRow: View {
                     Initial(name: video.channel ?? video.title, picture: video.item?.channelPicture.flatMap { URL(string: $0) })
                         .frame(width: 32, height: 32)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(video.title).font(TextStyle.label).foregroundStyle(colors.text).lineLimit(2)
+                        Text(shownTitle(video.id, video.title, prefs.current, branding)).font(TextStyle.label).foregroundStyle(colors.text).lineLimit(2)
                         Text([video.channel ?? "", video.meta].filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(TextStyle.caption)
                             .foregroundStyle(colors.muted)
@@ -324,7 +335,7 @@ struct CompactVideoRow: View {
                     }
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Thumbnail(url: video.picture, corner: video.corner, radius: Corners.small, watchedId: video.id, points: 96)
+                    Thumbnail(url: shownPicture(video.id, video.picture, prefs.current, branding), corner: video.corner, radius: Corners.small, watchedId: video.id, points: 96)
                         .frame(width: 96, height: 54)
                 }
                 .contentShape(Rectangle())
@@ -333,6 +344,7 @@ struct CompactVideoRow: View {
             IconButton(.dots, label: "More for this video", tint: colors.muted) { menuOpen = true }
         }
         .holdsMenu(for: video, open: $menuOpen)
+        .findsBranding(video.id, on: prefs.current.dearrow, into: $branding)
     }
 }
 
@@ -343,14 +355,17 @@ struct VideoTile: View {
     let video: VideoData
     var action: () -> Void = {}
     @State private var menuOpen = false
+    @EnvironmentObject private var prefs: PreferencesModel
+    /// What viewers gave the video in place of clickbait, when asked for.
+    @State private var branding: Branding?
 
     var body: some View {
         Button { if !menuOpen { action() } } label: {
             VStack(alignment: .leading, spacing: 6) {
                 // Half the screen's width, two to a row.
-                Thumbnail(url: video.picture, corner: video.corner, radius: Corners.small, watchedId: video.id, points: 220)
+                Thumbnail(url: shownPicture(video.id, video.picture, prefs.current, branding), corner: video.corner, radius: Corners.small, watchedId: video.id, points: 220)
                     .aspectRatio(16 / 9, contentMode: .fit)
-                Text(video.title).font(Typeface.sans(13, weight: 600)).foregroundStyle(colors.text).lineLimit(2)
+                Text(shownTitle(video.id, video.title, prefs.current, branding)).font(Typeface.sans(13, weight: 600)).foregroundStyle(colors.text).lineLimit(2)
                 Text(video.meta).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
             }
             .multilineTextAlignment(.leading)
@@ -358,6 +373,7 @@ struct VideoTile: View {
         }
         .buttonStyle(PressStyle(pressed: 0.97, onPress: { findStreams(video, models) }))
         .holdsMenu(for: video, open: $menuOpen)
+        .findsBranding(video.id, on: prefs.current.dearrow, into: $branding)
     }
 }
 

@@ -133,6 +133,12 @@ struct SettingsView: View {
                             ValueRow(glyph: .tune, title: "What to skip", value: "\(current.sponsorCategories.count) of \(skipKinds.count)") { skipping = true }
                         }
                         toggle(.thumbDown, "Dislike counts", "Show how many disliked a video, as other viewers estimate it", current.dislikes) { on in prefs.update { $0.with(dislikes: on) } }
+                        toggle(.shield, "Clickbait-free titles and pictures", "Titles other viewers gave videos in place of the uploader's, and a frame from the moment they picked, from DeArrow", current.dearrow) { on in
+                            prefs.update { $0.with(dearrow: on) }
+                        }
+                        toggle(.edit, "Calm ALL-CAPS titles", "Titles shouting in capitals written normally, keeping initials such as NASA", current.calmTitles) { on in
+                            prefs.update { $0.with(calmTitles: on) }
+                        }
                     }
                     SectionHeader(title: "Downloads").padding(.top, 8).id("downloads")
                     CardGroup {
@@ -345,6 +351,7 @@ struct SettingsView: View {
             SettingEntry("playing", "Hold to speed up"),
             SettingEntry("playing", "Double tap jumps"),
             SettingEntry("playing", "When you leave the app", words: "background picture in picture popup"),
+            SettingEntry("playing", "Headphone buttons jump", "Next and previous on headphones, a watch or in the car jump \(current.seekSeconds) seconds instead of changing video", words: "airpods car remote skip"),
             SettingEntry("playing", "Mini player"),
             SettingEntry("feeds", "Continue watching on Home", "Show the videos you didn't finish at the top of Home. They're always in Library"),
             SettingEntry("feeds", "Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only"),
@@ -354,6 +361,10 @@ struct SettingsView: View {
             SettingEntry("feeds", "Hide watched videos", "Leave out videos you have already watched to the end"),
             SettingEntry("feeds", "Short videos move on", "When a short video ends, the next one plays, instead of the same one again"),
         ]
+        // Shown only while leaving the app keeps the sound, as its row is.
+        if current.onLeave == LeaveAction.background {
+            all.append(SettingEntry("playing", "Only with headphones or a speaker", "Without them, leaving the app pauses, so the sound never plays out loud by surprise", words: "headphones speaker background"))
+        }
         all.append(SettingEntry("feeds", "New video alerts", "A notification when a channel you follow puts out a video, looked for about every hour", words: "notifications"))
         all.append(SettingEntry("feeds", "Hidden from feeds", "Videos marked not interesting, channels not to recommend"))
         all.append(SettingEntry("feeds", "Blocked words", "Videos, channels and comments with them are left out"))
@@ -361,6 +372,8 @@ struct SettingsView: View {
         all.append(SettingEntry("community", "What to skip"))
         all += [
             SettingEntry("community", "Dislike counts", "Show how many disliked a video, as other viewers estimate it"),
+            SettingEntry("community", "Clickbait-free titles and pictures", "Titles other viewers gave videos in place of the uploader's, and a frame from the moment they picked, from DeArrow", words: "dearrow clickbait thumbnails"),
+            SettingEntry("community", "Calm ALL-CAPS titles", "Titles shouting in capitals written normally, keeping initials such as NASA", words: "capitals uppercase shouting"),
             SettingEntry("downloads", "Download quality"),
             SettingEntry("downloads", "Offline picks", "Videos picked for you that you haven't watched, downloaded ahead so there's always something to watch with no connection", words: "smart auto downloads offline cache train bus"),
             SettingEntry("downloads", "Download on mobile data", "Off waits for Wi-Fi"),
@@ -604,30 +617,52 @@ private let skipKinds: [SkipKind] = [
     SkipKind.preview, SkipKind.hook, SkipKind.filler, SkipKind.offtopic,
 ]
 
-/// Which kinds of marked parts are skipped: each a switch, with what it is.
+/// What happens to each kind of marked part, as on Android: skipped as it comes up, offered with a button to
+/// skip it, or left to play.
 private struct SkipSheet: View {
     @EnvironmentObject private var prefs: PreferencesModel
     @Environment(\.colors) private var colors
 
+    private enum Way { case skip, ask, off }
+
     var body: some View {
         let chosen = prefs.current.sponsorCategories
+        let asks = prefs.current.sponsorAsk
         FitScroll {
             VStack(alignment: .leading, spacing: 4) {
                 Text("What to skip").font(TextStyle.heading).foregroundStyle(colors.text)
-                Text("Parts of videos other viewers marked, skipped as they come up.")
+                Text("Parts of videos other viewers marked: skipped as they come up, or a button to skip them, or left to play.")
                     .font(TextStyle.caption).foregroundStyle(colors.muted)
                     .padding(.bottom, 8)
                 ForEach(skipKinds, id: \.key) { kind in
-                    ToggleRow(title: kind.title, help: kind.help, isOn: Binding(
-                        get: { chosen.contains(kind.key) },
-                        set: { on in prefs.update { $0.with(sponsorCategories: on ? chosen + [kind.key] : chosen.filter { $0 != kind.key }) } }
-                    ))
+                    let on = chosen.contains(kind.key)
+                    let asking = on && asks.contains(kind.key)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(kind.title).font(TextStyle.title).foregroundStyle(colors.text)
+                        Text(kind.help).font(TextStyle.caption).foregroundStyle(colors.muted)
+                        HStack(spacing: 8) {
+                            Chip(label: "Skip", selected: on && !asking) { set(kind.key, .skip) }
+                            Chip(label: "Ask", selected: asking) { set(kind.key, .ask) }
+                            Chip(label: "Off", selected: !on) { set(kind.key, .off) }
+                        }
+                        .padding(.top, 6)
+                    }
+                    .padding(.vertical, 10)
                 }
             }
             .padding(EdgeInsets(top: 28, leading: 20, bottom: 16, trailing: 20))
         }
         // Rises only as high as what it holds, as every sheet does.
         .fitsSheet(colors.surface)
+    }
+
+    /// Off isn't among the kinds skipped; Ask is among them and among those that ask first; Skip among them only.
+    private func set(_ key: String, _ way: Way) {
+        prefs.update { now in
+            let skipped = now.sponsorCategories.filter { $0 != key } + (way == .off ? [] : [key])
+            let asked = now.sponsorAsk.filter { $0 != key } + (way == .ask ? [key] : [])
+            return now.with(sponsorCategories: skipped, sponsorAsk: asked)
+        }
     }
 }
 

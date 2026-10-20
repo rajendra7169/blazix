@@ -170,18 +170,50 @@ struct PlayerOverlay: View {
         .statusBarHidden(sheet.fullscreen)
         .overlay(alignment: .bottom) {
             if let category = skip.skipped {
-                // The note says what was skipped, as the engine names each kind of marked part.
-                Text("Skipped \(SkipKind.Companion.shared.of(key: category)?.skipped ?? category.replacingOccurrences(of: "_", with: " "))")
-                    .font(TextStyle.label)
-                    .foregroundStyle(colors.text)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(colors.raised, in: Capsule())
-                    .padding(.bottom, bottomInset + miniRoom + 8)
-                    .transition(.opacity)
+                // The note says what was skipped, as the engine names each kind of marked part, with the way back
+                // for a part worth watching after all.
+                HStack(spacing: 0) {
+                    Text("Skipped \(kindWords(category))")
+                        .font(TextStyle.label)
+                        .foregroundStyle(colors.text)
+                    Button { skip.undo() } label: {
+                        Text("Undo")
+                            .font(TextStyle.label)
+                            .foregroundStyle(colors.accent)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(PressStyle())
+                    .padding(.leading, 8)
+                }
+                .padding(.leading, 16)
+                .padding(.trailing, 6)
+                .padding(.vertical, 4)
+                .background(colors.raised, in: Capsule())
+                .padding(.bottom, bottomInset + miniRoom + 8)
+                .transition(.opacity)
+            }
+        }
+        // A kind that asks first: a button to skip it for as long as it plays, as the service's app offers for ads.
+        .overlay(alignment: .bottomTrailing) {
+            if let part = skip.offered {
+                Button { skip.skipOffered() } label: {
+                    Text("Skip \(offerWords(part.category)) ▸")
+                        .font(TextStyle.label)
+                        .foregroundStyle(colors.onAccent)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 12)
+                        .background(colors.accent, in: Capsule())
+                }
+                .buttonStyle(PressStyle())
+                .padding(.trailing, 16)
+                .padding(.bottom, bottomInset + miniRoom + 8)
+                .transition(.opacity)
             }
         }
         .animation(.easeOut(duration: 0.2), value: skip.skipped)
+        .animation(.easeOut(duration: 0.2), value: skip.offered?.startMs)
         // On-the-go mode, over everything, the tabs too; only the sound plays while it is open.
         .overlay {
             if sheet.onTheGo {
@@ -527,6 +559,18 @@ struct PlayerOverlay: View {
             more: Array(more),
             onOpen: { next in sheet.open(next) }
         )
+    }
+
+    /// How the engine names a kind of marked part once skipped, such as "the sponsor".
+    private func kindWords(_ category: String) -> String {
+        SkipKind.Companion.shared.of(key: category)?.skipped ?? category.replacingOccurrences(of: "_", with: " ")
+    }
+
+    /// The kind as the Skip button says it: its name without the word before, as "sponsor".
+    private func offerWords(_ category: String) -> String {
+        guard let words = SkipKind.Companion.shared.of(key: category)?.skipped else { return "this part" }
+        guard let space = words.firstIndex(of: " ") else { return words }
+        return String(words[words.index(after: space)...])
     }
 
     /// How many videos full screen offers to go on to.
