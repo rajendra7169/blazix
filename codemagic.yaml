@@ -11,6 +11,9 @@ workflows:
     environment:
       xcode: latest
       java: 21
+      # A group set in Codemagic only, never in this repository, for one person's own build (see the step below).
+      groups:
+        - private
     cache:
       cache_paths:
         - $HOME/.gradle/caches
@@ -21,6 +24,16 @@ workflows:
 
       - name: Install XcodeGen
         script: brew install xcodegen
+
+      - name: Apply private touches, if any
+        script: |
+          # A secret variable set in Codemagic only, never in this repository, may hold changes for one
+          # person's own build, packed as a base64 archive with its own apply.py. Without it, nothing happens.
+          if [ -n "$PRIVATE_TOUCHES" ]; then
+            mkdir -p "$CM_BUILD_DIR/.touches"
+            echo "$PRIVATE_TOUCHES" | base64 --decode | tar xz -C "$CM_BUILD_DIR/.touches"
+            python3 "$CM_BUILD_DIR/.touches/apply.py" "$CM_BUILD_DIR" --ios-only
+          fi
 
       - name: Generate the Xcode project
         script: cd ios && xcodegen generate
