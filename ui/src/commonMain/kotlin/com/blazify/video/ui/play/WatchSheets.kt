@@ -435,7 +435,9 @@ fun TranscriptSheet(id: String, onClose: () -> Unit, onTime: (Long) -> Unit) {
     val services = services
     val prefs = rememberPreferences()
     val language = prefs.captionLanguage ?: androidx.compose.ui.text.intl.Locale.current.language
-    val lines by produceState<List<CaptionLine>?>(null, id, language) { value = offScreen { services.engine.captions.linesFor(id, language) }.orEmpty() }
+    val lines by produceState<List<CaptionLine>?>(null, id, language) {
+        value = offScreen { services.downloads?.keptLinesFor(id, language) ?: services.engine.captions.linesFor(id, language) }.orEmpty()
+    }
     var typed by remember { mutableStateOf("") }
     val colors = Blazix.colors
     ModalBottomSheet(onDismissRequest = onClose, containerColor = colors.surface) {
