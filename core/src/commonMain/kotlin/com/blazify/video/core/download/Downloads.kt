@@ -47,6 +47,8 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.time.TimeSource
+import com.blazify.video.core.video.allQualitiesFor
+import com.blazify.video.core.video.anySize
 
 enum class DownloadState { Queued, Downloading, Paused, Done, Failed }
 
@@ -381,15 +383,16 @@ class Downloads internal constructor(
         val playable = resolve(id, base, false) as? Resolution.Playable ?: return null
         val streams = playable.info.streams
         fun sizeOf(choice: FormatChoice): Long? = choice.streams().sumOf { it.sizeBytes ?: 0 }.takeIf { it > 0 }
-        val pictures = qualitiesFor(streams, base).mapNotNull { height ->
-            chooseFormats(streams, base.copy(maxHeight = height))?.let { DownloadChoice(height, false, sizeOf(it)) }
+        // Every quality the codecs can open, as the player's menu offers them, the tallest ones too.
+        val pictures = allQualitiesFor(streams, base).mapNotNull { height ->
+            chooseFormats(streams, base.anySize().copy(maxHeight = height))?.let { DownloadChoice(height, false, sizeOf(it)) }
         }
         val sound = chooseFormats(streams, base, audioOnly = true)?.let { DownloadChoice(0, true, sizeOf(it)) }
         return pictures + listOfNotNull(sound)
     }
 
     private suspend fun find(item: DownloadItem): Resolution.Playable? {
-        val asked = wish().let { if (item.maxHeight > 0) it.copy(maxHeight = item.maxHeight) else it }
+        val asked = wish().let { if (item.maxHeight > 0) it.anySize().copy(maxHeight = item.maxHeight) else it }
         return resolve(item.id, asked, item.audioOnly) as? Resolution.Playable
     }
 

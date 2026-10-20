@@ -174,6 +174,22 @@ val FormatChoice.quality: Int?
         is FormatChoice.AudioOnly -> null
     }
 
+/**
+ * This wish without the decoder's own limits on size and frame rate, as when the person asks for a quality
+ * themselves: the service's app offers every quality a phone's codecs can open, even ones its decoder says
+ * it may not keep up with, and so does this. Auto keeps to the limits.
+ */
+fun PlaybackWish.anySize(): PlaybackWish = copy(decodeLimits = emptyMap())
+
+/**
+ * Every quality [streams] come in that this device's codecs can open, best first, for the quality menu:
+ * [qualitiesFor] without the decoder's limits.
+ */
+fun allQualitiesFor(streams: List<Stream>, wish: PlaybackWish): List<Int> = qualitiesFor(streams, wish.anySize())
+
+/** The best quality this device plays smoothly, by its decoder's own word; null when there is none. */
+fun smoothestFor(streams: List<Stream>, wish: PlaybackWish): Int? = qualitiesFor(streams, wish).firstOrNull()
+
 /** This wish no taller than [height]; 0 leaves it as it is. For apps that can't pass a missing number. */
 fun PlaybackWish.capped(height: Int): PlaybackWish = if (height > 0) copy(maxHeight = height) else this
 

@@ -97,6 +97,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import com.blazify.video.core.video.allQualitiesFor
+import com.blazify.video.core.video.smoothestFor
+import com.blazify.video.core.video.anySize
 
 /**
  * The Android player behind the shared screens, for the whole app: the engine
@@ -342,7 +345,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     private fun wishHere(): PlaybackWish {
         val now = current.value
         val picked = now.quality?.takeIf { now.qualityPicked }
-        return wishNow().copy(audioTrackId = audioPicked).let { if (picked != null) it.copy(maxHeight = picked) else it }
+        return wishNow().copy(audioTrackId = audioPicked).let { if (picked != null) it.anySize().copy(maxHeight = picked) else it }
     }
 
     override fun setAudioTrack(id: String?) {
@@ -474,7 +477,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
                 online = found
                 val kept = context.app.downloads.state(id)?.height?.takeIf { it > 0 }
                 current.update {
-                    it.copy(qualities = (qualitiesFor(found.info.streams, baseWish) + listOfNotNull(kept)).distinct().sortedDescending())
+                    it.copy(qualities = (allQualitiesFor(found.info.streams, baseWish) + listOfNotNull(kept)).distinct().sortedDescending(), smoothUpTo = smoothestFor(found.info.streams, baseWish))
                 }
             }
             return
@@ -490,7 +493,8 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
                             title = resolution.info.title,
                             channelName = resolution.info.channelName,
                             durationMs = resolution.info.lengthSeconds * 1000,
-                            qualities = qualitiesFor(resolution.info.streams, baseWish),
+                            qualities = allQualitiesFor(resolution.info.streams, baseWish),
+                            smoothUpTo = smoothestFor(resolution.info.streams, baseWish),
                             quality = choice.quality,
                             qualityPicked = false,
                             audioTracks = tracksOf(resolution.info.streams),
@@ -597,7 +601,8 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
             durationMs = info.lengthSeconds * 1000,
             speed = before.speed,
             muted = before.muted,
-            qualities = qualitiesFor(info.streams, baseWish),
+            qualities = allQualitiesFor(info.streams, baseWish),
+            smoothUpTo = smoothestFor(info.streams, baseWish),
             quality = choice.quality,
             audioTracks = tracksOf(info.streams),
             audioTrack = trackOf(choice),
@@ -745,7 +750,8 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
             }
         }
         val resolution = playing ?: return
-        val wish = wishNow().copy(audioTrackId = audioPicked).let { if (height != null) it.copy(maxHeight = height) else it }
+        // A quality picked by hand plays even past what the decoder says it keeps up with, as in the service's app.
+        val wish = wishNow().copy(audioTrackId = audioPicked).let { if (height != null) it.anySize().copy(maxHeight = height) else it }
         val choice = chooseFormats(resolution.info.streams, wish) ?: return
         val position = player.currentPosition
         val wasPlaying = player.playWhenReady

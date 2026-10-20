@@ -34,6 +34,8 @@ data class PlayerState(
     val muted: Boolean = false,
     /** The heights this video can play at here, best first, for the quality menu. */
     val qualities: List<Int> = emptyList(),
+    /** The tallest of them this phone's decoder says it keeps up with; taller ones may stutter. Null when unknown. */
+    val smoothUpTo: Int? = null,
     /** The height playing now. */
     val quality: Int? = null,
     /** True when the person picked the quality rather than leaving it to the settings. */

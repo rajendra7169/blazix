@@ -148,7 +148,9 @@ fun PlayerSettingsSheet(
                         onClose()
                     }
                     state.qualities.forEach { height ->
-                        Pick("${height}p", qualityName(height), state.qualityPicked && state.quality == height) {
+                        val strained = state.smoothUpTo?.let { height > it } == true
+                        val help = listOfNotNull(qualityName(height), "May not play smoothly on this phone".takeIf { strained }).joinToString(" · ").ifEmpty { null }
+                        Pick("${height}p", help, state.qualityPicked && state.quality == height) {
                             playback.setQuality(height)
                             onClose()
                         }
