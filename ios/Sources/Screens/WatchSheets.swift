@@ -586,6 +586,8 @@ struct DownloadSheet: View {
     /// The heights this video really comes in, with their sizes, looked up as the sheet opens;
     /// nil while looking, empty when they couldn't be found, when the usual list stands in.
     @State private var choices: [DownloadChoice]?
+    /// The video's stream of one address, read for the pictures taller than its files go, with how long it is.
+    @State private var stream: (manifest: URL, userAgent: String, seconds: Double, variants: [HLSVariant])?
 
     /// What a download already there is up to, as Android says it.
     static func status(_ item: DownloadItem) -> String {
@@ -622,7 +624,12 @@ struct DownloadSheet: View {
             } else {
                 ForEach(Array(kinds.enumerated()), id: \.offset) { _, kind in
                     Button {
-                        downloads.downloads.add(video: video, maxHeight: kind.maxHeight, audioOnly: kind.audioOnly)
+                        if let variant = kind.variant, let stream {
+                            // Taller than the files go: the stream's variant, kept whole as a package.
+                            HLSDownloads.shared.download(video, variant: variant, manifest: stream.manifest, userAgent: stream.userAgent, seconds: stream.seconds)
+                        } else {
+                            downloads.downloads.add(video: video, maxHeight: kind.maxHeight, audioOnly: kind.audioOnly)
+                        }
                         dismiss()
                     } label: {
                         HStack(spacing: 14) {
@@ -654,6 +661,11 @@ struct DownloadSheet: View {
             }
             let found = ((try? await downloads.downloads.choices(id: id)) ?? nil) ?? []
             if !Task.isCancelled { choices = found }
+            // The stream of one address comes in taller pictures, 1440p and 4K among them.
+            let resolved = (try? await Services.engine.resolveStreaming(link: id, wish: Services.downloadWish)) ?? nil
+            guard let playable = resolved as? ResolutionPlayable, let address = playable.info.hlsManifestUrl, let manifest = URL(string: address),
+                  let master = await HLSMaster.load(manifest, userAgent: playable.userAgent), !Task.isCancelled else { return }
+            stream = (manifest, playable.userAgent, Double(playable.info.lengthSeconds), master.variants)
         }
     }
 
@@ -663,6 +675,20 @@ struct DownloadSheet: View {
         let help: String?
         let maxHeight: Int32
         var audioOnly = false
+        /// The stream's variant to keep whole, for a picture taller than the files go.
+        var variant: HLSVariant? = nil
+    }
+
+    /// The stream's heights taller than any the files come in, each with its size from how many bits a second it takes.
+    private var taller: [Kind] {
+        guard let stream else { return [] }
+        let top = (choices ?? []).filter { !$0.audioOnly }.map { Int($0.height) }.max() ?? 1080
+        return HLSMaster.heights(stream.variants).filter { $0 > top }.compactMap { height in
+            guard let variant = HLSMaster.variant(for: height, in: stream.variants) else { return nil }
+            let size = sizeText(Int64(Double(variant.bandwidth) * max(stream.seconds, 1) / 8))
+            let help = [qualityName(height), "about \(size)", HLSMaster.mayStutter(variant) ? "May not play smoothly on this phone" : nil].compactMap { $0 }.joined(separator: " · ")
+            return Kind(title: "\(height)p", help: help, maxHeight: Int32(height), variant: variant)
+        }
     }
 
     /// The heights the video really comes in, tallest first, each with its size, then the sound alone;
@@ -681,7 +707,7 @@ struct DownloadSheet: View {
             var seen = Set<String>()
             return usual.filter { seen.insert($0.title).inserted }
         }
-        return found.map { (choice: DownloadChoice) -> Kind in
+        return taller + found.map { (choice: DownloadChoice) -> Kind in
             let size = choice.bytes.map { sizeText($0.int64Value) }
             if choice.audioOnly {
                 return Kind(title: "Sound only", help: (["For listening"] + [size].compactMap { $0 }).joined(separator: " · "), maxHeight: 0, audioOnly: true)
@@ -775,7 +801,9 @@ struct PlayerSettingsSheet: View {
                     header("Quality")
                     pick("Auto", help: "Follows your settings for Wi-Fi and mobile data", chosen: !playback.qualityPicked) { playback.setQuality(nil) }
                     ForEach(playback.qualities, id: \.self) { height in
-                        pick("\(height)p", help: qualityName(height), chosen: playback.qualityPicked && playback.quality == height) { playback.setQuality(height) }
+                        // A quality this iPhone may not keep up with says so, as on Android.
+                        let help = [qualityName(height), playback.qualityNotes[height]].compactMap { $0 }.joined(separator: " · ")
+                        pick("\(height)p", help: help.isEmpty ? nil : help, chosen: playback.qualityPicked && playback.quality == height) { playback.setQuality(height) }
                     }
                 case .speed:
                     header("Speed")

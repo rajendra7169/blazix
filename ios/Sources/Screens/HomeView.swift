@@ -10,16 +10,18 @@ enum Services {
         .appendingPathComponent("downloads", isDirectory: true)
     /// Downloads kept inside the app: the one downloader, for the screens and for Offline picks.
     static let downloads: Downloads = {
-        let made = Services.engine.downloads(folder: downloadsFolder.path) {
-            // AVPlayer plays H.264 video and AAC sound everywhere, so downloads are made of those.
-            PlaybackWish(maxHeight: nil, videoCodecs: [VideoCodec.h264], audioCodecs: [AudioCodec.aac], allowHdr: false, preferDrc: false, audioTrackId: nil, originalAudio: true, decodeLimits: [:])
-        }
+        let made = Services.engine.downloads(folder: downloadsFolder.path) { downloadWish }
         // Picked downloads wait for Wi-Fi when the person wants that.
         made.mayFetch = { item in KotlinBoolean(value: PickGate.shared.mayFetch(picked: item.picked)) }
         // The files come through a background session, so they keep coming when the app is left.
         made.fetcher = BackgroundFetcher.shared
         return made
     }()
+    /// What downloads are made of: AVPlayer plays H.264 video and AAC sound everywhere. Taller pictures come
+    /// from the stream of one address, kept whole as a package.
+    static var downloadWish: PlaybackWish {
+        PlaybackWish(maxHeight: nil, videoCodecs: [VideoCodec.h264], audioCodecs: [AudioCodec.aac], allowHdr: false, preferDrc: false, audioTrackId: nil, originalAudio: true, decodeLimits: [:])
+    }
     /// What videos fetched over mobile data this month, such as "2026-10", for the data budget.
     static let dataUsage = DataUsageStore {
         let now = Calendar.current.dateComponents([.year, .month], from: Date())
@@ -59,6 +61,9 @@ struct HomeView: View {
     /// How far the floating header has slid away, followed by the header alone, and how tall it is.
     @State private var slide = HeaderSlide()
     @State private var headerHeight: CGFloat = 0
+    /// The chips fold away under the header a second after the app opens, as in the service's app; any
+    /// scroll back up brings them back.
+    @State private var chipsShown = !HomeChips.folded
     @State private var subscriptions = false
     /// The group of followed channels picked over the subscriptions, kept while the app is open; nil is all of them.
     @State private var group: String?
@@ -179,8 +184,16 @@ struct HomeView: View {
         .task(id: key) { await load() }
         // Looked at again when the player closes or the preview settings change, not only on a scroll.
         .onChange(of: "\(playerIdle)|\(prefs.current.previews)|\(prefs.current.previewsOnMobile)") { _, _ in middle.restart() }
+        .task {
+            guard !HomeChips.folded else { return }
+            try? await Task.sleep(for: .milliseconds(HomeChips.foldMs))
+            guard !Task.isCancelled else { return }
+            HomeChips.folded = true
+            withAnimation(.easeInOut(duration: 0.25)) { chipsShown = false }
+        }
         .onAppear {
             front.set(onScreen: true)
+            slide.onUp = { if !chipsShown { withAnimation(.easeInOut(duration: 0.25)) { chipsShown = true } } }
             middle.settled = { id in choosePreview(id) }
         }
         // Out of sight, under another tab or a screen opened over it, Home previews nothing.
@@ -240,7 +253,7 @@ struct HomeView: View {
             }
             .padding(.top, 12)
             .riseIn(0)
-            if network.online && !unreachable {
+            if network.online && !unreachable && chipsShown {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         Chip(label: "All", selected: topic == nil && !subscriptions) {
@@ -267,8 +280,11 @@ struct HomeView: View {
                 .padding(.top, 12)
                 .padding(.bottom, 10)
                 .riseIn(1)
+                // Folding, it shrinks away under the header with a fade.
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
+        .clipped()
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(colors.ground)
@@ -281,7 +297,8 @@ struct HomeView: View {
 
     private func measured(_ height: CGFloat) {
         slide.height = height
-        if headerHeight != height { headerHeight = height }
+        // The feed follows the header as the chips fold and come back.
+        if headerHeight != height { withAnimation(.easeInOut(duration: 0.25)) { headerHeight = height } }
     }
 
     /// Home's frame, named, for how far the feed has scrolled within it.
@@ -352,6 +369,8 @@ struct HomeView: View {
 final class HeaderSlide: ObservableObject {
     @Published private(set) var shift: CGFloat = 0
     var height: CGFloat = 0
+    /// Told when the feed moves toward its top.
+    var onUp: (() -> Void)?
     private var last: CGFloat?
 
     nonisolated init() {}
@@ -359,6 +378,8 @@ final class HeaderSlide: ObservableObject {
     /// The feed has scrolled to `offset` points from its top.
     func scrolled(to offset: CGFloat) {
         defer { last = offset }
+        // Any move toward the top, even pulled past it, brings the folded chips back.
+        if let last, offset < last { onUp?() }
         if offset <= 0 {
             if shift != -offset { shift = -offset }
             return
@@ -367,6 +388,15 @@ final class HeaderSlide: ObservableObject {
         let next = min(max(min(shift, 0) - (offset - last), -height), 0)
         if next != shift { shift = next }
     }
+}
+
+/// The chips have folded away once since the app opened: Home shown again later keeps them folded until
+/// a scroll up brings them back.
+@MainActor
+enum HomeChips {
+    static var folded = false
+    /// How long after the app opens the chips fold away.
+    static let foldMs = 1_000
 }
 
 /// Home's header, moved by how far it has slid away.

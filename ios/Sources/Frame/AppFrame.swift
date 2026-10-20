@@ -178,6 +178,13 @@ struct AppFrame: View {
             if now == .background { Diagnostics.shared.left() } else if now == .active { Diagnostics.shared.back() }
             // Back in front, the account's history is looked at again.
             if now == .active { AccountSync.shared.look(library.store) }
+            // Opened again while the video shows in the floating window: the full player opens with it, as the
+            // service's app does, not the small one.
+            if now == .active, models.playback?.inPictureInPicture == true, sheet.video != nil {
+                sheet.expand()
+                models.playback?.endPictureInPicture()
+                Diagnostics.shared.info(area: "player", text: "back from picture in picture: the full player opens")
+            }
         }
         .task { cast.appActive(true) }
         // The next visit to Shorts is got ready while the person is elsewhere, a few seconds after the app
@@ -300,12 +307,12 @@ private struct RouteView: View {
         case .shelf(let shelf): ShelfView(shelf: shelf)
         case .saved(let kind): SavedListView(kind: kind)
         case .myPlaylist(let id): MyPlaylistView(id: id)
+        case .playlists: PlaylistsView()
         case .account: AccountView()
         case .signIn: SignInView()
         case .settings: SettingsView()
+        case .settingsPage(let page): SettingsView(page: page)
         case .lookAndFeel: LookAndFeelView()
-        case .buildingBlocks: BuildingBlocksView()
-        case .engineTest: TestScreen()
         case .music: MusicHubView()
         case .musicAlbum(let id, let title): MusicAlbumView(id: id, title: title)
         case .musicArtist(let id, let name): MusicArtistView(id: id, name: name)

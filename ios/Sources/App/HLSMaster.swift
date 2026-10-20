@@ -1,0 +1,188 @@
+import AVFoundation
+import Foundation
+import VideoToolbox
+
+/// One way a video comes in its stream of one address: a picture size, its codecs and frame rate, how many
+/// bits a second it takes, the sound it goes with, and where its own list of pieces is.
+struct HLSVariant: Equatable {
+    let uri: URL
+    let width: Int
+    let height: Int
+    let codecs: String
+    let frameRate: Double
+    let bandwidth: Int
+    let audioGroup: String?
+
+    /// How sharp it is by the picture's shorter side, the way qualities are named.
+    var shortSide: Int { min(width, height) }
+    var size: CGSize { CGSize(width: width, height: height) }
+    var isVP9: Bool { codecs.contains("vp09") || codecs.contains("vp9") }
+    /// The picture's codec, as the stream names it, for the problem report.
+    var pictureCodec: String {
+        codecs.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.hasPrefix("mp4a") && !$0.hasPrefix("opus") && !$0.hasPrefix("ac-3") && !$0.hasPrefix("ec-3") }
+            .map { String($0.split(separator: ".").first ?? Substring($0)) } ?? "?"
+    }
+}
+
+/// The stream of one address's master list, as the service's iPhone and visionOS apps get it: its variants,
+/// up to 4K and beyond in VP9, where the files the app otherwise plays stop at 1080p in H.264.
+enum HLSMaster {
+    /// Fetches and reads the master list at `url`; nil when it can't be had.
+    static func load(_ url: URL, userAgent: String) async -> (text: String, variants: [HLSVariant])? {
+        var request = URLRequest(url: url)
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              ((response as? HTTPURLResponse)?.statusCode ?? 200) < 400,
+              let text = String(data: data, encoding: .utf8), text.hasPrefix("#EXTM3U") else { return nil }
+        return (text, parse(text, base: url))
+    }
+
+    /// The variants of a master list, their addresses made whole against `base`.
+    static func parse(_ text: String, base: URL) -> [HLSVariant] {
+        var found: [HLSVariant] = []
+        var pending: [String: String]?
+        for raw in text.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("#EXT-X-STREAM-INF:") {
+                pending = attributes(String(line.dropFirst("#EXT-X-STREAM-INF:".count)))
+            } else if let info = pending, !line.isEmpty, !line.hasPrefix("#") {
+                pending = nil
+                guard let uri = URL(string: line, relativeTo: base)?.absoluteURL,
+                      let resolution = info["RESOLUTION"], let x = resolution.firstIndex(of: "x"),
+                      let width = Int(resolution[..<x]), let height = Int(resolution[resolution.index(after: x)...]) else { continue }
+                found.append(HLSVariant(
+                    uri: uri, width: width, height: height, codecs: info["CODECS"] ?? "",
+                    frameRate: Double(info["FRAME-RATE"] ?? "") ?? 30, bandwidth: Int(info["BANDWIDTH"] ?? "") ?? 0,
+                    audioGroup: info["AUDIO"]
+                ))
+            }
+        }
+        return found
+    }
+
+    /// Each sharpness the variants come in, by the picture's shorter side, sharpest first.
+    static func heights(_ variants: [HLSVariant]) -> [Int] {
+        Array(Set(variants.map(\.shortSide))).sorted(by: >)
+    }
+
+    /// The variant to play for `height`: H.264 where the height comes in it, which every iPhone decodes in
+    /// its hardware; else the one with the most detail.
+    static func variant(for height: Int, in variants: [HLSVariant]) -> HLSVariant? {
+        let tall = variants.filter { $0.shortSide == height }
+        return tall.filter { !$0.isVP9 }.max { $0.bandwidth < $1.bandwidth } ?? tall.max { $0.bandwidth < $1.bandwidth }
+    }
+
+    /// Whether this iPhone may not keep up with `variant`: VP9 it has no hardware for, or more than 1080p at
+    /// more than 30 frames a second on a chip older than the A14.
+    static func mayStutter(_ variant: HLSVariant) -> Bool {
+        if variant.isVP9 && !VTIsHardwareDecodeSupported(kCMVideoCodecType_VP9) { return true }
+        return variant.shortSide > 1080 && variant.frameRate > 30 && !newChip
+    }
+
+    /// An A14 or newer: the iPhone 12 and later, whose model ids start at iPhone13.
+    private static let newChip: Bool = {
+        let model = DeviceAbout.model
+        guard model.hasPrefix("iPhone"), let major = Int(model.dropFirst("iPhone".count).split(separator: ",").first ?? "") else { return true }
+        return major >= 13
+    }()
+
+    /// The master list with only `variant` left, and the sound it goes with, every address made whole, so
+    /// the player can't climb or drop to another.
+    static func keeping(_ variant: HLSVariant, of text: String, base: URL) -> String {
+        var lines: [String] = []
+        for raw in text.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("#EXT-X-STREAM-INF:") {
+                lines.append(line)
+                // The address on the next line is put whole, or the variant is left out with it.
+                continue
+            }
+            if line.hasPrefix("#EXT-X-I-FRAME-STREAM-INF:") { continue }
+            if line.hasPrefix("#EXT-X-MEDIA:") {
+                let info = attributes(String(line.dropFirst("#EXT-X-MEDIA:".count)))
+                if info["TYPE"] == "AUDIO", let group = variant.audioGroup, info["GROUP-ID"] != group { continue }
+                if info["TYPE"] == "VIDEO" { continue }
+                lines.append(wholeURIs(line, base: base))
+                continue
+            }
+            if !line.isEmpty, !line.hasPrefix("#"), let last = lines.last, last.hasPrefix("#EXT-X-STREAM-INF:") {
+                let address = URL(string: line, relativeTo: base)?.absoluteURL
+                if address == variant.uri {
+                    lines.append(variant.uri.absoluteString)
+                } else {
+                    lines.removeLast()
+                }
+                continue
+            }
+            lines.append(line)
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// A tag's attributes, as NAME=value pairs, quoted values unquoted.
+    static func attributes(_ text: String) -> [String: String] {
+        var result: [String: String] = [:]
+        var key = ""
+        var value = ""
+        var inKey = true
+        var quoted = false
+        func finish() {
+            if !key.isEmpty { result[key.trimmingCharacters(in: .whitespaces)] = value }
+            key = ""
+            value = ""
+            inKey = true
+        }
+        for ch in text {
+            if inKey {
+                if ch == "=" { inKey = false } else if ch != "," { key.append(ch) }
+            } else if ch == "\"" {
+                quoted.toggle()
+            } else if ch == "," && !quoted {
+                finish()
+            } else {
+                value.append(ch)
+            }
+        }
+        finish()
+        return result
+    }
+
+    /// A tag line with its URI="…" made whole against `base`.
+    private static func wholeURIs(_ line: String, base: URL) -> String {
+        guard let start = line.range(of: "URI=\"") else { return line }
+        guard let end = line[start.upperBound...].firstIndex(of: "\"") else { return line }
+        let uri = String(line[start.upperBound..<end])
+        guard let whole = URL(string: uri, relativeTo: base)?.absoluteURL.absoluteString else { return line }
+        return line.replacingCharacters(in: start.upperBound..<end, with: whole)
+    }
+}
+
+/// Hands the player a master list with only the variant picked, under an address of the app's own, so the
+/// player plays exactly that quality, 4K in VP9 included, where it would otherwise keep to what it judges best.
+final class HLSPick: NSObject, AVAssetResourceLoaderDelegate {
+    static let scheme = "blazix-hls"
+    private let master: Data
+
+    init(master: String) {
+        self.master = Data(master.utf8)
+    }
+
+    /// The asset to play `variant` of the stream at `url` alone; `pick` must be kept for as long as it plays.
+    static func asset(_ variant: HLSVariant, of text: String, url: URL, userAgent: String) -> (AVURLAsset, HLSPick)? {
+        guard let address = URL(string: "\(scheme)://master/\(variant.shortSide).m3u8") else { return nil }
+        let pick = HLSPick(master: HLSMaster.keeping(variant, of: text, base: url))
+        let asset = AVURLAsset(url: address, options: [AVURLAssetHTTPUserAgentKey: userAgent])
+        asset.resourceLoader.setDelegate(pick, queue: DispatchQueue(label: "com.blazify.video.hls-pick"))
+        return (asset, pick)
+    }
+
+    func resourceLoader(_ resourceLoader: AVAssetResourceLoader, shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest) -> Bool {
+        guard loadingRequest.request.url?.scheme == Self.scheme else { return false }
+        loadingRequest.contentInformationRequest?.contentType = "public.m3u-playlist"
+        loadingRequest.contentInformationRequest?.contentLength = Int64(master.count)
+        loadingRequest.contentInformationRequest?.isByteRangeAccessSupported = false
+        loadingRequest.dataRequest?.respond(with: master)
+        loadingRequest.finishLoading()
+        return true
+    }
+}

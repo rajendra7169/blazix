@@ -20,11 +20,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         OfflinePicksWork.start()
         // Downloads say when they are done or have failed, even when the app was only woken for them.
         DownloadNotices.shared.start()
+        // Stream packages under way, for pictures taller than the files go, are picked up too.
+        HLSDownloads.shared.start()
         return true
     }
 
     /// The iPhone woke the app for its downloads' background session: the session hears its news, then says so.
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
+        if identifier == HLSDownloads.identifier { return HLSDownloads.shared.woken(completionHandler) }
         guard identifier == BackgroundFetcher.identifier else { return completionHandler() }
         BackgroundFetcher.shared.woken(completionHandler)
     }

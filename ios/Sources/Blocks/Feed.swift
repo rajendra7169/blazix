@@ -515,6 +515,8 @@ struct PreviewLayer: View {
     @EnvironmentObject private var playback: PlaybackModel
     @Environment(\.colors) private var colors
     let id: String
+    /// Where the line is held while dragged, from 0 to 1.
+    @State private var held: Double?
 
     var body: some View {
         if playback.id == id && (playback.playing || playback.position > 0) {
@@ -530,18 +532,58 @@ struct PreviewLayer: View {
                 }
                 .padding(10)
                 if playback.duration > 0 {
-                    VStack {
-                        Spacer()
-                        GeometryReader { bar in
-                            ZStack(alignment: .leading) {
-                                Rectangle().fill(Color.white.opacity(0.25))
-                                Rectangle().fill(colors.accent).frame(width: bar.size.width * min(max(playback.position / playback.duration, 0), 1))
-                            }
-                        }
-                        .frame(height: 3)
-                    }
+                    scrubber
                 }
             }
+            // While the line is dragged, where it is and how long the video is, over the picture.
+            .overlay(alignment: .top) {
+                if let held, playback.duration > 0 {
+                    Text("\(durationText(Int64(held * playback.duration))) / \(durationText(Int64(playback.duration)))")
+                        .font(TextStyle.label)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color.black.opacity(0.6), in: Capsule())
+                        .padding(.top, 10)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+    }
+
+    /// The line along the foot, which a tap or a sideways drag moves through, as in the service's app: on a
+    /// strip of its own at the foot of the picture, which neither opens the video nor scrolls the feed.
+    private var scrubber: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            GeometryReader { strip in
+                let width = max(strip.size.width, 1)
+                let shown = held ?? min(max(playback.position / playback.duration, 0), 1)
+                ZStack(alignment: .bottomLeading) {
+                    Color.clear
+                    Rectangle().fill(Color.white.opacity(0.25)).frame(height: held == nil ? 3 : 5)
+                    Rectangle().fill(colors.accent).frame(width: width * shown, height: held == nil ? 3 : 5)
+                    if held != nil {
+                        Circle().fill(colors.accent).frame(width: 12, height: 12).offset(x: width * shown - 6, y: 3.5)
+                    }
+                }
+                .contentShape(Rectangle())
+                .highPriorityGesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { drag in held = min(max(drag.location.x / width, 0), 1) }
+                        .onEnded { drag in
+                            playback.seek(to: min(max(drag.location.x / width, 0), 1) * playback.duration)
+                            held = nil
+                        }
+                )
+            }
+            .frame(height: 28)
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Where the preview is")
+        .accessibilityAdjustableAction { direction in
+            let step = direction == .increment ? 10.0 : -10.0
+            playback.seek(to: min(max(playback.position + step, 0), playback.duration))
         }
     }
 }

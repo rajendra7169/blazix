@@ -82,6 +82,11 @@ data class DownloadItem(
     /** The video's picture and its channel's, kept beside the files so they show with no connection. */
     val pictureFile: String? = null,
     val channelPictureFile: String? = null,
+    /**
+     * Made by the platform its own way, as the iPhone keeps a picture taller than its files go as one stream
+     * package: the downloader keeps it in the list and leaves the fetching to the platform.
+     */
+    val own: Boolean = false,
 ) {
     /** From 0 to 1, or 0 while the size isn't known. */
     val progress: Float get() = if (bytesTotal > 0) (bytesDone.toFloat() / bytesTotal).coerceIn(0f, 1f) else 0f
@@ -219,6 +224,47 @@ class Downloads internal constructor(
     /** Set by a platform that fetches files its own way; while null, files are fetched here, piece by piece. */
     var fetcher: StreamFetcher? = null
 
+    /**
+     * Keeps [video] in the list as a download the platform makes its own way, [height] tall and about
+     * [bytesTotal] bytes, as the iPhone fetches a picture taller than its files go as one stream package.
+     * The platform says how it goes with [ownStarted], [ownMoved], [ownDone] and [ownFailed]; pause, resume
+     * and remove change its state here as for any download, for the platform to follow.
+     */
+    fun addOwn(video: Item.Video, height: Int, bytesTotal: Long) {
+        val id = video.id.value
+        val item = DownloadItem(
+            id, video.title, video.channelName, video.thumbnails.firstOrNull()?.url, video.lengthSeconds ?: 0, video.isShort,
+            maxHeight = height, state = DownloadState.Downloading, bytesTotal = bytesTotal, height = height, at = now(),
+            channelId = video.channelId, channelPicture = video.channelPicture, own = true,
+        )
+        kept.change { list -> listOf(item) + list.filter { it.id != id } }
+    }
+
+    /** The platform (re)started fetching its own download [id]. */
+    fun ownStarted(id: String) {
+        edit(id) { if (it.own) it.copy(state = DownloadState.Downloading, problem = null) else it }
+    }
+
+    /** How far the platform's own download [id] has got, in bytes. */
+    fun ownMoved(id: String, bytes: Long) {
+        live.value = live.value + (id to bytes)
+    }
+
+    /** The platform's own download [id] is whole, kept at [file]. */
+    fun ownDone(id: String, file: String, bytes: Long) {
+        edit(id) {
+            it.copy(state = DownloadState.Done, videoFile = file, audioFile = file, bytesDone = bytes, bytesTotal = maxOf(it.bytesTotal, bytes), problem = null)
+        }
+        live.value = live.value - id
+        scope.launch { keepPictures(id) }
+    }
+
+    /** The platform's own download [id] stopped, for [why], noted for the problem report. */
+    fun ownFailed(id: String, why: String) {
+        live.value = live.value - id
+        fail(id, "The download stopped. Try again.", why)
+    }
+
     /** Looks again for downloads to carry on, as when the phone joins Wi-Fi. */
     fun nudge() {
         wake.trySend(Unit)
@@ -267,8 +313,8 @@ class Downloads internal constructor(
     private suspend fun work() {
         while (true) {
             // The person's own downloads go first, then picked ones, each as soon as it may fetch.
-            val next = current.lastOrNull { it.state == DownloadState.Queued && !it.picked && mayFetch(it) }
-                ?: current.lastOrNull { it.state == DownloadState.Queued && mayFetch(it) }
+            val next = current.lastOrNull { it.state == DownloadState.Queued && !it.own && !it.picked && mayFetch(it) }
+                ?: current.lastOrNull { it.state == DownloadState.Queued && !it.own && mayFetch(it) }
             if (next == null) {
                 wake.receive()
                 continue
@@ -489,7 +535,8 @@ class Downloads internal constructor(
 
     private fun deleteFiles(item: DownloadItem) {
         val prefix = "${item.id}."
-        SystemFileSystem.list(Path(folder)).filter { it.name.startsWith(prefix) }.forEach { SystemFileSystem.delete(it, mustExist = false) }
+        // A folder, as a stream package the platform made, is left for the platform to delete.
+        SystemFileSystem.list(Path(folder)).filter { it.name.startsWith(prefix) }.forEach { runCatching { SystemFileSystem.delete(it, mustExist = false) } }
     }
 
     private fun exists(file: String) = SystemFileSystem.exists(Path(file))

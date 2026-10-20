@@ -17,7 +17,14 @@ struct LibraryView: View {
         let state = library.state
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
-                Text("Library").font(TextStyle.display).foregroundStyle(colors.text).padding(.top, 12).riseIn(0)
+                // Settings a tap away from the top of Library, as on Android.
+                HStack(spacing: 0) {
+                    Text("Library").font(TextStyle.display).foregroundStyle(colors.text)
+                    Spacer(minLength: 0)
+                    IconButton(.settings, label: "Settings") { open(.settings) }
+                }
+                .padding(.top, 12)
+                .riseIn(0)
                 if !state.unfinished.isEmpty {
                     ContinueRail(videos: Array(state.unfinished.prefix(12))).riseIn(1)
                 }
@@ -63,22 +70,12 @@ struct LibraryView: View {
                     }
                 }
                 .riseIn(3)
-                SectionHeader(title: "Your playlists", action: "New playlist") {
+                // The playlists, made or saved, as the service's app shows them: stacked cards in a row.
+                PlaylistsShelf(playlists: shelfPlaylists(state)) {
                     newName = ""
                     naming = true
                 }
                 .padding(.top, 4)
-                if state.myPlaylists.isEmpty {
-                    Text("Make playlists of your own: tap Save under any video and pick New playlist.")
-                        .font(TextStyle.caption).foregroundStyle(colors.muted)
-                } else {
-                    ForEach(state.myPlaylists, id: \.id) { playlist in
-                        Button { open(.myPlaylist(playlist.id)) } label: {
-                            PlaylistRow(title: playlist.name, detail: videosText(playlist.videos.count), picture: playlist.picture.flatMap { URL(string: $0) }, size: "\(playlist.videos.count)", pictureWidth: 120)
-                        }
-                        .buttonStyle(PressStyle(pressed: 0.98))
-                    }
-                }
                 SectionHeader(title: "Make it yours").padding(.top, 4)
                 CardGroup {
                     PlaceRow(glyph: .music, title: "Music", detail: "Songs, albums, artists and the words to songs") { open(.music) }
@@ -92,12 +89,7 @@ struct LibraryView: View {
                         glyph: .later,
                         title: "Time watched",
                         detail: "Today \(watchedText(library.state.watchedOn(day: localDay()))) · this week \(watchedText(library.state.watchedInWeekTo(day: localDay())))"
-                    ) { open(.settings) }
-                }
-                SectionHeader(title: "While Blazix is being built").padding(.top, 4)
-                CardGroup {
-                    PlaceRow(glyph: .wrench, title: "Building blocks", detail: "Every part of the design on one screen") { open(.buildingBlocks) }
-                    PlaceRow(glyph: .play, title: "Engine test screen", detail: "Paste a link and see how it plays") { open(.engineTest) }
+                    ) { open(.settingsPage("wellbeing")) }
                 }
             }
             .padding(.horizontal, 20)

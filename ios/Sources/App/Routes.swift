@@ -21,12 +21,14 @@ enum Route: Hashable {
     case saved(SavedKind)
     /// A playlist the person made.
     case myPlaylist(String)
+    /// Every playlist, made or saved.
+    case playlists
     case account
     case signIn
     case settings
+    /// One page of the settings, by the name its part goes by, such as "playing".
+    case settingsPage(String)
     case lookAndFeel
-    case buildingBlocks
-    case engineTest
     /// The music hub: moods, the music home's shelves, and music search.
     case music
     case musicAlbum(id: String, title: String?)
@@ -57,12 +59,12 @@ enum Route: Hashable {
         case .shelf: "Shelf"
         case .saved: "Saved"
         case .myPlaylist: "MyPlaylist"
+        case .playlists: "Playlists"
         case .account: "Account"
         case .signIn: "SignIn"
         case .settings: "Settings"
+        case .settingsPage(let page): "Settings, \(page)"
         case .lookAndFeel: "LookAndFeel"
-        case .buildingBlocks: "BuildingBlocks"
-        case .engineTest: "EngineTest"
         case .music: "Music"
         case .musicAlbum: "MusicAlbum"
         case .musicArtist: "MusicArtist"
