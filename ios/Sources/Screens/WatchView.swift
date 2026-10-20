@@ -57,25 +57,30 @@ struct WatchPage: View {
                 } else if let written, written.id == video.id {
                     ChaptersRow(chapters: written.chapters, from: written.from, picture: video.picture)
                 }
-                if let comments {
+                // Focus in Settings can leave the comments out.
+                if let comments, !prefs.current.hideComments {
                     CommentsTeaser(list: comments) { withAnimation(appearance.moving(Motion.change)) { sheet.commentsOpen = true } }
                 }
                 // The playlist or queue playing, folded to its name and what plays next; it opens over the page.
                 if sheet.list != nil || !sheet.queue.isEmpty {
                     PlaylistBar()
                 }
-                HStack {
-                    Text("Up next").font(TextStyle.heading).foregroundStyle(colors.text)
-                    Spacer()
-                    Text("Autoplay").font(TextStyle.caption).foregroundStyle(colors.muted)
-                    Toggle("", isOn: Binding(get: { prefs.current.autoplay }, set: { on in prefs.update { $0.with(autoplay: on) } }))
-                        .labelsHidden()
-                        .tint(colors.accent)
-                }
-                Section {
-                    upNextList
-                } header: {
-                    nextChips
+                // Focus in Settings can leave the list of videos to watch next out; autoplay still goes on to one,
+                // found from the related videos all the same.
+                if !prefs.current.hideUpNext {
+                    HStack {
+                        Text("Up next").font(TextStyle.heading).foregroundStyle(colors.text)
+                        Spacer()
+                        Text("Autoplay").font(TextStyle.caption).foregroundStyle(colors.muted)
+                        Toggle("", isOn: Binding(get: { prefs.current.autoplay }, set: { on in prefs.update { $0.with(autoplay: on) } }))
+                            .labelsHidden()
+                            .tint(colors.accent)
+                    }
+                    Section {
+                        upNextList
+                    } header: {
+                        nextChips
+                    }
                 }
             }
             .padding(EdgeInsets(top: 12, leading: Self.pageMargin, bottom: 32, trailing: Self.pageMargin))
@@ -179,7 +184,9 @@ struct WatchPage: View {
                 + Text(spaced + "more").foregroundColor(colors.text)
         }
         let likes = votes.map { CommunityKt.compactCount(count: $0.likes) } ?? loaded.likesText
-        let parts = [likes.map { "\($0) likes" }, loaded.viewsText.map(shortViews), loaded.relativeDateText].compactMap { $0 }
+        // No likes or views while Focus hides counts.
+        let counts = !prefs.current.hideCounts
+        let parts = [counts ? likes.map { "\($0) likes" } : nil, counts ? loaded.viewsText.map(shortViews) : nil, loaded.relativeDateText].compactMap { $0 }
         var line = Text("")
         if let who = loaded.channel?.handle ?? loaded.channel?.name {
             line = Text(who).foregroundColor(colors.text) + Text(spaced)

@@ -171,7 +171,7 @@ struct FeedRowView: View {
             Button { open(channel) } label: {
                 ChannelRow(
                     name: channel.name,
-                    detail: [channel.handle, channel.subscribersText].compactMap { $0 }.joined(separator: " · "),
+                    detail: [channel.handle, Focus.countsHidden ? nil : channel.subscribersText].compactMap { $0 }.joined(separator: " · "),
                     picture: channel.thumbnails.first.flatMap { URL(string: $0.url) }
                 ) { EmptyView() }
             }
@@ -288,7 +288,7 @@ struct ShortTile: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(video.title).font(TextStyle.label).foregroundStyle(colors.onScrim).lineLimit(2)
                         // Only how many watched it, as the service gives it, as on Android.
-                        if let views = video.item?.viewsText, !views.isEmpty {
+                        if let views = video.item?.viewsText, !views.isEmpty, !Focus.countsHidden {
                             Text(views).font(TextStyle.caption).foregroundStyle(colors.onScrim.opacity(0.8)).lineLimit(1)
                         }
                     }

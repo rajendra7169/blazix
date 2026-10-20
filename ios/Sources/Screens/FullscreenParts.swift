@@ -176,7 +176,7 @@ struct MoreVideosPanel: View {
                                         .frame(width: Self.card, height: Self.card * 9 / 16)
                                     Text(video.title).font(TextStyle.label).foregroundStyle(fullscreenInk).lineLimit(2)
                                         .multilineTextAlignment(.leading)
-                                    let line = [video.channel, video.item?.viewsText.map(viewsWords)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+                                    let line = [video.channel, Focus.countsHidden ? nil : video.item?.viewsText.map(viewsWords)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
                                     if !line.isEmpty {
                                         Text(line).font(TextStyle.caption).foregroundStyle(fullscreenInk.opacity(0.7)).lineLimit(1)
                                     }

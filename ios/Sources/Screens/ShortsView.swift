@@ -593,7 +593,7 @@ struct ShortPage: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(title).font(TextStyle.body).foregroundStyle(.white).shadow(color: .black.opacity(0.6), radius: 3)
-                            let when = [page?.viewsText, page?.relativeDateText].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+                            let when = [prefs.current.hideCounts ? nil : page?.viewsText, page?.relativeDateText].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
                             if !when.isEmpty {
                                 Text(when).font(TextStyle.caption).foregroundStyle(.white.opacity(0.75))
                             }
@@ -684,7 +684,7 @@ struct ShortPage: View {
     private var actions: some View {
         VStack(spacing: 10) {
             let liked = library.state.isLiked(id: id)
-            ShortAction(glyph: liked ? .heartFilled : .heart, label: liked ? "Liked" : "Like", under: page?.likesText ?? "Like", lit: liked) {
+            ShortAction(glyph: liked ? .heartFilled : .heart, label: liked ? "Liked" : "Like", under: prefs.current.hideCounts ? "Like" : page?.likesText ?? "Like", lit: liked) {
                 let now = !liked
                 library.store.toggleLike(video: saved)
                 if now { disliked = false }

@@ -274,7 +274,9 @@ extension VideoData {
     /// A video from the engine, as the cards and rows show it.
     init(_ video: ItemVideo) {
         let id = "\(video.id)"
-        let meta = [video.viewsText.map(viewsWords), video.publishedText].compactMap { $0 }.filter { !$0.isEmpty }
+        // No views while Focus hides counts.
+        let views = Focus.countsHidden ? nil : video.viewsText.map(viewsWords)
+        let meta = [views, video.publishedText].compactMap { $0 }.filter { !$0.isEmpty }
         self.init(
             id: id,
             title: video.title,

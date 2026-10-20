@@ -470,8 +470,11 @@ struct DescriptionSheet: View {
             VStack(alignment: .leading, spacing: 16) {
                 Text(page.title).font(TextStyle.heading).foregroundStyle(colors.text)
                 HStack {
-                    stat(likes ?? page.likesText ?? "–", "Likes")
-                    stat(page.viewsText?.components(separatedBy: " ").first ?? "–", "Views")
+                    // No likes or views while Focus hides counts.
+                    if !Focus.countsHidden {
+                        stat(likes ?? page.likesText ?? "–", "Likes")
+                        stat(page.viewsText?.components(separatedBy: " ").first ?? "–", "Views")
+                    }
                     stat((page.dateText ?? page.relativeDateText).map { $0.replacingOccurrences(of: "Premiered ", with: "").replacingOccurrences(of: "Streamed live on ", with: "") } ?? "–", "Published")
                 }
                 Text(linked(page.description_, accent: colors.accent))

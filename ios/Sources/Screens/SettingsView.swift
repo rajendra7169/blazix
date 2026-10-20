@@ -151,6 +151,14 @@ struct SettingsView: View {
                         }
                     }
                     }
+                    // Focus: what can be left out, so a video is watched for itself.
+                    if page == "focus" {
+                    CardGroup {
+                        toggle(.chart, "Hide counts", "No view, like or subscriber numbers, in feeds, on videos or on channels", current.hideCounts) { on in prefs.update { $0.with(hideCounts: on) } }
+                        toggle(.comment, "Hide comments", "No comments under videos", current.hideComments) { on in prefs.update { $0.with(hideComments: on) } }
+                        toggle(.queue, "Hide Up next", "No list of videos to watch next under a video; autoplay still goes on to one", current.hideUpNext) { on in prefs.update { $0.with(hideUpNext: on) } }
+                    }
+                    }
                     if page == "downloads" {
                     CardGroup {
                         ValueRow(glyph: .quality, title: "Download quality", value: current.downloadQuality == Quality.automatic ? "Best available" : current.downloadQuality.label) {
@@ -339,6 +347,7 @@ struct SettingsView: View {
             ValueRow(glyph: .home, title: "Feeds", value: nil, help: "Home, Shorts, previews, new video alerts and what's hidden") { open(.settingsPage("feeds")) }
             ValueRow(glyph: .offline, title: "Downloads", value: nil, help: "Download quality, mobile data and Offline picks") { open(.settingsPage("downloads")) }
             ValueRow(glyph: .shield, title: "Help from the community", value: nil, help: "Skipping sponsors, dislike counts and clickbait-free titles") { open(.settingsPage("community")) }
+            ValueRow(glyph: .eye, title: "Focus", value: nil, help: "Hide counts, comments and Up next") { open(.settingsPage("focus")) }
         }
         SectionHeader(title: "You").padding(.top, 8)
         CardGroup {
@@ -366,6 +375,7 @@ struct SettingsView: View {
         "playing": "Playing",
         "feeds": "Feeds",
         "community": "Help from the community",
+        "focus": "Focus",
         "downloads": "Downloads",
         "privacy": "Privacy",
         "wellbeing": "Wellbeing",
@@ -414,6 +424,9 @@ struct SettingsView: View {
             SettingEntry("community", "Dislike counts", "Show how many disliked a video, as other viewers estimate it"),
             SettingEntry("community", "Clickbait-free titles and pictures", "Titles other viewers gave videos in place of the uploader's, and a frame from the moment they picked, from DeArrow", words: "dearrow clickbait thumbnails"),
             SettingEntry("community", "Calm ALL-CAPS titles", "Titles shouting in capitals written normally, keeping initials such as NASA", words: "capitals uppercase shouting"),
+            SettingEntry("focus", "Hide counts", "No view, like or subscriber numbers, in feeds, on videos or on channels", words: "views likes subscribers numbers distraction"),
+            SettingEntry("focus", "Hide comments", "No comments under videos", words: "distraction"),
+            SettingEntry("focus", "Hide Up next", "No list of videos to watch next under a video; autoplay still goes on to one", words: "related recommendations distraction"),
             SettingEntry("downloads", "Download quality"),
             SettingEntry("downloads", "Offline picks", "Videos picked for you that you haven't watched, downloaded ahead so there's always something to watch with no connection", words: "smart auto downloads offline cache train bus"),
             SettingEntry("downloads", "Download on mobile data", "Off waits for Wi-Fi"),

@@ -7,10 +7,14 @@ final class PreferencesModel: ObservableObject {
     let store = PreferencesStore()
     private var watching: KotlinAutoCloseable?
 
-    @Published private(set) var current: Preferences
+    @Published private(set) var current: Preferences {
+        // Kept in step before any screen redraws for the change, for what makes cards without the settings at hand.
+        willSet { Focus.countsHidden = newValue.hideCounts }
+    }
 
     init() {
         current = store.current
+        Focus.countsHidden = current.hideCounts
         watching = store.watch { [weak self] next in
             Task { @MainActor in self?.current = next }
         }
@@ -24,6 +28,12 @@ final class PreferencesModel: ObservableObject {
         current = next
         store.update { _ in next }
     }
+}
+
+/// Focus in Settings, as read where cards and rows are made away from the settings: no view, like or
+/// subscriber counts anywhere while Hide counts is on. Kept in step by the settings themselves.
+enum Focus {
+    static var countsHidden = false
 }
 
 extension Preferences {

@@ -129,7 +129,7 @@ private struct ChannelHead: View {
                 if let handle = channel.handle {
                     Text(handle).font(TextStyle.label).foregroundStyle(colors.muted).lineLimit(1)
                 }
-                let counts = [channel.subscribersText, channel.videosText].compactMap { $0 }
+                let counts = [Focus.countsHidden ? nil : channel.subscribersText, channel.videosText].compactMap { $0 }
                 if !counts.isEmpty {
                     Text(counts.joined(separator: " · ")).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
                 }
@@ -732,9 +732,9 @@ private struct ChannelAboutSheet: View {
                             openShareSheet(for: channel.handle.map { "https://www.youtube.com/\($0)" } ?? "https://www.youtube.com/channel/\(channel.id)")
                         }
                     }
-                    if let subscribers = about?.subscribersText ?? channel.subscribersText { row(.person, subscribers, detail: nil, action: nil) }
+                    if let subscribers = about?.subscribersText ?? channel.subscribersText, !Focus.countsHidden { row(.person, subscribers, detail: nil, action: nil) }
                     if let videos = about?.videosText ?? channel.videosText { row(.play, videos, detail: nil, action: nil) }
-                    if let views = about?.viewsText { row(.chart, views, detail: nil, action: nil) }
+                    if let views = about?.viewsText, !Focus.countsHidden { row(.chart, views, detail: nil, action: nil) }
                     if let joined = about?.joinedText { row(.calendar, joined, detail: nil, action: nil) }
                     if let country = about?.country { row(.place, country, detail: nil, action: nil) }
                     if about == nil && !asked { Shimmer().frame(height: 14).clipShape(Capsule()) }
