@@ -70,6 +70,9 @@ targets:
           - UIApplicationShortcutItemType: "blazix://offline"
             UIApplicationShortcutItemTitle: Offline
             UIApplicationShortcutItemIconType: UIApplicationShortcutIconTypeCloud
+        # VLC, to open a video in another player when it is on the phone.
+        LSApplicationQueriesSchemes:
+          - vlc-x-callback
         UIAppFonts:
           - bricolage_grotesque.ttf
           - instrument_sans.ttf

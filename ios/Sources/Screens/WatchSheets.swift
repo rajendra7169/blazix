@@ -748,6 +748,23 @@ struct PlayerSettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private enum Page { case main, quality, speed, captions, audio, sleep, loop, stats }
+
+    /// Whether VLC is on the phone, to open the video in.
+    private static var vlcInstalled: Bool {
+        URL(string: "vlc-x-callback://").map { UIApplication.shared.canOpenURL($0) } ?? false
+    }
+
+    /// Hands the stream's address to VLC, which plays it itself.
+    private static func openInVLC(_ address: URL) {
+        // The address goes whole as one value, its own ?, & and = encoded.
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&=?+#")
+        guard let value = address.absoluteString.addingPercentEncoding(withAllowedCharacters: allowed),
+              let url = URL(string: "vlc-x-callback://x-callback-url/stream?url=\(value)") else { return }
+        // Only that it was handed over, never the address, which names the video.
+        Diagnostics.shared.info(area: "player", text: "the video was handed to VLC")
+        UIApplication.shared.open(url)
+    }
     @State private var page: Page = .main
     /// The video's own caption tracks, written ones first, for choosing a language.
     @State private var tracks: [CaptionTrack] = []
@@ -825,6 +842,13 @@ struct PlayerSettingsSheet: View {
                                 }
                             })
                         )
+                    }
+                    // Another player for the same video, when VLC is on the phone.
+                    if playback.onTv == nil, Self.vlcInstalled, let address = playback.local.outsideAddress() {
+                        choiceRow("Open in VLC", "") {
+                            dismiss()
+                            Self.openInVLC(address)
+                        }
                     }
                     choiceRow("Stats for nerds", "") { page = .stats }
                 case .quality:

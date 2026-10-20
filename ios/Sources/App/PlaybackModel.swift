@@ -636,6 +636,18 @@ final class PlaybackModel: NSObject, ObservableObject {
         if player.timeControlStatus == .playing { player.rate = value }
     }
 
+    /// An address another player can open for what plays now: a broadcast's, or the video's stream of one
+    /// address when it has one, else its tallest file with picture and sound together; nil for a download.
+    func outsideAddress() -> URL? {
+        if live, let asset = player.currentItem?.asset as? AVURLAsset { return asset.url }
+        guard let id, let playable = nowPlaying, "\(playable.info.id)" == id else { return nil }
+        if let hls = playable.info.hlsManifestUrl, let url = URL(string: hls) { return url }
+        let whole = playable.info.streams
+            .filter { $0.kind == StreamKind.videoWithAudio }
+            .max { ($0.height?.intValue ?? 0) < ($1.height?.intValue ?? 0) }
+        return whole.flatMap { Self.url(of: $0.link) }
+    }
+
     /// Frame by frame, while paused: exactly one frame back or on, the time read again at once.
     func step(_ frames: Int) {
         guard let item = player.currentItem, player.rate == 0 else { return }
