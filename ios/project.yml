@@ -58,6 +58,17 @@ targets:
           - CFBundleURLName: com.blazify.video
             CFBundleURLSchemes:
               - blazix
+        # The app icon's quick actions, from a long press on it; Continue is added as the app goes to the background.
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: "blazix://search"
+            UIApplicationShortcutItemTitle: Search
+            UIApplicationShortcutItemIconType: UIApplicationShortcutIconTypeSearch
+          - UIApplicationShortcutItemType: "blazix://shorts"
+            UIApplicationShortcutItemTitle: Shorts
+            UIApplicationShortcutItemIconType: UIApplicationShortcutIconTypePlay
+          - UIApplicationShortcutItemType: "blazix://offline"
+            UIApplicationShortcutItemTitle: Offline
+            UIApplicationShortcutItemIconType: UIApplicationShortcutIconTypeCloud
         UIAppFonts:
           - bricolage_grotesque.ttf
           - instrument_sans.ttf

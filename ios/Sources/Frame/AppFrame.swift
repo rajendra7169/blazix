@@ -64,6 +64,7 @@ struct AppFrame: View {
     @Environment(\.appearance) private var appearance
     @Environment(\.scenePhase) private var phase
     @State private var tab: AppTab = .home
+    @ObservedObject private var shortcuts = AppShortcuts.shared
     /// The app has opened once, on the tab chosen to open on.
     private static var started = false
     @State private var stacks: [AppTab: [Route]] = [:]
@@ -125,6 +126,12 @@ struct AppFrame: View {
         .background(WatchingReporter())
         // A link from another app: the share sheet's "Open in Blazix", Shortcuts, or a blazix:// address.
         .onOpenURL { url in openIncoming(url) }
+        // A quick action on the app's icon, the way a link is.
+        .onChange(of: shortcuts.pending, initial: true) { _, url in
+            guard let url else { return }
+            shortcuts.pending = nil
+            openIncoming(url)
+        }
         // A short word over the app for a moment, from wherever it is said.
         .overlay(alignment: .top) { ToastLayer() }
         // The screen turns only on a video's page and in full screen, as on Android.
@@ -177,6 +184,8 @@ struct AppFrame: View {
             if now == .active { cast.appActive(true) } else if now == .background { cast.appActive(false) }
             // Noted, so the app stopping in the background isn't taken for a crash.
             if now == .background { Diagnostics.shared.left() } else if now == .active { Diagnostics.shared.back() }
+            // The icon's Continue follows the video last left part way through.
+            if now == .background { AppShortcuts.refresh(library.state) }
             // Back in front, the account's history is looked at again.
             if now == .active { AccountSync.shared.look(library.store) }
             // Opened again while the video shows in the floating window: the full player opens with it, as the
@@ -247,6 +256,17 @@ struct AppFrame: View {
     private func openIncoming(_ url: URL) {
         // Only where it came from is noted: never the link itself, which can say what was watched.
         Diagnostics.shared.info(area: "links", text: "a link was handed over (\(url.scheme ?? "?")://\(url.host ?? ""))")
+        // The places the app's own addresses open: search, and the Shorts and Offline tabs.
+        if url.scheme?.lowercased() == "blazix", let place = url.host?.lowercased(), ["search", "shorts", "offline"].contains(place) {
+            sheet.minimize()
+            let shown = AppTab.shown(hiding: appearance.hiddenTabs)
+            switch place {
+            case "search": router.search(tab)
+            case "shorts": if shown.contains(.shorts) { tab = .shorts }
+            default: if shown.contains(.offline) { tab = .offline } else { open(.offline, in: tab) }
+            }
+            return
+        }
         if let text = IncomingLink.text(of: url), OpenAction(router: router, tab: nil).link(text, sheet: sheet) { return }
         Diagnostics.shared.warn(area: "links", text: "the link handed over had no video, playlist or channel in it")
         AppToast.shared.say("There's no video link in that")
