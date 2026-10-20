@@ -734,6 +734,12 @@ struct PlayerSettingsSheet: View {
                         playback.setLooping(on)
                     }))
                     choiceRow("Sleep timer", sheet.sleep.label) { page = .sleep }
+                    // As in the service's app: full screen with every touch ignored until unlocked.
+                    choiceRow("Lock the screen", sheet.fullscreen ? "" : "Goes full screen") {
+                        sheet.fullscreen = true
+                        sheet.locked = true
+                        dismiss()
+                    }
                     if !playback.live && playback.duration > 0 {
                         choiceRow("Mark this moment", clock(Int64(playback.position * 1000))) {
                             markingAt = Int64(playback.position * 1000)

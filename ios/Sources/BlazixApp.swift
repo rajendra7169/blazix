@@ -40,6 +40,7 @@ struct BlazixApp: App {
                 .task {
                     playback.downloads = downloads.downloads
                     playback.preferences = prefs.store
+                    playback.library = library.store
                     // The first video starts sooner when the one-time set-up is done already.
                     _ = try? await Services.engine.warmUp()
                 }

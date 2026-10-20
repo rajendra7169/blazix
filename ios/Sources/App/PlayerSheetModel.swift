@@ -49,7 +49,12 @@ final class PlayerSheetModel: ObservableObject {
 
     /// Goes up each time the player is asked to open or shrink, for the page to settle into that form.
     @Published private(set) var settles = 0
-    @Published var fullscreen = false
+    /// Full screen; leaving it, in any way, unlocks the screen too.
+    @Published var fullscreen = false {
+        didSet { if !fullscreen && locked { locked = false } }
+    }
+    /// In full screen, every touch on the picture is ignored until it is unlocked, as in the service's app.
+    @Published var locked = false
     /// How far it is pulled down: 0 is the full page, 1 is the mini player.
     @Published var collapse: CGFloat = 1
     @Published var upNext: [VideoData] = []
