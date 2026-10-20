@@ -184,11 +184,18 @@ private struct PlayUploads: View {
     let id: String
     let name: String
     @State private var busy = false
+    @State private var downloading = false
 
     var body: some View {
         HStack(spacing: 10) {
             ActionPill(glyph: .play, label: "Play all", enabled: !busy) { play(shuffle: false) }
             ActionPill(glyph: .shuffle, label: "Shuffle", enabled: !busy) { play(shuffle: true) }
+            ActionPill(glyph: .offline, label: "Download") { downloading = true }
+        }
+        .sheet(isPresented: $downloading) {
+            DownloadManySheet(name: "the latest from \(name)", load: { [id] in
+                (try? await Services.engine.uploads(channelId: id)) ?? []
+            }, counts: [10, 25, 50])
         }
     }
 

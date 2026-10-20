@@ -200,9 +200,11 @@ class MainActivity : ComponentActivity() {
                             pictureMoved = ::pictureMoved,
                             openFile = ::openFile,
                             saveFile = ::saveFile,
+                            say = { words -> Toast.makeText(this, words, Toast.LENGTH_SHORT).show() },
                             appIcon = app.appIcons,
                             unlock = ::unlock,
                             canLock = { getSystemService(KeyguardManager::class.java).isDeviceSecure },
+                            openElsewhere = ::openElsewhere,
                             uploadAlerts = ::uploadAlerts,
                             outputPicker = ::pickOutput,
                             casting = app.casting,
@@ -255,6 +257,13 @@ class MainActivity : ComponentActivity() {
                 },
             )
         }.onFailure { onDone(false) }
+    }
+
+    /** Offers the video to the player apps on the phone, through the system's own choice of app. */
+    private fun openElsewhere(url: String, title: String?) {
+        val view = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(url), "video/*").putExtra(Intent.EXTRA_TITLE, title).putExtra("title", title)
+        runCatching { startActivity(Intent.createChooser(view, "Open with")) }
+            .onFailure { Toast.makeText(this, "There's no other player on this phone", Toast.LENGTH_SHORT).show() }
     }
 
     private var unlocking: ((Boolean) -> Unit)? = null
@@ -710,7 +719,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private var saving: Pair<String, (Boolean) -> Unit>? = null
-    private val saver = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+    // The kind of file follows its name, so a table or a list of links isn't saved with ".json" put after it.
+    private val saver = registerForActivityResult(object : ActivityResultContracts.CreateDocument("application/json") {
+        override fun createIntent(context: android.content.Context, input: String): Intent = super.createIntent(context, input).setType(kindOf(input))
+    }) { uri ->
         val (text, done) = saving ?: return@registerForActivityResult
         saving = null
         if (uri == null) return@registerForActivityResult done(false)
@@ -740,6 +752,13 @@ class MainActivity : ComponentActivity() {
 }
 
 private const val SWIPE_GAP_MS = 600L
+
+/** The kind of file a name says: a table for .csv, words for .txt, else JSON, as backups are. */
+private fun kindOf(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
+    "csv" -> "text/csv"
+    "txt" -> "text/plain"
+    else -> "application/json"
+}
 
 /** How long the phone must be held one way before that counts. */
 private const val HOLD_MS = 350L

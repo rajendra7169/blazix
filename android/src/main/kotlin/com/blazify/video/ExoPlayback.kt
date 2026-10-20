@@ -1,5 +1,9 @@
 package com.blazify.video
 
+import com.blazify.video.core.video.linkForOtherApps
+import androidx.media3.exoplayer.SeekParameters
+import kotlin.math.pow
+import androidx.media3.common.PlaybackParameters
 import com.blazify.video.core.net.Diagnostics
 import android.content.Context
 import android.content.Intent
@@ -275,6 +279,14 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         // Skip silence follows its setting at once, for the video playing too.
         scope.launch {
             preferences.preferences.map { it.skipSilence }.distinctUntilChanged().collect { on -> player.skipSilenceEnabled = on }
+        }
+        // So does the pitch, moved by semitones or following the speed.
+        scope.launch {
+            preferences.preferences.map { it.pitchSemitones to it.pitchFollowsSpeed }.distinctUntilChanged().collect { (semitones, follows) ->
+                pitchSemitones = semitones
+                pitchFollowsSpeed = follows
+                player.playbackParameters = PlaybackParameters(player.playbackParameters.speed, pitchAt(player.playbackParameters.speed))
+            }
         }
         scope.launch {
             while (isActive) {
@@ -801,9 +813,37 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
             soundDropped = silent
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, silent).build()
         }
-        player.setPlaybackSpeed(speed)
+        player.playbackParameters = PlaybackParameters(speed, pitchAt(speed))
         readPlayer()
     }
+
+    private var pitchSemitones = 0
+    private var pitchFollowsSpeed = false
+
+    override val canShiftPitch: Boolean get() = true
+
+    override val canStepFrames: Boolean get() = true
+
+    override fun linkForOtherApps(): String? =
+        playing?.let { now -> now.info.linkForOtherApps((now.choice as? FormatChoice.Combined)?.stream) }
+
+    // One frame is as long as the video's own frame rate says, 30 a second when it doesn't say.
+    override fun stepFrame(forward: Boolean) {
+        player.pause()
+        val rate = player.videoFormat?.frameRate?.takeIf { it > 0 } ?: DEFAULT_FRAME_RATE
+        val frameMs = (1000 / rate).toLong().coerceAtLeast(1)
+        val to = (player.currentPosition + if (forward) frameMs else -frameMs).coerceIn(0, player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)
+        player.setSeekParameters(SeekParameters.EXACT)
+        player.seekTo(to)
+        readPlayer()
+    }
+
+    /**
+     * The pitch for [speed]: natural, or rising and falling with the speed like a record, then moved
+     * by the semitones chosen, each a twelfth of an octave.
+     */
+    private fun pitchAt(speed: Float): Float =
+        ((if (pitchFollowsSpeed) speed else 1f) * 2.0.pow(pitchSemitones / 12.0).toFloat()).coerceIn(MIN_PITCH, MAX_PITCH)
 
     /** The sound is left out for a speed above 8×. */
     private var soundDropped = false
@@ -1014,3 +1054,10 @@ private const val MEDIA_CACHE_BYTES = 256L * 1024 * 1024
 /** How much of each stream is fetched ahead: a few seconds of picture, and more of the much smaller sound. */
 private const val PRELOAD_VIDEO_BYTES = 1_500_000L
 private const val PRELOAD_AUDIO_BYTES = 300_000L
+
+// How far the pitch can go, down or up, before the sound breaks apart.
+private const val MIN_PITCH = 0.25f
+private const val MAX_PITCH = 4f
+
+/** Frames a second when a video doesn't say. */
+private const val DEFAULT_FRAME_RATE = 30f

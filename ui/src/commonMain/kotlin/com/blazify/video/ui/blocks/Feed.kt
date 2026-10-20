@@ -49,8 +49,9 @@ sealed interface FeedRow {
         override val key get() = item.key
     }
 
-    data class Two(val videos: List<Item.Video>) : FeedRow {
-        override val key get() = "two:" + videos.first().key
+    /** Videos side by side in the grid, as many as it has [columns], the last row filled out with room. */
+    data class Tiles(val videos: List<Item.Video>, val columns: Int) : FeedRow {
+        override val key get() = "tiles:" + videos.first().key
     }
 
     /** Short videos side by side: a strip to swipe through, or, with [grid], two to a row, three rows deep. */
@@ -59,14 +60,23 @@ sealed interface FeedRow {
     }
 }
 
+/**
+ * How many columns the Grid layout has, as chosen in Look & feel: two unless the person picked
+ * more. Kept here, outside any screen, as feeds are built outside composition.
+ */
+val gridColumns = androidx.compose.runtime.mutableStateOf(DEFAULT_COLUMNS)
+
+/** The grid's columns when the person leaves it to the app. */
+const val DEFAULT_COLUMNS = 2
+
 /** [items] as rows for [layout]. Short videos next to each other share one strip. */
-fun feedRows(items: List<Item>, layout: CardLayout): List<FeedRow> {
+fun feedRows(items: List<Item>, layout: CardLayout, columns: Int = gridColumns.value): List<FeedRow> {
     val rows = mutableListOf<FeedRow>()
     val grid = mutableListOf<Item.Video>()
     val shorts = mutableListOf<Item.Video>()
 
     fun endGrid() {
-        grid.chunked(2).forEach { rows += FeedRow.Two(it) }
+        grid.chunked(columns.coerceAtLeast(1)).forEach { rows += FeedRow.Tiles(it, columns) }
         grid.clear()
     }
 
@@ -116,9 +126,9 @@ fun FeedRowView(row: FeedRow, onOpen: (Item) -> Unit, modifier: Modifier = Modif
             is Item.Playlist ->
                 if (layout == CardLayout.Large) PlaylistCard(item, { onOpen(item) }, modifier) else PlaylistRow(item, { onOpen(item) }, modifier)
         }
-        is FeedRow.Two -> Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        is FeedRow.Tiles -> Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (row.columns > 2) 8.dp else 12.dp)) {
             row.videos.forEach { video -> VideoTile(video, { onOpen(video) }, Modifier.weight(1f)) }
-            if (row.videos.size == 1) Box(Modifier.weight(1f))
+            repeat(row.columns - row.videos.size) { Box(Modifier.weight(1f)) }
         }
         is FeedRow.Shorts -> if (row.grid) ShortsGrid(row.videos, onOpen, modifier) else ShortsStrip(row.videos, onOpen, modifier)
     }

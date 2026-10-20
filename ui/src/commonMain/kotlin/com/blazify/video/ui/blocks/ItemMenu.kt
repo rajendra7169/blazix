@@ -68,11 +68,12 @@ private const val WATCHED = 0.9f
 /**
  * What can be done with a video without opening it: play it next, save it,
  * download it, share it, or say it isn't wanted, which leaves it, or its whole
- * channel, out of feeds on this device.
+ * channel, out of feeds on this device. In a playlist of the person's own,
+ * [onRemove] takes it out of the playlist.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ItemMenu(video: Item.Video, navigator: Navigator, onClose: () -> Unit) {
+fun ItemMenu(video: Item.Video, navigator: Navigator, onClose: () -> Unit, onRemove: (() -> Unit)? = null) {
     val services = services
     var saving by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
@@ -106,6 +107,12 @@ fun ItemMenu(video: Item.Video, navigator: Navigator, onClose: () -> Unit) {
                 }
             }
             MenuRow(BlazixIcons.Save, "Save") { saving = true }
+            onRemove?.let { remove ->
+                MenuRow(BlazixIcons.Trash, "Remove from playlist") {
+                    remove()
+                    onClose()
+                }
+            }
             if (services.downloads != null) {
                 if (kept != null) {
                     // A finished download can be kept as a copy outside the app too, to play or send anywhere.

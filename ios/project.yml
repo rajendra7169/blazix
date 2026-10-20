@@ -47,6 +47,7 @@ targets:
           - com.blazify.video.offline-picks
         NSMicrophoneUsageDescription: "Blazix listens only while you search by voice."
         NSSpeechRecognitionUsageDescription: "Blazix turns what you say into a search."
+        NSFaceIDUsageDescription: "Blazix asks for your face to unlock the app, when you turn on Lock Blazix."
         NSPhotoLibraryAddUsageDescription: "Saves frames you pick from videos, and copies of your downloads you ask for."
         # Casting: TVs and speakers are found on the Wi-Fi by the names they announce.
         NSLocalNetworkUsageDescription: "Blazix finds TVs and speakers on your Wi-Fi to play videos on them."
@@ -58,6 +59,20 @@ targets:
           - CFBundleURLName: com.blazify.video
             CFBundleURLSchemes:
               - blazix
+        # The app icon's quick actions, from a long press on it; Continue is added as the app goes to the background.
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: "blazix://search"
+            UIApplicationShortcutItemTitle: Search
+            UIApplicationShortcutItemIconType: UIApplicationShortcutIconTypeSearch
+          - UIApplicationShortcutItemType: "blazix://shorts"
+            UIApplicationShortcutItemTitle: Shorts
+            UIApplicationShortcutItemIconType: UIApplicationShortcutIconTypePlay
+          - UIApplicationShortcutItemType: "blazix://offline"
+            UIApplicationShortcutItemTitle: Offline
+            UIApplicationShortcutItemIconType: UIApplicationShortcutIconTypeCloud
+        # VLC, to open a video in another player when it is on the phone.
+        LSApplicationQueriesSchemes:
+          - vlc-x-callback
         UIAppFonts:
           - bricolage_grotesque.ttf
           - instrument_sans.ttf
@@ -73,6 +88,9 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         # The home screen icon, from Sources/Assets.xcassets.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # The other looks of the icon, chosen in Look & feel under Theme.
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-Midnight AppIcon-Ember AppIcon-Mono"
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
         GENERATE_INFOPLIST_FILE: NO
         # Swift 5 language mode: the newest Xcode would otherwise apply Swift 6's
         # strict concurrency checks to code that talks to the Kotlin engine.

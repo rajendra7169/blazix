@@ -118,6 +118,8 @@ class PlayerActions(
     val onNext: (() -> Unit)? = null,
     val onCaptions: (() -> Unit)? = null,
     val captionsOn: Boolean = false,
+    /** Moves one frame on (true) or back, where the player can; shown while paused. */
+    val onStepFrame: ((forward: Boolean) -> Unit)? = null,
 )
 
 /**
@@ -600,6 +602,8 @@ internal fun ControlsLayer(
                                 .padding(horizontal = 10.dp, vertical = 5.dp),
                         )
                     }
+                    // Paused, the picture can be moved one frame at a time, to find the exact moment.
+                    actions.onStepFrame?.takeIf { !state.playing && !state.live && !state.loading }?.let { step -> FrameStep(step) }
                     actions.onFullscreen?.let {
                         Glyph(if (fullscreen) BlazixIcons.ExitFullscreen else BlazixIcons.Fullscreen, if (fullscreen) "Leave full screen" else "Full screen", it)
                     }
@@ -938,6 +942,26 @@ fun PlayOrWait(loading: Boolean, icon: ImageVector, label: String, modifier: Mod
 private fun Glyph(icon: ImageVector, label: String, onClick: () -> Unit, on: Boolean = false) {
     Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, label, tint = if (on) Blazix.colors.accent else WHITE, modifier = Modifier.size(22.dp))
+    }
+}
+
+/**
+ * One frame back and one frame on, as a small pill reading "‹ frame ›", so it is never taken
+ * for the buttons to the video before or after.
+ */
+@Composable
+internal fun FrameStep(step: (forward: Boolean) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.padding(end = 4.dp).clip(BlazixShapes.pill).background(WHITE.copy(alpha = 0.16f)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(36.dp).clip(CircleShape).clickable { step(false) }, contentAlignment = Alignment.Center) {
+            Icon(BlazixIcons.Back, "One frame back", tint = WHITE, modifier = Modifier.size(18.dp))
+        }
+        Text("frame", style = Blazix.type.label.copy(color = WHITE, fontSize = 12.sp))
+        Box(Modifier.size(36.dp).clip(CircleShape).clickable { step(true) }, contentAlignment = Alignment.Center) {
+            Icon(BlazixIcons.Forward, "One frame on", tint = WHITE, modifier = Modifier.size(18.dp))
+        }
     }
 }
 

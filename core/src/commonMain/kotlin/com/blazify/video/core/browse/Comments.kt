@@ -1,5 +1,6 @@
 package com.blazify.video.core.browse
 
+import com.blazify.video.core.net.Diagnostics
 import com.blazify.video.core.net.arr
 import com.blazify.video.core.net.bool
 import com.blazify.video.core.net.find
@@ -9,7 +10,9 @@ import com.blazify.video.core.net.text
 import com.blazify.video.core.service.WebApi
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 
 data class Comment(
     val id: String,
@@ -34,7 +37,18 @@ data class Comment(
     val hearted: Boolean = false,
     /** The key to reply to it, given only to someone signed in. */
     val replyKey: String? = null,
-)
+    /** The signed-in person liked it already, as the service says. */
+    val liked: Boolean = false,
+    /** Its likes with the person's own among them, such as "1.9K": what shows while they like it. */
+    val likesWithMine: String? = null,
+    /** The key to like it, given only to someone signed in. */
+    val likeKey: String? = null,
+    /** The key to take the person's like back, given only to someone signed in. */
+    val unlikeKey: String? = null,
+) {
+    /** The likes to show: counting the person's own while [mine] is true, without it otherwise. */
+    fun likesShown(mine: Boolean): String? = if (mine) likesWithMine ?: stepCount(likes, 1) else likes
+}
 
 /** A way to order comments, such as Top or Newest, and the key to the first page in that order. */
 data class CommentOrder(val title: String, val key: String)
@@ -71,7 +85,45 @@ class Comments(private val api: WebApi) {
             put("createReplyParams", replyKey)
             put("commentText", text)
         }?.find("createCommentReplyAction") != null
+
+    /**
+     * Likes [comment] as the signed-in person, or takes the like back when [liked] is false, with the
+     * keys it came with. True once the service took it; false when it didn't, or the comment has no key.
+     */
+    suspend fun like(comment: Comment, liked: Boolean): Boolean {
+        val key = (if (liked) comment.likeKey else comment.unlikeKey) ?: return false
+        val answer = api.call("comment/perform_comment_action") { putJsonArray("actions") { add(key) } }
+        val done = answer != null && actionWentThrough(answer)
+        if (!done) Diagnostics.warn("comments", if (liked) "a like on a comment didn't go through" else "taking back a like on a comment didn't go through")
+        return done
+    }
 }
+
+/** Whether the service did what a comment action asked: it answered, and no result in the answer says it failed. */
+internal fun actionWentThrough(answer: JsonElement): Boolean =
+    answer.arr("actionResults").orEmpty().none { it.str("status") == "STATUS_FAILED" }
+
+/** The key a like or unlike button sends, wherever in the button's command the service put it. */
+private fun JsonElement?.actionKey(): String? = this?.find("performCommentActionEndpoint").str("action")
+
+/**
+ * A like count such as "14" moved by [by], the way the service would show it: "999" and one more is
+ * "1K". A rounded count such as "1.9K" stays as it is, as one like doesn't change it; no likes is null.
+ */
+internal fun stepCount(text: String?, by: Int): String? {
+    val words = text?.trim().orEmpty()
+    if (words.isEmpty() || words == "0") return if (by > 0) by.toString() else null
+    if (!words.all { it.isDigit() || it == ',' }) return words
+    val stepped = (words.filter { it.isDigit() }.toLongOrNull() ?: return words) + by
+    return when {
+        stepped <= 0 -> null
+        ',' in words -> stepped.toString().reversed().chunked(3).joinToString(",").reversed()
+        stepped >= THOUSAND -> "${stepped / THOUSAND}K"
+        else -> stepped.toString()
+    }
+}
+
+private const val THOUSAND = 1000L
 
 internal fun readCommentsPage(answer: JsonElement): CommentsPage {
     val entries = answer.arr("onResponseReceivedEndpoints").orEmpty().flatMap { action ->
@@ -86,6 +138,8 @@ internal fun readCommentsPage(answer: JsonElement): CommentsPage {
     val states = mutations.mapNotNull { it.obj("payload", "engagementToolbarStateEntityPayload") }.associateBy { it.str("key").orEmpty() }
     // Where to reply sits in a third, by the comment's surface key, for someone signed in.
     val surfaces = mutations.mapNotNull { it.obj("payload", "commentSurfaceEntityPayload") }.associateBy { it.str("key").orEmpty() }
+    // The keys to like and unlike sit in a fourth, by the comment's toolbar surface key, for someone signed in.
+    val toolbars = mutations.mapNotNull { it.obj("payload", "engagementToolbarSurfaceEntityPayload") }.associateBy { it.str("key").orEmpty() }
 
     val header = entries.firstNotNullOfOrNull { it.obj("commentsHeaderRenderer") }
     val comments = entries.mapNotNull { entry ->
@@ -93,7 +147,7 @@ internal fun readCommentsPage(answer: JsonElement): CommentsPage {
         val view = thread.obj("commentViewModel", "commentViewModel") ?: entry.obj("commentViewModel")
         val repliesKey = thread.obj("replies", "commentRepliesRenderer")?.arr("contents")?.firstNotNullOfOrNull(::readNextKey)
         when {
-            view != null -> readComment(view, table, states, repliesKey)?.let { comment ->
+            view != null -> readComment(view, table, states, toolbars, repliesKey)?.let { comment ->
                 val key = (surfaces[view.str("commentSurfaceKey")] ?: view).find("createReplyParams")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
                 comment.copy(replyKey = key)
             }
@@ -117,11 +171,20 @@ internal fun readCommentsPage(answer: JsonElement): CommentsPage {
     )
 }
 
-private fun readComment(view: JsonObject, table: Map<String, JsonObject>, states: Map<String, JsonObject>, repliesKey: String?): Comment? {
+private fun readComment(
+    view: JsonObject,
+    table: Map<String, JsonObject>,
+    states: Map<String, JsonObject>,
+    toolbars: Map<String, JsonObject>,
+    repliesKey: String?,
+): Comment? {
     val entity = table[view.str("commentKey")] ?: return null
     val properties = entity.obj("properties")
     val author = entity.obj("author")
     val toolbar = entity.obj("toolbar")
+    val state = states[view.str("toolbarStateKey")]
+    val buttons = toolbars[view.str("toolbarSurfaceKey")]
+    val likes = toolbar.str("likeCountNotliked")?.trim()?.takeIf { it.isNotEmpty() && it != "0" }
     return Comment(
         id = properties.str("commentId").orEmpty(),
         author = author.str("displayName").orEmpty(),
@@ -129,29 +192,45 @@ private fun readComment(view: JsonObject, table: Map<String, JsonObject>, states
         authorChannelId = author.str("channelId"),
         text = properties.str("content", "content").orEmpty(),
         published = properties.str("publishedTime"),
-        likes = toolbar.str("likeCountNotliked")?.trim()?.takeIf { it.isNotEmpty() && it != "0" },
+        likes = likes,
         replies = toolbar.str("replyCount")?.trim()?.takeIf { it.isNotEmpty() && it != "0" },
         repliesKey = repliesKey,
         byCreator = author.bool("isCreator") == true,
         verified = author.bool("isVerified") == true,
         pinned = view.str("pinnedText")?.takeIf { it.isNotBlank() },
-        hearted = states[view.str("toolbarStateKey")]?.str("heartState") == "TOOLBAR_HEART_STATE_HEARTED",
+        hearted = state?.str("heartState") == "TOOLBAR_HEART_STATE_HEARTED",
+        liked = state?.str("likeState") == "TOOLBAR_LIKE_STATE_LIKED",
+        likesWithMine = toolbar.str("likeCountLiked")?.trim()?.takeIf { it.isNotEmpty() && it != "0" } ?: stepCount(likes, 1),
+        likeKey = buttons.obj("likeCommand").actionKey(),
+        unlikeKey = buttons.obj("unlikeCommand").actionKey(),
     )
 }
 
-/** The shape comments came in before the table, which some answers still use. */
-private fun readOlderComment(node: JsonObject, repliesKey: String?): Comment = Comment(
-    id = node.str("commentId").orEmpty(),
-    author = node.obj("authorText").text().orEmpty(),
-    authorPicture = readImages(node.arr("authorThumbnail", "thumbnails")).firstOrNull()?.url,
-    authorChannelId = node.str("authorEndpoint", "browseEndpoint", "browseId"),
-    text = node.obj("contentText").text().orEmpty(),
-    published = node.obj("publishedTimeText").text(),
-    likes = node.obj("voteCount").text(),
-    replies = node.str("replyCount"),
-    repliesKey = repliesKey,
-    byCreator = node.bool("authorIsChannelOwner") == true,
-    verified = false,
-    pinned = node.obj("pinnedCommentBadge")?.let { "Pinned" },
-    hearted = node.obj("actionButtons", "commentActionButtonsRenderer", "creatorHeart", "creatorHeartRenderer")?.bool("isHearted") == true,
-)
+/**
+ * The shape comments came in before the table, which some answers still use. Its count holds the
+ * person's own like when they gave one, and its like button carries the keys to like and unlike.
+ */
+private fun readOlderComment(node: JsonObject, repliesKey: String?): Comment {
+    val button = node.obj("actionButtons", "commentActionButtonsRenderer", "likeButton", "toggleButtonRenderer")
+    val liked = node.bool("isLiked") == true || button?.bool("isToggled") == true
+    val count = node.obj("voteCount").text()?.trim()?.takeIf { it.isNotEmpty() && it != "0" }
+    return Comment(
+        id = node.str("commentId").orEmpty(),
+        author = node.obj("authorText").text().orEmpty(),
+        authorPicture = readImages(node.arr("authorThumbnail", "thumbnails")).firstOrNull()?.url,
+        authorChannelId = node.str("authorEndpoint", "browseEndpoint", "browseId"),
+        text = node.obj("contentText").text().orEmpty(),
+        published = node.obj("publishedTimeText").text(),
+        likes = if (liked) stepCount(count, -1) else count,
+        replies = node.str("replyCount"),
+        repliesKey = repliesKey,
+        byCreator = node.bool("authorIsChannelOwner") == true,
+        verified = false,
+        pinned = node.obj("pinnedCommentBadge")?.let { "Pinned" },
+        hearted = node.obj("actionButtons", "commentActionButtonsRenderer", "creatorHeart", "creatorHeartRenderer")?.bool("isHearted") == true,
+        liked = liked,
+        likesWithMine = if (liked) count else stepCount(count, 1),
+        likeKey = button.obj("defaultServiceEndpoint").actionKey(),
+        unlikeKey = button.obj("toggledServiceEndpoint").actionKey(),
+    )
+}

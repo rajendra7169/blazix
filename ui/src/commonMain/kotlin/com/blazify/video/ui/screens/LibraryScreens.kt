@@ -6,6 +6,7 @@ import com.blazify.video.ui.blocks.StackedThumbnail
 import com.blazify.video.ui.blocks.ShortsGrid
 import com.blazify.video.ui.frame.rememberConnected
 import com.blazify.video.ui.blocks.offScreen
+import com.blazify.video.core.library.PlaylistLinks
 import com.blazify.video.ui.blocks.ToggleRow
 import com.blazify.video.core.settings.Preferences
 import androidx.compose.runtime.LaunchedEffect
@@ -65,6 +66,7 @@ import com.blazify.video.ui.blocks.EmptyState
 import com.blazify.video.ui.blocks.IconButton
 import com.blazify.video.ui.blocks.Initial
 import com.blazify.video.ui.blocks.NameDialog
+import com.blazify.video.ui.blocks.NewPlaylistAsk
 import com.blazify.video.ui.blocks.PlaceRow
 import com.blazify.video.ui.blocks.PrimaryButton
 import com.blazify.video.ui.blocks.ScreenHeader
@@ -101,6 +103,7 @@ import com.blazify.video.ui.blocks.Selection
 import com.blazify.video.ui.blocks.SelectionBar
 import com.blazify.video.ui.blocks.LocalSelection
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.layout.statusBarsPadding
 
 /**
@@ -114,12 +117,11 @@ fun LibraryScreen(navigator: Navigator) {
     val account = rememberAccount()
     val list = rememberKept("list") { LazyListState() }
     var naming by remember { mutableStateOf(false) }
-    if (naming) {
-        NameDialog("New playlist", "", "Create", onDone = { name ->
-            navigator.open(Screen.MyPlaylist(services.library.createPlaylist(name, null)))
-            naming = false
-        }, onDismiss = { naming = false })
-    }
+    val scope = rememberCoroutineScope()
+    var problem by remember { mutableStateOf<String?>(null) }
+    if (naming) NewPlaylistAsk(navigator, scope, onClose = { naming = false }, onProblem = { problem = it })
+    var linking by remember { mutableStateOf(false) }
+    if (linking) MakeFromLinksSheet(navigator, onClose = { linking = false })
     var filling by remember { mutableStateOf(false) }
     if (filling) FillTimeSheet(onPlay = { videos -> navigator.player.playList(PlayingList("Fill my time", videos)) }, onClose = { filling = false })
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -180,7 +182,12 @@ fun LibraryScreen(navigator: Navigator) {
             }
         }
         // The playlists, made or saved, as the service's app shows them: stacked cards in a row.
-        item("playlists") { PlaylistsShelf(shelfPlaylists(library), navigator, onNew = { naming = true }, Modifier.padding(top = 4.dp)) }
+        item("playlists") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                PlaylistsShelf(shelfPlaylists(library), navigator, onNew = { naming = true }, onLinks = { linking = true }, Modifier.padding(top = 4.dp))
+                problem?.let { Text(it, style = Blazix.type.caption.copy(color = Blazix.colors.accent)) }
+            }
+        }
         item("yours-title") { SectionHeader("Make it yours", Modifier.padding(top = 4.dp)) }
         item("yours") {
             Group {
@@ -656,6 +663,12 @@ fun MyPlaylistScreen(id: String, navigator: Navigator) {
         playlist?.videos.orEmpty().filter { it.id in done }.mapTo(HashSet()) { it.id }
     }
 
+    // Videos known only by their links, as in a playlist made from links, get their titles while it is open.
+    val unnamed = playlist?.videos.orEmpty().filter { it.title.isBlank() }.map { it.id }
+    LaunchedEffect(id, unnamed.isEmpty()) {
+        if (unnamed.isNotEmpty()) offScreen { services.engine.nameVideos(unnamed, services.library) }
+    }
+
     // Its videos can be picked together with a hold, to play, download, add elsewhere or take out at once.
     val selection = remember(id) { Selection() }
     Column(Modifier.fillMaxSize()) {
@@ -698,6 +711,19 @@ fun MyPlaylistScreen(id: String, navigator: Navigator) {
                     }
                     if (editing && finished.isNotEmpty()) {
                         item { ActionPill(BlazixIcons.Check, "Take out ${finished.size} watched", { services.library.removeVideosFromPlaylist(id, finished) }) }
+                    }
+                    if (playlist.videos.isNotEmpty()) {
+                        // As words: its name, then a link to each video, one a line, which Make from links reads back.
+                        item { ActionPill(BlazixIcons.Share, "Share as links", { services.share(PlaylistLinks.asText(playlist)) }) }
+                        services.saveFile?.let { save ->
+                            item {
+                                ActionPill(BlazixIcons.ExportFile, "Save as a text file", {
+                                    save(PlaylistLinks.fileName(playlist), PlaylistLinks.asText(playlist)) { saved ->
+                                        if (saved) services.say("Saved ${playlist.name} as a text file")
+                                    }
+                                })
+                            }
+                        }
                     }
                     item { ActionPill(BlazixIcons.Palette, "Rename", { renaming = true }) }
                     item { ActionPill(BlazixIcons.Close, "Delete", { deleting = true }) }

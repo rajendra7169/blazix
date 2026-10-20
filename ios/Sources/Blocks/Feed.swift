@@ -31,7 +31,8 @@ func feedRows(_ items: [any Item], layout: CardLayout) -> [FeedRow] {
     var shorts: [VideoData] = []
 
     func endGrid() {
-        stride(from: 0, to: grid.count, by: 2).forEach { rows.append(.two(Array(grid[$0 ..< min($0 + 2, grid.count)]))) }
+        let columns = GridColumns.count
+        stride(from: 0, to: grid.count, by: columns).forEach { rows.append(.two(Array(grid[$0 ..< min($0 + columns, grid.count)]))) }
         grid = []
     }
     func endShorts() {
@@ -96,7 +97,7 @@ final class FeedRowsMemo {
     static func key(_ items: [any Item], layout: CardLayout, library: LibraryModel, prefs: Preferences, withShorts: Bool) -> String {
         var hasher = Hasher()
         for item in items { hasher.combine(item.key) }
-        return "\(items.count)|\(hasher.finalize())|\(ObjectIdentifier(layout))|\(ObjectIdentifier(prefs))|\(library.hiddenKey)|\(withShorts)"
+        return "\(items.count)|\(hasher.finalize())|\(ObjectIdentifier(layout))|\(ObjectIdentifier(prefs))|\(library.hiddenKey)|\(withShorts)|\(GridColumns.count)"
     }
 }
 
@@ -197,7 +198,8 @@ struct FeedRowView: View {
                 ForEach(videos) { video in
                     VideoTile(video: video) { play(video) }
                 }
-                if videos.count == 1 { Color.clear.frame(maxWidth: .infinity) }
+                // A last row short of videos keeps the others' widths.
+                ForEach(0..<max(GridColumns.count - videos.count, 0), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity) }
             }
         case .shorts(let videos, let grid):
             if grid { FeedShortsGrid(videos: videos) } else { ShortsStrip(videos: videos) }
@@ -375,9 +377,10 @@ final class ShelfRowsMemo {
 
     func shelves(_ shelves: [HomeShelf], layout: CardLayout, library: LibraryModel, prefs: Preferences) -> [ShownShelf] {
         let key = shelves.map { "\(ObjectIdentifier($0))" }.joined(separator: ",")
-            + "|\(ObjectIdentifier(layout))|\(ObjectIdentifier(prefs))|\(library.hiddenKey)"
+            + "|\(ObjectIdentifier(layout))|\(ObjectIdentifier(prefs))|\(library.hiddenKey)|\(GridColumns.count)"
         if let made, made.key == key { return made.shelves }
-        let first = layout == CardLayout.large ? 2 : 4
+        // Two rows of the grid, however many it has across.
+        let first = layout == CardLayout.large ? 2 : layout == CardLayout.grid ? GridColumns.count * 2 : 4
         let rules = prefs.feedRules()
         var shown: [ShownShelf] = []
         for shelf in shelves {
@@ -610,6 +613,8 @@ struct ItemMenuSheet: View {
     @Environment(\.colors) private var colors
     @Environment(\.dismiss) private var dismiss
     @Environment(\.open) private var open
+    /// In a playlist of the person's own, takes the video out of it.
+    @Environment(\.removeFromList) private var removeFromList
     let video: VideoData
     let onShare: () -> Void
     @State private var step = Step.menu
@@ -637,6 +642,12 @@ struct ItemMenuSheet: View {
                     }
                 }
                 row(.save, "Save") { step = .save }
+                if let removeFromList {
+                    row(.trash, "Remove from playlist") {
+                        dismiss()
+                        removeFromList(video)
+                    }
+                }
                 // A video on the phone, or on its way, is deleted here instead of downloaded again.
                 if let kept {
                     // A finished download can be kept as a copy outside the app too, to play or send anywhere.
@@ -785,10 +796,20 @@ private struct VideoTapKey: EnvironmentKey {
     static let defaultValue: ((VideoData) -> Void)? = nil
 }
 
+private struct RemoveFromListKey: EnvironmentKey {
+    static let defaultValue: ((VideoData) -> Void)? = nil
+}
+
 extension EnvironmentValues {
     /// What a tap on a video in a feed does, when the screen wants other than opening its page.
     var videoTap: ((VideoData) -> Void)? {
         get { self[VideoTapKey.self] }
         set { self[VideoTapKey.self] = newValue }
+    }
+
+    /// Takes a video out of the list on show, from its menu, in a playlist of the person's own.
+    var removeFromList: ((VideoData) -> Void)? {
+        get { self[RemoveFromListKey.self] }
+        set { self[RemoveFromListKey.self] = newValue }
     }
 }

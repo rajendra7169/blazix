@@ -413,6 +413,22 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                                 open { text -> if (text != null) scope.launch { note = followFrom(text, services) } }
                             }
                         }
+                        services.saveFile?.let { save ->
+                            ValueRow(BlazixIcons.Share, "Export subscriptions", null, help = "The channels you follow, as a file other apps and the service can read") {
+                                val channels = services.library.current.subscriptions
+                                if (channels.isEmpty()) {
+                                    note = "You don't follow any channels yet."
+                                    return@ValueRow
+                                }
+                                picker = Picker("Export subscriptions", EXPORTS, "") { format ->
+                                    val csv = format == "csv"
+                                    val text = if (csv) Backups.subscriptionsCsv(channels) else Backups.subscriptionsJson(channels)
+                                    save(if (csv) "blazix-subscriptions.csv" else "blazix-subscriptions.json", text) { saved ->
+                                        note = if (!saved) null else if (channels.size == 1) "Saved the channel you follow." else "Saved the ${channels.size} channels you follow."
+                                    }
+                                }
+                            }
+                        }
                         ValueRow(BlazixIcons.Link, "Follow channels by link", null, help = "Paste channel links or @handles") { pasting = true }
                     }
                     note?.let { Text(it, style = Blazix.type.caption.copy(color = Blazix.colors.accent), modifier = Modifier.padding(top = 8.dp, start = 4.dp)) }
@@ -498,6 +514,12 @@ private val PICK_HEIGHTS = listOf(
     Choice(480, "480p", "Clear on a phone, a good balance"),
     Choice(720, "720p", "HD, twice the room"),
     Choice(1080, "1080p", "Full HD, the most room"),
+)
+
+/** The ways the channels followed can be saved: the list other apps read, or the service's own table. */
+private val EXPORTS = listOf(
+    Choice("json", "As a list for other apps (JSON)", "Most video apps that bring in subscriptions read it"),
+    Choice("csv", "As the service's own export (CSV)", "The same table the service's data export gives"),
 )
 
 /** Monthly mobile data budgets, in megabytes. */
@@ -906,6 +928,7 @@ private val SETTINGS = listOf(
     SettingEntry("data", "Back up everything", "History, likes, follows, playlists, settings and look, in one file", ""),
     SettingEntry("data", "Restore a backup", "Joined with what is here, so nothing is lost", ""),
     SettingEntry("data", "Import subscriptions", "From another app, a feed reader, or the service's own data export", "takeout export"),
+    SettingEntry("data", "Export subscriptions", "The channels you follow, as a file other apps and the service can read", "takeout share json csv"),
     SettingEntry("data", "Follow channels by link", "Paste channel links or @handles", ""),
     SettingEntry("more", "Look & feel", "Theme, colours, player, seek bar, layout and text", "theme dark light colour color accent captions tabs"),
     SettingEntry("more", "Open video links here", "Let links from other apps play in Blazix", ""),

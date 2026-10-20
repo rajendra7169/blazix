@@ -1,8 +1,21 @@
 package com.blazify.video.core.browse
 
+import com.blazify.video.core.net.Http
+import com.blazify.video.core.service.Visitor
+import com.blazify.video.core.service.WebApi
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
+import io.ktor.http.headersOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -53,6 +66,114 @@ class CommentsTest {
         assertEquals("Older shape", older.text)
         assertTrue(older.byCreator)
         assertNull(older.repliesKey)
+    }
+
+    // A page as someone signed in gets it, trimmed to what likes need: the comment's toolbar state says
+    // they liked it, its toolbar surface carries the keys to like and unlike (one plain, one wrapped in
+    // a list of commands, as the service sends either), and a reply in the older shape has a like button.
+    private val signedInPage = """
+    {"onResponseReceivedEndpoints":[
+      {"reloadContinuationItemsCommand":{"continuationItems":[
+        {"commentThreadRenderer":{"commentViewModel":{"commentViewModel":{
+          "commentKey":"key-1","toolbarStateKey":"state-1","toolbarSurfaceKey":"surface-1"}}}},
+        {"commentThreadRenderer":{"commentViewModel":{"commentViewModel":{
+          "commentKey":"key-2","toolbarStateKey":"state-2","toolbarSurfaceKey":"surface-2"}}}},
+        {"commentRenderer":{"commentId":"old-1","authorText":{"simpleText":"@older"},
+          "contentText":{"simpleText":"Older shape"},"voteCount":{"simpleText":"999"},"isLiked":false,
+          "actionButtons":{"commentActionButtonsRenderer":{"likeButton":{"toggleButtonRenderer":{"isToggled":false,
+            "defaultServiceEndpoint":{"performCommentActionEndpoint":{"action":"old-like-key"}},
+            "toggledServiceEndpoint":{"performCommentActionEndpoint":{"action":"old-unlike-key"}}}}}}}}]}}],
+     "frameworkUpdates":{"entityBatchUpdate":{"mutations":[
+       {"payload":{"commentEntityPayload":{"key":"key-1","properties":{"commentId":"c-1","content":{"content":"Liked already"}},
+         "author":{"displayName":"@tester"},"toolbar":{"likeCountNotliked":"41","likeCountLiked":"42"}}}},
+       {"payload":{"commentEntityPayload":{"key":"key-2","properties":{"commentId":"c-2","content":{"content":"Not liked yet"}},
+         "author":{"displayName":"@other"},"toolbar":{"likeCountNotliked":" ","likeCountLiked":"1"}}}},
+       {"payload":{"engagementToolbarStateEntityPayload":{"key":"state-1","likeState":"TOOLBAR_LIKE_STATE_LIKED"}}},
+       {"payload":{"engagementToolbarStateEntityPayload":{"key":"state-2","likeState":"TOOLBAR_LIKE_STATE_INDIFFERENT"}}},
+       {"payload":{"engagementToolbarSurfaceEntityPayload":{"key":"surface-1",
+         "likeCommand":{"innertubeCommand":{"performCommentActionEndpoint":{"action":"like-key-1"}}},
+         "unlikeCommand":{"innertubeCommand":{"commandExecutorCommand":{"commands":[
+           {"updateEngagementToolbarStateCommand":{}},{"performCommentActionEndpoint":{"action":"unlike-key-1"}}]}}}}}},
+       {"payload":{"engagementToolbarSurfaceEntityPayload":{"key":"surface-2",
+         "likeCommand":{"innertubeCommand":{"performCommentActionEndpoint":{"action":"like-key-2"}}},
+         "unlikeCommand":{"innertubeCommand":{"performCommentActionEndpoint":{"action":"unlike-key-2"}}}}}}]}}}
+    """
+
+    @Test
+    fun readsWhetherThePersonLikedEachCommentAndTheKeysToChangeIt() {
+        val (liked, notYet, older) = readCommentsPage(Json.parseToJsonElement(signedInPage)).comments
+
+        assertTrue(liked.liked)
+        assertEquals("like-key-1", liked.likeKey)
+        assertEquals("unlike-key-1", liked.unlikeKey, "found inside a list of commands too")
+        assertEquals("42", liked.likesShown(mine = true))
+        assertEquals("41", liked.likesShown(mine = false))
+
+        assertFalse(notYet.liked)
+        assertEquals("like-key-2", notYet.likeKey)
+        assertNull(notYet.likesShown(mine = false), "nobody liked it")
+        assertEquals("1", notYet.likesShown(mine = true))
+
+        assertFalse(older.liked)
+        assertEquals("old-like-key", older.likeKey)
+        assertEquals("old-unlike-key", older.unlikeKey)
+        assertEquals("999", older.likesShown(mine = false))
+        assertEquals("1K", older.likesShown(mine = true), "one more than 999 reads as the service writes it")
+    }
+
+    @Test
+    fun aCommentReadSignedOutCarriesNoKeys() {
+        val comment = readCommentsPage(Json.parseToJsonElement(firstPage)).comments.first()
+        assertNull(comment.likeKey)
+        assertNull(comment.unlikeKey)
+        assertFalse(comment.liked)
+        assertEquals("1.9K", comment.likesShown(mine = true), "a rounded count stays as it is")
+    }
+
+    @Test
+    fun movesALikeCountTheWayTheServiceShowsIt() {
+        assertEquals("15", stepCount("14", 1))
+        assertEquals("13", stepCount("14", -1))
+        assertEquals("1", stepCount(null, 1))
+        assertNull(stepCount("1", -1))
+        assertNull(stepCount(null, -1))
+        assertEquals("1,235", stepCount("1,234", 1))
+        assertEquals("2.3M", stepCount("2.3M", 1))
+    }
+
+    @Test
+    fun aCommentActionFailsOnlyWhenTheServiceSaysSo() {
+        assertTrue(actionWentThrough(Json.parseToJsonElement("""{"actionResults":[{"status":"STATUS_SUCCEEDED"}]}""")))
+        assertTrue(actionWentThrough(Json.parseToJsonElement("{}")))
+        assertFalse(actionWentThrough(Json.parseToJsonElement("""{"actionResults":[{"status":"STATUS_FAILED"}]}""")))
+    }
+
+    @Test
+    fun sendsTheLikeOrUnlikeKeyToTheCommentActionEndpoint() = runTest {
+        withContext(Dispatchers.Default) {
+            val asked = mutableListOf<Pair<String, String>>()
+            val http = Http(MockEngine { request ->
+                val json = headersOf(HttpHeaders.ContentType, "application/json")
+                if (request.url.encodedPath.endsWith("/visitor_id")) {
+                    return@MockEngine respond("""{"responseContext":{"visitorData":"visitor-1"}}""", HttpStatusCode.OK, json)
+                }
+                asked += request.url.encodedPath to (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+                val failed = asked.size == 2
+                respond(if (failed) """{"actionResults":[{"status":"STATUS_FAILED"}]}""" else """{"actionResults":[{"status":"STATUS_SUCCEEDED"}]}""", HttpStatusCode.OK, json)
+            })
+            val comments = Comments(WebApi(http, Visitor(http)))
+            val comment = readCommentsPage(Json.parseToJsonElement(signedInPage)).comments[1]
+
+            assertTrue(comments.like(comment, liked = true))
+            assertTrue(asked[0].first.endsWith("/youtubei/v1/comment/perform_comment_action"))
+            assertTrue("\"actions\":[\"like-key-2\"]" in asked[0].second)
+
+            assertFalse(comments.like(comment, liked = false), "the service said it failed")
+            assertTrue("\"actions\":[\"unlike-key-2\"]" in asked[1].second)
+
+            assertFalse(comments.like(comment.copy(likeKey = null), liked = true), "no key, nothing sent")
+            assertEquals(2, asked.size)
+        }
     }
 
     @Test

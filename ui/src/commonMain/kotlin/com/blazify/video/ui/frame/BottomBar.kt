@@ -63,7 +63,8 @@ fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modif
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val hidden = Blazix.appearance.hiddenTabs
-            ITEMS.filter { it.tab.name !in hidden || it.tab in ALWAYS_SHOWN }.forEach { item ->
+            val order = Blazix.appearance.tabsInOrder(ITEMS.map { it.tab.name })
+            ITEMS.sortedBy { order.indexOf(it.tab.name) }.filter { it.tab.name !in hidden || it.tab in ALWAYS_SHOWN }.forEach { item ->
                 TabButton(item, item.tab == selected, Modifier.weight(1f)) { onSelect(item.tab) }
             }
         }

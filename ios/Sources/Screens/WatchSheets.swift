@@ -121,8 +121,11 @@ struct CommentsSheet: View {
     @Environment(\.colors) private var colors
     @ObservedObject var list: CommentListModel
 
+    @Environment(\.dismiss) private var dismiss
+
     var body: some View {
         CommentsBody(list: list)
+            .environment(\.closeComments, { dismiss() })
             .padding(.top, 20)
             .background(colors.surface)
             .presentationDetents([.medium, .large])
@@ -142,6 +145,7 @@ struct ShortCommentsSheet: View {
 
     var body: some View {
         CommentsBody(list: list, onClose: { dismiss() })
+            .environment(\.closeComments, { dismiss() })
             .padding(.top, 14)
             .background(colors.surface)
             .presentationDetents([.height(height)])
@@ -271,6 +275,10 @@ struct CommentRowView: View {
     @State private var replies: CommentListModel?
     /// True for a moment after the words were copied, while "Copied" shows under them.
     @State private var copied = false
+    /// Someone not signed in tapped the thumb: the way to sign in shows under the comment.
+    @State private var askingSignIn = false
+    /// Why a like didn't go through, said under the comment for a moment.
+    @State private var likeProblem: String?
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -298,11 +306,7 @@ struct CommentRowView: View {
                     Text("Copied").font(TextStyle.caption).foregroundStyle(colors.accent)
                 }
                 HStack(spacing: 16) {
-                    HStack(spacing: 4) {
-                        LineIcon(.thumbUp, size: 15)
-                        if let likes = comment.likes { Text(likes).font(TextStyle.caption) }
-                    }
-                    .foregroundStyle(colors.muted)
+                    CommentLikeButton(comment: comment, onSignInAsked: { askingSignIn.toggle() }, onFailed: { likeProblem = $0 })
                     // The channel's own heart.
                     if comment.hearted {
                         LineIcon(.heartFilled, size: 15)
@@ -323,6 +327,10 @@ struct CommentRowView: View {
                         .foregroundStyle(colors.accent)
                     }
                 }
+                if let likeProblem {
+                    Text(likeProblem).font(TextStyle.caption).foregroundStyle(colors.accent)
+                }
+                if askingSignIn { SignInToLike() }
                 if replying, let key = comment.replyKey {
                     WriteField(hint: "Add a reply…", picture: account.account?.picture) { text in
                         let posted = ((try? await Services.engine.comments.reply(replyKey: key, text: text))?.boolValue) ?? false
@@ -346,6 +354,97 @@ struct CommentRowView: View {
             try? await Task.sleep(for: .seconds(1.5))
             if !Task.isCancelled { copied = false }
         }
+        .task(id: likeProblem) {
+            guard likeProblem != nil else { return }
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { likeProblem = nil }
+        }
+    }
+}
+
+/// What the person liked and unliked on comments while the app is open, by comment, over what the page
+/// said when it was read: a row scrolled away and back, or the comments opened again, keeps the like.
+@MainActor
+final class CommentLikes: ObservableObject {
+    static let shared = CommentLikes()
+    @Published var liked: [String: Bool] = [:]
+}
+
+/// A comment's thumb and its likes. Signed in, a tap likes it at once, the thumb filling and the count
+/// going up by one, and tells the account; a second tap takes the like back. Should the service not take
+/// it, the like goes back to how it was and `onFailed` hears why. Not signed in, a tap asks to sign in.
+private struct CommentLikeButton: View {
+    @EnvironmentObject private var account: AccountModel
+    @ObservedObject private var likes = CommentLikes.shared
+    @Environment(\.colors) private var colors
+    let comment: Comment
+    let onSignInAsked: () -> Void
+    let onFailed: (String) -> Void
+    @State private var sending = false
+
+    var body: some View {
+        let liked = likes.liked[comment.id] ?? comment.liked
+        // Signed in, only a comment the service gave the keys for can be liked, which a comment just posted can't yet.
+        let canTap = account.account == nil || (liked ? comment.unlikeKey : comment.likeKey) != nil
+        Button {
+            guard account.account != nil else { return onSignInAsked() }
+            let now = !liked
+            likes.liked[comment.id] = now
+            sending = true
+            Task { @MainActor in
+                let done = ((try? await Services.engine.comments.like(comment: comment, liked: now))?.boolValue) ?? false
+                sending = false
+                if !done {
+                    likes.liked[comment.id] = !now
+                    onFailed(now ? "Your like couldn't be sent. Try again." : "Your like couldn't be taken back. Try again.")
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                LineIcon(liked ? .thumbUpFilled : .thumbUp, size: 15)
+                if let shown = comment.likesShown(mine: liked) { Text(shown).font(TextStyle.caption) }
+            }
+            .foregroundStyle(liked ? colors.accent : colors.muted)
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .allowsHitTesting(canTap && !sending)
+        .accessibilityLabel(liked ? "Unlike" : "Like")
+    }
+}
+
+/// Said under a comment when someone not signed in tapped its thumb, with the way to sign in: the
+/// comments' sheet goes away and the player steps down, so the sign-in page shows.
+private struct SignInToLike: View {
+    @EnvironmentObject private var sheet: PlayerSheetModel
+    @Environment(\.colors) private var colors
+    @Environment(\.open) private var open
+    @Environment(\.closeComments) private var closeComments
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text("Sign in to like comments").font(TextStyle.caption).foregroundStyle(colors.muted)
+            Button("Sign in") {
+                closeComments?()
+                sheet.minimize()
+                open(.signIn)
+            }
+            .font(TextStyle.label)
+            .foregroundStyle(colors.accent)
+        }
+    }
+}
+
+private struct CloseCommentsKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    /// Puts away the sheet the comments are in, where they are in one, before going elsewhere.
+    var closeComments: (() -> Void)? {
+        get { self[CloseCommentsKey.self] }
+        set { self[CloseCommentsKey.self] = newValue }
     }
 }
 
@@ -385,7 +484,8 @@ private struct WriteBox: View {
     Comment(
         id: "mine-\(UUID().uuidString)", author: account?.handle ?? account?.name ?? "You", authorPicture: account?.picture,
         authorChannelId: nil, text: text, published: "Just now", likes: nil, replies: nil, repliesKey: nil,
-        byCreator: false, verified: false, pinned: nil, hearted: false, replyKey: nil
+        byCreator: false, verified: false, pinned: nil, hearted: false, replyKey: nil,
+        liked: false, likesWithMine: nil, likeKey: nil, unlikeKey: nil
     )
 }
 
@@ -748,6 +848,23 @@ struct PlayerSettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private enum Page { case main, quality, speed, captions, audio, sleep, loop, stats }
+
+    /// Whether VLC is on the phone, to open the video in.
+    private static var vlcInstalled: Bool {
+        URL(string: "vlc-x-callback://").map { UIApplication.shared.canOpenURL($0) } ?? false
+    }
+
+    /// Hands the stream's address to VLC, which plays it itself.
+    private static func openInVLC(_ address: URL) {
+        // The address goes whole as one value, its own ?, & and = encoded.
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&=?+#")
+        guard let value = address.absoluteString.addingPercentEncoding(withAllowedCharacters: allowed),
+              let url = URL(string: "vlc-x-callback://x-callback-url/stream?url=\(value)") else { return }
+        // Only that it was handed over, never the address, which names the video.
+        Diagnostics.shared.info(area: "player", text: "the video was handed to VLC")
+        UIApplication.shared.open(url)
+    }
     @State private var page: Page = .main
     /// The video's own caption tracks, written ones first, for choosing a language.
     @State private var tracks: [CaptionTrack] = []
@@ -826,6 +943,13 @@ struct PlayerSettingsSheet: View {
                             })
                         )
                     }
+                    // Another player for the same video, when VLC is on the phone.
+                    if playback.onTv == nil, Self.vlcInstalled, let address = playback.local.outsideAddress() {
+                        choiceRow("Open in VLC", "") {
+                            dismiss()
+                            Self.openInVLC(address)
+                        }
+                    }
                     choiceRow("Stats for nerds", "") { page = .stats }
                 case .quality:
                     header("Quality")
@@ -848,7 +972,12 @@ struct PlayerSettingsSheet: View {
                             prefs.update { $0.with(channelSpeeds: $0.channelSpeeds.merging([channel: KotlinFloat(value: speed)]) { $1 }) }
                         }
                     }
-                    .padding(.bottom, channel == nil ? 12 : 4)
+                    .padding(.bottom, 4)
+                    ToggleRow(
+                        title: "Auto speed",
+                        help: "Faster while they talk slowly, up to 2×, worked out from what's said in the captions",
+                        isOn: Binding(get: { prefs.current.autoSpeed }, set: { on in prefs.update { $0.with(autoSpeed: on) } })
+                    )
                     if let channel {
                         ToggleRow(
                             title: "Always this speed for \(sheet.video?.channel ?? "this channel")",
@@ -862,12 +991,13 @@ struct PlayerSettingsSheet: View {
                                 }
                             })
                         )
-                        .padding(.bottom, 8)
                     }
+                    // As a record played faster or slower; the iPhone's player can't move the pitch on its own, so
+                    // it has no slider for the pitch alone.
                     ToggleRow(
-                        title: "Auto speed",
-                        help: "Faster while they talk slowly, up to 2×, worked out from what's said in the captions",
-                        isOn: Binding(get: { prefs.current.autoSpeed }, set: { on in prefs.update { $0.with(autoSpeed: on) } })
+                        title: "Pitch follows speed",
+                        help: "Faster sounds higher and slower lower, like a record",
+                        isOn: Binding(get: { prefs.current.pitchFollowsSpeed }, set: { on in prefs.update { $0.with(pitchFollowsSpeed: on) } })
                     )
                     .padding(.bottom, 8)
                 case .captions:

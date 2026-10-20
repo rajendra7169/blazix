@@ -94,6 +94,40 @@ object Palettes {
     }
 
     /**
+     * The colours of the glow around a playing video, from a small copy of its picture, [pixels]
+     * in ARGB, [width] across: one each for its left, middle and right, made a little livelier so
+     * they read as light, and as bright as suits [dark] or light pages. A grey part gives a grey.
+     */
+    fun ambientFrom(pixels: IntArray, width: Int, dark: Boolean): List<Int> {
+        val height = if (width > 0) pixels.size / width else 0
+        if (height == 0) return emptyList()
+        return (0 until AMBIENT_PARTS).map { part ->
+            var r = 0L
+            var g = 0L
+            var b = 0L
+            var n = 0
+            for (y in 0 until height) for (x in part * width / AMBIENT_PARTS until (part + 1) * width / AMBIENT_PARTS) {
+                val c = pixels[y * width + x]
+                r += (c shr 16) and 0xFF
+                g += (c shr 8) and 0xFF
+                b += c and 0xFF
+                n++
+            }
+            val mean = if (n == 0) BLACK else (0xFF shl 24) or ((r / n).toInt() shl 16) or ((g / n).toInt() shl 8) or (b / n).toInt()
+            val hct = Hct.fromInt(mean)
+            val chroma = if (hct.chroma < GREY_CHROMA) hct.chroma else hct.chroma.coerceIn(AMBIENT_CHROMA_MIN, AMBIENT_CHROMA_MAX)
+            Hct.from(hct.hue, chroma, if (dark) AMBIENT_TONE_DARK else AMBIENT_TONE_LIGHT).toInt()
+        }
+    }
+
+    private const val AMBIENT_PARTS = 3
+    private const val GREY_CHROMA = 6.0
+    private const val AMBIENT_CHROMA_MIN = 30.0
+    private const val AMBIENT_CHROMA_MAX = 70.0
+    private const val AMBIENT_TONE_DARK = 45.0
+    private const val AMBIENT_TONE_LIGHT = 72.0
+
+    /**
      * The soft colours a playlist card takes from its picture's [seed], as the service's app tints
      * them: the card behind its words, and the two layers of the stack above the picture, the back
      * one lighter. With no colour worth using, the same tones in a quiet grey.

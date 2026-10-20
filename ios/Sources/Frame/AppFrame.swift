@@ -29,9 +29,18 @@ enum AppTab: CaseIterable, Hashable {
     /// The tabs that can never be taken out of the bar.
     static let alwaysShown: Set<AppTab> = [.home, .library]
 
-    /// The tabs in the bar, less any taken out in Look & feel.
-    static func shown(hiding hidden: [String]) -> [AppTab] {
-        allCases.filter { alwaysShown.contains($0) || !hidden.contains($0.name) }
+    /// The tabs in the bar, in the order chosen in Look & feel, less any taken out there.
+    static func shown(hiding hidden: [String], order: [String] = []) -> [AppTab] {
+        ordered(order).filter { alwaysShown.contains($0) || !hidden.contains($0.name) }
+    }
+
+    /// Every tab in the order chosen; those the order doesn't name keep their usual places after it.
+    static func ordered(_ order: [String]) -> [AppTab] {
+        var named: [AppTab] = []
+        for name in order {
+            if let tab = allCases.first(where: { $0.name == name }), !named.contains(tab) { named.append(tab) }
+        }
+        return named + allCases.filter { !named.contains($0) }
     }
 
     /// The same line icons as on Android.
@@ -64,6 +73,8 @@ struct AppFrame: View {
     @Environment(\.appearance) private var appearance
     @Environment(\.scenePhase) private var phase
     @State private var tab: AppTab = .home
+    @ObservedObject private var shortcuts = AppShortcuts.shared
+    @ObservedObject private var lock = AppLock.shared
     /// The app has opened once, on the tab chosen to open on.
     private static var started = false
     @State private var stacks: [AppTab: [Route]] = [:]
@@ -125,6 +136,18 @@ struct AppFrame: View {
         .background(WatchingReporter())
         // A link from another app: the share sheet's "Open in Blazix", Shortcuts, or a blazix:// address.
         .onOpenURL { url in openIncoming(url) }
+        // Lock Blazix: the app opens covered, the phone's lock asking by itself once the app is in front.
+        .onAppear { lock.opened(prefs.current) }
+        .onChange(of: lock.locked && phase == .active, initial: true) { _, ask in if ask { lock.askByItself() } }
+        // The cover over everything while locked, and while out of sight with the lock on, so the recent apps show it.
+        .onChange(of: lockCovered, initial: true) { _, covered in LockWindow.shared.show(covered, colors: colors) }
+        .onChange(of: colors) { _, now in if lockCovered { LockWindow.shared.show(true, colors: now) } }
+        // A quick action on the app's icon, the way a link is.
+        .onChange(of: shortcuts.pending, initial: true) { _, url in
+            guard let url else { return }
+            shortcuts.pending = nil
+            openIncoming(url)
+        }
         // A short word over the app for a moment, from wherever it is said.
         .overlay(alignment: .top) { ToastLayer() }
         // The screen turns only on a video's page and in full screen, as on Android.
@@ -177,6 +200,10 @@ struct AppFrame: View {
             if now == .active { cast.appActive(true) } else if now == .background { cast.appActive(false) }
             // Noted, so the app stopping in the background isn't taken for a crash.
             if now == .background { Diagnostics.shared.left() } else if now == .active { Diagnostics.shared.back() }
+            // The icon's Continue follows the video last left part way through.
+            if now == .background { AppShortcuts.refresh(library.state) }
+            // Lock Blazix: away long enough, the app is covered again until it is unlocked.
+            if now == .background { lock.left() } else if now == .active { lock.cameBack(prefs.current) }
             // Back in front, the account's history is looked at again.
             if now == .active { AccountSync.shared.look(library.store) }
             // Opened again while the video shows in the floating window: the full player opens with it, as the
@@ -247,6 +274,17 @@ struct AppFrame: View {
     private func openIncoming(_ url: URL) {
         // Only where it came from is noted: never the link itself, which can say what was watched.
         Diagnostics.shared.info(area: "links", text: "a link was handed over (\(url.scheme ?? "?")://\(url.host ?? ""))")
+        // The places the app's own addresses open: search, and the Shorts and Offline tabs.
+        if url.scheme?.lowercased() == "blazix", let place = url.host?.lowercased(), ["search", "shorts", "offline"].contains(place) {
+            sheet.minimize()
+            let shown = AppTab.shown(hiding: appearance.hiddenTabs)
+            switch place {
+            case "search": router.search(tab)
+            case "shorts": if shown.contains(.shorts) { tab = .shorts }
+            default: if shown.contains(.offline) { tab = .offline } else { open(.offline, in: tab) }
+            }
+            return
+        }
         if let text = IncomingLink.text(of: url), OpenAction(router: router, tab: nil).link(text, sheet: sheet) { return }
         Diagnostics.shared.warn(area: "links", text: "the link handed over had no video, playlist or channel in it")
         AppToast.shared.say("There's no video link in that")
@@ -267,6 +305,12 @@ struct AppFrame: View {
             }
         }
         SearchAsk.shared.select = { tab = $0 }
+    }
+
+    /// Whether the lock's cover is over the app: while locked, and while out of sight with the lock on,
+    /// unless the phone's own lock is what took it out of sight.
+    private var lockCovered: Bool {
+        lock.locked || (prefs.current.appLock && phase != .active && !lock.asking && AppLock.canLock)
     }
 
     /// Counts the time spent watching, by day and by hour, whatever is playing, short videos apart as well;
@@ -403,7 +447,7 @@ struct BottomBar: View {
         VStack(spacing: 0) {
             Rectangle().fill(colors.raised).frame(height: 1)
             HStack(spacing: 0) {
-                ForEach(AppTab.shown(hiding: appearance.hiddenTabs), id: \.self) { tab in
+                ForEach(AppTab.shown(hiding: appearance.hiddenTabs, order: appearance.tabOrder), id: \.self) { tab in
                     let chosen = tab == selected
                     Button {
                         if chosen { onReselect(tab) }

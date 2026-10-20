@@ -25,6 +25,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         return true
     }
 
+    /// The window's scene hears the app icon's quick actions, through a delegate of its own.
+    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        configuration.delegateClass = SceneDelegate.self
+        return configuration
+    }
+
     /// The iPhone woke the app for its downloads' background session: the session hears its news, then says so.
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
         if identifier == HLSDownloads.identifier { return HLSDownloads.shared.woken(completionHandler) }

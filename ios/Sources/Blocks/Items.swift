@@ -385,7 +385,7 @@ struct VideoTile: View {
 }
 
 /// Videos laid out the way the person chose in Look & Feel: large cards, a list
-/// of rows, or a two-column grid. Every screen that lists videos uses this, so
+/// of rows, or a grid. Every screen that lists videos uses this, so
 /// one choice changes them all. `startIndex` carries the rise-in order on from
 /// whatever sits above.
 struct VideoFeed: View {
@@ -405,7 +405,8 @@ struct VideoFeed: View {
                 ForEach(Array(pairs.enumerated()), id: \.offset) { index, pair in
                     HStack(alignment: .top, spacing: 12) {
                         ForEach(pair) { video in VideoTile(video: video) { onOpen(video) } }
-                        if pair.count == 1 { Color.clear.frame(maxWidth: .infinity) }
+                        // A last row short of videos keeps the others' widths.
+                        ForEach(0..<max(GridColumns.count - pair.count, 0), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity) }
                     }
                     .riseIn(startIndex + index)
                 }
@@ -417,8 +418,10 @@ struct VideoFeed: View {
         }
     }
 
+    /// The videos in rows of the grid, as many across as chosen in Look & feel.
     private var pairs: [[VideoData]] {
-        stride(from: 0, to: videos.count, by: 2).map { Array(videos[$0 ..< min($0 + 2, videos.count)]) }
+        let columns = GridColumns.count
+        return stride(from: 0, to: videos.count, by: columns).map { Array(videos[$0 ..< min($0 + columns, videos.count)]) }
     }
 }
 

@@ -36,6 +36,8 @@ import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.feedRules
 import com.blazify.video.core.settings.MiniPlayer
 import com.blazify.video.ui.blocks.ItemMenu
+import com.blazify.video.ui.blocks.DEFAULT_COLUMNS
+import com.blazify.video.ui.blocks.gridColumns
 import com.blazify.video.ui.blocks.LocalItemMenu
 import com.blazify.video.ui.blocks.feedRules
 import com.blazify.video.ui.blocks.hiddenChannels
@@ -86,6 +88,13 @@ import com.blazify.video.ui.blocks.picturesBlurred
 /** True while the app is the system's picture-in-picture window, where only the video shows. */
 val LocalPictureInPicture = compositionLocalOf { false }
 
+/**
+ * Takes the person to the service's sign-in page, from wherever they were asked to sign in, such as a
+ * comment's thumb: the player steps down to its small size, so the page shows. Null where the platform
+ * has no sign-in page.
+ */
+val LocalSignIn = compositionLocalOf<(() -> Unit)?> { null }
+
 @Composable
 fun BlazixApp(
     services: Services,
@@ -109,6 +118,8 @@ fun BlazixApp(
         LaunchedEffect(prefs.hideWatched) { hideWatched.value = prefs.hideWatched }
         LaunchedEffect(prefs.hideCounts) { countsHidden.value = prefs.hideCounts }
         LaunchedEffect(prefs.thumbnails) { picturesBlurred.value = prefs.thumbnails == "blur" }
+        val columns = Blazix.appearance.gridColumns
+        LaunchedEffect(columns) { gridColumns.value = if (columns in 2..MAX_COLUMNS) columns else DEFAULT_COLUMNS }
         LaunchedEffect(library.history) {
             watchedProgress.value = library.history.mapNotNull { saved -> saved.progress?.let { saved.id to it.toFloat() } }.toMap()
         }
@@ -151,10 +162,21 @@ fun BlazixApp(
         var barHeight by remember { mutableStateOf(0.dp) }
         // A short video in the window is its own screen, without the tabs; anything else is the player's.
         val shortInWindow = pictureInPicture && navigator.player.video == null && navigator.shortPlaying != null
+        val signIn: (() -> Unit)? = remember(services, navigator) {
+            if (services.signInPage == null) {
+                null
+            } else {
+                {
+                    navigator.player.minimize()
+                    navigator.open(Screen.SignIn)
+                }
+            }
+        }
         CompositionLocalProvider(
             LocalItemMenu provides { menu = it },
             LocalOpenChannel provides { id, name -> navigator.open(Screen.Channel(id, name)) },
             LocalPictureInPicture provides pictureInPicture,
+            LocalSignIn provides signIn,
         ) {
         Box(Modifier.fillMaxSize().background(Blazix.colors.ground)) {
             HiddenWhile(pictureInPicture && !shortInWindow) {
@@ -192,7 +214,8 @@ fun BlazixApp(
             }
             PlayerOverlay(navigator, barHeight, pictureInPicture = pictureInPicture)
             // Locked, the app is covered; the floating window of picture in picture never is.
-            if (AppLock.locked && !pictureInPicture) LockCover(services.unlock)
+            // With no lock left on the phone to ask for, the app can't be locked, so it never shuts its person out.
+            if (AppLock.locked && !pictureInPicture) LockCover(services.unlock.takeIf { services.canLock() })
         }
         menu?.let { video -> ItemMenu(video, navigator, onClose = { menu = null }) }
         com.blazify.video.ui.play.CastChooserHost()
@@ -257,3 +280,6 @@ private fun Route(screen: Screen, navigator: Navigator) {
         is Screen.MusicMore -> MusicMoreScreen(screen.browseId, screen.title, navigator)
     }
 }
+
+/** The most columns the grid can be given. */
+private const val MAX_COLUMNS = 4
