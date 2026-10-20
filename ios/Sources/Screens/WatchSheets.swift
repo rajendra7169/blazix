@@ -219,8 +219,12 @@ struct CommentsBody: View {
             WriteBox(list: list)
                 .padding(.horizontal, 20)
                 .padding(.top, 10)
+            // The first comments come in above the loading row, which the list would keep in place, opening
+            // part way down; once they are in, and on a new order, it starts from the very top.
+            ScrollViewReader { scroller in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
+                    Color.clear.frame(height: 0).id(Self.top)
                     ForEach(shown, id: \.id) { comment in CommentRowView(comment: comment) }
                     Group {
                         if list.failed {
@@ -239,10 +243,18 @@ struct CommentsBody: View {
                 .padding(.top, 12)
                 .padding(.bottom, 24)
             }
+            .defaultScrollAnchor(.top)
             .scrollDismissesKeyboard(.immediately)
+            .onChange(of: "\(list.items.isEmpty)|\(order ?? "")") { _, _ in
+                guard !list.items.isEmpty else { return }
+                scroller.scrollTo(Self.top, anchor: .top)
+            }
+            }
         }
         .task { await list.start() }
     }
+
+    private static let top = "comments-top"
 }
 
 /// One comment: who wrote it and when, the words, its likes, its replies, which open in place, and,
