@@ -1,5 +1,8 @@
 package com.blazify.video.ui.play
 
+import com.blazify.video.ui.theme.BlazixShapes
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -86,6 +89,45 @@ fun SpeedControl(speed: Float, onSpeed: (Float) -> Unit, modifier: Modifier = Mo
         if (speed > MAX_SOUND_SPEED) Text("Faster than 8×, the video plays without sound.", style = Blazix.type.caption)
     }
 }
+
+/**
+ * The sound's pitch, moved up or down by semitones, a twelfth of an octave each, from six down to
+ * six up; at nothing it is natural. Kept for every video until moved back.
+ */
+@Composable
+fun PitchControl(semitones: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Pitch", style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), modifier = Modifier.weight(1f))
+            Text(pitchText(semitones), style = Blazix.type.label.copy(color = Blazix.colors.accent))
+            if (semitones != 0) {
+                Text(
+                    "Natural",
+                    style = Blazix.type.label.copy(color = Blazix.colors.muted),
+                    modifier = Modifier.padding(start = 12.dp).clip(BlazixShapes.pill).clickable { onChange(0) }.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+        }
+        Slider(
+            value = semitones.toFloat(),
+            onValueChange = { onChange(kotlin.math.round(it).toInt()) },
+            valueRange = -MAX_SEMITONES.toFloat()..MAX_SEMITONES.toFloat(),
+            steps = MAX_SEMITONES * 2 - 1,
+            modifier = Modifier.fillMaxWidth(),
+            colors = SliderDefaults.colors(thumbColor = Blazix.colors.accent, activeTrackColor = Blazix.colors.accent, inactiveTrackColor = Blazix.colors.raised),
+        )
+    }
+}
+
+/** A pitch as the person reads it: "Natural", or such as "2 higher" and "3 lower". */
+fun pitchText(semitones: Int): String = when {
+    semitones == 0 -> "Natural"
+    semitones > 0 -> "$semitones higher"
+    else -> "${-semitones} lower"
+}
+
+/** How many semitones the pitch can move each way. */
+const val MAX_SEMITONES = 6
 
 /** Where on the slider [speed] sits: its first 60% runs to 2×, the rest to 10×. */
 private fun sliderAt(speed: Float): Float =

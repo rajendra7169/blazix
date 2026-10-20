@@ -271,6 +271,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         onNext = sheet.next?.let { { sheet.advance() } },
         onCaptions = { sheet.captions = !sheet.captions },
         captionsOn = sheet.captions,
+        onStepFrame = if (playback.canStepFrames) { forward -> playback.stepFrame(forward) } else null,
     )
 
     // The lock screen, the notification and headphones get the same Next and Previous as the player.

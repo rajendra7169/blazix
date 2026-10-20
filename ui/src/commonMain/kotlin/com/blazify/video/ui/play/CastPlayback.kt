@@ -202,6 +202,13 @@ class CastPlayback(
 
     override fun ready(id: String?) = local.ready(id)
 
+    override val canShiftPitch: Boolean get() = local.canShiftPitch
+
+    // A TV plays on at its own pace, so frames are stepped only on this device.
+    override val canStepFrames: Boolean get() = casting.connection.value?.takeIf { it.link != CastLink.Gone } == null && local.canStepFrames
+
+    override fun stepFrame(forward: Boolean) = local.stepFrame(forward)
+
     @Composable
     override fun Picture(modifier: Modifier, fill: Boolean) {
         val now by casting.connection.collectAsState()
