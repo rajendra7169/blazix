@@ -1,5 +1,7 @@
 package com.blazify.video.core.service
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.blazify.video.core.VideoId
 import com.blazify.video.core.net.Http
 import com.blazify.video.core.script.Challenges
@@ -69,7 +71,10 @@ class StreamResolverTest {
     }
 
     private fun resolver(service: Service, doors: List<ClientProfile>): StreamResolver {
-        val http = Http(MockEngine { request -> respondTo(service, request) })
+        // One request at a time: the resolver checks links all at once, and the fake service's lists of what
+        // it was asked are plain ones, which two requests changing together could break, failing a check.
+        val answering = Mutex()
+        val http = Http(MockEngine { request -> answering.withLock { respondTo(service, request) } })
         return StreamResolver(
             PlayerService(http), PlayerScripts(http), StreamCheck(http), Visitor(http), Challenges(ScriptRunner()),
         ) { doors }
