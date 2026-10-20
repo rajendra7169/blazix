@@ -50,6 +50,11 @@ final class AppLock: ObservableObject {
     /// Asks for the phone's own lock, and uncovers the app when it was the person.
     func unlock() async {
         guard locked else { return }
+        // With no lock left on the phone, the app opens: it never shuts its person out.
+        guard Self.canLock else {
+            locked = false
+            return
+        }
         if await ask("Unlock Blazix") {
             locked = false
             Diagnostics.shared.info(area: "lock", text: "the app was unlocked")
@@ -64,7 +69,9 @@ final class AppLock: ObservableObject {
         return (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) ?? false
     }
 
+    /// Covers the app, unless the phone has no lock of its own, when it opens freely.
     private func lock() {
+        guard Self.canLock else { return }
         locked = true
         askedByItself = false
     }

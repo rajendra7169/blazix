@@ -310,7 +310,7 @@ struct AppFrame: View {
     /// Whether the lock's cover is over the app: while locked, and while out of sight with the lock on,
     /// unless the phone's own lock is what took it out of sight.
     private var lockCovered: Bool {
-        lock.locked || (prefs.current.appLock && phase != .active && !lock.asking)
+        lock.locked || (prefs.current.appLock && phase != .active && !lock.asking && AppLock.canLock)
     }
 
     /// Counts the time spent watching, by day and by hour, whatever is playing, short videos apart as well;
