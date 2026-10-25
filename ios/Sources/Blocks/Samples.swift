@@ -14,4 +14,14 @@ enum Samples {
         VideoData(id: "eRsGyueVLvQ", title: "A lonely girl searches for her dragon", channel: "Blender Foundation",
                   meta: "Creative Commons · open film", picture: picture("eRsGyueVLvQ"), corner: "14:48", badge: nil),
     ]
+
+    /// More of the same studio's open films, so a preview can fill a whole phone's screen with a feed.
+    static let moreVideos = [
+        VideoData(id: "R6MlUcmOul8", title: "Scientists in a future Amsterdam try to undo a robot war", channel: "Blender Studio",
+                  meta: "Creative Commons · open film", picture: picture("R6MlUcmOul8"), corner: "12:14", badge: nil),
+        VideoData(id: "Y-rmzh0PI3c", title: "A gloomy sheep meets a salesman who promises a new life", channel: "Blender Studio",
+                  meta: "Creative Commons · open film", picture: picture("Y-rmzh0PI3c"), corner: "12:10", badge: nil),
+        VideoData(id: "_cMxraX_5RE", title: "A forest trip goes wrong when tiny mushroom folk fight back", channel: "Blender Studio",
+                  meta: "Creative Commons · open film", picture: picture("_cMxraX_5RE"), corner: "10:29", badge: nil),
+    ]
 }

@@ -2,30 +2,37 @@ import BlazixCore
 import SwiftUI
 
 /// The customisation hub: a live preview made of the app's real parts, and the
-/// choices under it. Each section shows what it changes: the app for the theme,
-/// layout, text and motion, a playing video for the player and the seek bar, and
-/// the app with its mini player for that. Every change is saved at once and shows
-/// in the preview and everywhere else in the same moment.
+/// choices under it. Each section shows what it changes, on the screen of a phone
+/// drawn at the top: the app for the theme, layout, text and motion, a video's page
+/// for the player, the seek bar and captions, and the app with its mini player for
+/// that. Every change is saved at once and shows in the preview and everywhere else
+/// in the same moment.
+///
+/// The phone is measured for the room there is, by the same rule as on Android: above
+/// the choices on an iPhone held upright or an iPad, small enough that the section tabs
+/// and the first choices still show under it; beside them on a wide, low screen.
 struct LookAndFeelView: View {
     @Environment(\.colors) private var colors
     @Environment(\.appearance) private var appearance
-    @EnvironmentObject private var prefs: PreferencesModel
     /// Kept outside the screen, so the section stays open when a choice redraws everything; it starts
     /// at Theme each time the screen is opened, as on Android.
     @AppStorage(Self.partKey) private var partName = HubPart.theme.rawValue
     private static let partKey = "lookAndFeelPart"
 
-    /// Starts the screen at Theme: called as it is opened.
-    /// Which preview a section shows: the app, the player, the mini player or captions.
-    private static func previewKind(_ part: HubPart) -> String {
+    /// The margin at each side of the page.
+    private static let edge: CGFloat = 20
+
+    /// What the phone's screen shows for a section: the app, the app with its mini player, or a video's page.
+    private static func screen(_ part: HubPart) -> PreviewScreen {
         switch part {
-        case .player, .seekBar: "player"
-        case .miniPlayer: "mini"
-        case .captions: "captions"
-        default: "app"
+        case .player, .seekBar: .player
+        case .miniPlayer: .mini
+        case .captions: .captions
+        default: .app
         }
     }
 
+    /// Starts the screen at Theme: called as it is opened.
     static func opening() {
         UserDefaults.standard.set(HubPart.theme.rawValue, forKey: partKey)
     }
@@ -34,49 +41,68 @@ struct LookAndFeelView: View {
         let part = HubPart(rawValue: partName) ?? .theme
         VStack(spacing: 0) {
             ScreenHeader("Look & feel")
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Text("Every change shows here and across the app at once.")
-                        .font(TextStyle.caption).foregroundStyle(colors.muted)
-                        .riseIn(0)
-                    Group {
-                        switch part {
-                        case .player, .seekBar: PlayerPreview(style: appearance.player, seek: appearance.seekBar)
-                        case .miniPlayer: PhonePreview(mini: prefs.current.miniPlayer)
-                        case .captions: CaptionPreview()
-                        default: PhonePreview(mini: nil)
+            GeometryReader { room in
+                let phone = PhoneMockupKt.phoneMockupFor(width: Float(room.size.width - Self.edge * 2), height: Float(room.size.height))
+                if phone.beside {
+                    HStack(alignment: .top, spacing: 0) {
+                        PhonePreview(phone: phone, screen: Self.screen(part))
+                            .riseIn(1)
+                            .frame(width: CGFloat(phone.outerWidth))
+                            .frame(maxHeight: .infinity)
+                            .padding(.leading, Self.edge)
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 18) {
+                                words
+                                tabsAndChoices(part)
+                            }
+                            .padding(EdgeInsets(top: 0, leading: Self.edge, bottom: 32, trailing: Self.edge))
                         }
                     }
-                    // A different kind of preview cross-fades in, as on Android.
-                    .id(Self.previewKind(part))
-                    .transition(.opacity)
-                    .frame(maxWidth: .infinity)
-                    .riseIn(1)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        Segments(options: HubPart.allCases, selected: part, label: \.title) { chosen in
-                            withAnimation(appearance.moving(.easeOut(duration: 0.28))) { partName = chosen.rawValue }
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            words
+                            PhonePreview(phone: phone, screen: Self.screen(part))
+                                .frame(maxWidth: .infinity)
+                                .riseIn(1)
+                            tabsAndChoices(part)
                         }
+                        .padding(EdgeInsets(top: 0, leading: Self.edge, bottom: 32, trailing: Self.edge))
                     }
-                    .riseIn(2)
-                    Group {
-                        switch part {
-                        case .theme: ThemeChoices()
-                        case .player: PlayerChoices()
-                        case .seekBar: SeekBarChoices()
-                        case .miniPlayer: MiniPlayerChoices()
-                        case .layout: LayoutChoices()
-                        case .text: TextChoices()
-                        case .captions: CaptionChoices()
-                        case .motion: MotionChoices()
-                        }
-                    }
-                    .id(part)
-                    .transition(.opacity)
                 }
-                .padding(EdgeInsets(top: 0, leading: 20, bottom: 32, trailing: 20))
             }
         }
         .background(colors.ground)
+    }
+
+    private var words: some View {
+        Text("Every change shows here and across the app at once.")
+            .font(TextStyle.caption).foregroundStyle(colors.muted)
+            .riseIn(0)
+    }
+
+    /// The section tabs, and the open section's choices under them.
+    @ViewBuilder private func tabsAndChoices(_ part: HubPart) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            Segments(options: HubPart.allCases, selected: part, label: \.title) { chosen in
+                withAnimation(appearance.moving(.easeOut(duration: 0.28))) { partName = chosen.rawValue }
+            }
+        }
+        .riseIn(2)
+        Group {
+            switch part {
+            case .theme: ThemeChoices()
+            case .player: PlayerChoices()
+            case .seekBar: SeekBarChoices()
+            case .miniPlayer: MiniPlayerChoices()
+            case .layout: LayoutChoices()
+            case .text: TextChoices()
+            case .captions: CaptionChoices()
+            case .motion: MotionChoices()
+            }
+        }
+        .id(part)
+        .transition(.opacity)
     }
 }
 
@@ -671,125 +697,393 @@ private struct MotionChoices: View {
     }
 }
 
-/// A small phone showing the real app: the same feed and bottom bar, drawn at
-/// full size and scaled down, so it can never drift from what the app shows.
-/// With `mini`, the mini player sits over it in that style.
-private struct PhonePreview: View {
-    @Environment(\.colors) private var colors
-    let mini: MiniPlayer?
-    @State private var tab = AppTab.home
-    private let scale: CGFloat = 0.56
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
-        ZStack(alignment: .bottomTrailing) {
-            VStack(spacing: 0) {
-                HStack(alignment: .lastTextBaseline, spacing: 2) {
-                    Text("blazix").font(TextStyle.display).foregroundStyle(colors.text)
-                    Circle().fill(colors.accent).frame(width: 8, height: 8)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(EdgeInsets(top: 20, leading: 20, bottom: 12, trailing: 20))
-                VideoFeed(videos: Samples.videos)
-                    .padding(.horizontal, 20)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .clipped()
-                BottomBar(selected: $tab)
-            }
-            if let mini { miniPlayer(mini) }
-        }
-        .frame(width: 360, height: 700)
-        .background(colors.ground)
-        .scaleEffect(scale, anchor: .topLeading)
-        .frame(width: 360 * scale, height: 700 * scale, alignment: .topLeading)
-        .clipShape(shape)
-        .overlay(shape.strokeBorder(colors.line, lineWidth: 2))
-        .allowsHitTesting(false)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Preview of the app with these choices")
-    }
-
-    @ViewBuilder private func miniPlayer(_ style: MiniPlayer) -> some View {
-        let video = Samples.videos[1]
-        if style == MiniPlayer.floating {
-            Thumbnail(url: video.picture, radius: Corners.small)
-                .frame(width: 176, height: 99)
-                .shadow(color: .black.opacity(0.4), radius: 10, y: 4)
-                .padding(.trailing, 12)
-                .padding(.bottom, 92)
-        } else {
-            HStack(spacing: 0) {
-                Thumbnail(url: video.picture, radius: 0).frame(width: 114, height: 64)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(video.title).font(TextStyle.label).foregroundStyle(colors.text).lineLimit(1)
-                    Text(video.channel ?? "").font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
-                }
-                .padding(.horizontal, 12)
-                Spacer(minLength: 0)
-                LineIcon(.pause, size: 22).foregroundStyle(colors.text)
-                LineIcon(.close, size: 20).foregroundStyle(colors.muted).padding(.horizontal, 14)
-            }
-            .frame(height: 64)
-            .background(colors.raised)
-            .clipShape(RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
-            .padding(.horizontal, 8)
-            .padding(.bottom, 80)
-        }
-    }
+/// What the phone's screen shows: the app, the app with its mini player, or a video's page with its controls or a caption.
+private enum PreviewScreen: Hashable {
+    case app, mini, player, captions
 }
 
-/// A video playing with the real controls over it, in the chosen layout and seek
-/// bar. Tapping the picture hides and shows the controls, as in the player.
-private struct PlayerPreview: View {
-    let style: PlayerStyle
-    let seek: SeekBarStyle
+/// The phone at the top of the page, drawn to `phone`'s measure, with the app on its screen as the section
+/// shows it. The phone stays still while its screen fades from one to the next. Tapping the video on the
+/// player's page hides and shows its controls, as in the player.
+private struct PhonePreview: View {
+    @EnvironmentObject private var prefs: PreferencesModel
+    let phone: PhoneMockup
+    let screen: PreviewScreen
     @State private var controls = true
 
     var body: some View {
-        ZStack {
-            Color.black
-            Thumbnail(url: Samples.videos[0].picture, radius: 0)
-            if controls {
-                TimelineView(.animation(minimumInterval: 0.1)) { context in
-                    PlayerControls(
-                        position: sampleSeconds(context.date),
-                        duration: sampleLength,
-                        playing: true,
-                        loading: false,
-                        live: false,
-                        actions: PlayerActions(onMinimize: {}, onPrevious: {}, onFullscreen: {}, onSettings: {}, onNext: {}, onCaptions: {}),
-                        fullscreen: false,
-                        chapters: sampleChapters,
-                        replays: sampleReplays,
-                        style: style,
-                        seekStyle: seek,
-                        onToggle: {},
-                        onSeek: { _ in }
-                    )
+        PhoneFrame(phone: phone) {
+            Group {
+                switch screen {
+                case .app: HomeMock(mini: nil)
+                case .mini: HomeMock(mini: prefs.current.miniPlayer)
+                case .player: WatchMock(controls: controls, caption: false) { controls.toggle() }
+                case .captions: WatchMock(controls: false, caption: true, onTap: nil)
                 }
-                .allowsHitTesting(false)
             }
+            .id(screen)
+            .transition(.opacity)
         }
-        .aspectRatio(16 / 9, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
-        .contentShape(Rectangle())
-        .onTapGesture { controls.toggle() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Preview of the app with these choices")
+        .accessibilityAction(named: controls ? "Hide the controls" : "Show the controls") {
+            if screen == .player { controls.toggle() }
+        }
     }
 }
 
-/// A video with a caption on it, drawn in the chosen size and look.
-private struct CaptionPreview: View {
+/// A modern iPhone drawn to `phone`'s measure: a slightly lighter rim round a thin black bezel, large
+/// corners that follow the screen's, the Dynamic Island, the action button and volume buttons on its
+/// left and the side button on its right, and a soft shadow under it. `screen` is laid out on a usual
+/// phone's screen, `canvasWidth` points wide, and scaled to fit, so the app inside keeps every
+/// proportion and nothing in it is cut off.
+private struct PhoneFrame<Screen: View>: View {
+    let phone: PhoneMockup
+    @ViewBuilder let screen: () -> Screen
+
     var body: some View {
-        ZStack(alignment: .bottom) {
-            Color.black
-            Thumbnail(url: Samples.videos[0].picture, radius: 0)
-            CaptionText(text: "This is how captions will look on your videos.", fullscreen: false)
-                .padding(.horizontal, 24)
-                .padding(.bottom, 16)
+        let rim = CGFloat(phone.rim)
+        let bodyWidth = CGFloat(phone.bodyWidth)
+        let bodyHeight = CGFloat(phone.bodyHeight)
+        let depth = CGFloat(phone.buttonDepth)
+        ZStack(alignment: .topLeading) {
+            sideButton(left: true, top: 0.17, length: 0.045)
+            sideButton(left: true, top: 0.245, length: 0.08)
+            sideButton(left: true, top: 0.345, length: 0.08)
+            sideButton(left: false, top: 0.27, length: 0.13)
+            ZStack {
+                RoundedRectangle(cornerRadius: CGFloat(phone.bodyCorner), style: .continuous)
+                    .fill(Self.rim)
+                    .shadow(color: .black.opacity(0.32), radius: bodyWidth * 0.07, y: bodyWidth * 0.035)
+                RoundedRectangle(cornerRadius: CGFloat(phone.bodyCorner) - rim, style: .continuous)
+                    .fill(Self.bezel)
+                    .padding(rim)
+                screen()
+                    .frame(width: CGFloat(phone.canvasWidth), height: CGFloat(phone.canvasHeight))
+                    .scaleEffect(CGFloat(phone.scale), anchor: .topLeading)
+                    .frame(width: CGFloat(phone.screenWidth), height: CGFloat(phone.screenHeight), alignment: .topLeading)
+                    .clipShape(RoundedRectangle(cornerRadius: CGFloat(phone.screenCorner), style: .continuous))
+            }
+            .frame(width: bodyWidth, height: bodyHeight)
+            .offset(x: depth)
         }
-        .aspectRatio(16 / 9, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
-        .accessibilityElement(children: .combine)
+        .frame(width: CGFloat(phone.outerWidth), height: bodyHeight, alignment: .topLeading)
+    }
+
+    /// One of the side buttons, from `top` down `length`, each a share of the phone's height; tucked behind the body.
+    private func sideButton(left: Bool, top: CGFloat, length: CGFloat) -> some View {
+        let depth = CGFloat(phone.buttonDepth)
+        let width = depth + CGFloat(phone.rim) * 2
+        return RoundedRectangle(cornerRadius: depth, style: .continuous)
+            .fill(Self.button)
+            .frame(width: width, height: CGFloat(phone.bodyHeight) * length)
+            .offset(x: left ? 0 : CGFloat(phone.outerWidth) - width, y: CGFloat(phone.bodyHeight) * top)
+    }
+
+    /// The phone's metal rim, lighter where the light catches it; the bezel inside it; and the side buttons.
+    private static var rim: LinearGradient {
+        LinearGradient(colors: [Self.shade(0x7A7A82), Self.shade(0x34343A), Self.shade(0x26262B), Self.shade(0x5C5C64)],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+    private static var bezel: Color { Self.shade(0x09090B) }
+
+    /// An opaque colour from its red, green and blue.
+    private static func shade(_ rgb: UInt32) -> Color { Color(argb: Int32(bitPattern: 0xFF00_0000 | rgb)) }
+    private static var button: LinearGradient {
+        LinearGradient(colors: [Self.shade(0x6A6A72), Self.shade(0x3A3A40), Self.shade(0x5A5A62)], startPoint: .top, endPoint: .bottom)
+    }
+}
+
+/// The status bar's height and the home indicator's strip at the foot, on the phone's screen.
+private let statusBarHeight: CGFloat = 50
+private let indicatorHeight: CGFloat = 22
+
+/// The time, the Dynamic Island and the signal, Wi-Fi and battery, in the theme's colours.
+private struct StatusBar: View {
+    @Environment(\.colors) private var colors
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text("9:41")
+                .font(Typeface.sans(15, weight: 600))
+                .foregroundStyle(colors.text)
+                .frame(maxWidth: .infinity)
+            Capsule().fill(Color.black).frame(width: 112, height: 33)
+            HStack(spacing: 5) {
+                HStack(alignment: .bottom, spacing: 1.5) {
+                    ForEach([4, 6, 8, 10] as [CGFloat], id: \.self) { height in
+                        RoundedRectangle(cornerRadius: 1).fill(colors.text).frame(width: 3, height: height)
+                    }
+                }
+                WifiFan().fill(colors.text).frame(width: 15, height: 11)
+                HStack(spacing: 1) {
+                    RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                        .strokeBorder(colors.text.opacity(0.4), lineWidth: 1)
+                        .overlay(RoundedRectangle(cornerRadius: 2, style: .continuous).fill(colors.text).padding(2))
+                        .frame(width: 24, height: 12)
+                    RoundedRectangle(cornerRadius: 1).fill(colors.text.opacity(0.4)).frame(width: 1.5, height: 4)
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .padding(.top, 11)
+        .frame(height: statusBarHeight, alignment: .top)
+    }
+}
+
+/// The Wi-Fi mark: a dot and two bands fanning out above it, as the iPhone's status bar draws it.
+private struct WifiFan: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let centre = CGPoint(x: rect.midX, y: rect.maxY)
+        let reach = rect.height
+        func point(_ radius: CGFloat) -> CGPoint {
+            CGPoint(x: centre.x - radius * 0.7071, y: centre.y - radius * 0.7071)
+        }
+        // The dot nearest the centre, then two bands, each a third of the reach with a gap between.
+        path.move(to: centre)
+        path.addRelativeArc(center: centre, radius: reach * 0.3, startAngle: .degrees(-135), delta: .degrees(90))
+        path.closeSubpath()
+        for (inner, outer) in [(0.42, 0.64), (0.76, 1.0)] as [(CGFloat, CGFloat)] {
+            path.move(to: point(reach * outer))
+            path.addRelativeArc(center: centre, radius: reach * outer, startAngle: .degrees(-135), delta: .degrees(90))
+            path.addRelativeArc(center: centre, radius: reach * inner, startAngle: .degrees(-45), delta: .degrees(-90))
+            path.closeSubpath()
+        }
+        return path
+    }
+}
+
+/// The strip at the foot of the screen with the home indicator, over `ground`.
+private struct HomeIndicator: View {
+    @Environment(\.colors) private var colors
+    let ground: Color
+
+    var body: some View {
+        ZStack {
+            ground
+            Capsule().fill(colors.text.opacity(0.55)).frame(width: 120, height: 5)
+        }
+        .frame(height: indicatorHeight)
+    }
+}
+
+/// Home as the app draws it: the header with the name or the service's logo, search and the account, the
+/// topic chips, the feed in the chosen layout, and the bottom bar with the tabs kept, in their order. With
+/// `mini`, the mini player sits over the feed and above the tabs in that style.
+private struct HomeMock: View {
+    @Environment(\.colors) private var colors
+    @EnvironmentObject private var account: AccountModel
+    let mini: MiniPlayer?
+    @State private var tab = AppTab.home
+
+    var body: some View {
+        VStack(spacing: 0) {
+            StatusBar()
+            ZStack(alignment: .bottomTrailing) {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack {
+                        Wordmark()
+                        Spacer()
+                        IconButton(.search, label: "Search") {}
+                        Avatar(account: account.account, size: 32).frame(width: 44, height: 44)
+                    }
+                    .padding(.top, 12)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            Chip(label: "All", selected: true) {}
+                            ForEach(Array(allTopics.prefix(4)), id: \.self) { topic in
+                                Chip(label: topic.title, selected: false) {}
+                            }
+                        }
+                    }
+                    .padding(.top, 12)
+                    .padding(.bottom, 10)
+                    VideoFeed(videos: Samples.videos + Samples.moreVideos)
+                }
+                .padding(.horizontal, 20)
+                // At its own height, running on past the tabs as a feed does, so no picture is squeezed to fit.
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .clipped()
+                if let mini { miniPlayer(mini) }
+            }
+            BottomBar(selected: $tab)
+            HomeIndicator(ground: colors.bar)
+        }
+        .background(colors.ground)
+        .allowsHitTesting(false)
+    }
+
+    /// The mini player, placed and sized as the player puts a video away.
+    @ViewBuilder private func miniPlayer(_ style: MiniPlayer) -> some View {
+        let video = Samples.videos[1]
+        TimelineView(.animation(minimumInterval: 0.5)) { context in
+            let played = sampleSeconds(context.date) / sampleLength
+            if style == MiniPlayer.floating {
+                let width = min(max(360 * 0.46, 150), 280)
+                ZStack {
+                    Thumbnail(url: video.picture, radius: 0)
+                    VStack {
+                        HStack {
+                            Spacer()
+                            floatingButton(.close, size: 15)
+                        }
+                        Spacer()
+                        HStack {
+                            floatingButton(.pause, size: 14)
+                            Spacer()
+                        }
+                    }
+                    .padding(6)
+                    VStack {
+                        Spacer()
+                        playedLine(played, track: Color.white.opacity(0.3))
+                    }
+                }
+                .frame(width: width, height: width * 9 / 16)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+                .padding(.trailing, floatMargin)
+                .padding(.bottom, floatGap)
+            } else {
+                ZStack(alignment: .bottom) {
+                    HStack(spacing: 0) {
+                        Thumbnail(url: video.picture, radius: 8).frame(width: miniHeight * 16 / 9, height: miniHeight)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(video.title).font(TextStyle.label).foregroundStyle(colors.text).lineLimit(1)
+                            Text(video.channel ?? "").font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
+                        }
+                        .padding(.horizontal, 12)
+                        Spacer(minLength: 0)
+                        IconButton(.pause, label: "Pause") {}
+                        IconButton(.close, label: "Close", tint: colors.muted) {}
+                    }
+                    playedLine(played, track: colors.line)
+                }
+                .frame(height: miniHeight)
+                .background(colors.raised)
+                .clipShape(RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
+                .padding(.horizontal, 8)
+                .padding(.bottom, 6)
+            }
+        }
+    }
+
+    /// Play or close on the floating window: white on a dark round.
+    private func floatingButton(_ glyph: Glyph, size: CGFloat) -> some View {
+        LineIcon(glyph, size: size)
+            .foregroundStyle(.white)
+            .frame(width: 28, height: 28)
+            .background(Color.black.opacity(0.55), in: Circle())
+    }
+
+    /// How far the video has got, along the mini player's foot.
+    private func playedLine(_ played: Double, track: Color) -> some View {
+        GeometryReader { bar in
+            ZStack(alignment: .leading) {
+                Rectangle().fill(track)
+                Rectangle().fill(colors.accent).frame(width: bar.size.width * min(max(played, 0), 1))
+            }
+        }
+        .frame(height: 2)
+    }
+}
+
+/// A video's page as the app draws it: the video under the status bar with the real controls over it in the
+/// chosen layout and seek bar, or a caption in the chosen size and look; the ambient glow when it is on; and
+/// under it the title, the channel with its actions and Up next. `onTap` on the picture hides and shows the
+/// controls.
+private struct WatchMock: View {
+    @Environment(\.colors) private var colors
+    @Environment(\.appearance) private var appearance
+    @EnvironmentObject private var prefs: PreferencesModel
+    let controls: Bool
+    let caption: Bool
+    let onTap: (() -> Void)?
+
+    var body: some View {
+        let video = Samples.videos[0]
+        let playerHeight: CGFloat = 360 * 9 / 16
+        ZStack(alignment: .top) {
+            colors.ground
+            if appearance.ambient {
+                AmbientGlow(id: video.id, storyboard: nil, playerBottom: statusBarHeight + playerHeight)
+            }
+            VStack(spacing: 0) {
+                StatusBar()
+                ZStack(alignment: .bottom) {
+                    Color.black
+                    Thumbnail(url: video.picture, radius: 0)
+                    if caption {
+                        CaptionText(text: "This is how captions will look on your videos.", fullscreen: false)
+                            .padding(.horizontal, 24)
+                            .padding(.bottom, 16)
+                    } else if controls {
+                        TimelineView(.animation(minimumInterval: 0.1)) { context in
+                            PlayerControls(
+                                position: sampleSeconds(context.date),
+                                duration: sampleLength,
+                                playing: true,
+                                loading: false,
+                                live: false,
+                                actions: PlayerActions(onMinimize: {}, onPrevious: {}, onFullscreen: {}, onSettings: {}, onNext: {}, onCaptions: {}),
+                                fullscreen: false,
+                                chapters: sampleChapters,
+                                replays: sampleReplays,
+                                onToggle: {},
+                                onSeek: { _ in }
+                            )
+                        }
+                        .allowsHitTesting(false)
+                    }
+                }
+                .frame(height: playerHeight)
+                .clipped()
+                .contentShape(Rectangle())
+                .onTapGesture { onTap?() }
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(shownTitle(video.id, video.title, prefs.current)).font(Typeface.sans(17, weight: 600)).foregroundStyle(colors.text).lineLimit(1)
+                        (Text(video.channel ?? "").foregroundColor(colors.text)
+                            + Text("   Creative Commons   open film").foregroundColor(colors.muted)
+                            + Text("   more").foregroundColor(colors.text))
+                            .font(TextStyle.caption)
+                            .lineLimit(1)
+                    }
+                    HStack(spacing: 0) {
+                        Initial(name: video.channel).frame(width: 38, height: 38).padding(.trailing, 10)
+                        Text("Subscribe")
+                            .font(TextStyle.label)
+                            .foregroundStyle(colors.ground)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .padding(.horizontal, 16)
+                            .frame(height: 36)
+                            .background(colors.text, in: Capsule())
+                        Spacer(minLength: 0)
+                        ForEach([Glyph.thumbUp, .thumbDown, .share, .offline, .dots], id: \.self) { glyph in
+                            LineIcon(glyph, size: 22)
+                                .foregroundStyle(colors.text)
+                                .frame(minWidth: 34, idealWidth: 40, maxWidth: 40, minHeight: 40, maxHeight: 40)
+                        }
+                    }
+                    HStack {
+                        Text("Up next").font(TextStyle.heading).foregroundStyle(colors.text)
+                        Spacer()
+                        Text("Autoplay").font(TextStyle.caption).foregroundStyle(colors.muted)
+                        Toggle("", isOn: .constant(true)).labelsHidden().tint(colors.accent)
+                    }
+                    VideoFeed(videos: Array(Samples.videos.dropFirst()) + Samples.moreVideos)
+                }
+                .padding(EdgeInsets(top: 12, leading: 16, bottom: 0, trailing: 16))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .clipped()
+                .allowsHitTesting(false)
+                HomeIndicator(ground: colors.ground)
+            }
+        }
     }
 }
 
