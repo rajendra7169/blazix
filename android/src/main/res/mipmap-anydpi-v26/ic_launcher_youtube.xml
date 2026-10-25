@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- YouTube: the service's own red logo on white, chosen in Look & feel; the name under it reads YouTube too. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/icon_youtube_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_youtube_foreground" />
+    <monochrome android:drawable="@mipmap/ic_launcher_youtube_monochrome" />
+</adaptive-icon>

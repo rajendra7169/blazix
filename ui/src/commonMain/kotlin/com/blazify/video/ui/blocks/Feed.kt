@@ -1,5 +1,13 @@
 package com.blazify.video.ui.blocks
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.height
+import com.blazify.video.ui.frame.YOUTUBE_ICON
+import com.blazify.video.ui.frame.chosenAppIcon
+import com.blazify.video.ui.resources.Res
+import com.blazify.video.ui.resources.yt_logo_dark
+import com.blazify.video.ui.resources.yt_logo_light
+import org.jetbrains.compose.resources.painterResource
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -244,14 +252,25 @@ fun ShelfHeader(reason: String?, title: String, modifier: Modifier = Modifier, o
     }
 }
 
-/** The name, with the accent dot that is the logo. */
+/** The name, with the accent dot that is the logo; with the YouTube icon chosen, the service's own logo and name. */
 @Composable
 fun Wordmark(modifier: Modifier = Modifier) {
+    if (chosenAppIcon.value == YOUTUBE_ICON) {
+        Image(
+            painterResource(if (Blazix.colors.isDark) Res.drawable.yt_logo_dark else Res.drawable.yt_logo_light),
+            contentDescription = "YouTube",
+            modifier = modifier.height(22.dp).aspectRatio(YOUTUBE_LOGO_RATIO),
+        )
+        return
+    }
     Row(modifier, verticalAlignment = Alignment.Bottom) {
         Text("blazix", style = Blazix.type.display)
         Box(Modifier.padding(start = 2.dp, bottom = 9.dp).size(8.dp).clip(CircleShape).background(Blazix.colors.accent))
     }
 }
+
+/** How much wider than tall the service's logo with its name is. */
+private const val YOUTUBE_LOGO_RATIO = 4.895f
 
 /** The margin at each side of a page. */
 val Gutter = 20.dp

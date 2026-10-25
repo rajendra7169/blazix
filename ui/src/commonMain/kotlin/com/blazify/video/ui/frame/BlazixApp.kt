@@ -125,6 +125,8 @@ fun BlazixApp(
             watchedProgress.value = library.history.mapNotNull { saved -> saved.progress?.let { saved.id to it.toFloat() } }.toMap()
         }
         WatchTime(navigator)
+        // The header follows the icon chosen, as the platform reports it once the app starts.
+        LaunchedEffect(services.appIcon) { services.appIcon?.let { chosenAppIcon.value = it.current } }
         com.blazify.video.ui.play.TogetherRunner(navigator)
         if (navigator.togetherOpen) {
             com.blazify.video.ui.play.WatchTogetherSheet(onClose = {
