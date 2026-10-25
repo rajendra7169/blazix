@@ -2,13 +2,16 @@ import BlazixCore
 import SwiftUI
 
 /// The sleep timer as the music player shows it: a big readout of the time chosen, a slider and
-/// quick chips, End of song, and Cancel and Start; while a timer runs, the time left counting down,
-/// with End and Reset.
+/// quick chips, End of song, a count of songs to stop after, and Cancel and Start; while a timer
+/// runs, the time or the songs left counting down, with End and Reset.
 struct SleepTimerSheet: View {
     @EnvironmentObject private var sheet: PlayerSheetModel
     @Environment(\.colors) private var colors
     @Environment(\.dismiss) private var dismiss
     @State private var minutes: Double = 30
+    @State private var songs = 1
+    /// What Start sets: the minutes, or, once the count of songs is touched, that many songs.
+    @State private var bySongs = false
 
     var body: some View {
         let running = sheet.sleep != .off
@@ -21,12 +24,15 @@ struct SleepTimerSheet: View {
             .padding(.bottom, 16)
             if !running {
                 let chosen = Int(minutes.rounded())
-                readout(Self.clockText(chosen * 60))
+                readout(bySongs ? songsText(songs) : Self.clockText(chosen * 60))
                 MinutesSlider(minutes: $minutes).padding(.top, 8)
                 HStack(spacing: 8) {
                     ForEach([15, 30, 45, 60], id: \.self) { each in
-                        let picked = chosen == each
-                        Button { minutes = Double(each) } label: {
+                        let picked = !bySongs && chosen == each
+                        Button {
+                            minutes = Double(each)
+                            bySongs = false
+                        } label: {
                             Text("\(each)m")
                                 .font(Typeface.sans(13, weight: 700))
                                 .foregroundStyle(picked ? colors.onAccent : colors.text)
@@ -38,15 +44,19 @@ struct SleepTimerSheet: View {
                     }
                 }
                 .padding(.top, 8)
-                pill("End of song", filled: false) {
-                    sheet.startSleep(SleepTimer(minutes: nil, atEnd: true))
-                    dismiss()
+                // End of song on the left; on the right, how many songs to stop after, one more or one fewer a tap.
+                HStack(spacing: 10) {
+                    pill("End of song", filled: false) {
+                        sheet.startSleep(SleepTimer(minutes: nil, atEnd: true))
+                        dismiss()
+                    }
+                    songCount
                 }
                 .padding(.top, 12)
                 HStack(spacing: 12) {
                     pill("CANCEL", filled: false) { dismiss() }
                     pill("START", filled: true) {
-                        sheet.startSleep(SleepTimer(minutes: chosen))
+                        sheet.startSleep(bySongs ? SleepTimer(minutes: nil, songs: songs) : SleepTimer(minutes: chosen))
                         dismiss()
                     }
                 }
@@ -54,7 +64,7 @@ struct SleepTimerSheet: View {
             } else {
                 // The time left, counting down each second.
                 TimelineView(.periodic(from: Date(), by: 1)) { _ in
-                    readout(sheet.sleep.atEnd ? "End of song" : Self.clockText(Int(sheet.sleepLeft() ?? 0)))
+                    readout(sheet.sleep.atEnd ? "End of song" : sheet.sleep.songs.map(songsText) ?? Self.clockText(Int(sheet.sleepLeft() ?? 0)))
                 }
                 HStack(spacing: 12) {
                     pill("END", filled: false) {
@@ -72,7 +82,50 @@ struct SleepTimerSheet: View {
         // Rises only as high as what it holds, as every sheet does.
         .fitsSheet(colors.surface)
         .onAppear { if let set = sheet.sleep.minutes { minutes = Double(set) } }
+        // The slider moved, the minutes are what Start sets again.
+        .onChange(of: minutes) { _, _ in bySongs = false }
     }
+
+    /// How many songs to stop after, in an outlined pill with a minus and a plus, filled faintly while it is what Start sets.
+    private var songCount: some View {
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        return HStack(spacing: 0) {
+            stepKey(.minus, label: "One song fewer") { songs = max(songs - 1, 1) }
+            Button { bySongs = true } label: {
+                Text(songsText(songs))
+                    .font(Typeface.sans(13, weight: 700))
+                    .foregroundStyle(colors.accent)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            stepKey(.plus, label: "One song more") { songs = min(songs + 1, Self.mostSongs) }
+        }
+        .padding(.horizontal, 2)
+        .frame(maxWidth: .infinity)
+        .frame(height: 46)
+        .background(bySongs ? colors.accent.opacity(0.15) : Color.clear, in: shape)
+        .overlay(shape.strokeBorder(colors.accent, lineWidth: 2))
+    }
+
+    private func stepKey(_ glyph: Glyph, label: String, action: @escaping () -> Void) -> some View {
+        Button {
+            action()
+            bySongs = true
+        } label: {
+            LineIcon(glyph, size: 18)
+                .foregroundStyle(colors.accent)
+                .frame(width: 40, height: 40)
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressStyle(pressed: 0.9))
+        .accessibilityLabel(label)
+    }
+
+    /// The most songs the sleep timer counts.
+    private static let mostSongs = 50
 
     private func readout(_ text: String) -> some View {
         Text(text)

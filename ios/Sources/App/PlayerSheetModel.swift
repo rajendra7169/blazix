@@ -1,18 +1,24 @@
 import BlazixCore
 import SwiftUI
 
-/// When the sleep timer stops playing: after some minutes, or when this video ends.
+/// When the sleep timer stops playing: after some minutes, when this video ends, or, for songs, once so many
+/// `songs` have played to their end, the one playing counted first; `songs` counts down as each ends.
 struct SleepTimer: Equatable {
     var minutes: Int?
     var atEnd = false
+    var songs: Int? = nil
 
     static let off = SleepTimer(minutes: nil)
 
     var label: String {
         if atEnd { return "End of video" }
         if let minutes { return "\(minutes) min" }
+        if let songs { return songsText(songs) }
         return "Off"
     }
+
+    /// True when it stops at the end of what is playing now.
+    var stopsAtEnd: Bool { atEnd || songs == 1 }
 }
 
 /// A playlist or mix played through, as its panel shows it: its name, its id when it is the service's,
@@ -80,7 +86,14 @@ final class PlayerSheetModel: ObservableObject {
     @Published var queueOpen = false
     /// The language captions are shown in, chosen in the player; nil takes the setting, else the phone's own.
     @Published var captionLanguage: String?
-    @Published var looping = false
+    /// Repeat what is playing; for a song, the music player's repeat set to this song, or, turned off, to no repeat.
+    @Published var looping = false {
+        didSet {
+            guard songsOn, oldValue != looping else { return }
+            let mode = looping ? RepeatMode.one : (songs.repeatMode == RepeatMode.one ? RepeatMode.off : songs.repeatMode)
+            if mode != songs.repeatMode { songs = songs.repeating(mode: mode) }
+        }
+    }
     /// A part of the open video played over and over, for practising, from `loopFromMs` to `loopToMs`; both nil when off.
     @Published var loopFromMs: Int64?
     @Published var loopToMs: Int64?
@@ -99,8 +112,15 @@ final class PlayerSheetModel: ObservableObject {
     /// Videos played before this one, the most recent last, for Previous.
     @Published private var before: [VideoData] = []
 
-    /// True when there is a video to go back to.
-    var hasPrevious: Bool { !before.isEmpty }
+    /// True when there is a video to go back to. For a song, a song above it in the music player's queue, or at its
+    /// top, a song played before it that the queue doesn't hold.
+    var hasPrevious: Bool { songsOn ? (songs.previousAt != nil || songBefore != nil) : !before.isEmpty }
+
+    /// For a song at the top of the music player's queue, the one played before it, when the queue doesn't hold it.
+    private var songBefore: VideoData? {
+        guard let last = before.last, !songs.ids.contains(last.id) else { return nil }
+        return last
+    }
 
     func open(_ video: VideoData) {
         if video.id != self.video?.id {
@@ -111,7 +131,15 @@ final class PlayerSheetModel: ObservableObject {
             }
             // Videos and songs never share a queue, as in the service's own apps: a video starts with the
             // songs left from an album taken out, so a video is followed by videos, and a song by songs.
-            queue = queue.filter { $0.isSong == video.isSong }
+            if video.isSong {
+                // A song is played where it stands in the music player's queue, or joins it after the one
+                // playing; the first song after videos starts it, with any songs asked for meanwhile after it.
+                let asked = self.video?.isSong == true ? [] : queue.filter { $0.isSong && $0.id != video.id }
+                lineUp(songs.playingNow(id: video.id).withAdded(added: asked.map(\.id)), known: asked + [video])
+            } else {
+                leaveSongs()
+                queue = queue.filter { !$0.isSong }
+            }
             // A video from outside the list playing ends the list, as in the service's app.
             if let list, !list.videos.contains(where: { $0.id == video.id }) { self.list = nil }
             show(video)
@@ -119,8 +147,24 @@ final class PlayerSheetModel: ObservableObject {
         expanded = true
     }
 
-    /// Goes back to the video played before this one; Next then returns to this one.
+    /// Goes back to the video played before this one; Next then returns to this one. For a song, to the song
+    /// above it in the music player's queue, and at its top, to the song played before it, which joins the queue.
     func previous() {
+        if songsOn {
+            if let above = songs.previousAt.flatMap({ songsKnown[songs.ids[Int($0.int32Value)]] }) {
+                lineUp(songs.playingNow(id: above.id))
+                show(above)
+                return
+            }
+            guard let earlier = songBefore else { return }
+            if earlier.isSong {
+                before.removeLast()
+                lineUp(songs.goingBackTo(id: earlier.id), known: [earlier])
+                show(earlier)
+                return
+            }
+            leaveSongs()
+        }
         guard let back = before.last else { return }
         let current = video
         before.removeLast()
@@ -149,17 +193,105 @@ final class PlayerSheetModel: ObservableObject {
         mostReplayed = []
         commentsOpen = false
         chatOpen = false
-        looping = false
         loopFromMs = nil
         loopToMs = nil
         loopSpeedsUp = false
+        // A song repeats as the music player's repeat says; a video starts without.
+        looping = video.isSong && songs.repeatMode == RepeatMode.one
     }
 
     /// Videos the person asked to play next, before anything from up next.
     @Published private(set) var queue: [VideoData] = []
 
-    /// What plays when this one ends or Next is pressed: the queue, the list again from the top when it loops, then up next.
-    var next: VideoData? { queue.first ?? (loopList ? list?.videos.first : nil) ?? upNext.first }
+    /// What plays when this one ends or Next is pressed: the queue, the list again from the top when it loops, then
+    /// up next. For a song, the music player's next song, the first again when the whole queue repeats, then its radio.
+    var next: VideoData? {
+        if songsOn { return songs.nextAt.flatMap { songsKnown[songs.ids[Int($0.int32Value)]] } ?? upNext.first }
+        return queue.first ?? (loopList ? list?.videos.first : nil) ?? upNext.first
+    }
+
+    /// The songs lined up in the music player while a song plays, as a music app keeps them: those played, the one
+    /// playing and those to come, by id, shuffled or not, and repeating as asked. Empty while a video plays, but for
+    /// how it repeats, which carries on to the next songs.
+    @Published private(set) var songs = SongQueue.Companion.shared.of(ids: [], at: -1)
+    /// Every song the music player's queue holds, by id, to show and play them.
+    @Published private var songsKnown: [String: VideoData] = [:]
+    /// Where the songs lined up come from, such as an album's name, for the queue's heading; nil when they are songs picked here and there.
+    @Published private(set) var songsTitle: String?
+    /// Goes up each time the song playing is to start again from the top, as when the whole queue repeats and it is the only song.
+    @Published private(set) var startsOver = 0
+    /// The music player's queue locked, as it opens: songs can't be dragged or swiped out until it is unlocked.
+    @Published var songsLocked = true
+
+    /// Every song of the music player's queue, in the order they play.
+    var songList: [VideoData] { songs.ids.compactMap { songsKnown[$0] } }
+
+    /// True while a song plays, when the music player's queue says what comes next.
+    private var songsOn: Bool { video?.isSong == true }
+
+    /// Lines up `next` in the music player, knowing the songs `known`, and keeps what plays next and the shuffle key in step.
+    private func lineUp(_ next: SongQueue, known: [VideoData] = []) {
+        let held = Set(next.ids)
+        var all = songsKnown
+        for song in known { all[song.id] = song }
+        // Only the songs it still holds are kept, so a long listen doesn't gather every song ever queued.
+        songsKnown = all.filter { held.contains($0.key) }
+        songs = next
+        shuffled = next.shuffled
+        queue = next.coming.compactMap { songsKnown[$0] }
+    }
+
+    /// Leaves the music player's queue as a video starts: only how it repeats stays, for the next songs.
+    private func leaveSongs() {
+        guard !songs.ids.isEmpty || songsTitle != nil else { return }
+        songs = SongQueue.Companion.shared.of(ids: [], at: -1).repeating(mode: songs.repeatMode)
+        songsKnown = [:]
+        songsTitle = nil
+        shuffled = false
+    }
+
+    /// Plays the song at `index` of the music player's queue now; the one playing just plays on.
+    func playSongAt(_ index: Int) {
+        let ids = songs.ids
+        guard ids.indices.contains(index), let chosen = songsKnown[ids[index]] else { return }
+        open(chosen)
+    }
+
+    /// Moves the song at `from` in the music player's queue to `to`, as dragged.
+    func moveSong(from: Int, to: Int) { lineUp(songs.moved(from: Int32(from), to: Int32(to))) }
+
+    /// Takes the songs `ids` out of the music player's queue, all but the one playing.
+    func takeOutSongs(_ ids: [String]) { lineUp(songs.without(gone: ids)) }
+
+    /// Puts back `song`, taken out a moment ago, where it was in the music player's queue.
+    func putBackSong(_ song: VideoData, at index: Int) {
+        let added = songs.withAdded(added: [song.id])
+        let last = added.ids.count - 1
+        lineUp(added.moved(from: Int32(last), to: Int32(min(max(index, 0), last))), known: [song])
+    }
+
+    /// Moves the song at `index` of the music player's queue to play after the one playing, behind any picked before it.
+    func playSongNext(_ index: Int) { lineUp(songs.playingNextFrom(index: Int32(index))) }
+
+    /// Puts `picked` to play after the one playing, in their order, behind any picked before.
+    func playSongsNext(_ picked: [VideoData]) { lineUp(songs.withNext(added: picked.map(\.id)), known: picked) }
+
+    /// Takes out every song in the music player's queue but the one playing.
+    func clearSongs() { lineUp(songs.cleared()) }
+
+    /// Plays `song` on its own, its radio playing on after it, as Start radio does.
+    func startRadio(_ song: VideoData) {
+        open(song)
+        lineUp(SongQueue.Companion.shared.of(ids: [song.id], at: 0).repeating(mode: songs.repeatMode), known: [song])
+        songsTitle = nil
+    }
+
+    /// The repeat key: off, the whole queue, this song, and off again.
+    func repeatNext() {
+        let mode = songs.repeatMode.following
+        songs = songs.repeating(mode: mode)
+        looping = mode == RepeatMode.one
+    }
 
     /// The playlist or mix being played through, every video of it in order; nil while single videos play.
     @Published private(set) var list: PlayingList?
@@ -216,9 +348,11 @@ final class PlayerSheetModel: ObservableObject {
         queue = Array(now.videos.dropFirst(at + 1))
     }
 
-    /// Plays `video` after the one playing, or now when nothing is; with a list playing, it joins the list there.
+    /// Plays `video` after the one playing, or now when nothing is; with a list playing, it joins the list there,
+    /// and with a song playing, the music player's queue, behind any picked to play next before it.
     func playNext(_ video: VideoData) {
         guard self.video != nil else { return open(video) }
+        if songsOn { return playSongsNext([video]) }
         if var now = list {
             let rest = now.videos.filter { $0.id != video.id }
             let at = rest.firstIndex { $0.id == self.video?.id } ?? -1
@@ -232,6 +366,7 @@ final class PlayerSheetModel: ObservableObject {
     /// Puts `video` at the end of the queue, or plays it now when nothing is playing; with a list playing, at its end.
     func addToQueue(_ video: VideoData) {
         guard self.video != nil else { return open(video) }
+        if songsOn { return lineUp(songs.withAdded(added: [video.id]), known: [video]) }
         if var now = list {
             now.videos = now.videos.filter { $0.id != video.id } + [video]
             list = now
@@ -242,11 +377,16 @@ final class PlayerSheetModel: ObservableObject {
 
     /// Takes `id` out of the queue.
     func removeFromQueue(_ id: String) {
+        if songsOn { return takeOutSongs([id]) }
         queue = queue.filter { $0.id != id }
     }
 
     /// Moves the queued video at `from` to `to`, as dragged.
     func moveInQueue(from: Int, to: Int) {
+        if songsOn {
+            let after = Int(songs.at) + 1
+            return moveSong(from: from + after, to: to + after)
+        }
         guard queue.indices.contains(from), queue.indices.contains(to), from != to else { return }
         var moved = queue
         moved.insert(moved.remove(at: from), at: to)
@@ -255,27 +395,47 @@ final class PlayerSheetModel: ObservableObject {
 
     /// Plays the queued video `id` now, the rest of the queue after it.
     func playFromQueue(_ id: String) {
+        if songsOn {
+            if let chosen = songsKnown[id] { open(chosen) }
+            return
+        }
         guard let chosen = queue.first(where: { $0.id == id }) else { return }
         queue = queue.filter { $0.id != id }
         open(chosen)
     }
 
-    /// Plays `songs` from the one at `from`, the rest after it, as an album or a list of
-    /// songs does; with `shuffle`, all of them in a mixed order. Once the queue runs out,
-    /// the song's radio carries on.
-    func playSongs(_ songs: [Song], from: Int = 0, shuffle: Bool = false) {
-        let order = shuffle ? songs.shuffled() : Array(songs.dropFirst(max(from, 0)))
-        guard let first = order.first else { return }
-        open(VideoData(first.toVideo()))
-        queue = order.dropFirst().map { VideoData($0.toVideo()) }
-        shuffled = shuffle
+    /// Plays `songs` from the one at `from`, as an album or a list of songs does: all of them make the music
+    /// player's queue, the ones before it above it; with `shuffle`, all of them in a mixed order, from any of
+    /// them. `title` says where they come from, for the queue's heading. Once the queue runs out, the song's
+    /// radio carries on, unless the whole queue repeats.
+    func playSongs(_ songs: [Song], from: Int = 0, shuffle: Bool = false, title: String? = nil) {
+        playQueue(songs.map { VideoData($0.toVideo()) }, from: from, shuffle: shuffle, title: title)
+    }
+
+    /// Plays `videos`, songs as the music player has them, as `playSongs` does: a fresh queue of them all, from the one at `from`.
+    func playQueue(_ videos: [VideoData], from: Int = 0, shuffle: Bool = false, title: String? = nil) {
+        let ids = videos.map(\.id)
+        guard !ids.isEmpty else { return }
+        let at = ids.indices.contains(from) ? from : 0
+        let lined = (shuffle ? SongQueue.Companion.shared.shuffledOf(ids: ids) : SongQueue.Companion.shared.of(ids: ids, at: Int32(at)))
+            .repeating(mode: self.songs.repeatMode)
+        guard let first = videos.first(where: { $0.id == lined.playing }) else { return }
+        open(first)
+        lineUp(lined, known: videos)
+        songsTitle = title
     }
 
     /// True when the songs queued were mixed into a random order.
     @Published var shuffled = false
 
-    /// Mixes what is queued and what plays next into a random order, or leaves them as they are.
+    /// Mixes what is queued and what plays next into a random order, or leaves them as they are. For songs, the
+    /// music player's whole queue after the one playing is mixed, and turned off again it goes back to its order.
     func shuffleUpNext(_ on: Bool) {
+        if songsOn {
+            lineUp(songs.withShuffle(on: on))
+            if on { upNext = upNext.shuffled() }
+            return
+        }
         shuffled = on
         if on {
             queue = queue.shuffled()
@@ -287,7 +447,8 @@ final class PlayerSheetModel: ObservableObject {
     /// Follows a TV that moved on by itself to `video`, through its queue, its own autoplay or its
     /// remote: the videos lined up before it are dropped, and the player stays open or put away as it was.
     func follow(_ video: VideoData) {
-        if let at = queue.firstIndex(where: { $0.id == video.id }) { queue = Array(queue.dropFirst(at + 1)) }
+        // The music player's queue keeps the songs played, so the TV's song is only moved on to there.
+        if !songsOn, let at = queue.firstIndex(where: { $0.id == video.id }) { queue = Array(queue.dropFirst(at + 1)) }
         let wasOpen = expanded
         open(video)
         if !wasOpen { expanded = false }
@@ -295,8 +456,14 @@ final class PlayerSheetModel: ObservableObject {
 
     func advance() {
         guard let coming = next else { return }
-        queue.removeAll { $0.id == coming.id }
         let wasOpen = expanded
+        if songsOn {
+            // The whole queue repeating with one song in it: that song again, from the top.
+            if coming.id == video?.id { startsOver &+= 1 } else { open(coming) }
+            if !wasOpen { expanded = false }
+            return
+        }
+        queue.removeAll { $0.id == coming.id }
         open(coming)
         // In a list, what comes after is the list from there, which also starts it again when it loops.
         if list?.videos.contains(where: { $0.id == coming.id }) == true { queueRestOfList() }
@@ -313,6 +480,8 @@ final class PlayerSheetModel: ObservableObject {
 
     func close() {
         if video != nil { Diagnostics.shared.info(area: "screen", text: "player closed") }
+        // The songs lined up go with the music player; videos queued stay for the next video.
+        if songsOn { queue = [] }
         fullscreen = false
         expanded = false
         video = nil
@@ -321,12 +490,22 @@ final class PlayerSheetModel: ObservableObject {
         list = nil
         queueOpen = false
         onTheGo = false
+        leaveSongs()
     }
 
     func startSleep(_ timer: SleepTimer) {
         sleep = timer
         sleepStarts += 1
         sleepEndsAt = timer.minutes.map { Date().addingTimeInterval(Double($0) * 60) }
+    }
+
+    /// What is playing has played to its end: a sleep timer counting songs counts one more. True when the timer
+    /// says stop here, at the end of this one or of the last song it counts.
+    func playedThrough() -> Bool {
+        guard let left = sleep.songs else { return sleep.atEnd }
+        if left <= 1 { return true }
+        sleep.songs = left - 1
+        return false
     }
 
     func slept() {
