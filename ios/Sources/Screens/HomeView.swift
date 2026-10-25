@@ -36,8 +36,21 @@ let allTopics: [Topic] = [Topic.music, Topic.news, Topic.sports, Topic.live, Top
 
 /// Home: what to pick up again, then shelves made from what the person watched
 /// and follows, and today's topic pages. The chips switch to one topic.
+/// Home's tab tapped again while Home shows itself: a count that goes up each time, for Home to go to its top
+/// and load afresh, as the service's app does.
+@MainActor
+final class HomeRefreshes: ObservableObject {
+    static let shared = HomeRefreshes()
+    @Published private(set) var count = 0
+
+    func ask() { count += 1 }
+}
+
 struct HomeView: View {
     @EnvironmentObject private var library: LibraryModel
+    @ObservedObject private var refreshes = HomeRefreshes.shared
+    /// Loading afresh after Home's tab was tapped again, with the spinner pulling down shows.
+    @State private var refreshing = false
     @ObservedObject private var network = NetworkState.shared
     @EnvironmentObject private var account: AccountModel
     @EnvironmentObject private var prefs: PreferencesModel
@@ -113,8 +126,16 @@ struct HomeView: View {
         // away with the feed, any scroll up brings them straight back, and at the very top they always show.
         // Clipped, so the header sliding away goes under the status bar instead of over it.
         ZStack(alignment: .top) {
+        ScrollViewReader { scroller in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
+                // The very top, for Home's tab tapped again to go back to.
+                Color.clear.frame(height: 0).id(Self.top)
+                if refreshing {
+                    Spinner(size: 28, line: 2.5)
+                        .frame(maxWidth: .infinity)
+                        .transition(.opacity)
+                }
                 if backOnline && network.online {
                     HStack(spacing: 8) {
                         LineIcon(.wifi, size: 18).foregroundStyle(colors.accent)
@@ -178,13 +199,18 @@ struct HomeView: View {
         .background(PlayerIdleWatch { playerIdle = $0 })
         // A video with chapters shows them under its card, as the service's app does in its feed.
         .environment(\.chapterPeek, true)
-        .refreshable {
-            if own || local {
-                reload()
-            } else {
-                loadedKey = nil
-                await load()
+        .refreshable { await refresh() }
+        // Home's tab tapped again on Home: to the top, and built afresh, with a spinner as pulling down shows.
+        .onChange(of: refreshes.count) { _, _ in
+            withAnimation(.easeOut(duration: 0.3)) { scroller.scrollTo(Self.top, anchor: .top) }
+            Task { @MainActor in
+                withAnimation(.easeOut(duration: 0.2)) { refreshing = true }
+                await refresh()
+                // A feed of the person's own builds itself afresh; the spinner shows long enough to be seen.
+                if own || local { try? await Task.sleep(for: .milliseconds(Self.refreshSpinMs)) }
+                withAnimation(.easeOut(duration: 0.2)) { refreshing = false }
             }
+        }
         }
         SlidingHeader(slide: slide) { headerBlock }
         }
@@ -335,6 +361,18 @@ struct HomeView: View {
 
     /// Home's frame, named, for how far the feed has scrolled within it.
     private static let feedSpace = "home-feed"
+    private static let top = "home-top"
+    private static let refreshSpinMs = 900
+
+    /// Loads Home afresh, as pulling it down does.
+    private func refresh() async {
+        if own || local {
+            reload()
+        } else {
+            loadedKey = nil
+            await load()
+        }
+    }
 
     /// How long Home says it is back online, and how long it waits to try a feed again that failed while online.
     private static let backOnlineSeconds: Double = 2.5

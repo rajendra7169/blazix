@@ -113,7 +113,12 @@ struct AppFrame: View {
                 // Room for the mini player, so it never covers the end of a list.
                 // Room for the mini player bar, so it never covers the end of a list. The floating one needs none.
                 if sheet.video != nil && prefs.current.miniPlayer == MiniPlayer.docked { Color.clear.frame(height: miniRoom) }
-                BottomBar(selected: $tab) { stacks[$0] = [] }
+                BottomBar(selected: $tab) { again in
+                    // Home tapped again while showing itself goes to its top and loads afresh; any tab with a screen
+                    // open over it goes back to its first screen.
+                    if again == .home && (stacks[.home] ?? []).isEmpty { HomeRefreshes.shared.ask() }
+                    stacks[again] = []
+                }
                     .background(GeometryReader { geometry in
                         Color.clear.onAppear { barHeight = geometry.size.height }
                     })
