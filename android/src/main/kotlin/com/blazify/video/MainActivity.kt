@@ -590,6 +590,7 @@ class MainActivity : ComponentActivity() {
             "Memory" to "${memory.availMem shr 20} MB free of ${memory.totalMem shr 20} MB${if (memory.lowMemory) ", low" else ""}",
             "Language and region" to "${java.util.Locale.getDefault()}",
             "Video decoders" to deviceVideoCodecs().joinToString { it.name },
+            "HDR" to deviceHdrCodecs(this).let { codecs -> if (codecs.isEmpty()) "no HDR on this phone" else "plays on this phone, in ${codecs.joinToString { it.name }}" },
         )
     }
 

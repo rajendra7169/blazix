@@ -1,7 +1,11 @@
 package com.blazify.video
 
+import android.content.Context
+import android.hardware.display.DisplayManager
+import android.media.MediaCodecInfo.CodecProfileLevel
 import android.media.MediaCodecList
 import android.os.Build
+import android.view.Display
 import com.blazify.video.core.video.DecodeLimit
 import com.blazify.video.core.video.VideoCodec
 
@@ -59,4 +63,43 @@ fun deviceDecodeLimits(): Map<VideoCodec, DecodeLimit> {
 
         codec to DecodeLimit(maxHeight = tallest(30.0), maxHeightAtHighFrameRate = tallest(60.0))
     }.toMap()
+}
+
+/**
+ * The codecs whose HDR versions this phone decodes in hardware, when its screen shows HDR too. The service
+ * sends HDR as HDR10 in VP9 profile 2 and in AV1 Main 10; a phone whose decoder only reads the ordinary
+ * profile is never handed one. Empty when the screen can't show HDR, as most can't, so HDR videos play
+ * their ordinary version there, as before.
+ */
+fun deviceHdrCodecs(context: Context): List<VideoCodec> {
+    if (!screenShowsHdr(context)) return emptyList()
+    val decoders = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder }
+
+    fun decodes(mime: String, profiles: Set<Int>) = decoders.any { info ->
+        info.supportedTypes.any { it.equals(mime, ignoreCase = true) } &&
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || info.isHardwareAccelerated) &&
+            runCatching { info.getCapabilitiesForType(mime).profileLevels.any { it.profile in profiles } }.getOrDefault(false)
+    }
+
+    return buildList {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            decodes("video/av01", setOf(CodecProfileLevel.AV1ProfileMain10HDR10, CodecProfileLevel.AV1ProfileMain10HDR10Plus))
+        ) {
+            add(VideoCodec.AV1)
+        }
+        if (decodes("video/x-vnd.on2.vp9", setOf(CodecProfileLevel.VP9Profile2HDR, CodecProfileLevel.VP9Profile2HDR10Plus))) add(VideoCodec.VP9)
+    }
+}
+
+/** Whether the phone's own screen shows HDR10, the kind of HDR the service sends. */
+private fun screenShowsHdr(context: Context): Boolean {
+    val display = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY) ?: return false
+    if (!display.isHdr) return false
+    val types = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        display.mode.supportedHdrTypes
+    } else {
+        @Suppress("DEPRECATION")
+        display.hdrCapabilities?.supportedHdrTypes
+    }
+    return types?.any { it == Display.HdrCapabilities.HDR_TYPE_HDR10 || it == Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS } == true
 }

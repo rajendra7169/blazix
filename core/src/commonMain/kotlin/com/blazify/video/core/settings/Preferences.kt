@@ -168,6 +168,8 @@ data class Preferences(
     val sponsorMinSeconds: Int = 0,
     /** The name others in a watch-together room see; empty asks for one the first time. */
     val togetherName: String = "",
+    /** Plays the service's HDR versions where this phone's screen shows them and its decoder handles them. */
+    val hdrVideo: Boolean = true,
 ) {
     /** Whether what is watched, and where it was left, is kept now. */
     val keepsHistory: Boolean get() = !pauseHistory && !incognito

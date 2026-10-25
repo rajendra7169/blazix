@@ -19,6 +19,10 @@ data class PlaybackWish(
     /** The codecs this device decodes in hardware, in the order it prefers them. */
     val videoCodecs: List<VideoCodec> = listOf(VideoCodec.VP9, VideoCodec.H264),
     val audioCodecs: List<AudioCodec> = listOf(AudioCodec.OPUS, AudioCodec.AAC),
+    /**
+     * Plays HDR versions where there are any this device can show: the HDR picture of a quality is
+     * then chosen over the ordinary one. Which codecs that covers is [hdrCodecs].
+     */
     val allowHdr: Boolean = false,
     /** Wants the quieter-range audio version when there is one. */
     val preferDrc: Boolean = false,
@@ -31,7 +35,15 @@ data class PlaybackWish(
     val originalAudio: Boolean = true,
     /** What the decoder handles per codec. A codec missing here has no known limit. */
     val decodeLimits: Map<VideoCodec, DecodeLimit> = emptyMap(),
+    /**
+     * The codecs whose HDR versions this device decodes in hardware, when its screen shows HDR too;
+     * empty where it can't, so HDR is never chosen however [allowHdr] is set.
+     */
+    val hdrCodecs: List<VideoCodec> = emptyList(),
 )
+
+/** Whether [stream], in [codec], may play for this wish: an ordinary picture always, an HDR one only where it shows. */
+private fun PlaybackWish.shows(stream: Stream, codec: VideoCodec): Boolean = !stream.isHdr || (allowHdr && codec in hdrCodecs)
 
 private fun PlaybackWish.decodes(stream: Stream, codec: VideoCodec): Boolean {
     val limit = decodeLimits[codec] ?: return true
@@ -114,12 +126,14 @@ fun chooseFormats(streams: List<Stream>, wish: PlaybackWish, audioOnly: Boolean 
     val video = usable
         .filter { it.kind == StreamKind.VIDEO }
         .filter { wish.maxHeight == null || (it.quality ?: 0) <= wish.maxHeight }
-        .filter { wish.allowHdr || !it.isHdr }
         .mapNotNull { stream -> videoCodecOf(stream.codecs)?.let { stream to it } }
         .filter { (_, codec) -> codec in wish.videoCodecs }
+        .filter { (stream, codec) -> wish.shows(stream, codec) }
         .filter { (stream, codec) -> wish.decodes(stream, codec) }
         .sortedWith(
             compareByDescending<Pair<Stream, VideoCodec>> { (stream, _) -> stream.quality ?: 0 }
+                // Only HDR this device shows is left by now, and where a quality has it, it wins.
+                .thenByDescending { (stream, _) -> stream.isHdr }
                 .thenBy { (_, codec) -> wish.videoCodecs.indexOf(codec) }
                 .thenByDescending { (stream, _) -> stream.fps ?: 0 }
                 .thenByDescending { (stream, _) -> stream.bitrate ?: 0 },
@@ -165,6 +179,26 @@ fun qualitiesFor(streams: List<Stream>, wish: PlaybackWish): List<Int> =
     streams.filter { it.kind != StreamKind.AUDIO }.mapNotNull { it.quality }.distinct().sortedDescending().filter { quality ->
         chooseFormats(streams, wish.copy(maxHeight = quality))?.quality == quality
     }
+
+/**
+ * What the quality menu calls a picture [height] tall: "1080p", or for an HDR one its frame rate past
+ * 30 and HDR, as "2160p60 HDR".
+ */
+fun qualityLabel(height: Int, fps: Int, hdr: Boolean): String =
+    if (hdr) "${height}p${if (fps > 30) fps.toString() else ""} HDR" else "${height}p"
+
+/**
+ * The menu's names for the qualities [streams] play at in HDR for [wish], by height, such as 2160 to
+ * "2160p60 HDR"; the others go by their plain height. Empty where no HDR plays here.
+ */
+fun hdrLabelsFor(streams: List<Stream>, wish: PlaybackWish): Map<Int, String> =
+    allQualitiesFor(streams, wish).mapNotNull { height ->
+        val video = (chooseFormats(streams, wish.anySize().copy(maxHeight = height)) as? FormatChoice.Separate)?.video
+        video?.takeIf { it.isHdr && it.quality == height }?.let { height to qualityLabel(height, it.fps ?: 30, hdr = true) }
+    }.toMap()
+
+/** Whether what this plays is an HDR picture. */
+val FormatChoice.isHdr: Boolean get() = (this as? FormatChoice.Separate)?.video?.isHdr == true
 
 /** The quality of what this plays, or null for sound alone. */
 val FormatChoice.quality: Int?

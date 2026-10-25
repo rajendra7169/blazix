@@ -102,6 +102,8 @@ import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import com.blazify.video.core.video.allQualitiesFor
+import com.blazify.video.core.video.hdrLabelsFor
+import com.blazify.video.core.video.isHdr
 import com.blazify.video.core.video.smoothestFor
 import com.blazify.video.core.video.anySize
 import kotlinx.coroutines.flow.map
@@ -169,7 +171,10 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         Log.e(LOG_TAG, "playback problem", e)
         current.update { it.copy(problem = "This video can't be played right now.", playing = false, loading = false) }
     }
-    private val baseWish by lazy { PlaybackWish(videoCodecs = deviceVideoCodecs(), decodeLimits = deviceDecodeLimits()) }
+    private val baseWish by lazy { PlaybackWish(videoCodecs = deviceVideoCodecs(), decodeLimits = deviceDecodeLimits(), hdrCodecs = deviceHdrCodecs(context)) }
+
+    /** What the quality menu offers: what this device plays, in HDR where the setting and the screen allow. */
+    private fun menuWish(): PlaybackWish = baseWish.copy(allowHdr = preferences.current.hdrVideo)
     private val current = MutableStateFlow(PlayerState())
     private var loading: Job? = null
     private var asked: Ask? = null
@@ -333,6 +338,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         return baseWish.copy(
             maxHeight = listOfNotNull(chosen, battery, budget).min(),
             originalAudio = prefs.originalAudio,
+            allowHdr = prefs.hdrVideo,
         )
     }
 
@@ -499,8 +505,13 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
                 if (asked?.id != id || playing != null) return@launch
                 online = found
                 val kept = context.app.downloads.state(id)?.height?.takeIf { it > 0 }
+                val menu = menuWish()
                 current.update {
-                    it.copy(qualities = (allQualitiesFor(found.info.streams, baseWish) + listOfNotNull(kept)).distinct().sortedDescending(), smoothUpTo = smoothestFor(found.info.streams, baseWish))
+                    it.copy(
+                        qualities = (allQualitiesFor(found.info.streams, menu) + listOfNotNull(kept)).distinct().sortedDescending(),
+                        smoothUpTo = smoothestFor(found.info.streams, menu),
+                        qualityLabels = hdrLabelsFor(found.info.streams, menu),
+                    )
                 }
             }
             return
@@ -511,14 +522,17 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
                     playing = resolution
                     val choice = resolution.choice
                     start(resolution, choice, startSeconds * 1000)
+                    val menu = menuWish()
                     current.update {
                         it.copy(
                             title = resolution.info.title,
                             channelName = resolution.info.channelName,
                             durationMs = resolution.info.lengthSeconds * 1000,
-                            qualities = allQualitiesFor(resolution.info.streams, baseWish),
-                            smoothUpTo = smoothestFor(resolution.info.streams, baseWish),
+                            qualities = allQualitiesFor(resolution.info.streams, menu),
+                            smoothUpTo = smoothestFor(resolution.info.streams, menu),
+                            qualityLabels = hdrLabelsFor(resolution.info.streams, menu),
                             quality = choice.quality,
+                            hdr = choice.isHdr,
                             qualityPicked = false,
                             audioTracks = tracksOf(resolution.info.streams),
                             audioTrack = trackOf(choice),
@@ -624,9 +638,11 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
             durationMs = info.lengthSeconds * 1000,
             speed = before.speed,
             muted = before.muted,
-            qualities = allQualitiesFor(info.streams, baseWish),
-            smoothUpTo = smoothestFor(info.streams, baseWish),
+            qualities = allQualitiesFor(info.streams, menuWish()),
+            smoothUpTo = smoothestFor(info.streams, menuWish()),
+            qualityLabels = hdrLabelsFor(info.streams, menuWish()),
             quality = choice.quality,
+            hdr = choice.isHdr,
             audioTracks = tracksOf(info.streams),
             audioTrack = trackOf(choice),
         )
@@ -784,7 +800,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         val wasPlaying = player.playWhenReady
         start(resolution, choice, position)
         player.playWhenReady = wasPlaying
-        current.update { it.copy(quality = choice.quality, qualityPicked = height != null) }
+        current.update { it.copy(quality = choice.quality, hdr = choice.isHdr, qualityPicked = height != null) }
     }
 
     override fun toggle() {
@@ -1026,7 +1042,7 @@ private const val STANDBY_BUFFER_US = 4_000_000L
 
 /** Which streams were chosen, for the log. */
 private fun FormatChoice.describe(): String = when (this) {
-    is FormatChoice.Separate -> "video ${video.itag} ${video.quality}p ${video.container}, audio ${audio.itag} ${audio.container}"
+    is FormatChoice.Separate -> "video ${video.itag} ${video.quality}p${if (video.isHdr) " HDR" else ""} ${video.container}, audio ${audio.itag} ${audio.container}"
     is FormatChoice.Combined -> "combined ${stream.itag} ${stream.quality}p"
     is FormatChoice.AudioOnly -> "audio ${audio.itag}"
 }

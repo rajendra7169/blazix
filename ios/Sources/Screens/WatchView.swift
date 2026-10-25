@@ -1145,35 +1145,6 @@ struct PlayerBox: View {
     }
 }
 
-/// One caption line in the person's caption style: its size, and white words on a dark box,
-/// white words with a shadow, or yellow words on a dark box.
-struct CaptionText: View {
-    @Environment(\.appearance) private var appearance
-    let text: String
-    let fullscreen: Bool
-
-    var body: some View {
-        let look = appearance.captionLook
-        let words = Text(text)
-            .font(Typeface.sans((fullscreen ? 15 : 13) * CGFloat(appearance.captionSize.factor), weight: 600))
-            .foregroundStyle(look == CaptionLook.yellow ? Self.yellow : Color.white)
-            .multilineTextAlignment(.center)
-        if look == CaptionLook.shadow {
-            words
-                .shadow(color: .black, radius: 3, x: 0, y: 1)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-        } else {
-            words
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(Color.black.opacity(look == CaptionLook.yellow ? 0.8 : 0.6), in: RoundedRectangle(cornerRadius: 6))
-        }
-    }
-
-    private static let yellow = Color(red: 1, green: 225 / 255, blue: 77 / 255)
-}
-
 /// Frame by frame, while a video is paused: "‹ frame ›", one frame back or on with each arrow. A word between
 /// the arrows, so it is never taken for the previous or next video.
 struct FramePill: View {

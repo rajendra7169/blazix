@@ -81,7 +81,13 @@ extension Appearance {
         hiddenTabs: [String]? = nil,
         ambient: Bool? = nil,
         gridColumns: Int32? = nil,
-        tabOrder: [String]? = nil
+        tabOrder: [String]? = nil,
+        captionFont: CaptionFont? = nil,
+        captionColor: CaptionColor? = nil,
+        captionOpacity: CaptionOpacity? = nil,
+        captionBackground: CaptionColor? = nil,
+        captionBackgroundOpacity: CaptionOpacity? = nil,
+        captionEdge: CaptionEdge? = nil
     ) -> Appearance {
         doCopy(
             mode: mode ?? self.mode,
@@ -100,7 +106,34 @@ extension Appearance {
             hiddenTabs: hiddenTabs ?? self.hiddenTabs,
             ambient: ambient ?? self.ambient,
             gridColumns: gridColumns ?? self.gridColumns,
-            tabOrder: tabOrder ?? self.tabOrder
+            tabOrder: tabOrder ?? self.tabOrder,
+            captionFont: captionFont ?? self.captionFont,
+            captionColor: captionColor ?? self.captionColor,
+            captionOpacity: captionOpacity ?? self.captionOpacity,
+            captionBackground: captionBackground ?? self.captionBackground,
+            captionBackgroundOpacity: captionBackgroundOpacity ?? self.captionBackgroundOpacity,
+            captionEdge: captionEdge ?? self.captionEdge
+        )
+    }
+}
+
+extension CaptionStyle {
+    /// A copy with some caption choices changed, the Swift way to call Kotlin's copy.
+    func with(
+        font: CaptionFont? = nil,
+        color: CaptionColor? = nil,
+        opacity: CaptionOpacity? = nil,
+        background: CaptionColor? = nil,
+        backgroundOpacity: CaptionOpacity? = nil,
+        edge: CaptionEdge? = nil
+    ) -> CaptionStyle {
+        doCopy(
+            font: font ?? self.font,
+            color: color ?? self.color,
+            opacity: opacity ?? self.opacity,
+            background: background ?? self.background,
+            backgroundOpacity: backgroundOpacity ?? self.backgroundOpacity,
+            edge: edge ?? self.edge
         )
     }
 }

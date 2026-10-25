@@ -182,7 +182,7 @@ fun PlayerSettingsSheet(
                     state.qualities.forEach { height ->
                         val strained = state.smoothUpTo?.let { height > it } == true
                         val help = listOfNotNull(qualityName(height), "May not play smoothly on this phone".takeIf { strained }).joinToString(" · ").ifEmpty { null }
-                        Pick("${height}p", help, state.qualityPicked && state.quality == height) {
+                        Pick(state.qualityLabels[height] ?: "${height}p", help, state.qualityPicked && state.quality == height) {
                             playback.setQuality(height)
                             onClose()
                         }
@@ -359,7 +359,7 @@ private fun Pick(title: String, help: String?, chosen: Boolean, onClick: () -> U
 }
 
 private fun qualityText(state: PlayerState): String {
-    val now = state.quality?.let { "${it}p" } ?: "…"
+    val now = state.quality?.let { height -> state.qualityLabels[height]?.takeIf { state.hdr } ?: "${height}p" } ?: "…"
     return if (state.qualityPicked) now else "Auto · $now"
 }
 

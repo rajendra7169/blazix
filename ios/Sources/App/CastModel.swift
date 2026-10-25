@@ -387,6 +387,7 @@ final class PagePlayer: ObservableObject {
     var quality: Int? { local.quality }
     var qualityPicked: Bool { local.qualityPicked }
     var qualityNotes: [Int: String] { local.qualityNotes }
+    var qualityLabels: [Int: String] { local.qualityLabels }
     var audioTracks: [AudioTrackInfo] { local.audioTracks }
     var audioTrack: String? { local.audioTrack }
 

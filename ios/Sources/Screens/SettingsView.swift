@@ -86,6 +86,7 @@ struct SettingsView: View {
                         ) {
                             picking = Picking("Mobile data budget", budgets, current.dataBudgetMb) { mb in prefs.update { $0.with(dataBudgetMb: mb) } }
                         }
+                        toggle(.sun, "HDR video", "Plays the service's HDR versions where this phone's screen can show them", current.hdrVideo) { on in prefs.update { $0.with(hdrVideo: on) } }
                         ValueRow(glyph: .speed, title: "Speed", value: speedText(current.speed)) {
                             picking = Picking("Speed", speeds.map { Choice(value: $0, title: speedText($0), help: nil) }, current.speed) { s in prefs.update { $0.with(speed: s) } }
                         }
@@ -493,6 +494,7 @@ struct SettingsView: View {
             SettingEntry("playing", "Quality on Wi-Fi"),
             SettingEntry("playing", "Quality on mobile data"),
             SettingEntry("playing", "Mobile data budget", "", words: "data saver allowance limit"),
+            SettingEntry("playing", "HDR video", "Plays the service's HDR versions where this phone's screen can show them", words: "high dynamic range brightness colour color"),
             SettingEntry("playing", "Speed"),
             SettingEntry("playing", "Captions", "Show captions when a video has them", words: "subtitles"),
             SettingEntry("playing", "Pick up where you left off", "Start videos you didn't finish from where you stopped"),

@@ -2,6 +2,8 @@ package com.blazify.video.core.video
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 
@@ -63,8 +65,42 @@ class FormatChoiceTest {
     }
 
     @Test
-    fun hdrOnlyWhenAllowed() {
-        assertEquals(337, separate(chooseFormats(all, PlaybackWish(allowHdr = true))).video.itag)
+    fun hdrOnlyWhenAllowedAndThisDeviceShowsIt() {
+        val shows = listOf(VideoCodec.VP9)
+        assertEquals(337, separate(chooseFormats(all, PlaybackWish(allowHdr = true, hdrCodecs = shows))).video.itag)
+        assertEquals(313, separate(chooseFormats(all, PlaybackWish(allowHdr = false, hdrCodecs = shows))).video.itag, "the setting off")
+        assertEquals(313, separate(chooseFormats(all, PlaybackWish(allowHdr = true))).video.itag, "a screen or decoder without HDR")
+        assertEquals(313, separate(chooseFormats(all, PlaybackWish(allowHdr = true, hdrCodecs = listOf(VideoCodec.AV1)))).video.itag, "HDR only in a codec it decodes")
+    }
+
+    @Test
+    fun theHdrPictureOfAQualityWinsWhereThereIsOne() {
+        val hdrAv1 = stream(701, StreamKind.VIDEO, "av01.0.13M.10.0.110.09.16.09.0", height = 2160, fps = 30, hdr = true)
+        val hdrAt1080 = stream(335, StreamKind.VIDEO, "vp09.02.51.10", height = 1080, fps = 60, hdr = true)
+        val list = listOf(av1at2160, vp9at2160, hdrAt2160, hdrAv1, vp9at1080fast, hdrAt1080, opus)
+        val wish = PlaybackWish(videoCodecs = listOf(VideoCodec.AV1, VideoCodec.VP9), allowHdr = true, hdrCodecs = listOf(VideoCodec.VP9))
+        assertEquals(337, separate(chooseFormats(list, wish)).video.itag, "HDR before the codec the device prefers")
+        assertEquals(701, separate(chooseFormats(list, wish.copy(hdrCodecs = listOf(VideoCodec.AV1, VideoCodec.VP9)))).video.itag, "then the codec order")
+        assertEquals(335, separate(chooseFormats(list, wish.copy(maxHeight = 1080))).video.itag, "within the quality asked for")
+        val sdrOnly = listOf(vp9at1080, opus)
+        assertEquals(248, separate(chooseFormats(sdrOnly, wish)).video.itag, "an ordinary video plays as before")
+    }
+
+    @Test
+    fun theHdrQualitiesAreNamedSoInTheMenu() {
+        val hdrAt1080 = stream(335, StreamKind.VIDEO, "vp09.02.51.10", height = 1080, fps = 30, hdr = true)
+        val list = listOf(vp9at2160, hdrAt2160, vp9at1080fast, hdrAt1080, h264at1080, opus)
+        val wish = PlaybackWish(allowHdr = true, hdrCodecs = listOf(VideoCodec.VP9))
+        assertEquals(mapOf(2160 to "2160p60 HDR", 1080 to "1080p HDR"), hdrLabelsFor(list, wish))
+        assertEquals(emptyMap(), hdrLabelsFor(list, wish.copy(allowHdr = false)))
+        assertEquals(emptyMap(), hdrLabelsFor(list, PlaybackWish(allowHdr = true)))
+        assertEquals(listOf(2160, 1080), qualitiesFor(list, wish), "the same qualities, HDR or not")
+        assertEquals(listOf(2160, 1080), qualitiesFor(list, wish.copy(allowHdr = false)))
+        assertEquals("1080p", qualityLabel(1080, 60, hdr = false))
+        assertEquals("2160p60 HDR", qualityLabel(2160, 60, hdr = true))
+        assertEquals("1440p HDR", qualityLabel(1440, 24, hdr = true))
+        assertTrue(chooseFormats(list, wish)!!.isHdr)
+        assertFalse(chooseFormats(list, wish.copy(allowHdr = false))!!.isHdr)
     }
 
     @Test

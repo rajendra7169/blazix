@@ -881,7 +881,7 @@ struct PlayerSettingsSheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 switch page {
                 case .main:
-                    choiceRow("Quality", playback.qualityPicked ? (playback.quality.map { "\($0)p" } ?? "…") : "Auto · \(playback.quality.map { "\($0)p" } ?? "…")") { page = .quality }
+                    choiceRow("Quality", playback.qualityPicked ? (playback.quality.map { playback.qualityLabels[$0] ?? "\($0)p" } ?? "…") : "Auto · \(playback.quality.map { "\($0)p" } ?? "…")") { page = .quality }
                     choiceRow("Speed", prefs.current.autoSpeed ? "Auto · \(speedShort(playback.speed))" : speedText(playback.speed)) { page = .speed }
                     choiceRow("Captions", !sheet.captions ? "Off" : tracks.first { $0.languageCode == language }?.name ?? "On") { page = .captions }
                     // Dubbed videos come with their sound in more than one language.
@@ -966,7 +966,7 @@ struct PlayerSettingsSheet: View {
                     ForEach(playback.qualities, id: \.self) { height in
                         // A quality this iPhone may not keep up with says so, as on Android.
                         let help = [qualityName(height), playback.qualityNotes[height]].compactMap { $0 }.joined(separator: " · ")
-                        pick("\(height)p", help: help.isEmpty ? nil : help, chosen: playback.qualityPicked && playback.quality == height) { playback.setQuality(height) }
+                        pick(playback.qualityLabels[height] ?? "\(height)p", help: help.isEmpty ? nil : help, chosen: playback.qualityPicked && playback.quality == height) { playback.setQuality(height) }
                     }
                 case .speed:
                     header("Speed")

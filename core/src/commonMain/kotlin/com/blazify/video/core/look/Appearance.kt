@@ -65,9 +65,25 @@ enum class CaptionSize(val factor: Float) { Small(0.85f), Standard(1f), Large(1.
 
 /**
  * How captions are drawn: white words on a dark box, white words with a shadow
- * and no box, or yellow words on a dark box, the easiest of all to read.
+ * and no box, or yellow words on a dark box, the easiest of all to read; or
+ * Custom, the person's own letters, colours and edges.
  */
-enum class CaptionLook { Box, Shadow, Yellow }
+enum class CaptionLook {
+    Box,
+    Shadow,
+    Yellow,
+    Custom,
+    ;
+
+    /** Every caption choice this look sets, or null for Custom, which keeps the person's own. */
+    val preset: CaptionStyle?
+        get() = when (this) {
+            Box -> CaptionStyle()
+            Shadow -> CaptionStyle(backgroundOpacity = CaptionOpacity.Clear, edge = CaptionEdge.Shadow)
+            Yellow -> CaptionStyle(color = CaptionColor.Yellow)
+            Custom -> null
+        }
+}
 
 /** How lists of videos are laid out. */
 enum class CardLayout { Large, List, Grid }
@@ -98,7 +114,44 @@ data class Appearance(
     val gridColumns: Int = 0,
     /** The bottom bar's tabs in the person's order, by name; empty keeps the standard order, and tabs left out come after. */
     val tabOrder: List<String> = emptyList(),
+    /** The letters of the person's own caption look; the presets set this and the five after it. */
+    val captionFont: CaptionFont = CaptionFont.Sans,
+    val captionColor: CaptionColor = CaptionColor.White,
+    val captionOpacity: CaptionOpacity = CaptionOpacity.Solid,
+    val captionBackground: CaptionColor = CaptionColor.Black,
+    val captionBackgroundOpacity: CaptionOpacity = CaptionOpacity.Strong,
+    val captionEdge: CaptionEdge = CaptionEdge.Plain,
 ) {
+
+    /**
+     * How captions are drawn now: the chosen look's own style, or for Custom the person's own choices. A look
+     * saved before captions had their own choices reads as the very look it was.
+     */
+    val captionStyle: CaptionStyle
+        get() = captionLook.preset
+            ?: CaptionStyle(captionFont, captionColor, captionOpacity, captionBackground, captionBackgroundOpacity, captionEdge)
+
+    /**
+     * These choices with captions in [look]: a preset sets every caption choice to its own, so the rows below
+     * show it; Custom keeps the captions as they look now, to change from there.
+     */
+    fun withCaptionLook(look: CaptionLook): Appearance = keeping(look.preset ?: captionStyle).copy(captionLook = look)
+
+    /**
+     * These choices with captions drawn in [style], as changing one of the rows does: the preset it is, should
+     * it be exactly one, otherwise Custom.
+     */
+    fun withCaptionStyle(style: CaptionStyle): Appearance =
+        keeping(style).copy(captionLook = CaptionLook.entries.firstOrNull { it.preset == style } ?: CaptionLook.Custom)
+
+    private fun keeping(style: CaptionStyle) = copy(
+        captionFont = style.font,
+        captionColor = style.color,
+        captionOpacity = style.opacity,
+        captionBackground = style.background,
+        captionBackgroundOpacity = style.backgroundOpacity,
+        captionEdge = style.edge,
+    )
 
     /**
      * The tabs named in [all], in the person's order: those they placed first, as placed, then

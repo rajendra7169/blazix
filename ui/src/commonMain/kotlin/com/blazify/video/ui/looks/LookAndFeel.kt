@@ -72,6 +72,11 @@ import com.blazify.video.core.look.Accent
 import com.blazify.video.core.look.AppearanceStore
 import com.blazify.video.core.look.CaptionLook
 import com.blazify.video.core.look.CaptionSize
+import com.blazify.video.core.look.CaptionColor
+import com.blazify.video.core.look.CaptionEdge
+import com.blazify.video.core.look.CaptionFont
+import com.blazify.video.core.look.CaptionOpacity
+import com.blazify.video.core.look.CaptionStyle
 import com.blazify.video.core.look.CardLayout
 import com.blazify.video.core.look.ColorSource
 import com.blazify.video.core.look.MotionLevel
@@ -536,14 +541,85 @@ private fun CaptionChoices(store: AppearanceStore) {
         Choice(CaptionLook.Box, "Dark box", "White words on a soft dark box"),
         Choice(CaptionLook.Shadow, "Shadow", "White words with a shadow, no box"),
         Choice(CaptionLook.Yellow, "Yellow", "Yellow words on a dark box, the easiest to read"),
+        Choice(CaptionLook.Custom, "Custom", "Your own letters, colours and edges, chosen below"),
     )
+    val style = appearance.captionStyle
+    val change = { next: CaptionStyle -> store.update { it.withCaptionStyle(next) } }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Heading("Size of captions")
         ChoiceCards(sizes, appearance.captionSize, { size -> store.update { it.copy(captionSize = size) } })
         Heading("How captions look")
-        ChoiceCards(looks, appearance.captionLook, { look -> store.update { it.copy(captionLook = look) } })
+        ChoiceCards(looks, appearance.captionLook, { look -> store.update { it.withCaptionLook(look) } })
+        Heading("Your own look")
+        Text("Change any of these and the look becomes Custom.", style = Blazix.type.caption)
+        CaptionSample()
+        CaptionRow("Font") {
+            CAPTION_FONTS.forEach { (font, name) -> Chip(name, style.font == font, { change(style.copy(font = font)) }) }
+        }
+        CaptionRow("Text colour") {
+            CaptionColor.entries.forEach { color ->
+                Swatch(Color(color.argb), style.color == color, color.name, { change(style.copy(color = color)) }, edged = true)
+            }
+        }
+        CaptionRow("Text opacity") {
+            CaptionOpacity.entries.reversed().filter { it != CaptionOpacity.Clear }.forEach { opacity ->
+                Chip("${opacity.percent}%", style.opacity == opacity, { change(style.copy(opacity = opacity)) })
+            }
+        }
+        CaptionRow("Background colour") {
+            (listOf(CaptionColor.Black) + CaptionColor.entries.filter { it != CaptionColor.Black }).forEach { color ->
+                Swatch(Color(color.argb), style.background == color, color.name, { change(style.copy(background = color)) }, edged = true)
+            }
+        }
+        CaptionRow("Background opacity") {
+            CaptionOpacity.entries.forEach { opacity ->
+                Chip("${opacity.percent}%", style.backgroundOpacity == opacity, { change(style.copy(backgroundOpacity = opacity)) })
+            }
+        }
+        CaptionRow("Character edge") {
+            CAPTION_EDGES.forEach { (edge, name) -> Chip(name, style.edge == edge, { change(style.copy(edge = edge)) }) }
+        }
     }
 }
+
+/** A strip of video with a caption on it, beside the rows that change it, so each change shows where it is made. */
+@Composable
+private fun CaptionSample() {
+    Box(Modifier.fillMaxWidth().aspectRatio(3.2f).clip(BlazixShapes.card).background(Color.Black)) {
+        AsyncImage(SAMPLE_VIDEOS[0].picture, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        CaptionText(
+            "This is how captions will look on your videos.",
+            fullscreen = false,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
+        )
+    }
+}
+
+/** One of the caption look's own choices: its name, and its options in as many lines as they need. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CaptionRow(title: String, options: @Composable () -> Unit) {
+    Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { options() }
+    }
+}
+
+private val CAPTION_FONTS = listOf(
+    CaptionFont.Sans to "Standard",
+    CaptionFont.Serif to "Serif",
+    CaptionFont.Mono to "Monospace",
+    CaptionFont.Casual to "Casual",
+    CaptionFont.SmallCaps to "Small capitals",
+)
+
+private val CAPTION_EDGES = listOf(
+    CaptionEdge.Plain to "None",
+    CaptionEdge.Outline to "Outline",
+    CaptionEdge.Shadow to "Drop shadow",
+    CaptionEdge.Raised to "Raised",
+    CaptionEdge.Depressed to "Depressed",
+)
 
 @Composable
 private fun MotionChoices(store: AppearanceStore) {
