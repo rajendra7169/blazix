@@ -69,7 +69,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -81,14 +80,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.blazify.video.core.browse.Chapter
 import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.Segment
-import com.blazify.video.core.look.CaptionLook
-import com.blazify.video.core.look.CaptionSize
 import com.blazify.video.core.look.PlayerStyle
 import com.blazify.video.core.look.SeekBarStyle
 import com.blazify.video.core.video.Storyboard
@@ -997,32 +993,6 @@ private const val JUMP_SHOWN_MS = 650L
 
 /** How far two fingers must spread, or close, to fill the screen or fit the picture again. */
 private const val PINCH_TO_FILL = 1.15f
-
-/** One caption line in the person's caption style: its size, and a dark box, a shadow or yellow words on a box. */
-@Composable
-internal fun CaptionText(
-    text: String,
-    fullscreen: Boolean,
-    modifier: Modifier = Modifier,
-    size: CaptionSize = Blazix.appearance.captionSize,
-    look: CaptionLook = Blazix.appearance.captionLook,
-) {
-    val base = if (fullscreen) Blazix.type.title else Blazix.type.label
-    val words = base.copy(
-        color = if (look == CaptionLook.Yellow) CAPTION_YELLOW else WHITE,
-        fontSize = base.fontSize * size.factor,
-        lineHeight = if (base.lineHeight.isSpecified) base.lineHeight * size.factor else base.lineHeight,
-        shadow = if (look == CaptionLook.Shadow) Shadow(Color.Black, Offset(0f, 2f), 8f) else null,
-    )
-    val box = when (look) {
-        CaptionLook.Box -> Modifier.background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
-        CaptionLook.Yellow -> Modifier.background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(6.dp))
-        CaptionLook.Shadow -> Modifier
-    }
-    Text(text, style = words, textAlign = TextAlign.Center, modifier = modifier.then(box).padding(horizontal = 8.dp, vertical = 3.dp))
-}
-
-private val CAPTION_YELLOW = Color(0xFFFFE14D)
 
 /** The categories a practice loop and a marked moment go by among the parts drawn on the seek bar. */
 internal const val LOOP_PART = "practice-loop"

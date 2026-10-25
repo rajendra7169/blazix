@@ -131,9 +131,9 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, action: String? 
     }
 }
 
-/** A round colour to pick, ringed and ticked when chosen. */
+/** A round colour to pick, ringed and ticked when chosen. [edged] gives it a fine line, so black or white still shows on any background. */
 @Composable
-fun Swatch(color: Color, selected: Boolean, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun Swatch(color: Color, selected: Boolean, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, edged: Boolean = false) {
     val ring by animateDpAsState(if (selected) 3.dp else 0.dp, tween(BlazixMotion.QUICK_MS * 2, easing = BlazixMotion.easeOut))
     val press = rememberPress()
     Box(
@@ -145,6 +145,7 @@ fun Swatch(color: Color, selected: Boolean, label: String, onClick: () -> Unit, 
             .padding(ring + 2.dp)
             .clip(CircleShape)
             .background(color)
+            .then(if (edged) Modifier.border(1.dp, Blazix.colors.line, CircleShape) else Modifier)
             .clickable(interactionSource = press, indication = null, onClick = onClick)
             .semantics { this.selected = selected; role = Role.RadioButton; contentDescription = label },
     )
