@@ -22,7 +22,7 @@ enum Services {
     /// What downloads are made of: AVPlayer plays H.264 video and AAC sound everywhere. Taller pictures come
     /// from the stream of one address, kept whole as a package.
     static var downloadWish: PlaybackWish {
-        PlaybackWish(maxHeight: nil, videoCodecs: [VideoCodec.h264], audioCodecs: [AudioCodec.aac], allowHdr: false, preferDrc: false, audioTrackId: nil, originalAudio: true, decodeLimits: [:])
+        PlaybackWish(maxHeight: nil, videoCodecs: [VideoCodec.h264], audioCodecs: [AudioCodec.aac], allowHdr: false, preferDrc: false, audioTrackId: nil, originalAudio: true, decodeLimits: [:], hdrCodecs: [])
     }
     /// What videos fetched over mobile data this month, such as "2026-10", for the data budget.
     static let dataUsage = DataUsageStore {

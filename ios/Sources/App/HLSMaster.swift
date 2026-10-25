@@ -12,11 +12,20 @@ struct HLSVariant: Equatable {
     let frameRate: Double
     let bandwidth: Int
     let audioGroup: String?
+    /// The range of light it is made for, as the list names it: SDR, or PQ or HLG for HDR.
+    var videoRange = "SDR"
 
     /// How sharp it is by the picture's shorter side, the way qualities are named.
     var shortSide: Int { min(width, height) }
     var size: CGSize { CGSize(width: width, height: height) }
     var isVP9: Bool { codecs.contains("vp09") || codecs.contains("vp9") }
+    /// An HDR picture, made for screens that show more light than ordinary ones.
+    var isHDR: Bool { videoRange == "PQ" || videoRange == "HLG" }
+    /// Whether this iPhone's hardware decodes its picture: VP9 only on the chips that have it, AV1 not counted on.
+    var decodesHere: Bool {
+        if isVP9 { return VTIsHardwareDecodeSupported(kCMVideoCodecType_VP9) }
+        return !codecs.contains("av01")
+    }
     /// The picture's codec, as the stream names it, for the problem report.
     var pictureCodec: String {
         codecs.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.hasPrefix("mp4a") && !$0.hasPrefix("opus") && !$0.hasPrefix("ac-3") && !$0.hasPrefix("ec-3") }
@@ -53,7 +62,7 @@ enum HLSMaster {
                 found.append(HLSVariant(
                     uri: uri, width: width, height: height, codecs: info["CODECS"] ?? "",
                     frameRate: Double(info["FRAME-RATE"] ?? "") ?? 30, bandwidth: Int(info["BANDWIDTH"] ?? "") ?? 0,
-                    audioGroup: info["AUDIO"]
+                    audioGroup: info["AUDIO"], videoRange: info["VIDEO-RANGE"] ?? "SDR"
                 ))
             }
         }
@@ -65,11 +74,53 @@ enum HLSMaster {
         Array(Set(variants.map(\.shortSide))).sorted(by: >)
     }
 
-    /// The variant to play for `height`: H.264 where the height comes in it, which every iPhone decodes in
-    /// its hardware; else the one with the most detail.
-    static func variant(for height: Int, in variants: [HLSVariant]) -> HLSVariant? {
+    /// The variant to play for `height`. With `hdr`, for a screen that shows it and the setting on, the HDR
+    /// picture this iPhone decodes, where the height comes in one; otherwise an ordinary picture where there is
+    /// one: H.264 where the height comes in it, which every iPhone decodes in its hardware, else the one with
+    /// the most detail.
+    static func variant(for height: Int, in variants: [HLSVariant], hdr: Bool = false) -> HLSVariant? {
         let tall = variants.filter { $0.shortSide == height }
-        return tall.filter { !$0.isVP9 }.max { $0.bandwidth < $1.bandwidth } ?? tall.max { $0.bandwidth < $1.bandwidth }
+        if hdr, let best = tall.filter({ $0.isHDR && $0.decodesHere }).max(by: { $0.bandwidth < $1.bandwidth }) { return best }
+        let ordinary = tall.filter { !$0.isHDR }
+        let pool = ordinary.isEmpty ? tall : ordinary
+        return pool.filter { !$0.isVP9 }.max { $0.bandwidth < $1.bandwidth } ?? pool.max { $0.bandwidth < $1.bandwidth }
+    }
+
+    /// The master list without its HDR variants, every address made whole, for an iPhone whose screen shows
+    /// HDR when HDR video is turned off: left the whole list, the player picks HDR there itself. Nil when the
+    /// list has no HDR variant, or nothing but.
+    static func withoutHDR(_ text: String, base: URL) -> String? {
+        var lines: [String] = []
+        var dropping = false
+        var dropped = 0
+        var kept = 0
+        for raw in text.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("#EXT-X-STREAM-INF:") {
+                let range = attributes(String(line.dropFirst("#EXT-X-STREAM-INF:".count)))["VIDEO-RANGE"] ?? "SDR"
+                dropping = range == "PQ" || range == "HLG"
+                if dropping { dropped += 1 } else { kept += 1; lines.append(line) }
+                continue
+            }
+            if line.hasPrefix("#EXT-X-I-FRAME-STREAM-INF:") {
+                let range = attributes(String(line.dropFirst("#EXT-X-I-FRAME-STREAM-INF:".count)))["VIDEO-RANGE"] ?? "SDR"
+                if range == "SDR" { lines.append(wholeURIs(line, base: base)) }
+                continue
+            }
+            if line.hasPrefix("#EXT-X-MEDIA:") {
+                lines.append(wholeURIs(line, base: base))
+                continue
+            }
+            if !line.isEmpty, !line.hasPrefix("#") {
+                // A variant's address, the line after its tag: put whole, or left out with an HDR one.
+                if !dropping, let whole = URL(string: line, relativeTo: base)?.absoluteURL.absoluteString { lines.append(whole) }
+                dropping = false
+                continue
+            }
+            lines.append(line)
+        }
+        guard dropped > 0, kept > 0 else { return nil }
+        return lines.joined(separator: "\n") + "\n"
     }
 
     /// Whether this iPhone may not keep up with `variant`: VP9 it has no hardware for, or more than 1080p at
@@ -169,11 +220,29 @@ final class HLSPick: NSObject, AVAssetResourceLoaderDelegate {
 
     /// The asset to play `variant` of the stream at `url` alone; `pick` must be kept for as long as it plays.
     static func asset(_ variant: HLSVariant, of text: String, url: URL, userAgent: String) -> (AVURLAsset, HLSPick)? {
-        guard let address = URL(string: "\(scheme)://master/\(variant.shortSide).m3u8") else { return nil }
-        let pick = HLSPick(master: HLSMaster.keeping(variant, of: text, base: url))
+        asset(master: HLSMaster.keeping(variant, of: text, base: url), named: "\(variant.shortSide)", userAgent: userAgent)
+    }
+
+    /// The asset to play the master list `text`, its addresses already whole, under `name`; `pick` must be
+    /// kept for as long as it plays.
+    static func asset(master text: String, named name: String, userAgent: String) -> (AVURLAsset, HLSPick)? {
+        guard let address = URL(string: "\(scheme)://master/\(name).m3u8") else { return nil }
+        let pick = HLSPick(master: text)
         let asset = AVURLAsset(url: address, options: [AVURLAssetHTTPUserAgentKey: userAgent])
         asset.resourceLoader.setDelegate(pick, queue: DispatchQueue(label: "com.blazify.video.hls-pick"))
         return (asset, pick)
+    }
+
+    /// The lists handed over for items made ahead, kept here while those items may still play: the newest few.
+    @MainActor private static var held: [HLSPick] = []
+
+    /// Like `asset(master:named:userAgent:)`, its list kept by this class for an item made ahead of playing,
+    /// which has no one else to keep it.
+    @MainActor static func heldAsset(master text: String, named name: String, userAgent: String) -> AVURLAsset? {
+        guard let (asset, pick) = asset(master: text, named: name, userAgent: userAgent) else { return nil }
+        held.append(pick)
+        if held.count > 8 { held.removeFirst(held.count - 8) }
+        return asset
     }
 
     func resourceLoader(_ resourceLoader: AVAssetResourceLoader, shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest) -> Bool {

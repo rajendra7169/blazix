@@ -87,6 +87,9 @@ final class PlaybackModel: NSObject, ObservableObject {
     @Published private(set) var qualities: [Int] = []
     /// Words beside a quality in the menu, such as one this iPhone may not keep up with, by height.
     @Published private(set) var qualityNotes: [Int: String] = [:]
+    /// The menu's names for the qualities that play in HDR here, by height, such as "2160p60 HDR"; the rest
+    /// go by their height.
+    @Published private(set) var qualityLabels: [Int: String] = [:]
     /// The stream of one address's master list for the video playing, its variants read: the way to the
     /// qualities its files don't come in, 1440p and 4K among them.
     private var stream: (id: String, url: URL, userAgent: String, text: String, variants: [HLSVariant])?
@@ -141,8 +144,21 @@ final class PlaybackModel: NSObject, ObservableObject {
         preferDrc: false,
         audioTrackId: nil,
         originalAudio: true,
-        decodeLimits: [:]
+        decodeLimits: [:],
+        hdrCodecs: []
     )
+
+    /// Whether HDR pictures are wanted and can show: the setting on, on a screen and chip that play HDR.
+    /// The files play no HDR on the iPhone; HDR comes as variants of the stream of one address.
+    private var hdrWanted: Bool {
+        (preferences?.current.hdrVideo ?? true) && AVPlayer.eligibleForHDRPlayback
+    }
+
+    /// Whether the person turned HDR off on an iPhone that plays it, so the stream of one address must be
+    /// handed over without its HDR variants, or the player would pick them itself.
+    private var hdrRefused: Bool {
+        !(preferences?.current.hdrVideo ?? true) && AVPlayer.eligibleForHDRPlayback
+    }
 
     init(engine: Engine) {
         self.engine = engine
@@ -334,7 +350,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         Task { @MainActor in
             guard let playable = await search.value as? ResolutionPlayable,
                   !prepared.contains(where: { $0.id == id }),
-                  let item = try? await Self.item(for: playable.choice, userAgent: playable.userAgent, hls: hlsFor(playable))
+                  let item = try? await Self.item(for: playable.choice, userAgent: playable.userAgent, hls: hlsFor(playable), sdrOnly: hdrRefused)
             else { return }
             prepared.append((id, item))
             if prepared.count > 3 { prepared.removeFirst() }
@@ -372,7 +388,7 @@ final class PlaybackModel: NSObject, ObservableObject {
             guard let playable = await search.value as? ResolutionPlayable, !Task.isCancelled, wanted == id else { return }
             // An item made ahead for it is used; otherwise one is made now. (Swift can't wait inside `??`.)
             var made = prepared.firstIndex { $0.id == id }.map { prepared.remove(at: $0).item }
-            if made == nil { made = try? await Self.item(for: playable.choice, userAgent: playable.userAgent, hls: hlsFor(playable)) }
+            if made == nil { made = try? await Self.item(for: playable.choice, userAgent: playable.userAgent, hls: hlsFor(playable), sdrOnly: hdrRefused) }
             guard let item = made, !Task.isCancelled, wanted == id else { return }
             let next = spare ?? AVPlayer()
             spare = next
@@ -534,7 +550,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         let wanted = "\(playable.info.id)"
         // An item prepared ahead for this video starts at once; otherwise one is made now.
         var made = prepared.firstIndex { $0.id == wanted }.map { prepared.remove(at: $0).item }
-        if made == nil { made = try? await Self.item(for: choice, userAgent: playable.userAgent, hls: hlsFor(playable)) }
+        if made == nil { made = try? await Self.item(for: choice, userAgent: playable.userAgent, hls: hlsFor(playable), sdrOnly: hdrRefused) }
         guard let item = made else {
             mark("no item could be made from its files")
             return fail("This video can't be played right now.")
@@ -756,9 +772,11 @@ final class PlaybackModel: NSObject, ObservableObject {
         guard let playable = nowPlaying else { return }
         let wish = wishNow().preferringTrack(audioPicked)
         guard let choice = FormatChoiceKt.chooseFormats(streams: playable.info.streams, wish: height.map { wish.capped(height: Int32($0)) } ?? wish, audioOnly: false) else { return }
-        // Taller than the files come in: the stream's own variant of that height, alone.
-        if let height, (Self.height(of: choice) ?? 0) < height, let stream, stream.id == "\(playable.info.id)",
-           let variant = HLSMaster.variant(for: height, in: stream.variants) {
+        // Taller than the files come in, or in HDR where the setting and the screen want it: the stream's own
+        // variant of that height, alone.
+        if let height, let stream, stream.id == "\(playable.info.id)",
+           let variant = HLSMaster.variant(for: height, in: stream.variants, hdr: hdrWanted),
+           (Self.height(of: choice) ?? 0) < height || (variant.isHDR && hdrWanted) {
             return playVariant(variant, playable, fallback: choice)
         }
         pick = nil
@@ -781,13 +799,19 @@ final class PlaybackModel: NSObject, ObservableObject {
             let all = Array(Set(qualities + heights)).sorted(by: >)
             if all != qualities { qualities = all }
             var notes: [Int: String] = [:]
+            var labels: [Int: String] = [:]
+            let hdr = hdrWanted
             for height in heights {
-                if let variant = HLSMaster.variant(for: height, in: found.variants), HLSMaster.mayStutter(variant) {
-                    notes[height] = "May not play smoothly on this phone"
+                guard let variant = HLSMaster.variant(for: height, in: found.variants, hdr: hdr) else { continue }
+                if HLSMaster.mayStutter(variant) { notes[height] = "May not play smoothly on this phone" }
+                if hdr && variant.isHDR {
+                    labels[height] = FormatChoiceKt.qualityLabel(height: Int32(height), fps: Int32(variant.frameRate.rounded()), hdr: true)
                 }
             }
             qualityNotes = notes
-            mark("its stream comes in \(heights.map { "\($0)p" }.joined(separator: ", "))")
+            qualityLabels = labels
+            let hdrNote = !found.variants.contains { $0.isHDR } ? "" : hdr ? ", HDR among them" : ", HDR among them, not played here"
+            mark("its stream comes in \(heights.map { "\($0)p" }.joined(separator: ", "))\(hdrNote)")
         }
     }
 
@@ -796,6 +820,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         stream = nil
         pick = nil
         if !qualityNotes.isEmpty { qualityNotes = [:] }
+        if !qualityLabels.isEmpty { qualityLabels = [:] }
     }
 
     /// Plays `variant` of the stream alone, from where the video is: the player can't climb or drop to
@@ -816,7 +841,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         countData()
         player.replaceCurrentItem(with: item)
         level(gain(playable.info.loudnessDb))
-        Diagnostics.shared.info(area: "player", text: "\(video): playing \(variant.shortSide)p from \(variant.pictureCodec) HLS")
+        Diagnostics.shared.info(area: "player", text: "\(video): playing \(variant.shortSide)p\(variant.isHDR ? " HDR" : "") from \(variant.pictureCodec) HLS")
         Task { @MainActor in
             if at > 0 { _ = await player.seek(to: CMTime(seconds: at, preferredTimescale: 600)) }
             player.isMuted = muted
@@ -838,6 +863,7 @@ final class PlaybackModel: NSObject, ObservableObject {
             noteFailure(item)
             Diagnostics.shared.warn(area: "player", text: "\(video): the \(variant.shortSide)p \(variant.pictureCodec) variant didn't play here, so the files go on")
             qualityNotes[variant.shortSide] = "Doesn't play on this phone"
+            qualityLabels[variant.shortSide] = nil
             pick = nil
             quality = Self.height(of: fallback)
             audioTrack = Self.track(of: fallback)
@@ -1492,12 +1518,19 @@ final class PlaybackModel: NSObject, ObservableObject {
 
     /// The service sends video and audio as separate files, so they are laid
     /// side by side in one composition and played as one.
-    private static func item(for choice: FormatChoice, userAgent: String, hls: String? = nil) async throws -> AVPlayerItem? {
+    private static func item(for choice: FormatChoice, userAgent: String, hls: String? = nil, sdrOnly: Bool = false) async throws -> AVPlayerItem? {
         let made: AVPlayerItem?
         if let hls, let url = URL(string: hls), !(choice is FormatChoiceAudioOnly) {
             // The stream the service's own iPhone app plays: one address, played as it arrives, picking its
             // sharpness as it goes, so it starts in a moment instead of after two files are opened and joined.
-            let item = AVPlayerItem(asset: AVURLAsset(url: url, options: [AVURLAssetHTTPUserAgentKey: userAgent]))
+            var asset = AVURLAsset(url: url, options: [AVURLAssetHTTPUserAgentKey: userAgent])
+            // On a screen that shows HDR the player picks HDR variants itself; with HDR turned off, it is handed
+            // the list without them. Should that list not come, the stream plays as it is.
+            if sdrOnly, let found = await HLSMaster.load(url, userAgent: userAgent), let ordinary = HLSMaster.withoutHDR(found.text, base: url),
+               let held = HLSPick.heldAsset(master: ordinary, named: "sdr-\(UUID().uuidString)", userAgent: userAgent) {
+                asset = held
+            }
+            let item = AVPlayerItem(asset: asset)
             if let size = size(of: choice) { item.preferredMaximumResolution = size }
             made = item
         } else {
@@ -1519,7 +1552,8 @@ final class PlaybackModel: NSObject, ObservableObject {
 
     /// Whether `item` plays the stream of one address rather than files.
     private static func isStream(_ item: AVPlayerItem) -> Bool {
-        ((item.asset as? AVURLAsset)?.url.absoluteString.contains("/manifest/")) == true
+        guard let url = (item.asset as? AVURLAsset)?.url else { return false }
+        return url.absoluteString.contains("/manifest/") || url.scheme == HLSPick.scheme
     }
 
     /// How much is fetched ahead before a video starts.
@@ -1588,7 +1622,8 @@ extension PlaybackWish {
             preferDrc: preferDrc,
             audioTrackId: id,
             originalAudio: originalAudio,
-            decodeLimits: decodeLimits
+            decodeLimits: decodeLimits,
+            hdrCodecs: hdrCodecs
         )
     }
 }
