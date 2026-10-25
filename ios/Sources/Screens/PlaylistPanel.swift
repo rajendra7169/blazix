@@ -514,7 +514,7 @@ final class ScrollHandle {
 }
 
 /// An empty view inside the list's content, from which its scroll view is found.
-private struct ScrollProbe: UIViewRepresentable {
+struct ScrollProbe: UIViewRepresentable {
     let handle: ScrollHandle
 
     func makeUIView(context: Context) -> UIView {

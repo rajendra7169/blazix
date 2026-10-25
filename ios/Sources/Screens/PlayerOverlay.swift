@@ -94,6 +94,11 @@ struct PlayerOverlay: View {
                     withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { sheet.collapse = sheet.expanded ? 0 : 1 }
                 }
                 .onChange(of: playback.ended) { _, ended in if ended { atEnd(video) } else { stopCountdown() } }
+                // The whole queue repeating with one song in it: that song starts again from the top.
+                .onChange(of: sheet.startsOver) { _, _ in
+                    playback.seek(to: 0)
+                    playback.play()
+                }
                 // Autoplay turned off while it counts down: the next video waits.
                 .onChange(of: prefs.current.autoplay) { _, on in if !on { stopCountdown() } }
                 .onChange(of: playback.position) { _, seconds in
@@ -497,13 +502,14 @@ struct PlayerOverlay: View {
             library.store.watched(video: SavedVideo.Companion.shared.from(video: item), positionSeconds: nil)
         }
         sheet.captions = prefs.captions
-        playback.setLooping(false)
+        // A video starts without repeating; a song repeats when the music player's repeat is on this song.
+        playback.setLooping(sheet.looping)
         // A link that names a moment starts there; otherwise where the person stopped, if they want that.
         let asked = sheet.startAt
         sheet.startAt = nil
         let start = asked ?? (prefs.resume ? (before.map { $0.isUnfinished ? Double(Self.resumeAt($0)) : 0 } ?? 0) : 0)
         playback.about(video.id, title: video.title, channel: video.channel)
-        playback.load(video.id, start: start)
+        playback.load(video.id, start: start, loop: sheet.looping)
         playback.setMuted(false)
         playback.setSpeed(prefs.speed)
         channelSpeed(video.item?.channelId)
@@ -639,7 +645,8 @@ struct PlayerOverlay: View {
     /// at once, as in a music player.
     private func atEnd(_ video: VideoData) {
         guard playback.id == video.id, !sheet.looping else { return }
-        if sheet.sleep.atEnd {
+        // The timer stops here at the end of this one, or, counting songs, at the end of the last of them.
+        if sheet.playedThrough() {
             sheet.slept()
         } else if prefs.current.autoplay, sheet.next != nil {
             if video.isSong {

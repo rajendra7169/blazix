@@ -294,3 +294,16 @@ internal fun readPlaylist(id: String, root: JsonObject): MusicPlaylistPage? {
         next = readNext(root.find("musicPlaylistShelfRenderer")),
     )
 }
+
+/**
+ * The next part of a playlist's songs, in either shape the service answers in: the shelf's own continuation,
+ * or rows to append, the last of which holds the key to the part after.
+ */
+internal fun readPlaylistMore(root: JsonObject): MusicSongs? {
+    val rows = root.find("musicPlaylistShelfContinuation")?.arr("contents")
+        ?: root.find("appendContinuationItemsAction")?.arr("continuationItems")
+        ?: return null
+    val songs = rows.mapNotNull { entry -> entry.obj("musicResponsiveListItemRenderer")?.let { readSong(it) } }
+    val next = root.find("musicPlaylistShelfContinuation")?.let(::readNext) ?: readNext(rows)
+    return MusicSongs(songs, next)
+}

@@ -30,6 +30,8 @@ struct MusicPlayerPage<Pull: Gesture>: View {
     @State private var sleeping = false
     /// What to do once the song's menu has gone: share it, open the artist, or the player's settings.
     @State private var afterMenu: (() -> Void)?
+    /// What to do once the queue has gone, such as opening an artist from it.
+    @State private var afterQueue: (() -> Void)?
 
     var body: some View {
         let showWords = words && lyrics != nil
@@ -91,7 +93,16 @@ struct MusicPlayerPage<Pull: Gesture>: View {
             )) ?? nil
             if !Task.isCancelled { lyrics = found }
         }
-        .sheet(isPresented: $queueOpen) { UpNextSheet() }
+        .sheet(isPresented: $queueOpen, onDismiss: {
+            let next = afterQueue
+            afterQueue = nil
+            next?()
+        }) {
+            MusicQueueSheet { action in
+                afterQueue = action
+                queueOpen = false
+            }
+        }
         .sheet(isPresented: $sleeping) { SleepTimerSheet() }
         // What the menu asks for happens once it has gone, so a share sheet or another screen isn't put away with it.
         .sheet(isPresented: $menuOpen, onDismiss: {
@@ -186,8 +197,10 @@ struct MusicPlayerPage<Pull: Gesture>: View {
                 Spacer(minLength: 0)
                 PageButton(glyph: .next, label: "Next", size: 30) { sheet.advance() }
                 Spacer(minLength: 0)
-                PageButton(glyph: .loop, label: sheet.looping ? "Repeat off" : "Repeat this song", tint: sheet.looping ? colors.accent : colors.text) {
-                    sheet.looping.toggle()
+                // Off, then the whole queue, then this song, as in a music player; lit while it repeats.
+                let mode = sheet.songs.repeatMode
+                PageButton(glyph: mode == RepeatMode.one ? .loopOne : .loop, label: repeatWords(mode), tint: mode != RepeatMode.off ? colors.accent : colors.text) {
+                    sheet.repeatNext()
                     playback.setLooping(sheet.looping)
                 }
             }
@@ -200,7 +213,7 @@ struct MusicPlayerPage<Pull: Gesture>: View {
                 Spacer(minLength: 0)
                 LabelButton(glyph: .cast, label: "Cast") { CastModel.shared.choose() }
                 Spacer(minLength: 0)
-                LabelButton(glyph: .moon, label: sheet.sleep.atEnd ? "End of song" : sheet.sleep.minutes.map { "\($0) min" } ?? "Sleep") { sleeping = true }
+                LabelButton(glyph: .moon, label: sleepLabel(sheet.sleep)) { sleeping = true }
                 Spacer(minLength: 0)
                 LabelButton(glyph: .lyrics, label: lyrics == nil ? "No lyrics" : (words ? "Picture" : "Lyrics"), enabled: lyrics != nil) { words.toggle() }
                 Spacer(minLength: 0)
@@ -368,62 +381,10 @@ private func spreadOver(_ text: String, _ durationMs: Int64) -> [TimedLine] {
 private let spreadFrom = 0.06
 private let spreadTo = 0.94
 
-/// What plays next: the songs asked for, then the radio; a tap plays one now.
-private struct UpNextSheet: View {
-    @EnvironmentObject private var sheet: PlayerSheetModel
-    @Environment(\.colors) private var colors
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Up next")
-                .font(TextStyle.heading)
-                .foregroundStyle(colors.text)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 4)
-            Text(sheet.queue.isEmpty ? "Songs like this one, without end" : "\(sheet.queue.count) asked for, then songs like these")
-                .font(TextStyle.caption)
-                .foregroundStyle(colors.muted)
-                .padding(.horizontal, 20)
-            FitScroll {
-                LazyVStack(spacing: 8) {
-                    ForEach(coming) { video in
-                        Button {
-                            sheet.open(video)
-                            dismiss()
-                        } label: {
-                            HStack(spacing: 12) {
-                                RemotePicture(url: video.picture, points: 48, placeholder: colors.raised)
-                                    .frame(width: 48, height: 48)
-                                    .clipShape(RoundedRectangle(cornerRadius: Corners.small, style: .continuous))
-                                VStack(alignment: .leading, spacing: 0) {
-                                    Text(video.title).font(TextStyle.label).foregroundStyle(colors.text).lineLimit(1)
-                                    Text(video.channel ?? "").font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                if let length = video.item?.lengthSeconds {
-                                    Text(durationText(length.int64Value)).font(TextStyle.caption).foregroundStyle(colors.muted)
-                                }
-                            }
-                            .padding(.vertical, 4)
-                            .multilineTextAlignment(.leading)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(PressStyle(pressed: 0.98))
-                    }
-                }
-                .padding(EdgeInsets(top: 12, leading: 20, bottom: 32, trailing: 20))
-            }
-        }
-        .padding(.top, 24)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // Rises only as high as what it holds, as every sheet does.
-        .fitsSheet(colors.surface)
-    }
-
-    /// The songs asked for, then the radio, each once.
-    private var coming: [VideoData] {
-        var seen = Set<String>()
-        return (sheet.queue + sheet.upNext).filter { seen.insert($0.id).inserted }
-    }
+/// What the sleep key says: the minutes, End of song, the songs left, or Sleep while no timer runs.
+func sleepLabel(_ sleep: SleepTimer) -> String {
+    if sleep.atEnd { return "End of song" }
+    if let minutes = sleep.minutes { return "\(minutes) min" }
+    if let songs = sleep.songs { return songsText(songs) }
+    return "Sleep"
 }

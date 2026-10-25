@@ -3,7 +3,8 @@ import SwiftUI
 
 /// Downloads many videos at once, as on Android: a whole playlist, or a channel's latest so many. The list is read
 /// when a quality is picked, then each video not on the phone already goes into the usual downloads, at the
-/// download quality set or as sound only.
+/// download quality set or as sound only. For `songs`, an album's or a music playlist's, it speaks of songs, and
+/// the sound alone comes first.
 struct DownloadManySheet: View {
     @EnvironmentObject private var downloads: DownloadsModel
     @EnvironmentObject private var prefs: PreferencesModel
@@ -14,6 +15,7 @@ struct DownloadManySheet: View {
     let load: () async -> [ItemVideo]
     /// How many of the latest to download, for a channel; nil for all of a playlist.
     var counts: [Int]? = nil
+    var songs = false
     @State private var count: Int?
     @State private var working = false
 
@@ -26,7 +28,7 @@ struct DownloadManySheet: View {
                     .foregroundStyle(colors.text)
                     .lineLimit(2)
                     .padding(.horizontal, 20)
-                Text(working ? "Getting the list of videos…" : "Each is kept inside Blazix, to watch with no connection. Any already downloaded are left as they are.")
+                Text(working ? (songs ? "Getting the list of songs…" : "Getting the list of videos…") : (songs ? "Each is kept inside Blazix, to listen to with no connection. Any already downloaded are left as they are." : "Each is kept inside Blazix, to watch with no connection. Any already downloaded are left as they are."))
                     .font(TextStyle.caption)
                     .foregroundStyle(colors.muted)
                     .padding(.horizontal, 20)
@@ -40,14 +42,19 @@ struct DownloadManySheet: View {
                     .padding(.horizontal, 20)
                     .padding(.vertical, 8)
                 }
+                if songs { soundRow }
                 row(best.map { "\($0)p" } ?? "Best available", "From your download settings") { start(maxHeight: best ?? 0, audioOnly: false) }
-                row("Sound only", "For listening, the smallest of all") { start(maxHeight: 0, audioOnly: true) }
+                if !songs { soundRow }
             }
             .padding(.top, 24)
             .padding(.bottom, 12)
         }
         // Rises only as high as what it holds, as every sheet does.
         .fitsSheet(colors.surface)
+    }
+
+    private var soundRow: some View {
+        row("Sound only", songs ? "Best for music, the smallest of all" : "For listening, the smallest of all") { start(maxHeight: 0, audioOnly: true) }
     }
 
     private func row(_ title: String, _ help: String, action: @escaping () -> Void) -> some View {
@@ -79,7 +86,7 @@ struct DownloadManySheet: View {
             let have = Set(downloads.items.map(\.id))
             let fresh = chosen.filter { !have.contains("\($0.id)") }
             for video in fresh { downloads.downloads.add(video: video, maxHeight: maxHeight, audioOnly: audioOnly) }
-            Diagnostics.shared.info(area: "downloads", text: "\(fresh.count) videos added at once, \(chosen.count - fresh.count) already there")
+            Diagnostics.shared.info(area: "downloads", text: "\(fresh.count) \(songs ? "songs" : "videos") added at once, \(chosen.count - fresh.count) already there")
             dismiss()
         }
     }

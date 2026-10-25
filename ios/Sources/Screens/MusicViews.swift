@@ -309,7 +309,7 @@ struct MusicShelvesList: View {
             header(shelf)
             let shown = wholeLists ? shelf.songs : Array(shelf.songs.prefix(songsOnShelf))
             ForEach(Array(shown.enumerated()), id: \.offset) { at, song in
-                SongRow(song: song) { sheet.playSongs(shelf.songs, from: at) }
+                SongRow(song: song) { sheet.playSongs(shelf.songs, from: at, title: shelfTitle(shelf)) }
             }
             if !shelf.cards.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -331,7 +331,7 @@ struct MusicShelvesList: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if shelf.songs.count > 1 {
-                Button { sheet.playSongs(shelf.songs) } label: {
+                Button { sheet.playSongs(shelf.songs, title: shelfTitle(shelf)) } label: {
                     Text("Play all")
                         .font(TextStyle.label)
                         .foregroundStyle(colors.accent)
@@ -354,6 +354,11 @@ struct MusicShelvesList: View {
             }
         }
     }
+}
+
+/// A shelf's title for the queue's heading, or nil for a shelf with none.
+private func shelfTitle(_ shelf: MusicShelf) -> String? {
+    shelf.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : shelf.title
 }
 
 /// A song in a list: its square picture, or its number on an album, its name, its artists
@@ -451,7 +456,7 @@ struct MusicTile: View {
     }
 }
 
-/// An album's page: its picture, name and artists, Play and Shuffle, and its songs in order.
+/// An album's page: its picture, name and artists, Play, Shuffle and Download all, and its songs in order.
 struct MusicAlbumView: View {
     @EnvironmentObject private var sheet: PlayerSheetModel
     @Environment(\.colors) private var colors
@@ -459,6 +464,7 @@ struct MusicAlbumView: View {
     let id: String
     let title: String?
     @State private var page: Loadable<AlbumPage> = .loading
+    @State private var downloading = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -477,6 +483,11 @@ struct MusicAlbumView: View {
         }
         .background(colors.ground)
         .task { if page.value == nil { await load() } }
+        .sheet(isPresented: $downloading) {
+            if let album = page.value {
+                DownloadManySheet(name: album.title, load: { album.songs.map { $0.toVideo() } }, songs: true)
+            }
+        }
     }
 
     @ViewBuilder private func content(_ album: AlbumPage) -> some View {
@@ -491,12 +502,12 @@ struct MusicAlbumView: View {
                 open(.musicArtist(id: artist, name: album.artists.first?.name))
             }
         }
-        PlayButtons(songs: album.songs)
+        PlayButtons(count: album.songs.count, onPlay: { shuffle in sheet.playSongs(album.songs, shuffle: shuffle, title: album.title) }, onDownload: { downloading = true })
         if let words = album.description_ {
             Text(words).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(4)
         }
         ForEach(Array(album.songs.enumerated()), id: \.offset) { at, song in
-            SongRow(song: song, number: at + 1) { sheet.playSongs(album.songs, from: at) }
+            SongRow(song: song, number: at + 1) { sheet.playSongs(album.songs, from: at, title: album.title) }
         }
     }
 
@@ -508,17 +519,63 @@ struct MusicAlbumView: View {
     }
 }
 
-/// A playlist's page: its picture, name and who made it, Play and Shuffle, and its songs.
+/// A music playlist's songs, its first part and then the parts after it, read as the list nears its end, or all at once.
+@MainActor
+final class PlaylistSongs: ObservableObject {
+    @Published private(set) var songs: [Song] = []
+    @Published private(set) var reading = false
+    @Published private(set) var failed = false
+    private var next: String?
+    private var started = false
+
+    var hasMore: Bool { next != nil && songs.count < Self.atMost }
+
+    func start(_ page: MusicPlaylistPage) {
+        guard !started else { return }
+        started = true
+        songs = page.songs
+        next = page.next
+    }
+
+    /// Reads the next part, unless one is being read or the last one failed; `again` tries again after a failure.
+    func readMore(again: Bool = false) async {
+        guard let key = next, !reading, !failed || again else { return }
+        reading = true
+        failed = false
+        let part = (try? await Services.engine.music.playlistMore(next: key)) ?? nil
+        reading = false
+        guard let part else {
+            failed = true
+            return
+        }
+        songs += part.songs
+        next = part.next
+    }
+
+    /// Reads every part still to come, up to a few hundred songs, for Play, Shuffle and Download all to have the whole list.
+    func readAll() async -> [Song] {
+        while hasMore && !failed { await readMore() }
+        return songs
+    }
+
+    /// The most songs of one playlist read for playing or downloading it all.
+    private static let atMost = 500
+}
+
+/// A playlist's page: its picture, name and who made it, Play, Shuffle and Download all, and its songs, part after part.
 struct MusicPlaylistView: View {
     @EnvironmentObject private var sheet: PlayerSheetModel
     @Environment(\.colors) private var colors
     let id: String
     let title: String?
     @State private var page: Loadable<MusicPlaylistPage> = .loading
+    @StateObject private var all = PlaylistSongs()
+    @State private var downloading = false
 
     var body: some View {
+        let name = page.value?.title ?? title ?? ""
         VStack(spacing: 0) {
-            ScreenHeader(page.value?.title ?? title ?? "")
+            ScreenHeader(name)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     switch page {
@@ -526,9 +583,18 @@ struct MusicPlaylistView: View {
                     case .failed: ProblemView { Task { await load() } }
                     case .ready(let playlist):
                         CollectionHead(picture: playlist.picture, title: playlist.title, byline: playlist.author, detail: playlist.subtitle, round: false)
-                        PlayButtons(songs: playlist.songs)
-                        ForEach(Array(playlist.songs.enumerated()), id: \.offset) { at, song in
-                            SongRow(song: song) { sheet.playSongs(playlist.songs, from: at) }
+                        // Play and Shuffle take the whole list, so its later parts are read first.
+                        PlayButtons(count: all.songs.count, busy: all.reading, onPlay: { shuffle in
+                            Task { sheet.playSongs(await all.readAll(), shuffle: shuffle, title: playlist.title) }
+                        }, onDownload: { downloading = true })
+                        ForEach(Array(all.songs.enumerated()), id: \.offset) { at, song in
+                            SongRow(song: song) { sheet.playSongs(all.songs, from: at, title: playlist.title) }
+                        }
+                        if all.failed {
+                            ProblemView(message: "Couldn't load more songs. Check the connection and try again.") { Task { await all.readMore(again: true) } }
+                        } else if all.hasMore {
+                            RowsSkeleton(rows: 2)
+                                .task(id: all.songs.count) { await all.readMore() }
                         }
                     }
                 }
@@ -538,6 +604,10 @@ struct MusicPlaylistView: View {
         }
         .background(colors.ground)
         .task { if page.value == nil { await load() } }
+        .sheet(isPresented: $downloading) {
+            // The whole playlist: its later parts are read first, up to a few hundred songs.
+            DownloadManySheet(name: name.isEmpty ? "this playlist" : name, load: { await all.readAll().map { $0.toVideo() } }, songs: true)
+        }
     }
 
     private func load() async {
@@ -545,10 +615,11 @@ struct MusicPlaylistView: View {
         let started = Date()
         page = ((try? await Services.engine.music.playlist(id: id)) ?? nil).map { .ready($0) } ?? .failed
         if case .failed = page { noteEmpty("music-playlist", since: started) }
+        if let found = page.value { all.start(found) }
     }
 }
 
-/// An artist's page: their picture and following, Play, Shuffle and all their songs, their
+/// An artist's page: their picture and following, Play, Shuffle, Download all and all their songs, their
 /// top songs, and shelves of their music.
 struct MusicArtistView: View {
     @EnvironmentObject private var sheet: PlayerSheetModel
@@ -557,6 +628,7 @@ struct MusicArtistView: View {
     let id: String
     let name: String?
     @State private var page: Loadable<ArtistPage> = .loading
+    @State private var downloading = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -575,13 +647,16 @@ struct MusicArtistView: View {
         }
         .background(colors.ground)
         .task { if page.value == nil { await load() } }
+        .sheet(isPresented: $downloading) {
+            if let artist = page.value {
+                DownloadManySheet(name: "the top songs of \(artist.name)", load: { artist.songs.map { $0.toVideo() } }, songs: true)
+            }
+        }
     }
 
     @ViewBuilder private func content(_ artist: ArtistPage) -> some View {
         CollectionHead(picture: artist.picture, title: artist.name, byline: artist.subscribers.map { "\($0) subscribers" }, detail: nil, round: true)
-        HStack(spacing: 10) {
-            PrimaryButton(label: "Play") { sheet.playSongs(artist.songs) }
-            ActionPill(glyph: .shuffle, label: "Shuffle") { sheet.playSongs(artist.songs, shuffle: true) }
+        PlayButtons(count: artist.songs.count, onPlay: { shuffle in sheet.playSongs(artist.songs, shuffle: shuffle, title: artist.name) }, onDownload: { downloading = true }) {
             if let all = artist.songsPlaylistId {
                 ActionPill(glyph: .music, label: "All songs") { open(.musicPlaylist(id: all, title: "\(artist.name): songs")) }
             }
@@ -590,7 +665,7 @@ struct MusicArtistView: View {
             SectionHeader(title: "Top songs").padding(.top, 8)
         }
         ForEach(Array(artist.songs.enumerated()), id: \.offset) { at, song in
-            SongRow(song: song) { sheet.playSongs(artist.songs, from: at) }
+            SongRow(song: song) { sheet.playSongs(artist.songs, from: at, title: artist.name) }
         }
         if let words = artist.description_ {
             Text(words).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(5)
@@ -722,15 +797,30 @@ private struct CollectionHead: View {
     }
 }
 
-/// Play from the first song, or all of them shuffled.
-private struct PlayButtons: View {
-    @EnvironmentObject private var sheet: PlayerSheetModel
-    let songs: [Song]
+/// Play from the first song, all of them shuffled, and Download all, which asks how; `more` adds keys after them.
+/// The row scrolls sideways when the keys don't fit. While `busy` reads the rest of the list, they wait.
+private struct PlayButtons<More: View>: View {
+    let count: Int
+    var busy = false
+    let onPlay: (_ shuffle: Bool) -> Void
+    let onDownload: () -> Void
+    @ViewBuilder var more: () -> More
 
     var body: some View {
-        HStack(spacing: 10) {
-            PrimaryButton(label: "Play") { sheet.playSongs(songs) }
-            ActionPill(glyph: .shuffle, label: "Shuffle", enabled: songs.count > 1) { sheet.playSongs(songs, shuffle: true) }
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                PrimaryButton(label: "Play") { if !busy && count > 0 { onPlay(false) } }
+                ActionPill(glyph: .shuffle, label: "Shuffle", enabled: count > 1 && !busy) { onPlay(true) }
+                ActionPill(glyph: .offline, label: "Download all", enabled: count > 0, action: onDownload)
+                more()
+            }
         }
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+    }
+}
+
+extension PlayButtons where More == EmptyView {
+    init(count: Int, busy: Bool = false, onPlay: @escaping (_ shuffle: Bool) -> Void, onDownload: @escaping () -> Void) {
+        self.init(count: count, busy: busy, onPlay: onPlay, onDownload: onDownload) { EmptyView() }
     }
 }

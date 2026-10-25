@@ -301,6 +301,9 @@ private struct NewPlaylistAsk: ViewModifier {
 /// "1 video", "12 videos".
 func videosText(_ count: Int) -> String { count == 1 ? "1 video" : "\(count) videos" }
 
+/// "1 song", "12 songs".
+func songsText(_ count: Int) -> String { count == 1 ? "1 song" : "\(count) songs" }
+
 // MARK: Sheets that fit what they hold
 
 /// The tallest a sheet that fits its content rises: most of the screen, leaving the top in view.

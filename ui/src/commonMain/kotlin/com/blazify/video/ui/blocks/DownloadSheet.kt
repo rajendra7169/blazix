@@ -148,10 +148,11 @@ private val NO_PROGRESS = MutableStateFlow(emptyMap<String, Long>())
  * Downloads many videos at once: a whole playlist, or a channel's latest. It asks how many, where there is
  * a choice, and in what size, then adds each to the downloads, leaving out live videos and any already there.
  * [load] gets the videos when asked, newest or first first; [counts] are the choices of how many, null for all.
+ * For [songs], an album's or a music playlist's, it speaks of songs, and the sound alone comes first.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DownloadManySheet(name: String, load: suspend () -> List<Item.Video>, counts: List<Int>?, onClose: () -> Unit) {
+fun DownloadManySheet(name: String, load: suspend () -> List<Item.Video>, counts: List<Int>?, onClose: () -> Unit, songs: Boolean = false) {
     val downloads = services.downloads ?: return
     val prefs = rememberPreferences()
     val scope = rememberCoroutineScope()
@@ -167,7 +168,7 @@ fun DownloadManySheet(name: String, load: suspend () -> List<Item.Video>, counts
             val have = downloads.items.value.mapTo(HashSet()) { it.id }
             val fresh = chosen.filter { it.id.value !in have }
             fresh.forEach { downloads.add(it, maxHeight, audioOnly) }
-            Diagnostics.info("downloads", "${fresh.size} videos added at once, ${chosen.size - fresh.size} already there")
+            Diagnostics.info("downloads", "${fresh.size} ${if (songs) "songs" else "videos"} added at once, ${chosen.size - fresh.size} already there")
             onClose()
         }
     }
@@ -175,7 +176,12 @@ fun DownloadManySheet(name: String, load: suspend () -> List<Item.Video>, counts
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
             Text("Download $name", style = Blazix.type.heading, maxLines = 2, modifier = Modifier.padding(horizontal = 20.dp))
             Text(
-                if (working) "Getting the list of videos…" else "Each is kept inside Blazix, to watch with no connection. Any already downloaded are left as they are.",
+                when {
+                    working && songs -> "Getting the list of songs…"
+                    working -> "Getting the list of videos…"
+                    songs -> "Each is kept inside Blazix, to listen to with no connection. Any already downloaded are left as they are."
+                    else -> "Each is kept inside Blazix, to watch with no connection. Any already downloaded are left as they are."
+                },
                 style = Blazix.type.caption,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
@@ -184,10 +190,9 @@ fun DownloadManySheet(name: String, load: suspend () -> List<Item.Video>, counts
                     choices.forEach { n -> Chip("Latest $n", count == n, { count = n }) }
                 }
             }
-            listOf(
-                DownloadKind(if (best == null) "Best available" else "${best}p", "From your download settings", best ?: 0),
-                DownloadKind("Sound only", "For listening, the smallest of all", 0, audioOnly = true),
-            ).forEach { kind ->
+            val picture = DownloadKind(if (best == null) "Best available" else "${best}p", "From your download settings", best ?: 0)
+            val sound = DownloadKind("Sound only", if (songs) "Best for music, the smallest of all" else "For listening, the smallest of all", 0, audioOnly = true)
+            (if (songs) listOf(sound, picture) else listOf(picture, sound)).forEach { kind ->
                 Row(
                     Modifier.fillMaxWidth().clickable(enabled = !working) { start(kind.maxHeight, kind.audioOnly) }.padding(horizontal = 20.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,

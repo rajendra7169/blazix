@@ -141,18 +141,22 @@ struct SelectionBar: View {
     }
 }
 
-/// Adds many videos to one of the person's playlists, or to a new one named here.
+/// Adds many videos to one of the person's playlists, or to a new one named here, `suggested` when given, such
+/// as the album a queue of songs came from. For `songs`, it speaks of songs and says how many went in.
 struct AddManySheet: View {
     @EnvironmentObject private var library: LibraryModel
     @Environment(\.colors) private var colors
     let videos: [SavedVideo]
+    var songs = false
+    var suggested = ""
     let onDone: () -> Void
     @State private var naming = false
 
     var body: some View {
+        let many = songs ? songsText(videos.count) : videosText(videos.count)
         FitScroll {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Add \(videosText(videos.count)) to")
+                Text("Add \(many) to")
                     .font(TextStyle.heading)
                     .foregroundStyle(colors.text)
                     .padding(.horizontal, 20)
@@ -161,9 +165,8 @@ struct AddManySheet: View {
                 ForEach(library.state.myPlaylists, id: \.id) { playlist in
                     row(.queue, playlist.name) {
                         // Only the videos not in it already, so none is taken out by being added twice.
-                        for video in videos where !playlist.has(videoId: video.id) {
-                            library.store.toggleInPlaylist(id: playlist.id, video: video)
-                        }
+                        let added = Int(library.store.addToPlaylist(id: playlist.id, videos: videos))
+                        if songs { AppToast.shared.say(added == 0 ? "\(playlist.name) has them all already" : "Added \(songsText(added)) to \(playlist.name)") }
                         onDone()
                     }
                 }
@@ -173,9 +176,12 @@ struct AddManySheet: View {
         }
         // Rises only as high as what it holds, as every sheet does.
         .fitsSheet(colors.surface)
-        .nameDialog("New playlist", isPresented: $naming, initial: "", confirm: "Create") { name in
-            let id = library.store.createPlaylist(name: name, first: nil)
-            for video in videos { library.store.toggleInPlaylist(id: id, video: video) }
+        .nameDialog("New playlist", isPresented: $naming, initial: suggested, confirm: "Create") { name in
+            _ = library.store.makePlaylist(name: name, videos: videos)
+            if songs {
+                let named = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                AppToast.shared.say("Saved \(songsText(videos.count)) to \(named.isEmpty ? "My playlist" : named)")
+            }
             onDone()
         }
     }

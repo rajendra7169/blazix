@@ -56,10 +56,13 @@ import com.blazify.video.core.music.MusicCard
 import com.blazify.video.core.music.MusicFilter
 import com.blazify.video.core.music.MusicKind
 import com.blazify.video.core.music.MusicPage
+import com.blazify.video.core.music.MusicPlaylistPage
+import com.blazify.video.core.music.MusicSongs
 import com.blazify.video.core.music.MusicShelf
 import com.blazify.video.core.music.Song
 import com.blazify.video.ui.blocks.ActionPill
 import com.blazify.video.ui.blocks.Chip
+import com.blazify.video.ui.blocks.DownloadManySheet
 import com.blazify.video.ui.blocks.EmptyState
 import com.blazify.video.ui.blocks.IconButton
 import com.blazify.video.ui.blocks.Load
@@ -253,7 +256,7 @@ internal fun LazyListScope.musicShelves(shelves: List<MusicShelf>, navigator: Na
                     Text(
                         "Play all",
                         style = Blazix.type.label.copy(color = Blazix.colors.accent),
-                        modifier = Modifier.clip(BlazixShapes.pill).clickable { navigator.player.playSongs(shelf.songs) }.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.clip(BlazixShapes.pill).clickable { navigator.player.playSongs(shelf.songs, title = shelf.title.ifBlank { null }) }.padding(horizontal = 10.dp, vertical = 6.dp),
                     )
                 }
                 shelf.moreId?.let { more ->
@@ -268,7 +271,7 @@ internal fun LazyListScope.musicShelves(shelves: List<MusicShelf>, navigator: Na
         if (shelf.songs.isNotEmpty()) {
             val shown = if (wholeLists) shelf.songs else shelf.songs.take(SONGS_ON_SHELF)
             itemsIndexed(shown, key = { at, song -> "$key-song$at:${song.id.value}" }) { at, song ->
-                SongRow(song, onClick = { navigator.player.playSongs(shelf.songs, from = at) })
+                SongRow(song, onClick = { navigator.player.playSongs(shelf.songs, from = at, title = shelf.title.ifBlank { null }) })
             }
         }
         if (shelf.cards.isNotEmpty()) {
@@ -343,11 +346,15 @@ internal fun MusicTile(card: MusicCard, onClick: () -> Unit) {
 
 private val TILE = 148.dp
 
-/** An album's page: its picture, name and artists, Play and Shuffle, and its songs in order. */
+/** An album's page: its picture, name and artists, Play, Shuffle and Download all, and its songs in order. */
 @Composable
 fun MusicAlbumScreen(id: String, title: String?, navigator: Navigator) {
     val services = services
     val album = rememberLoad("album", id) { services.engine.music.album(id) }
+    var downloading by remember { mutableStateOf(false) }
+    (album.state as? Load.Ready)?.value?.takeIf { downloading }?.let { page ->
+        DownloadManySheet(page.title, load = { page.songs.map { it.toVideo() } }, counts = null, onClose = { downloading = false }, songs = true)
+    }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader((album.state as? Load.Ready)?.value?.title ?: title.orEmpty(), { navigator.back() })
         when (val state = album.state) {
@@ -361,10 +368,16 @@ fun MusicAlbumScreen(id: String, title: String?, navigator: Navigator) {
                             page.artists.firstNotNullOfOrNull { it.id }?.let { artist -> navigator.open(Screen.MusicArtist(artist, page.artists.first().name)) }
                         }
                     }
-                    item("buttons") { PlayButtons(page.songs, navigator) }
+                    item("buttons") {
+                        PlayButtons(
+                            count = page.songs.size,
+                            onPlay = { shuffle -> navigator.player.playSongs(page.songs, shuffle = shuffle, title = page.title) },
+                            onDownload = { downloading = true },
+                        )
+                    }
                     page.description?.let { words -> item("about") { Text(words, style = Blazix.type.caption, maxLines = 4, overflow = TextOverflow.Ellipsis) } }
                     itemsIndexed(page.songs, key = { at, song -> "track$at:${song.id.value}" }) { at, song ->
-                        SongRow(song, onClick = { navigator.player.playSongs(page.songs, from = at) }, number = at + 1)
+                        SongRow(song, onClick = { navigator.player.playSongs(page.songs, from = at, title = page.title) }, number = at + 1)
                     }
                 }
             }
@@ -372,13 +385,68 @@ fun MusicAlbumScreen(id: String, title: String?, navigator: Navigator) {
     }
 }
 
-/** A playlist's page: its picture, name and who made it, Play and Shuffle, and its songs. */
+/** A music playlist's songs, its first part and then the parts after it, read as the list nears its end, or all at once. */
+@Stable
+internal class PlaylistSongs(private val more: suspend (String) -> MusicSongs?) {
+    var songs by mutableStateOf(emptyList<Song>())
+        private set
+    var reading by mutableStateOf(false)
+        private set
+    var failed by mutableStateOf(false)
+        private set
+    private var next: String? = null
+    private var started = false
+    val hasMore: Boolean get() = next != null && songs.size < SONGS_AT_MOST
+
+    fun start(page: MusicPlaylistPage) {
+        if (started) return
+        started = true
+        songs = page.songs
+        next = page.next
+    }
+
+    /** Reads the next part, unless one is being read or the last one failed; [again] tries again after a failure. */
+    suspend fun readMore(again: Boolean = false) {
+        val key = next ?: return
+        if (reading || (failed && !again)) return
+        reading = true
+        failed = false
+        val part = offScreen { more(key) }
+        reading = false
+        if (part == null) {
+            failed = true
+            return
+        }
+        songs = songs + part.songs
+        next = part.next
+    }
+
+    /** Reads every part still to come, up to a few hundred songs, for Play, Shuffle and Download all to have the whole list. */
+    suspend fun readAll(): List<Song> {
+        while (hasMore && !failed) readMore()
+        return songs
+    }
+}
+
+/** The most songs of one playlist read for playing or downloading it all. */
+private const val SONGS_AT_MOST = 500
+
+/** A playlist's page: its picture, name and who made it, Play, Shuffle and Download all, and its songs, part after part. */
 @Composable
 fun MusicPlaylistScreen(id: String, title: String?, navigator: Navigator) {
     val services = services
     val playlist = rememberLoad("music-playlist", id) { services.engine.music.playlist(id) }
+    val all = rememberKept("music-playlist-songs", id) { PlaylistSongs { services.engine.music.playlistMore(it) } }
+    val scope = rememberCoroutineScope()
+    var downloading by remember { mutableStateOf(false) }
+    (playlist.state as? Load.Ready)?.value?.let(all::start)
+    val name = (playlist.state as? Load.Ready)?.value?.title ?: title.orEmpty()
+    if (downloading) {
+        // The whole playlist: its later parts are read first, up to a few hundred songs.
+        DownloadManySheet(name.ifEmpty { "this playlist" }, load = { all.readAll().map { it.toVideo() } }, counts = null, onClose = { downloading = false }, songs = true)
+    }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader((playlist.state as? Load.Ready)?.value?.title ?: title.orEmpty(), { navigator.back() })
+        ScreenHeader(name, { navigator.back() })
         when (val state = playlist.state) {
             Load.Loading -> RowsSkeleton(8, Modifier.padding(20.dp))
             Load.Failed -> ProblemState(playlist::retry)
@@ -386,9 +454,26 @@ fun MusicPlaylistScreen(id: String, title: String?, navigator: Navigator) {
                 val page = state.value
                 LazyColumn(contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item("head") { CollectionHead(page.picture, page.title, page.author, page.subtitle, round = false) }
-                    item("buttons") { PlayButtons(page.songs, navigator) }
-                    itemsIndexed(page.songs, key = { at, song -> "song$at:${song.id.value}" }) { at, song ->
-                        SongRow(song, onClick = { navigator.player.playSongs(page.songs, from = at) })
+                    item("buttons") {
+                        // Play and Shuffle take the whole list, so its later parts are read first.
+                        PlayButtons(
+                            count = all.songs.size,
+                            busy = all.reading,
+                            onPlay = { shuffle -> scope.launch { navigator.player.playSongs(all.readAll(), shuffle = shuffle, title = page.title) } },
+                            onDownload = { downloading = true },
+                        )
+                    }
+                    itemsIndexed(all.songs, key = { at, song -> "song$at:${song.id.value}" }) { at, song ->
+                        SongRow(song, onClick = { navigator.player.playSongs(all.songs, from = at, title = page.title) })
+                    }
+                    item("more") {
+                        when {
+                            all.failed -> ProblemState({ scope.launch { all.readMore(again = true) } }, message = "Couldn't load more songs. Check the connection and try again.")
+                            all.hasMore -> {
+                                LaunchedEffect(all.songs.size) { all.readMore() }
+                                RowsSkeleton(2)
+                            }
+                        }
                     }
                 }
             }
@@ -396,11 +481,15 @@ fun MusicPlaylistScreen(id: String, title: String?, navigator: Navigator) {
     }
 }
 
-/** An artist's page: their picture and following, Play and Radio, their top songs, and shelves of their music. */
+/** An artist's page: their picture and following, Play, Shuffle, Download all and All songs, their top songs, and shelves of their music. */
 @Composable
 fun MusicArtistScreen(id: String, name: String?, navigator: Navigator) {
     val services = services
     val artist = rememberLoad("artist", id) { services.engine.music.artist(id) }
+    var downloading by remember { mutableStateOf(false) }
+    (artist.state as? Load.Ready)?.value?.takeIf { downloading }?.let { page ->
+        DownloadManySheet("the top songs of ${page.name}", load = { page.songs.map { it.toVideo() } }, counts = null, onClose = { downloading = false }, songs = true)
+    }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader((artist.state as? Load.Ready)?.value?.name ?: name.orEmpty(), { navigator.back() })
         when (val state = artist.state) {
@@ -411,15 +500,17 @@ fun MusicArtistScreen(id: String, name: String?, navigator: Navigator) {
                 LazyColumn(contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item("head") { CollectionHead(page.picture, page.name, page.subscribers?.let { "$it subscribers" }, null, round = true) }
                     item("buttons") {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            PrimaryButton("Play", onClick = { navigator.player.playSongs(page.songs) })
-                            ActionPill(BlazixIcons.Shuffle, "Shuffle", { navigator.player.playSongs(page.songs, shuffle = true) })
-                            page.songsPlaylistId?.let { all -> ActionPill(BlazixIcons.Music, "All songs", { navigator.open(Screen.MusicPlaylist(all, "${page.name}: songs")) }) }
+                        PlayButtons(
+                            count = page.songs.size,
+                            onPlay = { shuffle -> navigator.player.playSongs(page.songs, shuffle = shuffle, title = page.name) },
+                            onDownload = { downloading = true },
+                        ) {
+                            page.songsPlaylistId?.let { all -> item { ActionPill(BlazixIcons.Music, "All songs", { navigator.open(Screen.MusicPlaylist(all, "${page.name}: songs")) }) } }
                         }
                     }
                     if (page.songs.isNotEmpty()) item("top-title") { SectionHeader("Top songs", Modifier.padding(top = 8.dp)) }
                     itemsIndexed(page.songs, key = { at, song -> "top$at:${song.id.value}" }) { at, song ->
-                        SongRow(song, onClick = { navigator.player.playSongs(page.songs, from = at) })
+                        SongRow(song, onClick = { navigator.player.playSongs(page.songs, from = at, title = page.name) })
                     }
                     page.description?.let { words -> item("about") { Text(words, style = Blazix.type.caption, maxLines = 5, overflow = TextOverflow.Ellipsis) } }
                     musicShelves(page.shelves, navigator)
@@ -486,11 +577,17 @@ private fun CollectionHead(picture: String?, title: String, byline: String?, det
     }
 }
 
-/** Play from the first song, or all of them shuffled. */
+/**
+ * Play from the first song, all of them shuffled, and Download all, which asks how; [more] adds keys after them.
+ * The row scrolls sideways when the keys don't fit. While [busy] reads the rest of the list, they wait.
+ */
 @Composable
-private fun PlayButtons(songs: List<Song>, navigator: Navigator) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        PrimaryButton("Play", onClick = { navigator.player.playSongs(songs) })
-        ActionPill(BlazixIcons.Shuffle, "Shuffle", { navigator.player.playSongs(songs, shuffle = true) }, enabled = songs.size > 1)
+private fun PlayButtons(count: Int, onPlay: (shuffle: Boolean) -> Unit, onDownload: () -> Unit, busy: Boolean = false, more: LazyListScope.() -> Unit = {}) {
+    val downloads = services.downloads
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        item { PrimaryButton("Play", onClick = { if (!busy && count > 0) onPlay(false) }) }
+        item { ActionPill(BlazixIcons.Shuffle, "Shuffle", { if (!busy) onPlay(true) }, enabled = count > 1 && !busy) }
+        if (downloads != null) item { ActionPill(BlazixIcons.Offline, "Download all", onDownload, enabled = count > 0) }
+        more()
     }
 }
