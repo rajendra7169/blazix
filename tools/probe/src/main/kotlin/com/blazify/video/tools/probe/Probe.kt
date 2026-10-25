@@ -75,6 +75,7 @@ fun main(args: Array<String>) = runBlocking {
     if (args.firstOrNull() == "home") return@runBlocking home(args.getOrNull(1), args.getOrNull(2))
     if (args.firstOrNull() == "picks") return@runBlocking picks(args.getOrNull(1))
     if (args.firstOrNull() == "music") return@runBlocking music(args.drop(1).joinToString(" "))
+    if (args.firstOrNull() == "musicplaylist") return@runBlocking musicPlaylist(args.getOrNull(1))
     if (args.firstOrNull() == "subs") return@runBlocking subs(args.drop(1))
     if (args.firstOrNull() == "storyboard") return@runBlocking storyboard(args.getOrNull(1).orEmpty())
     if (args.firstOrNull() == "through") return@runBlocking through(args.getOrNull(1).orEmpty(), args.getOrNull(2).orEmpty())
@@ -449,6 +450,32 @@ private suspend fun music(query: String) {
     }
 }
 
+
+/**
+ * A music playlist read part after part, the way Download all and Shuffle read a long one: by its id, or,
+ * with none given, the first artist on the music home's playlist of all their songs.
+ */
+private suspend fun musicPlaylist(given: String?) {
+    val music = Engine().music
+    val id = given ?: run {
+        val artist = music.home()?.shelves?.flatMap { it.songs }?.firstNotNullOfOrNull { s -> s.artists.firstNotNullOfOrNull { it.id } }
+        artist?.let { music.artist(it) }?.songsPlaylistId.also { println("artist $artist: all songs in $it") }
+            ?: music.moods()?.moods?.firstOrNull()?.let { music.mood(it) }?.shelves?.flatMap { it.cards }?.firstOrNull { it.kind == com.blazify.video.core.music.MusicKind.Playlist }?.id
+    } ?: return println("no playlist to read")
+    val page = music.playlist(id) ?: return println("playlist $id: no answer")
+    println("playlist $id: ${page.title} · ${page.author} · ${page.subtitle} · ${page.songs.size} songs on the first part · more ${page.next != null}")
+    var next = page.next
+    var parts = 1
+    var total = page.songs.size
+    while (next != null && parts < 5) {
+        val more = music.playlistMore(next) ?: return println("  part ${parts + 1}: no answer")
+        parts++
+        total += more.songs.size
+        println("  part $parts: ${more.songs.size} songs, first ${more.songs.firstOrNull()?.id} ${more.songs.firstOrNull()?.lengthSeconds}s · more ${more.next != null}")
+        next = more.next
+    }
+    println("$total songs in $parts parts")
+}
 
 /** The account-free subscriptions feed for the channel ids given. */
 private suspend fun subs(ids: List<String>) {

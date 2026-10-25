@@ -246,6 +246,19 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
         }
     }
 
+    /**
+     * Adds each of [videos] the playlist [id] doesn't hold yet to its end, in their order, as when a whole queue
+     * is saved into it; the ones there already stay where they are. Gives back how many went in.
+     */
+    fun addToPlaylist(id: String, videos: List<SavedVideo>): Int {
+        val playlist = kept.value.myPlaylist(id) ?: return 0
+        val made = now()
+        // Each a moment after the one before, so "Oldest added first" keeps the order they came in.
+        val fresh = videos.distinctBy { it.id }.filter { !playlist.has(it.id) }.mapIndexed { index, video -> video.copy(positionSeconds = 0, at = made + index) }
+        if (fresh.isNotEmpty()) editPlaylist(id) { it.copy(videos = it.videos + fresh.filter { video -> !it.has(video.id) }) }
+        return fresh.size
+    }
+
     /** Puts the person's playlist [id] in [order]; the order stays until changed. */
     fun sortPlaylist(id: String, order: PlaylistOrder) = editPlaylist(id) { playlist ->
         playlist.copy(

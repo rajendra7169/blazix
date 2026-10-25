@@ -180,4 +180,17 @@ class LibraryStoreTest {
         val settings = MapSettings("library" to "not json")
         assertEquals(LibraryState(), store(settings).current)
     }
+
+    @Test
+    fun aWholeQueueSavedIntoAPlaylistAddsOnlyWhatItLacksInOrder() {
+        val store = store()
+        val third = SavedVideo("Ee5_fF-6gG7", "Third", lengthSeconds = 200)
+        val id = store.createPlaylist("Evening", second)
+        assertEquals(2, store.addToPlaylist(id, listOf(first, second, third, first)))
+        assertEquals(listOf(second.id, first.id, third.id), store.current.myPlaylist(id)!!.videos.map { it.id })
+        // Saved again, nothing changes and nothing is taken out.
+        assertEquals(0, store.addToPlaylist(id, listOf(third, first)))
+        assertEquals(3, store.current.myPlaylist(id)!!.videos.size)
+        assertEquals(0, store.addToPlaylist("my-none", listOf(first)))
+    }
 }

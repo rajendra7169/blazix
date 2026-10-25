@@ -55,6 +55,9 @@ class Music internal constructor(private val api: MusicApi, http: Http) {
 
     suspend fun playlist(id: String): MusicPlaylistPage? = api.call("browse") { put("browseId", "VL$id") }?.let { readPlaylist(id, it) }
 
+    /** More of a playlist's songs, after those its [MusicPlaylistPage.next] or [MusicSongs.next] key followed. */
+    suspend fun playlistMore(next: String): MusicSongs? = api.call("browse") { put("continuation", next) }?.let(::readPlaylistMore)
+
     /**
      * What plays after the song [videoId]: songs like it, endlessly, from the
      * playlist [playlistId] when one is given, else the song's own radio.

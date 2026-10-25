@@ -132,6 +132,9 @@ data class MusicPlaylistPage(
     val picture: String? get() = thumbnails.maxByOrNull { it.width ?: 0 }?.url?.let(::largeSquare)
 }
 
+/** More of a playlist's songs, and the key to the part after them when there is one. */
+data class MusicSongs(val songs: List<Song>, val next: String?)
+
 /** What plays after a song, endlessly, and where its words and related music are. */
 data class Radio(val songs: List<Song>, val lyricsId: String?, val relatedId: String?, val next: String?)
 
