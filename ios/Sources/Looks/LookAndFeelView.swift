@@ -813,6 +813,8 @@ private struct HomeMock: View {
                     VideoFeed(videos: Samples.videos + Samples.moreVideos)
                 }
                 .padding(.horizontal, 20)
+                // At its own height, running on past the tabs as a feed does, so no picture is squeezed to fit.
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .clipped()
                 if let mini { miniPlayer(mini) }
@@ -986,6 +988,7 @@ private struct WatchMock: View {
                     VideoFeed(videos: Array(Samples.videos.dropFirst()) + Samples.moreVideos)
                 }
                 .padding(EdgeInsets(top: 12, leading: 16, bottom: 0, trailing: 16))
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .clipped()
                 .allowsHitTesting(false)
