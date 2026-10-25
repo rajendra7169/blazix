@@ -133,6 +133,13 @@ class Navigator(start: Tab = Tab.Home) {
     /** The short video playing on the screen of short videos while that screen shows, for picture in picture. */
     var shortPlaying: String? by mutableStateOf(null)
 
+    /** The short being watched when the Shorts tab was left, and how far into it, so coming back resumes it. */
+    var lastShort: Pair<String, Long>? = null
+
+    /** How many times Home was tapped again while showing itself, each asking it to go to its top and load afresh. */
+    var homeRefreshes by mutableStateOf(0)
+        private set
+
     /** The watch-together sheet is open, with the room code a link brought, if one did. */
     var togetherOpen by mutableStateOf(false)
     var togetherCode: String? by mutableStateOf(null)
@@ -163,6 +170,8 @@ class Navigator(start: Tab = Tab.Home) {
     /** Opens [tab]. Opening the tab that is already showing returns it to its root. */
     fun select(tab: Tab) {
         if (tab == this.tab) {
+            // Home tapped again while showing itself goes to its top and builds it afresh, as the service's app does.
+            if (tab == Tab.Home && stacks.getValue(tab).size == 1) homeRefreshes++
             stacks = stacks + (tab to stacks.getValue(tab).take(1))
         }
         if (tab == Tab.Shorts && this.tab != Tab.Shorts) shortsVisits++

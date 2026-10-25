@@ -259,13 +259,19 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
     val visit = if (startId == null) navigator.shortsVisits else 0
     val online = rememberConnected()
     val downloads = rememberDownloads()
+    // From the tab, the short left playing comes back first, from where it was; the ones after it are new.
+    val resumed = navigator.lastShort.takeIf { startId == null && fixed == null }
     val queue = rememberKept("queue", startId, visit, fixed) {
         val library = services.library.current
         when {
             // Opened from a sound's page, only the short videos made with it, from the one tapped.
             fixed != null -> ShortsQueue(services.engine, startId, emptyList(), library, fixed = fixed)
-            startId == null && !services.connected.value ->
-                ShortsQueue(services.engine, null, emptyList(), library, fixed = downloads.filter { it.isDone && it.isShort }.map { it.id }.shuffled())
+            startId == null && !services.connected.value -> {
+                val saved = downloads.filter { it.isDone && it.isShort }.map { it.id }.shuffled()
+                val first = resumed?.first?.takeIf { it in saved }
+                ShortsQueue(services.engine, null, emptyList(), library, fixed = listOfNotNull(first) + saved.filter { it != first })
+            }
+            startId == null && resumed != null -> ShortsQueue(services.engine, resumed.first, interestsOf(library), library)
             startId == null -> ShortsAhead.queue?.takeIf { it.ids.isNotEmpty() }?.also { ShortsAhead.queue = null }
                 ?: ShortsQueue(services.engine, null, interestsOf(library), library)
             else -> ShortsQueue(services.engine, startId, interestsOf(library), library)
@@ -275,7 +281,7 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
     LaunchedEffect(queue) { queue.start() }
     // Where the person was in the queue, and how far into each short, kept for coming back from a channel or a sound.
     val at = rememberKept("at", queue) { intArrayOf(0) }
-    val resumeAt = rememberKept("resume", queue) { mutableMapOf<String, Long>() }
+    val resumeAt = rememberKept("resume", queue) { mutableMapOf<String, Long>().apply { resumed?.let { (id, at) -> put(id, at) } } }
     val pager = rememberPagerState(initialPage = at[0]) { queue.ids.size }
     LaunchedEffect(pager.settledPage) { at[0] = pager.settledPage }
     // Sound off stays off from one short to the next, as in the service's app, until turned back on.
@@ -322,9 +328,16 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
             pager.animateScrollToPage(pager.currentPage + 1)
         }
     }
+    // The short showing as the screen goes, not the one it opened on.
+    val activeNow by rememberUpdatedState(active)
     DisposableEffect(Unit) {
         onDispose {
             playback.state.value.let { now -> if (now.id in queue.ids && now.positionMs > 0) resumeAt[now.id!!] = now.positionMs }
+            // Left from the tab, the short playing is kept, to come back to; from a feed or a sound, the tab's own one stays.
+            if (startId == null && fixed == null) {
+                val now = playback.state.value
+                navigator.lastShort = activeNow?.let { id -> id to (if (now.id == id) now.positionMs else resumeAt[id] ?: 0) }
+            }
             if (playback.state.value.id in queue.ids) playback.pause()
             playback.ready(null)
             if (navigator.shortPlaying in queue.ids) navigator.shortPlaying = null

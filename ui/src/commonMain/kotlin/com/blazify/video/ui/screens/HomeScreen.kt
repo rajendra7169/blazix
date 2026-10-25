@@ -189,6 +189,15 @@ fun HomeScreen(navigator: Navigator) {
         delay(RETRY_UNREACHABLE_MS)
         reload()
     }
+    // Home's tab tapped again on Home: to the top, and built afresh, with the spinner pulling down shows.
+    val refreshesSeen = rememberKept("refreshes-seen") { intArrayOf(navigator.homeRefreshes) }
+    LaunchedEffect(navigator.homeRefreshes) {
+        if (navigator.homeRefreshes == refreshesSeen[0]) return@LaunchedEffect
+        refreshesSeen[0] = navigator.homeRefreshes
+        list.animateScrollToItem(0)
+        refreshing = true
+        reload()
+    }
     // What is downloaded, newest first, for Home with no connection.
     val saved = rememberDownloads().filter { it.isDone }.mapNotNull { it.toItem() }
     // A video with chapters shows them under its card, as the service's app does in its feed.
