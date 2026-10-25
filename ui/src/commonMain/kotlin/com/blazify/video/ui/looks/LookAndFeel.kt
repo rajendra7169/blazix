@@ -41,10 +41,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -61,7 +59,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,7 +81,9 @@ import com.blazify.video.core.look.ThemeMode
 import com.blazify.video.core.settings.MiniPlayer
 import com.blazify.video.ui.blocks.Choice
 import com.blazify.video.ui.blocks.ChoiceCards
+import com.blazify.video.ui.blocks.MORE_SAMPLE_VIDEOS
 import com.blazify.video.ui.blocks.SAMPLE_VIDEOS
+import com.blazify.video.ui.blocks.shownTitle
 import com.blazify.video.ui.blocks.ScreenHeader
 import com.blazify.video.ui.blocks.Segments
 import com.blazify.video.ui.blocks.Swatch
@@ -107,6 +106,46 @@ import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixMotion
 import com.blazify.video.ui.theme.BlazixShapes
 import com.blazify.video.ui.blocks.Chip
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
+import com.blazify.video.core.browse.Topic
+import com.blazify.video.core.look.PhoneMockup
+import com.blazify.video.core.look.phoneMockupFor
+import com.blazify.video.ui.blocks.IconButton
+import com.blazify.video.ui.blocks.Initial
+import com.blazify.video.ui.blocks.Toggle
+import com.blazify.video.ui.frame.rememberAccount
+import com.blazify.video.ui.play.AmbientGlow
+import com.blazify.video.ui.play.MiniHeight
+import com.blazify.video.ui.screens.Avatar
 
 private enum class Section(val title: String) {
     Theme("Theme"),
@@ -121,66 +160,84 @@ private enum class Section(val title: String) {
 
 /**
  * The customisation hub: a live preview made of the app's real parts, and the
- * choices under it. Each section shows what it changes: the app for the theme,
- * layout, text and motion, a playing video for the player and the seek bar, and
- * the app with its mini player for that. Every change is saved at once and
- * shows in the preview and everywhere else in the same moment.
+ * choices under it. Each section shows what it changes, on the screen of a
+ * phone drawn at the top: the app for the theme, layout, text and motion, a
+ * video's page for the player, the seek bar and captions, and the app with its
+ * mini player for that. Every change is saved at once and shows in the preview
+ * and everywhere else in the same moment.
+ *
+ * The phone is measured for the room there is: above the choices on a phone
+ * held upright or a tablet, small enough that the section tabs and the first
+ * choices still show under it; beside them on a wide, low screen.
  */
 @Composable
 fun LookAndFeel(store: AppearanceStore, wallpaperAvailable: Boolean, onBack: () -> Unit = {}) {
     var section by remember { mutableStateOf(Section.Theme) }
-    val appearance by store.appearance.collectAsState()
-    val prefs = rememberPreferences()
+    val screen = when (section) {
+        Section.Player, Section.SeekBar -> PreviewScreen.Player
+        Section.MiniPlayer -> PreviewScreen.Mini
+        Section.Captions -> PreviewScreen.Captions
+        else -> PreviewScreen.App
+    }
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Look & feel", onBack)
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            Text("Every change shows here and across the app at once.", style = Blazix.type.caption, modifier = Modifier.riseIn(0))
-            Box(Modifier.fillMaxWidth().riseIn(1), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val phone = remember(maxWidth, maxHeight) { phoneMockupFor((maxWidth - PAGE_EDGE * 2).value, maxHeight.value) }
+            val words: @Composable () -> Unit = {
+                Text("Every change shows here and across the app at once.", style = Blazix.type.caption, modifier = Modifier.riseIn(0))
+            }
+            val tabsAndChoices: @Composable () -> Unit = {
+                Segments(
+                    Section.entries, section, { it.title }, { section = it },
+                    Modifier.riseIn(2).horizontalScroll(rememberScrollState()),
+                )
                 AnimatedContent(
-                    targetState = when (section) {
-                        Section.Player, Section.SeekBar -> "player"
-                        Section.MiniPlayer -> "mini"
-                        Section.Captions -> "captions"
-                        else -> "app"
-                    },
+                    targetState = section,
                     transitionSpec = { fadeIn(tween(BlazixMotion.ENTER_MS / 2)).togetherWith(fadeOut(tween(BlazixMotion.QUICK_MS))) },
-                    label = "preview",
+                    label = "section",
                 ) { shown ->
                     when (shown) {
-                        "player" -> PlayerPreview(appearance.player, appearance.seekBar)
-                        "mini" -> PhonePreview { MiniPlayerMock(prefs.miniPlayer) }
-                        "captions" -> CaptionPreview()
-                        else -> PhonePreview()
+                        Section.Theme -> ThemeChoices(store, wallpaperAvailable)
+                        Section.Player -> PlayerChoices(store)
+                        Section.SeekBar -> SeekBarChoices(store)
+                        Section.MiniPlayer -> MiniPlayerChoices(store)
+                        Section.Layout -> LayoutChoices(store)
+                        Section.Text -> TextChoices(store)
+                        Section.Captions -> CaptionChoices(store)
+                        Section.Motion -> MotionChoices(store)
                     }
                 }
             }
-            Segments(
-                Section.entries, section, { it.title }, { section = it },
-                Modifier.riseIn(2).horizontalScroll(rememberScrollState()),
-            )
-            AnimatedContent(
-                targetState = section,
-                transitionSpec = { fadeIn(tween(BlazixMotion.ENTER_MS / 2)).togetherWith(fadeOut(tween(BlazixMotion.QUICK_MS))) },
-                label = "section",
-            ) { shown ->
-                when (shown) {
-                    Section.Theme -> ThemeChoices(store, wallpaperAvailable)
-                    Section.Player -> PlayerChoices(store)
-                    Section.SeekBar -> SeekBarChoices(store)
-                    Section.MiniPlayer -> MiniPlayerChoices(store)
-                    Section.Layout -> LayoutChoices(store)
-                    Section.Text -> TextChoices(store)
-                    Section.Captions -> CaptionChoices(store)
-                    Section.Motion -> MotionChoices(store)
+            if (phone.beside) {
+                Row(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxHeight().padding(start = PAGE_EDGE).width(phone.outerWidth.dp), contentAlignment = Alignment.Center) {
+                        PhonePreview(phone, screen, Modifier.riseIn(1))
+                    }
+                    Column(
+                        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = PAGE_EDGE, end = PAGE_EDGE, bottom = 32.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                    ) {
+                        words()
+                        tabsAndChoices()
+                    }
+                }
+            } else {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = PAGE_EDGE, end = PAGE_EDGE, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    words()
+                    Box(Modifier.fillMaxWidth().riseIn(1), contentAlignment = Alignment.Center) { PhonePreview(phone, screen) }
+                    tabsAndChoices()
                 }
             }
         }
     }
 }
+
+/** The margin at each side of the page. */
+private val PAGE_EDGE = 20.dp
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -562,134 +619,344 @@ private fun MotionChoices(store: AppearanceStore) {
 @Composable
 private fun Heading(text: String) = Text(text, style = Blazix.type.heading)
 
+/** What the phone's screen shows: the app, the app with its mini player, or a video's page with its controls or a caption. */
+private enum class PreviewScreen { App, Mini, Player, Captions }
+
 /**
- * A small phone showing the real app: the same feed and bottom bar, drawn at
- * full size and scaled down, so it can never drift from what the app shows.
- * [overlay] draws over the app, as the mini player does.
+ * The phone at the top of the page, drawn to [phone]'s measure, with the app on its screen as the
+ * section shows it. The phone stays still while its screen fades from one to the next. Tapping the
+ * video on the player's page hides and shows its controls, as in the player.
  */
 @Composable
-private fun PhonePreview(overlay: @Composable BoxScope.() -> Unit = {}) {
-    val colors = Blazix.colors
-    val scale = 0.56f
-    Box(
-        Modifier
-            .size(width = (360 * scale).dp, height = (700 * scale).dp)
-            .clip(RoundedCornerShape(26.dp))
-            .border(2.dp, colors.line, RoundedCornerShape(26.dp))
-            .background(colors.ground),
-    ) {
-        Box(
-            Modifier
-                .wrapContentSize(Alignment.TopStart, unbounded = true)
-                .requiredSize(360.dp, 700.dp)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    transformOrigin = TransformOrigin(0f, 0f)
+private fun PhonePreview(phone: PhoneMockup, screen: PreviewScreen, modifier: Modifier = Modifier) {
+    var controls by remember { mutableStateOf(true) }
+    val prefs = rememberPreferences()
+    PhoneFrame(
+        phone,
+        modifier.clearAndSetSemantics {
+            contentDescription = "Preview of the app with these choices"
+            if (screen == PreviewScreen.Player) {
+                onClick(if (controls) "Hide the controls" else "Show the controls") {
+                    controls = !controls
+                    true
                 }
-                .background(colors.ground),
-        ) {
-            Column(Modifier.fillMaxSize()) {
-                Wordmark(Modifier.padding(20.dp, 20.dp, 20.dp, 12.dp))
-                VideoFeed(SAMPLE_VIDEOS, onOpen = {}, modifier = Modifier.weight(1f).padding(horizontal = 20.dp))
-                BottomBar(selected = Tab.Home, onSelect = {})
             }
-            overlay()
+        },
+    ) {
+        AnimatedContent(
+            targetState = screen,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = { fadeIn(tween(BlazixMotion.ENTER_MS / 2)).togetherWith(fadeOut(tween(BlazixMotion.QUICK_MS))) },
+            label = "screen",
+        ) { shown ->
+            when (shown) {
+                PreviewScreen.App -> HomeMock()
+                PreviewScreen.Mini -> HomeMock { MiniPlayerMock(prefs.miniPlayer) }
+                PreviewScreen.Player -> WatchMock(phone.canvasWidth.dp, controls, onTap = { controls = !controls })
+                PreviewScreen.Captions -> WatchMock(phone.canvasWidth.dp, controls = false, onTap = null, caption = true)
+            }
         }
     }
 }
 
-/** The mini player in the chosen style, over the preview's feed and above its tabs. */
+/**
+ * A modern phone drawn to [phone]'s measure: a slightly lighter rim round a thin black bezel, large
+ * corners that follow the screen's, the power button and the volume rocker on its right, and a soft
+ * shadow under it. [screen] is laid out on a usual phone's screen, [PhoneMockup.canvasWidth] wide, at
+ * a density scaled down to fit, so the app inside keeps every proportion and nothing in it is cut off.
+ */
+@Composable
+private fun PhoneFrame(phone: PhoneMockup, modifier: Modifier = Modifier, screen: @Composable () -> Unit) {
+    val body = RoundedCornerShape(phone.bodyCorner.dp)
+    Box(modifier.size(phone.outerWidth.dp, phone.bodyHeight.dp)) {
+        SideButton(phone, top = 0.2f, length = 0.075f)
+        SideButton(phone, top = 0.3f, length = 0.13f)
+        Box(
+            Modifier
+                .align(Alignment.Center)
+                .size(phone.bodyWidth.dp, phone.bodyHeight.dp)
+                .shadow((phone.bodyWidth * 0.07f).dp, body, ambientColor = Color.Black, spotColor = Color.Black)
+                .background(RIM, body)
+                .padding(phone.rim.dp)
+                .background(BEZEL, RoundedCornerShape((phone.bodyCorner - phone.rim).dp))
+                .padding(phone.bezel.dp)
+                .clip(RoundedCornerShape(phone.screenCorner.dp))
+                .background(Blazix.colors.ground),
+        ) {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density * phone.scale, density.fontScale)) {
+                // The phone draws its own bars, so the real screen's are not left for the app inside to make room for.
+                Box(Modifier.fillMaxSize().consumeWindowInsets(WindowInsets.systemBars)) { screen() }
+            }
+        }
+    }
+}
+
+/** One of the phone's side buttons, on its right, from [top] down [length], each a share of its height; tucked behind the body. */
+@Composable
+private fun BoxScope.SideButton(phone: PhoneMockup, top: Float, length: Float) {
+    Box(
+        Modifier
+            .align(Alignment.TopEnd)
+            .offset(y = (phone.bodyHeight * top).dp)
+            .size(width = (phone.buttonDepth + phone.rim * 2).dp, height = (phone.bodyHeight * length).dp)
+            .background(SIDE_BUTTON, RoundedCornerShape(phone.buttonDepth.dp)),
+    )
+}
+
+/** The phone's metal rim, lighter where the light catches it; the bezel inside it; and the side buttons. */
+private val RIM = Brush.linearGradient(listOf(Color(0xFF7A7A82), Color(0xFF34343A), Color(0xFF26262B), Color(0xFF5C5C64)))
+private val BEZEL = Color(0xFF09090B)
+private val SIDE_BUTTON = Brush.verticalGradient(listOf(Color(0xFF6A6A72), Color(0xFF3A3A40), Color(0xFF5A5A62)))
+
+/** The status bar's height and the gesture bar's at the foot, on the phone's screen. */
+private val STATUS_BAR = 32.dp
+private val GESTURE_BAR = 18.dp
+
+/** The time, the camera's punch hole and the signal, Wi-Fi and battery, in the theme's colours. */
+@Composable
+private fun StatusBar() {
+    val ink = Blazix.colors.text
+    Box(Modifier.fillMaxWidth().height(STATUS_BAR)) {
+        Text(
+            "9:41",
+            style = TextStyle(fontFamily = Blazix.type.sansFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = ink),
+            modifier = Modifier.align(Alignment.CenterStart).padding(start = 22.dp),
+        )
+        Box(
+            Modifier
+                .align(Alignment.Center)
+                .size(12.dp)
+                .background(Color(0xFF050507), CircleShape)
+                .border(1.dp, Color(0xFF1E1E26), CircleShape),
+        )
+        StatusIcons(ink, Modifier.align(Alignment.CenterEnd).padding(end = 20.dp))
+    }
+}
+
+/** The signal, Wi-Fi and battery, drawn as Android's status bar shows them. */
+@Composable
+private fun StatusIcons(ink: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(width = 44.dp, height = 12.dp)) {
+        val unit = size.height / 12f
+        // The signal: a triangle rising to the right.
+        drawPath(
+            Path().apply {
+                moveTo(0f, 12 * unit)
+                lineTo(11 * unit, 12 * unit)
+                lineTo(11 * unit, 0f)
+                close()
+            },
+            ink,
+        )
+        // Wi-Fi: a fan opening upwards.
+        val reach = 12 * unit
+        drawArc(ink, 225f, 90f, useCenter = true, topLeft = Offset(23.5f * unit - reach, 12 * unit - reach), size = Size(reach * 2, reach * 2))
+        // The battery, upright and nearly full.
+        drawRect(ink, topLeft = Offset(38 * unit, 0f), size = Size(3 * unit, 1.5f * unit))
+        drawRoundRect(ink, topLeft = Offset(36 * unit, 1.5f * unit), size = Size(7 * unit, 10.5f * unit), cornerRadius = CornerRadius(1.5f * unit))
+    }
+}
+
+/** The strip at the foot of the screen with the gesture handle, over [ground]. */
+@Composable
+private fun GestureBar(ground: Color) {
+    Box(Modifier.fillMaxWidth().height(GESTURE_BAR).background(ground), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(width = 108.dp, height = 4.dp).clip(BlazixShapes.pill).background(Blazix.colors.text.copy(alpha = 0.55f)))
+    }
+}
+
+/**
+ * Home as the app draws it: the header with the name or the service's logo, search and the account,
+ * the topic chips, the feed in the chosen layout, and the bottom bar with the tabs kept, in their order.
+ * [overlay] draws over the feed, above the tabs, as the mini player does.
+ */
+@Composable
+private fun HomeMock(overlay: @Composable BoxScope.() -> Unit = {}) {
+    val colors = Blazix.colors
+    Column(Modifier.fillMaxSize().background(colors.ground)) {
+        StatusBar()
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState(), enabled = false)) {
+                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Wordmark()
+                    Spacer(Modifier.weight(1f))
+                    IconButton(BlazixIcons.Search, "Search", {})
+                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Avatar(rememberAccount(), 32) }
+                }
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState(), enabled = false).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Chip("All", true, {})
+                    Topic.entries.take(4).forEach { Chip(it.title, false, {}) }
+                }
+                VideoFeed(SAMPLE_VIDEOS + MORE_SAMPLE_VIDEOS, onOpen = {}, modifier = Modifier.padding(horizontal = 20.dp))
+            }
+            overlay()
+        }
+        BottomBar(selected = Tab.Home, onSelect = {})
+        GestureBar(colors.bar)
+    }
+}
+
+/** The mini player in the chosen style, placed and sized as the player puts a video away, over the feed and above the tabs. */
 @Composable
 private fun BoxScope.MiniPlayerMock(style: MiniPlayer) {
     val colors = Blazix.colors
     val video = SAMPLE_VIDEOS[1]
+    val state = sampleState()
+    val played = state.positionMs.toFloat() / state.durationMs
     if (style == MiniPlayer.Floating) {
-        AsyncImage(
-            video.picture,
-            null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
+        val shape = RoundedCornerShape(14.dp)
+        Box(
+            Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 12.dp, bottom = 92.dp)
-                .width(176.dp)
+                .padding(end = 12.dp, bottom = 12.dp)
+                .width(166.dp)
                 .aspectRatio(16f / 9f)
-                .shadow(10.dp, BlazixShapes.small)
-                .clip(BlazixShapes.small)
+                .shadow(10.dp, shape)
+                .clip(shape)
                 .background(Color.Black),
-        )
+        ) {
+            AsyncImage(video.picture, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            FloatingButton(BlazixIcons.Close, 15, Modifier.align(Alignment.TopEnd))
+            FloatingButton(BlazixIcons.Pause, 14, Modifier.align(Alignment.BottomStart))
+            PlayedLine(played, Color.White.copy(alpha = 0.3f))
+        }
     } else {
-        Row(
+        Box(
             Modifier
                 .align(Alignment.BottomCenter)
-                .padding(start = 8.dp, end = 8.dp, bottom = 80.dp)
+                .padding(start = 8.dp, end = 8.dp, bottom = 6.dp)
                 .fillMaxWidth()
-                .height(64.dp)
+                .height(MiniHeight)
                 .clip(BlazixShapes.card)
                 .background(colors.raised),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            AsyncImage(video.picture, null, contentScale = ContentScale.Crop, modifier = Modifier.width(114.dp).height(64.dp).background(Color.Black))
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(video.title, style = Blazix.type.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(video.channelName.orEmpty(), style = Blazix.type.caption, maxLines = 1)
+            Row(Modifier.fillMaxSize().padding(start = MiniHeight * 16f / 9f), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(shownTitle(video.id.value, video.title), style = Blazix.type.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(video.channelName.orEmpty(), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(BlazixIcons.Pause, "Pause", {})
+                IconButton(BlazixIcons.Close, "Close", {}, tint = colors.muted)
             }
-            Icon(BlazixIcons.Pause, null, tint = colors.text, modifier = Modifier.size(22.dp))
-            Icon(BlazixIcons.Close, null, tint = colors.muted, modifier = Modifier.padding(horizontal = 14.dp).size(20.dp))
+            AsyncImage(
+                video.picture,
+                null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.width(MiniHeight * 16f / 9f).height(MiniHeight).clip(RoundedCornerShape(8.dp)).background(Color.Black),
+            )
+            PlayedLine(played, colors.line)
         }
+    }
+}
+
+/** Play or close on the floating window: white on a dark round. */
+@Composable
+private fun FloatingButton(icon: ImageVector, size: Int, modifier: Modifier) {
+    Box(modifier.padding(6.dp).size(28.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = Color.White, modifier = Modifier.size(size.dp))
+    }
+}
+
+/** How far the video has got, along the mini player's foot. */
+@Composable
+private fun BoxScope.PlayedLine(played: Float, track: Color) {
+    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).background(track)) {
+        Box(Modifier.fillMaxWidth(played.coerceIn(0f, 1f)).fillMaxHeight().background(Blazix.colors.accent))
     }
 }
 
 /**
- * A video playing with the real controls over it, in the chosen layout and seek
- * bar. Tapping the picture hides and shows the controls, as in the player.
+ * A video's page as the app draws it: the video under the status bar with the real controls over it in
+ * the chosen layout and seek bar, or a caption in the chosen size and look; the ambient glow when it is
+ * on; and under it the title, the channel with its actions and Up next. [canvasWidth] is the screen's
+ * width it is laid out at; [onTap] on the picture hides and shows the controls.
  */
 @Composable
-private fun PlayerPreview(style: PlayerStyle, seek: SeekBarStyle) {
-    var controls by remember { mutableStateOf(true) }
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .aspectRatio(16f / 9f)
-            .clip(BlazixShapes.card)
-            .background(Color.Black)
-            .clickable { controls = !controls },
-    ) {
-        AsyncImage(SAMPLE_VIDEOS[0].picture, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        if (controls) {
-            ControlsLayer(
-                sampleState(),
-                PlayerActions(onMinimize = {}, onPrevious = {}, onFullscreen = {}, onSettings = {}, onNext = {}, onCaptions = {}),
-                fullscreen = false,
-                chapters = SAMPLE_CHAPTERS,
-                segments = emptyList(),
-                replays = SAMPLE_REPLAYS,
-                mostReplayedMs = emptyList(),
-                onToggle = {},
-                onSeek = {},
-                style = style,
-                seekStyle = seek,
-            )
+private fun WatchMock(canvasWidth: Dp, controls: Boolean, onTap: (() -> Unit)?, caption: Boolean = false) {
+    val colors = Blazix.colors
+    val video = SAMPLE_VIDEOS[0]
+    val state = sampleState()
+    Box(Modifier.fillMaxSize().background(colors.ground)) {
+        if (Blazix.appearance.ambient) {
+            AmbientGlow(video.id.value, null, { state }, STATUS_BAR, canvasWidth * 9f / 16f, Modifier.fillMaxSize())
         }
-    }
-}
-
-/** A video with a caption on it, drawn in the chosen size and look. */
-@Composable
-private fun CaptionPreview() {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .aspectRatio(16f / 9f)
-            .clip(BlazixShapes.card)
-            .background(Color.Black),
-    ) {
-        AsyncImage(SAMPLE_VIDEOS[0].picture, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        CaptionText(
-            "This is how captions will look on your videos.",
-            fullscreen = false,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
-        )
+        Column(Modifier.fillMaxSize()) {
+            StatusBar()
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .background(Color.Black)
+                    .then(if (onTap != null) Modifier.clickable(remember { MutableInteractionSource() }, null, onClick = onTap) else Modifier),
+            ) {
+                AsyncImage(video.picture, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                if (caption) {
+                    CaptionText(
+                        "This is how captions will look on your videos.",
+                        fullscreen = false,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
+                    )
+                } else if (controls) {
+                    ControlsLayer(
+                        state,
+                        PlayerActions(onMinimize = {}, onPrevious = {}, onFullscreen = {}, onSettings = {}, onNext = {}, onCaptions = {}),
+                        fullscreen = false,
+                        chapters = SAMPLE_CHAPTERS,
+                        segments = emptyList(),
+                        replays = SAMPLE_REPLAYS,
+                        mostReplayedMs = emptyList(),
+                        onToggle = {},
+                        onSeek = {},
+                    )
+                }
+            }
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState(), enabled = false).padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(shownTitle(video.id.value, video.title), style = Blazix.type.title.copy(fontSize = Blazix.type.heading.fontSize * 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(color = colors.text)) { append(video.channelName.orEmpty()) }
+                            append("   ${video.viewsText}   ${video.publishedText}")
+                            withStyle(SpanStyle(color = colors.text)) { append("   more") }
+                        },
+                        style = Blazix.type.caption,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Initial(video.channelName, Modifier.size(38.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Box(
+                        Modifier.height(36.dp).clip(BlazixShapes.pill).background(colors.text).padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("Subscribe", style = Blazix.type.label.copy(color = colors.ground), maxLines = 1)
+                    }
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                        listOf(BlazixIcons.ThumbUp, BlazixIcons.ThumbDown, BlazixIcons.Share, BlazixIcons.Offline, BlazixIcons.Dots).forEach { icon ->
+                            Box(Modifier.weight(1f, fill = false).widthIn(max = 40.dp).fillMaxWidth().height(40.dp), contentAlignment = Alignment.Center) {
+                                Icon(icon, null, tint = colors.text, modifier = Modifier.size(22.dp))
+                            }
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Up next", style = Blazix.type.heading, modifier = Modifier.weight(1f))
+                    Text("Autoplay", style = Blazix.type.caption, modifier = Modifier.padding(end = 8.dp))
+                    Toggle(true)
+                }
+                VideoFeed(SAMPLE_VIDEOS.drop(1) + MORE_SAMPLE_VIDEOS, onOpen = {})
+            }
+            GestureBar(colors.ground)
+        }
     }
 }
 

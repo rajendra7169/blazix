@@ -22,6 +22,13 @@ internal val SAMPLE_VIDEOS = listOf(
     sampleVideo("eRsGyueVLvQ", "A lonely girl searches for her dragon", "Blender Foundation", 888, "Creative Commons", "open film"),
 )
 
+/** More of the same studio's open films, so a preview can fill a whole phone's screen with a feed. */
+internal val MORE_SAMPLE_VIDEOS = listOf(
+    sampleVideo("R6MlUcmOul8", "Scientists in a future Amsterdam try to undo a robot war", "Blender Studio", 734, "Creative Commons", "open film"),
+    sampleVideo("Y-rmzh0PI3c", "A gloomy sheep meets a salesman who promises a new life", "Blender Studio", 730, "Creative Commons", "open film"),
+    sampleVideo("_cMxraX_5RE", "A forest trip goes wrong when tiny mushroom folk fight back", "Blender Studio", 629, "Creative Commons", "open film"),
+)
+
 internal val SAMPLE_CHANNEL = Item.Channel(
     id = "UC_sample", name = "Open Film Studio", handle = "@openfilms", subscribersText = "577K subscribers",
     description = null, thumbnails = emptyList(),
