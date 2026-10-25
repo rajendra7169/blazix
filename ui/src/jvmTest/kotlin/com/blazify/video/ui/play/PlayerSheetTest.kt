@@ -6,6 +6,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import com.blazify.video.core.VideoId
 import com.blazify.video.core.browse.Item
+import com.blazify.video.core.music.RepeatMode
 import com.blazify.video.core.music.Song
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -69,5 +70,105 @@ class PlayerSheetTest {
         sheet.addToQueue(video("cccccccccc2"))
         sheet.open(video("cccccccccc3"))
         assertEquals(listOf("cccccccccc2"), sheet.queue.map { it.id.value })
+    }
+
+    private fun album(count: Int) = (1..count).map { song("dddddddddd$it") }
+
+    @Test
+    fun anAlbumPlayedFromItsThirdSongKeepsTheFirstTwoAboveIt() {
+        val sheet = PlayerSheet()
+        sheet.playSongs(album(5), from = 2, title = "An album")
+        assertEquals("dddddddddd3", sheet.video?.id?.value)
+        assertEquals(5, sheet.songList.size)
+        assertEquals(listOf("dddddddddd4", "dddddddddd5"), sheet.queue.map { it.id.value })
+        assertEquals("An album", sheet.songsTitle)
+        sheet.advance()
+        assertEquals("dddddddddd4", sheet.video?.id?.value)
+        sheet.previous()
+        sheet.previous()
+        assertEquals("dddddddddd2", sheet.video?.id?.value)
+        assertEquals(5, sheet.songList.size, "going back keeps every song where it was")
+    }
+
+    @Test
+    fun theWholeQueueRepeatingStartsAgainFromTheTop() {
+        val sheet = PlayerSheet()
+        sheet.playSongs(album(3), from = 2)
+        assertEquals(null, sheet.next, "nothing after the last until the radio comes")
+        sheet.repeatNext()
+        assertEquals("dddddddddd1", sheet.next?.id?.value)
+        sheet.advance()
+        assertEquals("dddddddddd1", sheet.video?.id?.value)
+    }
+
+    @Test
+    fun aSongRepeatingKeepsRepeatingOnTheNextSongs() {
+        val sheet = PlayerSheet()
+        sheet.playSongs(album(3))
+        sheet.repeatNext()
+        sheet.repeatNext()
+        assertEquals(RepeatMode.One, sheet.songs.repeatMode)
+        assertTrue(sheet.looping)
+        sheet.advance()
+        assertTrue(sheet.looping, "Next moves on, still repeating the song")
+        sheet.open(video("eeeeeeeeee1"))
+        assertEquals(false, sheet.looping, "a video starts without repeating")
+    }
+
+    @Test
+    fun aSongTappedElsewhereJoinsAfterTheOnePlaying() {
+        val sheet = PlayerSheet()
+        sheet.playSongs(album(3))
+        sheet.open(song("ffffffffff1").toVideo())
+        assertEquals(listOf("dddddddddd1", "ffffffffff1", "dddddddddd2", "dddddddddd3"), sheet.songs.ids)
+        assertEquals(1, sheet.songs.at)
+    }
+
+    @Test
+    fun shuffledSongsGoBackToTheirOrderWithTheOnePlayingInItsPlace() {
+        val sheet = PlayerSheet()
+        sheet.playSongs(album(6), from = 3)
+        sheet.shuffleUpNext(true)
+        assertTrue(sheet.shuffled)
+        assertEquals(0, sheet.songs.at)
+        sheet.shuffleUpNext(false)
+        assertEquals(album(6).map { it.id.value }, sheet.songs.ids)
+        assertEquals("dddddddddd4", sheet.video?.id?.value)
+        assertEquals(3, sheet.songs.at)
+    }
+
+    @Test
+    fun songsPickedToPlayNextAndTakenOutChangeWhatPlaysNext() {
+        val sheet = PlayerSheet()
+        sheet.playSongs(album(5))
+        sheet.playSongNext(4)
+        sheet.playSongNext(sheet.songs.ids.indexOf("dddddddddd4"))
+        assertEquals(listOf("dddddddddd5", "dddddddddd4", "dddddddddd2", "dddddddddd3"), sheet.queue.map { it.id.value })
+        val gone = sheet.songList[1]
+        sheet.takeOutSongs(listOf(gone.id.value))
+        assertEquals("dddddddddd4", sheet.next?.id?.value)
+        sheet.putBackSong(gone, 1)
+        assertEquals("dddddddddd5", sheet.next?.id?.value)
+    }
+
+    @Test
+    fun aVideoLeavesTheSongsQueueButNotHowItRepeats() {
+        val sheet = PlayerSheet()
+        sheet.playSongs(album(3))
+        sheet.repeatNext()
+        sheet.open(video("gggggggggg1"))
+        assertTrue(sheet.songs.ids.isEmpty())
+        assertEquals(null, sheet.songsTitle)
+        assertEquals(RepeatMode.All, sheet.songs.repeatMode)
+    }
+
+    @Test
+    fun aTimerCountingSongsStopsAtTheEndOfTheLastOne() {
+        val sheet = PlayerSheet()
+        sheet.startSleep(SleepTimer(null, false, songs = 2))
+        assertEquals(false, sheet.sleep.stopsAtEnd)
+        assertEquals(false, sheet.playedThrough())
+        assertTrue(sheet.sleep.stopsAtEnd)
+        assertTrue(sheet.playedThrough())
     }
 }

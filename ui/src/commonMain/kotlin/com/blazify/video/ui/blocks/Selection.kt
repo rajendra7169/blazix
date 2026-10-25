@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -139,29 +141,34 @@ fun SelectionBar(
     }
 }
 
-/** Adds many videos to one of the person's playlists, or to a new one named here. */
+/**
+ * Adds many videos to one of the person's playlists, or to a new one named here, [suggested] when given, such
+ * as the album a queue of songs came from. For [songs], it speaks of songs and says how many went in.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddManySheet(videos: List<SavedVideo>, onClose: () -> Unit) {
+fun AddManySheet(videos: List<SavedVideo>, onClose: () -> Unit, songs: Boolean = false, suggested: String = "") {
     val services = services
     val library = rememberLibrary()
     var naming by remember { mutableStateOf(false) }
+    val many = if (songs) songsText(videos.size) else videosText(videos.size)
     if (naming) {
-        NameDialog("New playlist", "", "Create", onDone = { name ->
-            val id = services.library.createPlaylist(name, null)
-            videos.forEach { services.library.toggleInPlaylist(id, it) }
+        NameDialog("New playlist", suggested, "Create", onDone = { name ->
+            services.library.makePlaylist(name, videos)
+            if (songs) services.say("Saved $many to ${name.trim().ifEmpty { "My playlist" }}")
             naming = false
             onClose()
         }, onDismiss = { naming = false })
     }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
-            Text("Add ${videosText(videos.size)} to", style = Blazix.type.heading, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+            Text("Add $many to", style = Blazix.type.heading, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
             MenuRow(BlazixIcons.Plus, "New playlist") { naming = true }
             library.myPlaylists.forEach { playlist ->
                 MenuRow(BlazixIcons.Queue, playlist.name) {
                     // Only the videos not in it already, so none is taken out by being added twice.
-                    videos.filter { !playlist.has(it.id) }.forEach { services.library.toggleInPlaylist(playlist.id, it) }
+                    val added = services.library.addToPlaylist(playlist.id, videos)
+                    if (songs) services.say(if (added == 0) "${playlist.name} has them all already" else "Added ${songsText(added)} to ${playlist.name}")
                     onClose()
                 }
             }

@@ -60,9 +60,11 @@ import com.blazify.video.core.library.SavedVideo
 import com.blazify.video.core.look.SeekBarStyle
 import com.blazify.video.core.music.LyricLine
 import com.blazify.video.core.music.Lyrics
+import com.blazify.video.core.music.RepeatMode
 import com.blazify.video.ui.blocks.durationText
 import com.blazify.video.ui.blocks.offScreen
 import com.blazify.video.ui.blocks.picture
+import com.blazify.video.ui.blocks.songsText
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Screen
 import com.blazify.video.ui.frame.rememberLibrary
@@ -182,8 +184,10 @@ internal fun MusicPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigat
                 Icon(if (state.playing) BlazixIcons.Pause else BlazixIcons.Play, if (state.playing) "Pause" else "Play", tint = colors.onAccent, modifier = Modifier.size(32.dp))
             }
             PageButton(BlazixIcons.Next, "Next", size = 30) { sheet.advance() }
-            PageButton(BlazixIcons.Loop, if (sheet.looping) "Repeat off" else "Repeat this song", tint = if (sheet.looping) colors.accent else colors.text) {
-                sheet.looping = !sheet.looping
+            // Off, then the whole queue, then this song, as in a music player; lit while it repeats.
+            val mode = sheet.songs.repeatMode
+            PageButton(if (mode == RepeatMode.One) BlazixIcons.LoopOne else BlazixIcons.Loop, repeatWords(mode), tint = if (mode != RepeatMode.Off) colors.accent else colors.text) {
+                sheet.repeatNext()
                 playback.setLooping(sheet.looping)
             }
         }
@@ -197,11 +201,11 @@ internal fun MusicPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigat
             } else {
                 services.outputPicker?.let { pick -> PageLabelButton(BlazixIcons.Cast, "Cast") { pick() } }
             }
-            PageLabelButton(BlazixIcons.Moon, if (sheet.sleep.atEnd) "End of song" else sheet.sleep.minutes?.let { "$it min" } ?: "Sleep") { sleeping = true }
+            PageLabelButton(BlazixIcons.Moon, sleepLabel(sheet.sleep)) { sleeping = true }
             PageLabelButton(BlazixIcons.Lyrics, if (lyrics == null) "No lyrics" else if (words) "Picture" else "Lyrics", enabled = lyrics != null) { words = !words }
         }
     }
-    if (queue) QueueSheet(sheet, onClose = { queue = false })
+    if (queue) MusicQueueSheet(sheet, navigator, onClose = { queue = false })
     if (sleeping) SleepTimerSheet(sheet, onClose = { sleeping = false })
     if (menu) MusicMenuSheet(video, sheet, navigator, onSettings = onMore, onClose = { menu = false })
 }
@@ -215,17 +219,30 @@ private fun PageButton(icon: ImageVector, label: String, size: Int = 24, tint: a
     }
 }
 
+/** An icon with its word under it, as along the bottom of the music player and its queue; lit while what it does is on. */
 @Composable
-private fun PageLabelButton(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    val ink = if (enabled) Blazix.colors.text else Blazix.colors.faint
+internal fun PageLabelButton(icon: ImageVector, label: String, enabled: Boolean = true, lit: Boolean = false, description: String? = null, onClick: () -> Unit) {
+    val ink = when {
+        !enabled -> Blazix.colors.faint
+        lit -> Blazix.colors.accent
+        else -> Blazix.colors.text
+    }
     Column(
         Modifier.clip(BlazixShapes.small).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Icon(icon, null, tint = ink, modifier = Modifier.size(22.dp))
+        Icon(icon, description, tint = ink, modifier = Modifier.size(22.dp))
         Text(label, style = Blazix.type.caption.copy(color = ink))
     }
+}
+
+/** What the sleep key says: the minutes, End of song, the songs left, or Sleep while no timer runs. */
+internal fun sleepLabel(sleep: SleepTimer): String = when {
+    sleep.atEnd -> "End of song"
+    sleep.minutes != null -> "${sleep.minutes} min"
+    sleep.songs != null -> songsText(sleep.songs)
+    else -> "Sleep"
 }
 
 /**
@@ -294,37 +311,3 @@ private const val SPREAD_TO = 0.94
 
 /** Lines light up a moment early, so the eye is there as the word is sung. */
 private const val LEAD_MS = 300L
-
-/** What plays next: the songs asked for, then the radio; a tap plays one now. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun QueueSheet(sheet: PlayerSheet, onClose: () -> Unit) {
-    val coming = (sheet.queue + sheet.upNext).distinctBy { it.id }
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false), containerColor = Blazix.colors.surface) {
-        Text("Up next", style = Blazix.type.heading, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
-        Text(
-            if (sheet.queue.isEmpty()) "Songs like this one, without end" else "${sheet.queue.size} asked for, then songs like these",
-            style = Blazix.type.caption,
-            modifier = Modifier.padding(horizontal = 20.dp),
-        )
-        LazyColumn(Modifier.fillMaxWidth().widthIn(max = 640.dp), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(coming, key = { _, video -> video.id.value }) { _, video ->
-                Row(
-                    Modifier.fillMaxWidth().clip(BlazixShapes.small).clickable {
-                        sheet.open(video)
-                        onClose()
-                    }.padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    AsyncImage(video.picture, null, contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp).clip(BlazixShapes.small).background(Blazix.colors.raised))
-                    Column(Modifier.weight(1f)) {
-                        Text(video.title, style = Blazix.type.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(video.channelName.orEmpty(), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    video.lengthSeconds?.let { Text(durationText(it), style = Blazix.type.caption, textAlign = TextAlign.End) }
-                }
-            }
-        }
-    }
-}

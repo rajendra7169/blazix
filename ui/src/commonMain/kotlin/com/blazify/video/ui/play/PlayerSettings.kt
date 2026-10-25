@@ -32,18 +32,26 @@ import com.blazify.video.ui.blocks.ToggleRow
 import com.blazify.video.ui.blocks.durationText
 import com.blazify.video.ui.blocks.offScreen
 import com.blazify.video.ui.frame.services
+import com.blazify.video.ui.blocks.songsText
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.theme.Blazix
 import kotlinx.coroutines.delay
 import com.blazify.video.ui.frame.rememberPreferences
 
-/** When the sleep timer stops playing: after some minutes, or when this video ends. */
-data class SleepTimer(val minutes: Int?, val atEnd: Boolean) {
+/**
+ * When the sleep timer stops playing: after some minutes, when this video ends, or, for songs, once so many
+ * [songs] have played to their end, the one playing counted first; [songs] counts down as each ends.
+ */
+data class SleepTimer(val minutes: Int?, val atEnd: Boolean, val songs: Int? = null) {
     val label: String get() = when {
         atEnd -> "End of video"
         minutes != null -> "$minutes min"
+        songs != null -> songsText(songs)
         else -> "Off"
     }
+
+    /** True when it stops at the end of what is playing now. */
+    val stopsAtEnd: Boolean get() = atEnd || songs == 1
 
     companion object {
         val Off = SleepTimer(null, false)

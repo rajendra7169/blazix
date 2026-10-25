@@ -127,11 +127,12 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         val before = services.library.current.history.firstOrNull { it.id == id }
         if (prefs.keepsHistory) services.library.watched(SavedVideo.from(video))
         sheet.captions = prefs.captions
-        playback.setLooping(false)
+        // A video starts without repeating; a song repeats when the music player's repeat is on this song.
+        playback.setLooping(sheet.looping)
         // A link that names a moment starts there; otherwise where the person stopped, if they want that.
         val asked = sheet.startAt.also { sheet.startAt = null }
         playback.about(id, video.title, video.channelName)
-        playback.load(id, asked ?: if (prefs.resume) before?.takeIf { it.isUnfinished }?.let(::resumeAt) ?: 0 else 0, loop = false)
+        playback.load(id, asked ?: if (prefs.resume) before?.takeIf { it.isUnfinished }?.let(::resumeAt) ?: 0 else 0, loop = sheet.looping)
         playback.setMuted(false)
         playback.setSpeed(prefs.speed)
     }
@@ -176,6 +177,14 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         val coming = sheet.next ?: return@LaunchedEffect
         if (video.isSong) playback.preload(coming.id.value)
     }
+    // The whole queue repeating with one song in it: that song starts again from the top.
+    var startedOver by remember { mutableStateOf(sheet.startsOver) }
+    LaunchedEffect(sheet.startsOver) {
+        if (sheet.startsOver == startedOver) return@LaunchedEffect
+        startedOver = sheet.startsOver
+        playback.seekTo(0)
+        playback.play()
+    }
     LaunchedEffect(sheet.fullscreen) { services.fullscreen(sheet.fullscreen) }
     DisposableEffect(Unit) { onDispose { services.fullscreen(false) } }
 
@@ -185,12 +194,13 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
     LaunchedEffect(state.ended, state.id) {
         if (!state.ended) dismissed = false
         if (!state.ended || state.id != id || sheet.looping) return@LaunchedEffect
-        if (sheet.sleep.atEnd) {
+        // The timer stops here at the end of this one, or, counting songs, at the end of the last of them.
+        if (sheet.playedThrough()) {
             dismissed = true
             sheet.slept()
         }
     }
-    val coming = sheet.next.takeIf { state.ended && state.id == id && !sheet.looping && prefs.autoplay && !sheet.sleep.atEnd && !dismissed }
+    val coming = sheet.next.takeIf { state.ended && state.id == id && !sheet.looping && prefs.autoplay && !sheet.sleep.stopsAtEnd && !dismissed }
     var left by remember { mutableStateOf(AUTOPLAY_SECONDS) }
     LaunchedEffect(coming?.id) {
         if (coming == null) return@LaunchedEffect

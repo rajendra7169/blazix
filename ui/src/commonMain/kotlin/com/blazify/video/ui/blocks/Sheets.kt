@@ -389,6 +389,9 @@ private fun SaveRow(icon: ImageVector, title: String, on: Boolean, detail: Strin
 /** "1 video", "12 videos". */
 fun videosText(count: Int): String = if (count == 1) "1 video" else "$count videos"
 
+/** "1 song", "12 songs". */
+fun songsText(count: Int): String = if (count == 1) "1 song" else "$count songs"
+
 /** Asks before something that can't be undone, such as deleting a playlist. */
 @Composable
 fun ConfirmDialog(title: String, message: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, dismiss: String = "Cancel") {
