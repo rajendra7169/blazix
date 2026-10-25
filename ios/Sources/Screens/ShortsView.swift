@@ -9,6 +9,8 @@ final class ShortsQueue: ObservableObject {
     private var next: String?
     private var busy = false
     private let startId: String?
+    /// A short to start from this time instead, as the one left playing when the tab was left.
+    private var from: String?
     /// A set list to swipe through and nothing more, such as the short videos downloaded, with no connection.
     private var fixed: [String]?
 
@@ -22,6 +24,13 @@ final class ShortsQueue: ObservableObject {
         next = nil
         failed = false
         fixed = nil
+        from = nil
+    }
+
+    /// Starts afresh from `id`, the ones after it new, as when a short is opened from a feed.
+    func restart(from id: String) {
+        reset()
+        from = id
     }
 
     /// Swipes through `list` and nothing more, as the short videos downloaded with no connection.
@@ -56,7 +65,7 @@ final class ShortsQueue: ObservableObject {
         busy = true
         failed = false
         defer { busy = false }
-        var seed = startId
+        var seed = from ?? startId
         if seed == nil { seed = await freshSeed(interests: interests, library: library) }
         guard let seed else {
             failed = true
@@ -179,6 +188,8 @@ struct ShortsView: View {
 
     /// Sound off, kept for the whole time the app is open.
     private static var mutedInSession = false
+    /// The short being watched when the Shorts tab was left, and how far into it, so coming back resumes it.
+    private static var lastShort: (id: String, at: Double)?
     /// A clean screen, kept for the whole time the app is open.
     private static var cleanInSession = false
 
@@ -248,6 +259,10 @@ struct ShortsView: View {
         .onChange(of: showing, initial: true) { _, now in front.set(tabShowing: now) }
         .task(id: showing) {
             guard showing else {
+                // Left from the tab, the short playing is kept, to come back to; from a feed or a sound, the tab's own one stays.
+                if startId == nil && fixed == nil, let current {
+                    Self.lastShort = (current, playback.id == current ? playback.position : resumeAt[current] ?? 0)
+                }
                 away = true
                 return pauseMine()
             }
@@ -260,13 +275,20 @@ struct ShortsView: View {
                 away = false
                 current = nil
                 offline = !NetworkState.shared.online
+                // The short left playing comes back first, from where it was; the ones after it are new.
+                let resumed = Self.lastShort
                 if offline {
-                    queue.fix(downloads.items.filter { $0.isDone && $0.isShort }.map(\.id).shuffled())
+                    let saved = downloads.items.filter { $0.isDone && $0.isShort }.map(\.id).shuffled()
+                    let first = resumed.flatMap { saved.contains($0.id) ? $0.id : nil }
+                    queue.fix((first.map { [$0] } ?? []) + saved.filter { $0 != first })
+                } else if let resumed {
+                    queue.restart(from: resumed.id)
                 } else if let ready = ShortsAhead.shared.take() {
                     queue.take(ready)
                 } else {
                     queue.reset()
                 }
+                if let resumed, resumed.at > 0 { resumeAt[resumed.id] = resumed.at }
             }
             // Finding the first short videos can take a while on mobile data; by then the person may be
             // elsewhere, watching a video, so the start takes the player only if this is still in front.
