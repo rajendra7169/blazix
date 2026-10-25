@@ -111,17 +111,19 @@ struct FeedView: View {
     var startIndex = 0
     /// Whether short videos stay in among the others.
     var withShorts = true
+    /// The layout to show them in, when not the one the look and feel chose, as saved playlists' rows.
+    var chosen: CardLayout? = nil
 
     var body: some View {
-        let layout = appearance.cards
+        let layout = chosen ?? appearance.cards
         let rows = memo.rows(items, layout: layout, library: library, prefs: prefs.current, withShorts: withShorts)
         LazyVStack(alignment: .leading, spacing: layout == CardLayout.large ? 22 : 14) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 // Only the first rows rise in, so later ones and scrolling back don't replay it.
                 if startIndex + index < 6 {
-                    FeedRowView(row: row).riseIn(startIndex + index)
+                    FeedRowView(row: row, layout: chosen).riseIn(startIndex + index)
                 } else {
-                    FeedRowView(row: row)
+                    FeedRowView(row: row, layout: chosen)
                 }
             }
         }

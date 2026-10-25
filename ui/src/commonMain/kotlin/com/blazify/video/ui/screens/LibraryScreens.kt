@@ -256,7 +256,8 @@ private fun countOf(library: LibraryState, list: SavedList): String {
 /** One of the library's lists, newest first. History can be cleared from here. */
 @Composable
 fun SavedScreen(list: SavedList, navigator: Navigator) {
-    val layout = Blazix.appearance.cards
+    // Saved playlists are a list to look down, so they stay rows even when the feed shows large cards.
+    val layout = if (list == SavedList.Playlists) CardLayout.List else Blazix.appearance.cards
     val services = services
     val library = rememberLibrary()
     val items = itemsOf(library, list)

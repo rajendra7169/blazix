@@ -243,7 +243,8 @@ struct SavedListView: View {
                             }
                         }
                     } else {
-                        FeedView(items: shown)
+                        // Saved playlists are a list to look down, so they stay rows even when the feed shows large cards.
+                        FeedView(items: shown, chosen: kind == .playlists ? CardLayout.list : nil)
                     }
                 }
                 .padding(.horizontal, 20)
