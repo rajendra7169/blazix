@@ -170,8 +170,10 @@ struct HomeView: View {
                 Color.clear.onChange(of: box.frame(in: CoordinateSpace.named(Self.feedSpace)).minY) { _, top in slide.scrolled(to: -top) }
             })
         }
-        // SwiftUI says which card is in the middle; Home is drawn again only when the preview changes.
-        .scrollPosition(id: Binding(get: { middle.id }, set: { middle.moved(to: $0) }), anchor: .center)
+        // SwiftUI says which card is in the middle; Home is drawn again only when the preview changes. The
+        // binding only listens: given the card back, SwiftUI would hold it in the middle, so a chapter strip
+        // opening under a card, or anything else growing, slid the whole feed up after a scroll had stopped.
+        .scrollPosition(id: Binding(get: { nil }, set: { middle.moved(to: $0) }), anchor: .center)
         .environment(\.preview, preview)
         .background(PlayerIdleWatch { playerIdle = $0 })
         // A video with chapters shows them under its card, as the service's app does in its feed.

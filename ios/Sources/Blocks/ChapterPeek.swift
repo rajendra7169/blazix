@@ -98,7 +98,8 @@ struct ChapterPeek: View {
                 try? await Task.sleep(for: .milliseconds(Self.settleMs))
                 guard !Task.isCancelled, let found = await ChapterCache.shared.chapters(of: video.id), !Task.isCancelled else { return }
                 listFor = video.id
-                if found.count >= 2 { list = found }
+                // The strip opens under the card rather than appearing at once, so what is below eases down.
+                if found.count >= 2 { withAnimation(.easeOut(duration: 0.25)) { list = found } }
             }
         }
     }
