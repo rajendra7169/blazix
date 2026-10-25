@@ -394,14 +394,20 @@ final class ShelfRowsMemo {
     }
 }
 
-/// The name, with the accent dot that is the logo.
+/// The name, with the accent dot that is the logo; with the YouTube icon chosen, the service's own logo and name.
 struct Wordmark: View {
     @Environment(\.colors) private var colors
+    @ObservedObject private var look = AppIconLook.shared
 
     var body: some View {
-        HStack(alignment: .lastTextBaseline, spacing: 2) {
-            Text("blazix").font(TextStyle.display).foregroundStyle(colors.text)
-            Circle().fill(colors.accent).frame(width: 8, height: 8)
+        if look.name == AppIconLook.youtube {
+            Image(colors.isDark ? "YTLogoDark" : "YTLogoLight").resizable().scaledToFit().frame(height: 22)
+                .accessibilityLabel("YouTube")
+        } else {
+            HStack(alignment: .lastTextBaseline, spacing: 2) {
+                Text("blazix").font(TextStyle.display).foregroundStyle(colors.text)
+                Circle().fill(colors.accent).frame(width: 8, height: 8)
+            }
         }
     }
 }

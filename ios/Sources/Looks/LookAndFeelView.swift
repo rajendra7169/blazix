@@ -152,18 +152,28 @@ private struct ThemeChoices: View {
     }
 }
 
-/// The app's icon on the home screen, as four tiles drawn as the icons look; the chosen one ringed. The choice
+/// The app icon's look, as the system has it, kept where the header can follow it: with YouTube, the header
+/// shows the service's own logo and name.
+@MainActor
+final class AppIconLook: ObservableObject {
+    static let shared = AppIconLook()
+
+    /// The look in use now: Classic when the system has no other icon set.
+    @Published var name: String = UIApplication.shared.alternateIconName.map { $0.replacingOccurrences(of: "AppIcon-", with: "") } ?? "Classic"
+
+    /// The look carrying the service's own logo.
+    static let youtube = "YouTube"
+}
+
+/// The app's icon on the home screen, as five tiles drawn as the icons look; the chosen one ringed. The choice
 /// is the system's own, read back from it, so nothing else keeps it.
 private struct AppIconChoices: View {
     @Environment(\.colors) private var colors
-    @State private var chosen = AppIconChoices.current
+    @ObservedObject private var look = AppIconLook.shared
 
-    private static let names = ["Classic", "Midnight", "Ember", "Mono"]
+    private static let names = ["Classic", "Midnight", "Ember", "Mono", AppIconLook.youtube]
 
-    /// The look in use now: Classic when the system has no other icon set.
-    private static var current: String {
-        UIApplication.shared.alternateIconName.map { $0.replacingOccurrences(of: "AppIcon-", with: "") } ?? "Classic"
-    }
+    private var chosen: String { look.name }
 
     var body: some View {
         if UIApplication.shared.supportsAlternateIcons {
@@ -194,7 +204,10 @@ private struct AppIconChoices: View {
                         .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
-                Text("The home screen shows the new icon at once.").font(TextStyle.caption).foregroundStyle(colors.muted)
+                Text(chosen == AppIconLook.youtube
+                     ? "The icon and the app's header now say YouTube. The name under the icon stays as it is: an iPhone app can't rename itself."
+                     : "The home screen shows the new icon at once.")
+                    .font(TextStyle.caption).foregroundStyle(colors.muted)
             }
         }
     }
@@ -204,7 +217,7 @@ private struct AppIconChoices: View {
         Task { @MainActor in
             do {
                 try await UIApplication.shared.setAlternateIconName(name == "Classic" ? nil : "AppIcon-\(name)")
-                chosen = name
+                look.name = name
                 Diagnostics.shared.info(area: "look", text: "the app's icon is now \(name)")
             } catch {
                 Diagnostics.shared.warn(area: "look", text: "the app's icon couldn't change to \(name): \(error.localizedDescription)")
