@@ -28,6 +28,10 @@ final class PlaybackModel: NSObject, ObservableObject {
     private var findingOnline: Task<Void, Never>?
     private var asked: (id: String, start: Double, loop: Bool)?
     private var loop = false
+    /// For a download, where it truly ends: the length kept with it, with a moment's room for rounding. iOS
+    /// can read the service's files as far longer than they are, and would then hold the last picture and
+    /// keep counting; playing and the time shown both stop here.
+    private var localEnd: Double?
     private var resolving = false
     private var nowPlaying: ResolutionPlayable?
     private var found: [String: (ResolutionPlayable, Date)] = [:]
@@ -473,6 +477,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         ended = false
         position = 0
         duration = 0
+        localEnd = nil
         qualities = []
         quality = nil
         qualityPicked = false
@@ -576,6 +581,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         title = item?.title
         channelName = item?.channelName
         duration = Double(item?.lengthSeconds ?? 0)
+        localEnd = duration > 0 ? duration + Self.lengthRounding : nil
         if let height = item?.height, height > 0 {
             qualities = [Int(height)]
             quality = Int(height)
@@ -593,6 +599,7 @@ final class PlaybackModel: NSObject, ObservableObject {
                 made = AVPlayerItem(asset: audio)
             }
             guard let made, self.id == id else { return fail("This download can't be played.") }
+            if let end = localEnd { made.forwardPlaybackEndTime = CMTime(seconds: end, preferredTimescale: 600) }
             resolving = false
             player.replaceCurrentItem(with: made)
             level(1)
@@ -1219,8 +1226,8 @@ final class PlaybackModel: NSObject, ObservableObject {
         hurrySilence(hurry)
         let loaded = player.currentItem?.loadedTimeRanges.map(\.timeRangeValue).first { $0.start.seconds <= position + 0.5 && $0.end.seconds >= position }
         buffered = loaded.map { max($0.end.seconds, position) } ?? position
-        if let length = player.currentItem?.duration.seconds, length.isFinite, length > 0, length != duration {
-            duration = length
+        if let read = player.currentItem?.duration.seconds, read.isFinite, read > 0, min(read, localEnd ?? read) != duration {
+            duration = min(read, localEnd ?? read)
         }
         pictureOff(backgrounded || soundOnly)
         followPitch()
@@ -1536,6 +1543,9 @@ final class PlaybackModel: NSObject, ObservableObject {
         }
         return nil
     }
+
+    /// A download's kept length is in whole seconds; its last part of a second is let play.
+    private static let lengthRounding = 0.9
 
     private static func combine(video: AVURLAsset, audio: AVURLAsset, knownMs: Int64? = nil) async throws -> AVPlayerItem {
         let composition = AVMutableComposition()
