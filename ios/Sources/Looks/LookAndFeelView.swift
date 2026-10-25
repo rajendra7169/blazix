@@ -532,9 +532,11 @@ private struct TextChoices: View {
     }
 }
 
-/// How big captions are, and how they stand out from the picture.
+/// How big captions are, and how they stand out from the picture: a preset with a tap, or the person's own
+/// letters, colours and edges.
 private struct CaptionChoices: View {
     @EnvironmentObject private var theme: ThemeModel
+    @Environment(\.colors) private var colors
 
     private let sizes = [
         Choice(value: CaptionSize.small, title: "Small", help: "Covers less of the picture"),
@@ -546,9 +548,29 @@ private struct CaptionChoices: View {
         Choice(value: CaptionLook.box, title: "Dark box", help: "White words on a soft dark box"),
         Choice(value: CaptionLook.shadow, title: "Shadow", help: "White words with a shadow, no box"),
         Choice(value: CaptionLook.yellow, title: "Yellow", help: "Yellow words on a dark box, the easiest to read"),
+        Choice(value: CaptionLook.custom, title: "Custom", help: "Your own letters, colours and edges, chosen below"),
+    ]
+    private let fonts: [(CaptionFont, String)] = [
+        (CaptionFont.sans, "Standard"), (CaptionFont.serif, "Serif"), (CaptionFont.mono, "Monospace"),
+        (CaptionFont.casual, "Casual"), (CaptionFont.smallcaps, "Small capitals"),
+    ]
+    private let textColors = [
+        CaptionColor.white, CaptionColor.yellow, CaptionColor.green, CaptionColor.cyan,
+        CaptionColor.blue, CaptionColor.magenta, CaptionColor.red, CaptionColor.black,
+    ]
+    private let backgrounds = [
+        CaptionColor.black, CaptionColor.white, CaptionColor.yellow, CaptionColor.green,
+        CaptionColor.cyan, CaptionColor.blue, CaptionColor.magenta, CaptionColor.red,
+    ]
+    private let textOpacities = [CaptionOpacity.solid, CaptionOpacity.strong, CaptionOpacity.half, CaptionOpacity.faint]
+    private let boxOpacities = [CaptionOpacity.clear, CaptionOpacity.faint, CaptionOpacity.half, CaptionOpacity.strong, CaptionOpacity.solid]
+    private let edges: [(CaptionEdge, String)] = [
+        (CaptionEdge.plain, "None"), (CaptionEdge.outline, "Outline"), (CaptionEdge.shadow, "Drop shadow"),
+        (CaptionEdge.raised, "Raised"), (CaptionEdge.depressed, "Depressed"),
     ]
 
     var body: some View {
+        let style = theme.appearance.captionStyle
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(title: "Size of captions")
             ChoiceCards(options: sizes, selected: theme.appearance.captionSize) { size in
@@ -556,9 +578,76 @@ private struct CaptionChoices: View {
             }
             SectionHeader(title: "How captions look")
             ChoiceCards(options: looks, selected: theme.appearance.captionLook) { look in
-                theme.update { $0.with(captionLook: look) }
+                theme.update { $0.withCaptionLook(look: look) }
+            }
+            SectionHeader(title: "Your own look")
+            Text("Change any of these and the look becomes Custom.").font(TextStyle.caption).foregroundStyle(colors.muted)
+            CaptionSample()
+            row("Font") {
+                ForEach(fonts, id: \.0) { choice in
+                    Chip(label: choice.1, selected: style.font == choice.0) { change(style.with(font: choice.0)) }
+                }
+            }
+            row("Text colour") {
+                ForEach(textColors, id: \.self) { color in
+                    Swatch(color: Color(argb: color.argb), selected: style.color == color, label: color.name, edged: true) {
+                        change(style.with(color: color))
+                    }
+                }
+            }
+            row("Text opacity") {
+                ForEach(textOpacities, id: \.self) { opacity in
+                    Chip(label: "\(opacity.percent)%", selected: style.opacity == opacity) { change(style.with(opacity: opacity)) }
+                }
+            }
+            row("Background colour") {
+                ForEach(backgrounds, id: \.self) { color in
+                    Swatch(color: Color(argb: color.argb), selected: style.background == color, label: color.name, edged: true) {
+                        change(style.with(background: color))
+                    }
+                }
+            }
+            row("Background opacity") {
+                ForEach(boxOpacities, id: \.self) { opacity in
+                    Chip(label: "\(opacity.percent)%", selected: style.backgroundOpacity == opacity) { change(style.with(backgroundOpacity: opacity)) }
+                }
+            }
+            row("Character edge") {
+                ForEach(edges, id: \.0) { choice in
+                    Chip(label: choice.1, selected: style.edge == choice.0) { change(style.with(edge: choice.0)) }
+                }
             }
         }
+    }
+
+    /// Changing one of the rows: the look it makes, a preset should it be exactly one, otherwise Custom.
+    private func change(_ next: CaptionStyle) {
+        theme.update { $0.withCaptionStyle(style: next) }
+    }
+
+    /// One of the caption look's own choices: its name, and its options in as many lines as they need.
+    private func row<Options: View>(_ title: String, @ViewBuilder options: () -> Options) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text)
+            FlowRows(spacing: 8) { options() }
+        }
+        .padding(.top, 4)
+    }
+}
+
+/// A strip of video with a caption on it, beside the rows that change it, so each change shows where it is made.
+private struct CaptionSample: View {
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            // The picture fills the strip and is cut to it, whatever its own shape.
+            Color.black.overlay { Thumbnail(url: Samples.videos[0].picture, radius: 0) }
+            CaptionText(text: "This is how captions will look on your videos.", fullscreen: false)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 12)
+        }
+        .aspectRatio(3.2, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
 

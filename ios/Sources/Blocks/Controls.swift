@@ -146,18 +146,21 @@ struct SectionHeader: View {
     }
 }
 
-/// A round colour to pick, ringed and ticked when chosen.
+/// A round colour to pick, ringed and ticked when chosen. `edged` gives it a fine line, so black or white
+/// still shows on any background.
 struct Swatch: View {
     @Environment(\.colors) private var colors
     let color: Color
     let selected: Bool
     let label: String
+    var edged = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Circle()
                 .fill(color)
+                .overlay(Circle().strokeBorder(colors.line, lineWidth: edged ? 1 : 0))
                 .padding(selected ? 5 : 2)
                 .overlay(Circle().strokeBorder(colors.text, lineWidth: selected ? 3 : 0))
                 .frame(width: 48, height: 48)
