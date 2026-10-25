@@ -55,6 +55,10 @@ data class PlayerState(
     val liveWindowMs: Long = 0,
     /** How far behind the live edge a rewound broadcast plays, in milliseconds. */
     val behindLiveMs: Long = 0,
+    /** The menu's names for the qualities that play in HDR here, by height, such as "2160p60 HDR"; the rest go by height. */
+    val qualityLabels: Map<Int, String> = emptyMap(),
+    /** True while the picture playing is an HDR one. */
+    val hdr: Boolean = false,
 ) {
     /** True while a broadcast live now plays behind its live edge, rewound. */
     val behindLive: Boolean get() = live && behindLiveMs > LIVE_EDGE_SLACK_MS

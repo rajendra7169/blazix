@@ -207,6 +207,7 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                             picker = Picker("Mobile data budget", BUDGETS, prefs.dataBudgetMb) { mb -> update { it.copy(dataBudgetMb = mb) } }
                         }
                     }
+                    ToggleRow("HDR video", "Plays the service's HDR versions where this phone's screen can show them", prefs.hdrVideo, { on -> update { it.copy(hdrVideo = on) } }, icon = BlazixIcons.Sun)
                     ValueRow(BlazixIcons.Speed, "Speed", speedText(prefs.speed)) {
                         picker = Picker("Speed", SPEEDS.map { Choice(it, speedText(it), null) }, prefs.speed) { s -> update { it.copy(speed = s) } }
                     }
@@ -977,6 +978,7 @@ private val SETTINGS = listOf(
     SettingEntry("playing", "Quality on Wi-Fi", "", ""),
     SettingEntry("playing", "Quality on mobile data", "", ""),
     SettingEntry("playing", "Mobile data budget", "", "data saver allowance limit"),
+    SettingEntry("playing", "HDR video", "Plays the service's HDR versions where this phone's screen can show them", "high dynamic range brightness colour color"),
     SettingEntry("playing", "Speed", "", ""),
     SettingEntry("playing", "Captions", "Show captions when a video has them", "subtitles"),
     SettingEntry("playing", "Pick up where you left off", "Start videos you didn't finish from where you stopped", ""),
