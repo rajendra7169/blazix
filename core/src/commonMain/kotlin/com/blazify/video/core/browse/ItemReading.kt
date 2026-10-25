@@ -21,6 +21,7 @@ internal fun readItems(entry: JsonElement): List<Item> {
     entry.obj("videoRenderer")?.let { return listOfNotNull(readVideo(it)) }
     entry.obj("gridVideoRenderer")?.let { return listOfNotNull(readVideo(it)) }
     entry.obj("compactVideoRenderer")?.let { return listOfNotNull(readVideo(it)) }
+    entry.obj("playlistVideoRenderer")?.let { return listOfNotNull(readPlaylistVideo(it)) }
     entry.obj("channelRenderer")?.let { return listOfNotNull(readChannel(it)) }
     entry.obj("gridChannelRenderer")?.let { return listOfNotNull(readChannel(it)) }
     entry.obj("gridPlaylistRenderer")?.let { return listOfNotNull(readPlaylist(it)) }
@@ -61,6 +62,20 @@ private fun readVideo(node: JsonObject): Item.Video? {
                 ?: node.obj("avatar", "decoratedAvatarViewModel", "avatar", "avatarViewModel").arr("image", "sources"),
         ),
         upcomingSeconds = node.str("upcomingEventData", "startTime")?.toLongOrNull(),
+    )
+}
+
+/**
+ * A row of a playlist's own page. It has a video's fields, except that its views and age come
+ * together in one line ("1.2M views • 3 years ago") and its length may come only in seconds.
+ */
+private fun readPlaylistVideo(node: JsonObject): Item.Video? {
+    val video = readVideo(node) ?: return null
+    val info = node.arr("videoInfo", "runs").orEmpty().mapNotNull { it.str("text") }.filter { it.isNotBlank() && it.trim() != "•" }
+    return video.copy(
+        lengthSeconds = video.lengthSeconds ?: node.str("lengthSeconds")?.toLongOrNull(),
+        viewsText = video.viewsText ?: info.firstOrNull { VIEWS.containsMatchIn(it) },
+        publishedText = video.publishedText ?: info.firstOrNull { !VIEWS.containsMatchIn(it) },
     )
 }
 
@@ -190,7 +205,7 @@ private val VIEWS = Regex("""\b(views?|watching)\b""", RegexOption.IGNORE_CASE)
 
 /** The result shapes [readItems] understands, so a walk can stop at them instead of looking inside. */
 private val ITEM_KEYS = setOf(
-    "videoRenderer", "gridVideoRenderer", "compactVideoRenderer", "channelRenderer",
+    "videoRenderer", "gridVideoRenderer", "compactVideoRenderer", "playlistVideoRenderer", "channelRenderer",
     "gridChannelRenderer", "gridPlaylistRenderer", "playlistRenderer",
     "lockupViewModel", "shortsLockupViewModel",
 )
@@ -227,9 +242,13 @@ internal fun collectItems(node: JsonElement?): Page {
 /**
  * The next-page key in [entry], in either of the shapes the service uses: the
  * older `continuationItemRenderer` and the newer `continuationItemViewModel`.
+ * The older one sometimes bundles its key with other commands, as a playlist of
+ * one's own does.
  */
 internal fun readNextKey(entry: JsonElement?): String? =
     entry.str("continuationItemRenderer", "continuationEndpoint", "continuationCommand", "token")
+        ?: entry.obj("continuationItemRenderer", "continuationEndpoint", "commandExecutorCommand").arr("commands")
+            ?.firstNotNullOfOrNull { it.str("continuationCommand", "token") }
         ?: entry.str("continuationItemViewModel", "continuationCommand", "innertubeCommand", "continuationCommand", "token")
 
 internal fun itemKey(item: Item) = item.key

@@ -61,8 +61,38 @@ class Playlists(private val api: WebApi, now: () -> Long = { 0 }) {
 
     /** The videos after the page whose [Page.next] key is [next]. */
     suspend fun more(next: String): Page? =
-        api.call("browse") { put("continuation", next) }?.let { collectItems(it.arr("onResponseReceivedActions")) }
+        api.call("browse") { put("continuation", next) }?.let { readMoreRows(it) }
 }
+
+/**
+ * A playlist's own videos on its first page, and the key to the next. Below them the service may put
+ * suggestions, videos and other playlists in sections of their own, so only the first run of rows is read.
+ */
+internal fun readPlaylistRows(contents: JsonElement?): Page {
+    val rows = firstRowList(contents) ?: return collectItems(contents)
+    return Page(rows.flatMap(::readItems).filterIsInstance<Item.Video>(), rows.firstNotNullOfOrNull(::readNextKey))
+}
+
+/**
+ * A later page of a playlist. Its rows come straight in the list to add; once the list has ended, the
+ * next page holds only suggestions in sections of their own, and that is where the playlist stops.
+ */
+internal fun readMoreRows(answer: JsonElement): Page {
+    val added = answer.arr("onResponseReceivedActions").orEmpty().flatMap { action ->
+        action.arr("appendContinuationItemsAction", "continuationItems") ?: action.arr("reloadContinuationItemsCommand", "continuationItems").orEmpty()
+    }
+    val videos = added.flatMap(::readItems).filterIsInstance<Item.Video>()
+    return Page(videos, if (videos.isEmpty()) null else added.firstNotNullOfOrNull(::readNextKey))
+}
+
+/** The first list under [node] that holds a playlist row itself, rather than sections around rows. */
+private fun firstRowList(node: JsonElement?): JsonArray? = when (node) {
+    is JsonArray -> if (node.any { entry -> PLAYLIST_ROWS.any { entry.obj(it) != null } }) node else node.firstNotNullOfOrNull(::firstRowList)
+    is JsonObject -> node.values.firstNotNullOfOrNull(::firstRowList)
+    else -> null
+}
+
+private val PLAYLIST_ROWS = listOf("playlistVideoRenderer", "lockupViewModel", "videoRenderer")
 
 /** A mix as the side panel of a video's page lists it: its name, who made it, and its videos in order. */
 internal fun readMix(id: String, answer: JsonElement): PlaylistPage? {
@@ -134,7 +164,7 @@ internal fun readPlaylistPage(id: String, answer: JsonElement): PlaylistPage? {
         description = header.obj("description", "descriptionPreviewViewModel", "description").text()
             ?: metadata.str("description"),
         cover = readImages(header.obj("heroImage").find("sources") as? JsonArray),
-        items = collectItems(answer.obj("contents")),
+        items = readPlaylistRows(answer.obj("contents")),
         editable = canEdit(id) && editsItself(id, answer),
         privacy = words.firstNotNullOfOrNull { word -> PlaylistPrivacy.entries.firstOrNull { it.title == word.trim() } },
     )
@@ -172,7 +202,7 @@ private fun readOlderPlaylistPage(id: String, header: JsonElement, answer: JsonE
         viewsText = header.obj("viewCountText").text(),
         description = header.obj("descriptionText").text(),
         cover = readImages(header.find("thumbnails") as? JsonArray),
-        items = collectItems(answer.obj("contents")),
+        items = readPlaylistRows(answer.obj("contents")),
     )
 }
 
