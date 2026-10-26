@@ -279,11 +279,29 @@ struct MenuDots: View {
     }
 }
 
-/// A video in a list: picture on the left, words on the right.
+/// The width of a list row's picture: `widest` on a roomy iPhone, but never more than `share` of the
+/// row, so on a small iPhone the words beside it still have room for a few to a line, as on Android.
+enum ListPicture {
+    @MainActor static func width(share: CGFloat = 0.44, narrowest: CGFloat = 112, widest: CGFloat = 160) -> CGFloat {
+        // A list row runs the screen's width less the page's margins.
+        let row = UIScreen.main.bounds.width - 40
+        return min(widest, max(narrowest, (row * share).rounded()))
+    }
+}
+
+/// Taking a video out of the list a row is in, such as History: what the cross says, and what it does.
+struct RowRemoval {
+    let label: String
+    let action: () -> Void
+}
+
+/// A video in a list: picture on the left, words on the right. A list it can be taken out of, such as
+/// History, gives it a `remove`, whose cross sits under the menu rather than beside it, to keep the words room.
 struct VideoRow: View {
     @Environment(\.colors) private var colors
     @Environment(\.models) private var models
     let video: VideoData
+    var remove: RowRemoval?
     var action: () -> Void = {}
     @State private var menuOpen = false
     @EnvironmentObject private var prefs: PreferencesModel
@@ -291,10 +309,11 @@ struct VideoRow: View {
     @State private var branding: Branding?
 
     var body: some View {
+        let width = ListPicture.width()
         Button { if !menuOpen { action() } } label: {
             HStack(alignment: .top, spacing: 12) {
-                Thumbnail(url: shownPicture(video.id, video.picture, prefs.current, branding), corner: video.corner, radius: Corners.small, watchedId: video.id, points: 160)
-                    .frame(width: 160, height: 90)
+                Thumbnail(url: shownPicture(video.id, video.picture, prefs.current, branding), corner: video.corner, radius: Corners.small, watchedId: video.id, points: width)
+                    .frame(width: width, height: (width * 9 / 16).rounded())
                 VStack(alignment: .leading, spacing: 5) {
                     Text(shownTitle(video.id, video.title, prefs.current, branding)).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text).lineLimit(2)
                     if let channel = video.channel {
@@ -304,7 +323,21 @@ struct VideoRow: View {
                 }
                 .padding(.top, 2)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                MenuDots(open: $menuOpen).offset(x: 10, y: -10)
+                VStack(spacing: 0) {
+                    MenuDots(open: $menuOpen)
+                    if let remove {
+                        LineIcon(.close, size: 20)
+                            .foregroundStyle(colors.muted)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                            .highPriorityGesture(TapGesture().onEnded { remove.action() })
+                            .accessibilityElement()
+                            .accessibilityLabel(remove.label)
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityAction { remove.action() }
+                    }
+                }
+                .offset(x: 10, y: -10)
             }
             .multilineTextAlignment(.leading)
         }
@@ -342,13 +375,16 @@ struct CompactVideoRow: View {
                     }
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Thumbnail(url: shownPicture(video.id, video.picture, prefs.current, branding), corner: video.corner, radius: Corners.small, watchedId: video.id, points: 96)
-                        .frame(width: 96, height: 54)
+                    let width = ListPicture.width(share: 0.3, narrowest: 80, widest: 96)
+                    Thumbnail(url: shownPicture(video.id, video.picture, prefs.current, branding), corner: video.corner, radius: Corners.small, watchedId: video.id, points: width)
+                        .frame(width: width, height: (width * 9 / 16).rounded())
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle(pressed: 0.98, onPress: { findStreams(video, models) }))
+            // It reaches into the page's margin, so the words before it keep that much more room.
             IconButton(.dots, label: "More for this video", tint: colors.muted) { menuOpen = true }
+                .padding(.trailing, -14)
         }
         .holdsMenu(for: video, open: $menuOpen)
         .findsBranding(video.id, on: prefs.current.dearrow, into: $branding)
@@ -460,13 +496,13 @@ struct PlaylistRow: View {
     let detail: String
     let picture: URL?
     let size: String?
-    /// How wide its picture is: 160 in feeds and search, 120 for the person's own lists.
-    var pictureWidth: CGFloat = 160
+    /// How wide its picture is: 120 for the person's own lists; otherwise as wide as the iPhone gives a list's pictures.
+    var pictureWidth: CGFloat?
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             // Stacked, as lists are in the service's apps, with how many it holds in the corner.
-            StackedThumbnail(url: picture, width: pictureWidth, count: size)
+            StackedThumbnail(url: picture, width: pictureWidth ?? ListPicture.width(), count: size)
             VStack(alignment: .leading, spacing: 5) {
                 Text(title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text).lineLimit(2)
                 Text(detail).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1)

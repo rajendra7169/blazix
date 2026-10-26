@@ -881,20 +881,20 @@ struct PlayerSettingsSheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 switch page {
                 case .main:
-                    choiceRow("Quality", playback.qualityPicked ? (playback.quality.map { playback.qualityLabels[$0] ?? "\($0)p" } ?? "…") : "Auto · \(playback.quality.map { "\($0)p" } ?? "…")") { page = .quality }
-                    choiceRow("Speed", prefs.current.autoSpeed ? "Auto · \(speedShort(playback.speed))" : speedText(playback.speed)) { page = .speed }
-                    choiceRow("Captions", !sheet.captions ? "Off" : tracks.first { $0.languageCode == language }?.name ?? "On") { page = .captions }
+                    choiceRow(.quality, "Quality", value: playback.qualityPicked ? (playback.quality.map { playback.qualityLabels[$0] ?? "\($0)p" } ?? "…") : "Auto · \(playback.quality.map { "\($0)p" } ?? "…")") { page = .quality }
+                    choiceRow(.speed, "Speed", value: prefs.current.autoSpeed ? "Auto · \(speedShort(playback.speed))" : speedText(playback.speed)) { page = .speed }
+                    choiceRow(.captions, "Captions", value: !sheet.captions ? "Off" : tracks.first { $0.languageCode == language }?.name ?? "On") { page = .captions }
                     // Dubbed videos come with their sound in more than one language.
                     if playback.audioTracks.count > 1 {
-                        choiceRow("Audio", playback.audioTracks.first { $0.id == playback.audioTrack }?.name ?? "Auto") { page = .audio }
+                        choiceRow(.volume, "Audio", value: playback.audioTracks.first { $0.id == playback.audioTrack }?.name ?? "Auto") { page = .audio }
                     }
-                    ToggleRow(title: "Sound only", help: "Saves data and battery: the picture isn't fetched, until you turn this off", isOn: $sheet.soundOnly)
-                    ToggleRow(title: "Repeat", help: "Play this video again when it ends", isOn: Binding(get: { sheet.looping }, set: { on in
+                    switchRow(.music, "Sound only", help: "Saves data and battery: no picture until you turn it off", isOn: $sheet.soundOnly)
+                    switchRow(.loopOne, "Repeat", help: "Play this video again when it ends", isOn: Binding(get: { sheet.looping }, set: { on in
                         sheet.looping = on
                         playback.setLooping(on)
                     }))
-                    choiceRow("Sleep timer", sheet.sleep.label) { page = .sleep }
-                    choiceRow("Watch together", "With friends, at the same moment") {
+                    choiceRow(.timer, "Sleep timer", value: sheet.sleep.label) { page = .sleep }
+                    choiceRow(.tv, "Watch together", help: "With friends, at the same moment") {
                         dismiss()
                         Task { @MainActor in
                             // Once this sheet has gone, so the room's can open.
@@ -905,7 +905,7 @@ struct PlayerSettingsSheet: View {
                     // The picture the video shows now, without the controls, kept in the phone's photos; with
                     // the sound only there is no picture to take.
                     if !sheet.soundOnly {
-                        choiceRow("Save this frame", "To your photos") {
+                        choiceRow(.importFile, "Save this frame", help: "To your photos") {
                             let title = sheet.video?.title ?? ""
                             let local = playback.local
                             dismiss()
@@ -917,32 +917,33 @@ struct PlayerSettingsSheet: View {
                         }
                     }
                     // Big buttons and the sound only, for listening on the move.
-                    choiceRow("On-the-go mode", "Big buttons, sound only") {
+                    choiceRow(.touch, "On-the-go mode", help: "Big buttons, sound only") {
                         sheet.onTheGo = true
                         dismiss()
                     }
                     // As in the service's app: full screen with every touch ignored until unlocked.
-                    choiceRow("Lock the screen", sheet.fullscreen ? "" : "Goes full screen") {
+                    choiceRow(.lock, "Lock the screen", help: sheet.fullscreen ? nil : "Goes full screen") {
                         sheet.fullscreen = true
                         sheet.locked = true
                         dismiss()
                     }
                     if !playback.live && playback.duration > 0 {
-                        choiceRow("Mark this moment", clock(Int64(playback.position * 1000))) {
+                        choiceRow(.star, "Mark this moment", value: clock(Int64(playback.position * 1000))) {
                             markingAt = Int64(playback.position * 1000)
                             marking = true
                         }
                     }
                     if !playback.live && playback.duration > 0 {
-                        choiceRow("Loop a part", loopText) { page = .loop }
+                        choiceRow(.loop, "Loop a part", value: loopText) { page = .loop }
                     }
-                    ToggleRow(title: "Autoplay", help: "Play the next video when this one ends", isOn: Binding(get: { prefs.current.autoplay }, set: { on in
+                    switchRow(.next, "Autoplay", help: "Play the next video when this one ends", isOn: Binding(get: { prefs.current.autoplay }, set: { on in
                         prefs.update { $0.with(autoplay: on) }
                     }))
                     // Some channels' marked parts are worth watching: skipping can be turned off for them alone.
                     if let channel = sheet.video?.item?.channelId, prefs.current.skipSponsors {
-                        ToggleRow(
-                            title: "Skip marked parts on this channel",
+                        switchRow(
+                            .skip,
+                            "Skip marked parts on this channel",
                             help: "Sponsors and the other parts chosen in Settings, for \(sheet.video?.channel ?? "this channel")",
                             isOn: Binding(get: { !prefs.current.sponsorOffChannels.contains(channel) }, set: { on in
                                 prefs.update { now in
@@ -954,12 +955,12 @@ struct PlayerSettingsSheet: View {
                     }
                     // Another player for the same video, when VLC is on the phone.
                     if playback.onTv == nil, Self.vlcInstalled, let address = playback.local.outsideAddress() {
-                        choiceRow("Open in VLC", "") {
+                        choiceRow(.exportFile, "Open in VLC", help: "Another player on this iPhone") {
                             dismiss()
                             Self.openInVLC(address)
                         }
                     }
-                    choiceRow("Stats for nerds", "") { page = .stats }
+                    choiceRow(.chart, "Stats for nerds") { page = .stats }
                 case .quality:
                     header("Quality")
                     pick("Auto", help: "Follows your settings for Wi-Fi and mobile data", chosen: !playback.qualityPicked) { playback.setQuality(nil) }
@@ -982,14 +983,16 @@ struct PlayerSettingsSheet: View {
                         }
                     }
                     .padding(.bottom, 4)
-                    ToggleRow(
-                        title: "Auto speed",
+                    switchRow(
+                        nil,
+                        "Auto speed",
                         help: "Faster while they talk slowly, up to 2×, worked out from what's said in the captions",
                         isOn: Binding(get: { prefs.current.autoSpeed }, set: { on in prefs.update { $0.with(autoSpeed: on) } })
                     )
                     if let channel {
-                        ToggleRow(
-                            title: "Always this speed for \(sheet.video?.channel ?? "this channel")",
+                        switchRow(
+                            nil,
+                            "Always this speed for \(sheet.video?.channel ?? "this channel")",
                             help: "Their videos start at \(speedShort(playback.speed))",
                             isOn: Binding(get: { speeds[channel] != nil }, set: { on in
                                 let speed = playback.speed
@@ -1003,8 +1006,9 @@ struct PlayerSettingsSheet: View {
                     }
                     // As a record played faster or slower; the iPhone's player can't move the pitch on its own, so
                     // it has no slider for the pitch alone.
-                    ToggleRow(
-                        title: "Pitch follows speed",
+                    switchRow(
+                        nil,
+                        "Pitch follows speed",
                         help: "Faster sounds higher and slower lower, like a record",
                         isOn: Binding(get: { prefs.current.pitchFollowsSpeed }, set: { on in prefs.update { $0.with(pitchFollowsSpeed: on) } })
                     )
@@ -1062,7 +1066,7 @@ struct PlayerSettingsSheet: View {
                             .padding(.horizontal, 20)
                             .padding(.vertical, 8)
                     }
-                    ToggleRow(title: "Speed up each time", help: "Start slower, and each time round it plays a little faster, up to normal speed", isOn: Binding(get: { sheet.loopSpeedsUp }, set: { on in
+                    switchRow(nil, "Speed up each time", help: "Start slower, and each time round it plays a little faster, up to normal speed", isOn: Binding(get: { sheet.loopSpeedsUp }, set: { on in
                         sheet.loopSpeedsUp = on
                     }))
                     if from != nil {
@@ -1139,20 +1143,45 @@ struct PlayerSettingsSheet: View {
     private let minLoopMs: Int64 = 1_000
     private let endRoomMs: Int64 = 500
 
-    /// A setting with its current choice, which opens the choices.
-    private func choiceRow(_ title: String, _ value: String, action: @escaping () -> Void) -> some View {
+    /// One row of the sheet: its icon and name, with what it does under the name when that needs saying,
+    /// and on the right a short value, such as the quality in use. Every row keeps its name to one line
+    /// however narrow the iPhone, so the sheet reads as a tidy list, as on Android.
+    private func choiceRow(_ glyph: Glyph, _ title: String, value: String = "", help: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                Text(title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text)
-                Spacer(minLength: 0)
-                Text(value).font(TextStyle.label).foregroundStyle(colors.accent)
+            sheetRow(glyph, title, help: help, trailing: 20) {
+                if !value.isEmpty {
+                    Text(value).font(TextStyle.label).foregroundStyle(colors.accent).lineLimit(1).frame(maxWidth: 132, alignment: .trailing)
+                }
                 LineIcon(.forward, size: 16).foregroundStyle(colors.faint)
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 15)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    /// A row of the sheet that switches something on or off, lined up with the others.
+    private func switchRow(_ glyph: Glyph?, _ title: String, help: String?, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            sheetRow(glyph, title, help: help, trailing: 0) { EmptyView() }
+        }
+        .toggleStyle(EmberToggleStyle())
+        .padding(.trailing, 20)
+    }
+
+    private func sheetRow<End: View>(_ glyph: Glyph?, _ title: String, help: String?, trailing: CGFloat, @ViewBuilder end: () -> End) -> some View {
+        HStack(spacing: 12) {
+            if let glyph { LineIcon(glyph, size: 22).foregroundStyle(colors.text).padding(.trailing, 4) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text).lineLimit(1)
+                if let help { Text(help).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(2) }
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+            end()
+        }
+        .padding(.leading, 20)
+        .padding(.trailing, trailing)
+        .padding(.vertical, help == nil ? 14 : 11)
     }
 
     /// The way back from a list of choices, with its title.

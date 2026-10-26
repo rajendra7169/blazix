@@ -465,7 +465,8 @@ struct ActionPill: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 LineIcon(glyph, size: 18)
-                Text(label).font(TextStyle.label)
+                // One line always: on a narrow iPhone the row of pills scrolls instead of a word breaking.
+                Text(label).font(TextStyle.label).lineLimit(1).fixedSize()
             }
             .foregroundStyle(ink)
             .padding(.horizontal, 14)

@@ -41,7 +41,21 @@ struct ExploreView: View {
                 } else {
                     LineIcon(.search, size: 20).foregroundStyle(colors.muted)
                 }
-                TextField("", text: $text, prompt: Text("Search videos, channels, playlists").foregroundStyle(colors.faint))
+                TextField("", text: $text)
+                    .overlay(alignment: .leading) {
+                        // The hint keeps to one line, saying less on a narrow iPhone, as on Android.
+                        if text.isEmpty {
+                            ViewThatFits(in: .horizontal) {
+                                Text("Search videos, channels, playlists")
+                                Text("Search videos and channels")
+                                Text("Search")
+                            }
+                            .lineLimit(1)
+                            .font(TextStyle.body)
+                            .foregroundStyle(colors.faint)
+                            .allowsHitTesting(false)
+                        }
+                    }
                     .font(TextStyle.body)
                     .foregroundStyle(colors.text)
                     .focused($typing)

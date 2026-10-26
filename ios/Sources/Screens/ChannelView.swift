@@ -187,10 +187,13 @@ private struct PlayUploads: View {
     @State private var downloading = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            ActionPill(glyph: .play, label: "Play all", enabled: !busy) { play(shuffle: false) }
-            ActionPill(glyph: .shuffle, label: "Shuffle", enabled: !busy) { play(shuffle: true) }
-            ActionPill(glyph: .offline, label: "Download") { downloading = true }
+        // On a narrow iPhone the pills scroll sideways rather than squeeze.
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ActionPill(glyph: .play, label: "Play all", enabled: !busy) { play(shuffle: false) }
+                ActionPill(glyph: .shuffle, label: "Shuffle", enabled: !busy) { play(shuffle: true) }
+                ActionPill(glyph: .offline, label: "Download") { downloading = true }
+            }
         }
         .sheet(isPresented: $downloading) {
             DownloadManySheet(name: "the latest from \(name)", load: { [id] in

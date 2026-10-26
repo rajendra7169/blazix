@@ -233,14 +233,11 @@ struct SavedListView: View {
                     } else if videos {
                         // Each video can be taken out of the list on its own.
                         ForEach(shown.compactMap { ($0 as? ItemVideo).map(VideoData.init) }) { data in
-                            HStack(alignment: .center, spacing: 4) {
-                                // A short video opens in the short-video player, as everywhere.
-                                VideoRow(video: data) { if let item = data.item { open(item) } else { open(.watch(data)) } }
-                                    .environment(\.selection, selection)
-                                if !selection.active {
-                                    IconButton(.close, label: "Take out of \(kind.rawValue)", tint: colors.muted) { remove(data.id) }
-                                }
+                            // A short video opens in the short-video player, as everywhere.
+                            VideoRow(video: data, remove: selection.active ? nil : RowRemoval(label: "Take out of \(kind.rawValue)") { remove(data.id) }) {
+                                if let item = data.item { open(item) } else { open(.watch(data)) }
                             }
+                            .environment(\.selection, selection)
                         }
                     } else {
                         // Saved playlists are a list to look down, so they stay rows even when the feed shows large cards.
