@@ -42,6 +42,11 @@ data class LibraryState(
     val watchedHours: Map<Long, Long> = emptyMap(),
     /** Seconds of [watchedSeconds] that were short videos, by day, for their own daily limit. */
     val shortsSeconds: Map<Long, Long> = emptyMap(),
+    /**
+     * The newest videos of the signed-in account's history when it was last looked at, by id, newest
+     * first, so the next look can tell what another device watched since.
+     */
+    val accountHistoryHead: List<String> = emptyList(),
 ) {
     fun isSoundSaved(key: String): Boolean = sounds.any { it.key == key }
 
@@ -305,8 +310,10 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
             subscriptions = joined(account.subscriptions.map(SavedChannel::from), library.subscriptions) { it.id },
             liked = joined(account.liked.map(SavedVideo::from), library.liked) { it.id },
             watchLater = joined(account.watchLater.map(SavedVideo::from), library.watchLater) { it.id },
-            history = joinedHistory(library.history, account),
+            history = joinedHistory(library.history, account, library.accountHistoryHead),
             playlists = joined(account.playlists.map(SavedPlaylist::from), library.playlists) { it.id },
+            // An empty answer, such as a paused history, leaves the last look's newest videos to go by.
+            accountHistoryHead = account.history.map { it.id.value }.distinct().take(HEAD_KEPT).ifEmpty { library.accountHistoryHead },
         )
     }
 
@@ -316,14 +323,24 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
      * recent as anything below it there, and a video another device watched since comes up to its
      * place even when this device knew it from long before. What only this device knows keeps its own
      * time. Where the account's video was left off is taken when it is further than here.
+     *
+     * What sits above the video that was newest at the last look, [head], was watched somewhere since,
+     * so it counts as watched now: otherwise a video another device played a moment ago would be dated
+     * just after the newest one this device knows below it, and sink under what this device watched in
+     * between. With no last look to go by, what sits above the newest video this device knows.
      */
-    private fun joinedHistory(mine: List<SavedVideo>, account: AccountLibrary): List<SavedVideo> {
+    private fun joinedHistory(mine: List<SavedVideo>, account: AccountLibrary, head: List<String>): List<SavedVideo> {
         val here = mine.associateBy { it.id }
         val theirs = account.history.distinctBy { it.id }
+        val ids = theirs.map { it.id.value }
+        val fresh = head.firstNotNullOfOrNull { id -> ids.indexOf(id).takeIf { it >= 0 } }
+            ?: ids.indexOfFirst { it in here }.takeIf { it >= 0 }
+            ?: ids.size
+        val stamp = now()
         val times = LongArray(theirs.size)
         var floor = 0L
         for (index in theirs.indices.reversed()) {
-            floor = maxOf(floor + 1, here[theirs[index].id.value]?.at ?: 0L)
+            floor = maxOf(floor + 1, here[ids[index]]?.at ?: 0L, if (index < fresh) stamp - index else 0L)
             times[index] = floor
         }
         val joined = theirs.mapIndexed { index, video ->
@@ -440,6 +457,9 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
 
         /** Enough to find last month's videos again without the stored value growing without end. */
         const val HISTORY_SIZE = 500
+
+        /** How many of the account's newest videos are kept from one look to the next. */
+        private const val HEAD_KEPT = 20
         const val SEARCHES_SIZE = 20
         const val WATCH_DAYS_KEPT = 35
         // Hours, for the chart of a day, are kept for the last eight days.

@@ -162,6 +162,28 @@ class LibraryStoreTest {
     }
 
     @Test
+    fun aVideoAnotherDeviceJustWatchedComesAboveWhatThisDeviceWatchedEarlier() {
+        val store = store()
+        val elsewhere = SavedVideo("Ee5_fF-6gG7", "Watched elsewhere", lengthSeconds = 1000)
+        val later = SavedVideo("Hh8_iI-9jJ0", "Watched elsewhere later", lengthSeconds = 500)
+        fun account(vararg videos: SavedVideo) =
+            AccountLibrary(emptyList(), emptyList(), emptyList(), videos.mapNotNull { it.toItem() }, emptyList())
+        store.watched(first)
+        store.mergeAccount(account(first))
+        // This device watches something the account never lists; then another device watches a video
+        // this one has never seen, and the account lists it above the one this device knows.
+        store.watched(second)
+        store.mergeAccount(account(elsewhere, first))
+        assertEquals(listOf(elsewhere.id, second.id, first.id), store.current.history.map { it.id })
+        // At the next look, only what is new above the last look's newest comes up; the rest stay put.
+        store.mergeAccount(account(later, elsewhere, first))
+        assertEquals(listOf(later.id, elsewhere.id, second.id, first.id), store.current.history.map { it.id })
+        // A paused history answers with nothing, and the last look's newest stays to go by.
+        store.mergeAccount(account())
+        assertEquals(listOf(later.id, elsewhere.id, first.id), store.current.accountHistoryHead.take(3))
+    }
+
+    @Test
     fun hiddenVideosAndChannelsStayOutOfFeeds() {
         val store = store()
         store.notInterested(first.id)
