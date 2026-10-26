@@ -1,5 +1,8 @@
 package com.blazify.video.ui.blocks
 
+import androidx.compose.ui.unit.Dp
+import kotlin.math.roundToInt
+import androidx.compose.ui.layout.layout
 import com.blazify.video.ui.play.onThisDevice
 import com.blazify.video.ui.frame.services
 import androidx.compose.runtime.LaunchedEffect
@@ -120,9 +123,29 @@ private fun MenuDots(video: Item.Video, modifier: Modifier = Modifier) {
     IconButton(BlazixIcons.Dots, "More for this video", { menu(video) }, modifier = modifier, tint = Blazix.colors.muted)
 }
 
-/** A video in a list: picture on the left, words on the right. */
+/**
+ * The width of a list row's picture: [widest] on a roomy phone, but never more than [share] of the row,
+ * so on a narrow phone the words beside it still have room for a few to a line.
+ */
+fun Modifier.listPicture(share: Float = 0.44f, narrowest: Dp = 112.dp, widest: Dp = 160.dp): Modifier = layout { measurable, constraints ->
+    val most = widest.roundToPx()
+    val width = if (constraints.hasBoundedWidth) (constraints.maxWidth * share).roundToInt().coerceIn(narrowest.roundToPx(), most) else most
+    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+    layout(width, placeable.height) { placeable.place(0, 0) }
+}
+
+/** Lets a row's last button reach [by] into the page's margin, so the words before it keep that much more room. */
+fun Modifier.intoMargin(by: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minWidth = 0))
+    layout((placeable.width - by.roundToPx()).coerceAtLeast(0), placeable.height) { placeable.place(0, 0) }
+}
+
+/**
+ * A video in a list: picture on the left, words on the right. A list it can be taken out of, such as
+ * History, has [onRemove], whose cross sits under the menu rather than beside it, to keep the words room.
+ */
 @Composable
-fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifier, onRemove: (() -> Unit)? = null, removeLabel: String = "Take out") {
     val press = rememberPress()
     FindOnPress(press, video)
     Row(
@@ -134,7 +157,7 @@ fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifi
     ) {
         Thumbnail(
             shownPicture(video.id.value, video.picture),
-            Modifier.width(160.dp).aspectRatio(16f / 9f),
+            Modifier.listPicture().aspectRatio(16f / 9f),
             shape = BlazixShapes.small,
             corner = video.cornerLabel(),
             progress = watchedPart(video.id.value),
@@ -144,7 +167,10 @@ fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifi
             video.channelName?.let { Text(it, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             Text(video.metaLine(withChannel = false), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        MenuDots(video, Modifier.offset(x = 10.dp, y = (-10).dp))
+        Column(Modifier.offset(x = 10.dp, y = (-10).dp)) {
+            MenuDots(video)
+            onRemove?.let { IconButton(BlazixIcons.Close, removeLabel, it, tint = Blazix.colors.muted) }
+        }
     }
 }
 
@@ -175,12 +201,12 @@ fun CompactVideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier =
         }
         Thumbnail(
             shownPicture(video.id.value, video.picture),
-            Modifier.width(96.dp).aspectRatio(16f / 9f),
+            Modifier.listPicture(share = 0.3f, narrowest = 80.dp, widest = 96.dp).aspectRatio(16f / 9f),
             shape = BlazixShapes.small,
             corner = video.cornerLabel(),
             progress = watchedPart(video.id.value),
         )
-        menu?.let { open -> IconButton(BlazixIcons.Dots, "More for this video", { open(video) }, tint = Blazix.colors.muted) }
+        menu?.let { open -> IconButton(BlazixIcons.Dots, "More for this video", { open(video) }, Modifier.intoMargin(14.dp), tint = Blazix.colors.muted) }
     }
 }
 
@@ -222,7 +248,7 @@ fun PlaylistRow(playlist: Item.Playlist, onClick: () -> Unit, modifier: Modifier
             .clickable(interactionSource = press, indication = null, onClick = onClick),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        StackedThumbnail(playlist.thumbnails.firstOrNull()?.url, Modifier.width(160.dp), count = playlist.sizeText)
+        StackedThumbnail(playlist.thumbnails.firstOrNull()?.url, Modifier.listPicture(), count = playlist.sizeText)
         Column(Modifier.padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(playlist.title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
             // Some lists name no channel but say "Playlist" in its place, which isn't said twice.

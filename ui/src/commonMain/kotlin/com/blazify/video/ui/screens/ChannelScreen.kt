@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
 import com.blazify.video.ui.blocks.FetchPicturesAhead
 import com.blazify.video.ui.play.PlayingList
 import com.blazify.video.ui.blocks.StackedThumbnail
@@ -314,7 +315,8 @@ private fun PlayUploads(id: String, name: String, navigator: Navigator) {
     if (downloading) {
         DownloadManySheet("the latest from $name", load = { services.engine.uploads(id) }, counts = listOf(10, 25, 50), onClose = { downloading = false })
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    // On a narrow phone the pills scroll sideways rather than squeeze.
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         ActionPill(BlazixIcons.Play, "Play all", { play(shuffle = false) }, enabled = !busy)
         ActionPill(BlazixIcons.Shuffle, "Shuffle", { play(shuffle = true) }, enabled = !busy)
         if (services.downloads != null) ActionPill(BlazixIcons.Offline, "Download", { downloading = true })

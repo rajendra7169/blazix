@@ -1,5 +1,7 @@
 package com.blazify.video.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -142,7 +144,7 @@ fun SoundScreen(screen: Screen.Sound, navigator: Navigator) {
                             page?.countText?.let { Text(it, style = Blazix.type.caption.copy(color = Blazix.colors.muted), maxLines = 1) }
                         }
                     }
-                    Row(Modifier.padding(start = 16.dp, top = 14.dp, end = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.padding(top = 14.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         ActionPill(if (previewing) BlazixIcons.Pause else BlazixIcons.Play, if (previewing) "Pause" else "Preview", {
                             if (state.id == previewId) {
                                 playback.toggle()

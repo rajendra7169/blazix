@@ -336,16 +336,13 @@ fun SavedScreen(list: SavedList, navigator: Navigator) {
             } else if (videos) {
                 // Each video can be taken out of the list on its own.
                 items(shown.filterIsInstance<Item.Video>(), key = { it.id.value }) { video ->
-                    Row(Modifier.animateItem(), verticalAlignment = Alignment.CenterVertically) {
-                        VideoRow(video, { navigator.open(video) }, Modifier.weight(1f))
-                        IconButton(BlazixIcons.Close, "Take out of ${list.title}", {
-                            when (list) {
-                                SavedList.History -> services.library.removeFromHistory(video.id.value)
-                                SavedList.Liked -> services.library.removeLike(video.id.value)
-                                else -> services.library.removeFromWatchLater(video.id.value)
-                            }
-                        }, tint = Blazix.colors.muted)
-                    }
+                    VideoRow(video, { navigator.open(video) }, Modifier.animateItem(), removeLabel = "Take out of ${list.title}", onRemove = {
+                        when (list) {
+                            SavedList.History -> services.library.removeFromHistory(video.id.value)
+                            SavedList.Liked -> services.library.removeLike(video.id.value)
+                            else -> services.library.removeFromWatchLater(video.id.value)
+                        }
+                    })
                 }
             } else {
                 feed(shown, layout, navigator::open)

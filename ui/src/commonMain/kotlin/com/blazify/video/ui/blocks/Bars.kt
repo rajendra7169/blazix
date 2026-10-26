@@ -96,7 +96,8 @@ fun ActionPill(icon: ImageVector, label: String, onClick: () -> Unit, modifier: 
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(icon, null, tint = ink, modifier = Modifier.size(18.dp))
-        Text(label, style = Blazix.type.label.copy(color = ink))
+        // One line always: on a narrow phone the row of pills scrolls instead of a word standing on end.
+        Text(label, style = Blazix.type.label.copy(color = ink), maxLines = 1, softWrap = false)
     }
 }
 

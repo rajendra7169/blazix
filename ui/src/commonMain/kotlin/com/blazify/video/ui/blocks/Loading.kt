@@ -296,7 +296,7 @@ fun RowsSkeleton(rows: Int, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         repeat(rows) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Shimmer(Modifier.width(160.dp).aspectRatio(16f / 9f).clip(BlazixShapes.small))
+                Shimmer(Modifier.listPicture().aspectRatio(16f / 9f).clip(BlazixShapes.small))
                 Column(Modifier.padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Shimmer(Modifier.fillMaxWidth(0.9f).height(14.dp).clip(BlazixShapes.pill))
                     Shimmer(Modifier.fillMaxWidth(0.6f).height(12.dp).clip(BlazixShapes.pill))

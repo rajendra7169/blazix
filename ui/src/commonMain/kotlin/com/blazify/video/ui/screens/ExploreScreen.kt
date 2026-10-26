@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import com.blazify.video.ui.blocks.FetchPicturesAhead
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
@@ -229,8 +230,14 @@ private fun SearchField(
         } else {
             Icon(BlazixIcons.Search, null, tint = colors.muted, modifier = Modifier.size(20.dp))
         }
-        Box(Modifier.weight(1f)) {
-            if (text.isEmpty()) Text("Search videos, channels, playlists", style = Blazix.type.body.copy(color = colors.faint))
+        BoxWithConstraints(Modifier.weight(1f)) {
+            // The hint keeps to one line, saying less on a narrow phone.
+            val hint = when {
+                maxWidth >= 290.dp -> "Search videos, channels, playlists"
+                maxWidth >= 210.dp -> "Search videos and channels"
+                else -> "Search"
+            }
+            if (text.isEmpty()) Text(hint, style = Blazix.type.body.copy(color = colors.faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(
                 value = text,
                 onValueChange = onChange,

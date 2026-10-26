@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -72,7 +73,7 @@ fun ChannelGroupsSheet(onClose: () -> Unit) {
                     Text(group.name, style = Blazix.type.heading, modifier = Modifier.weight(1f))
                     Text("Done", style = Blazix.type.label.copy(color = Blazix.colors.accent), modifier = Modifier.clip(BlazixShapes.pill).clickable { open = null }.padding(12.dp, 8.dp))
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ActionPill(BlazixIcons.Edit, "Rename", { renaming = true })
                     ActionPill(BlazixIcons.Trash, "Delete", { deleting = true })
                 }

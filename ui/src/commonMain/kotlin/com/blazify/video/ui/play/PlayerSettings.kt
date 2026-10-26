@@ -25,10 +25,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.widthIn
 import com.blazify.video.core.library.Moment
 import com.blazify.video.core.video.CaptionTrack
 import com.blazify.video.ui.blocks.NameDialog
-import com.blazify.video.ui.blocks.ToggleRow
+import com.blazify.video.ui.blocks.Toggle
 import com.blazify.video.ui.blocks.durationText
 import com.blazify.video.ui.blocks.offScreen
 import com.blazify.video.ui.frame.services
@@ -99,27 +104,27 @@ fun PlayerSettingsSheet(
         Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
             when (page) {
                 Page.Main -> {
-                    ChoiceRow("Quality", qualityText(state)) { page = Page.Quality }
-                    ChoiceRow("Speed", if (rememberPreferences().autoSpeed) "Auto · ${speedShort(state.speed)}" else speedLabel(state.speed)) { page = Page.Speed }
-                    ChoiceRow("Captions", if (!sheet.captions) "Off" else tracks.firstOrNull { it.languageCode == language }?.name ?: "On") { page = Page.Captions }
+                    ChoiceRow(BlazixIcons.Quality, "Quality", qualityText(state)) { page = Page.Quality }
+                    ChoiceRow(BlazixIcons.Speed, "Speed", if (rememberPreferences().autoSpeed) "Auto · ${speedShort(state.speed)}" else speedLabel(state.speed)) { page = Page.Speed }
+                    ChoiceRow(BlazixIcons.Captions, "Captions", if (!sheet.captions) "Off" else tracks.firstOrNull { it.languageCode == language }?.name ?: "On") { page = Page.Captions }
                     // Dubbed videos come with their sound in more than one language.
                     if (state.audioTracks.size > 1) {
-                        ChoiceRow("Audio", state.audioTracks.firstOrNull { it.id == state.audioTrack }?.name ?: "Auto") { page = Page.Audio }
+                        ChoiceRow(BlazixIcons.Volume, "Audio", state.audioTracks.firstOrNull { it.id == state.audioTrack }?.name ?: "Auto") { page = Page.Audio }
                     }
-                    ToggleRow("Sound only", "Saves data and battery: the picture isn't fetched, until you turn this off", sheet.soundOnly, { on -> sheet.soundOnly = on })
-                    ToggleRow("Repeat", "Play this video again when it ends", sheet.looping, { on ->
+                    SwitchRow(BlazixIcons.Music, "Sound only", "Saves data and battery: no picture until you turn it off", sheet.soundOnly, { on -> sheet.soundOnly = on })
+                    SwitchRow(BlazixIcons.LoopOne, "Repeat", "Play this video again when it ends", sheet.looping, { on ->
                         sheet.looping = on
                         playback.setLooping(on)
                     })
-                    ChoiceRow("Sleep timer", sheet.sleep.label) { page = Page.Sleep }
+                    ChoiceRow(BlazixIcons.Timer, "Sleep timer", sheet.sleep.label) { page = Page.Sleep }
                     onTogether?.let { open ->
-                        ChoiceRow("Watch together", "With friends, at the same moment") {
+                        ChoiceRow(BlazixIcons.Tv, "Watch together", help = "With friends, at the same moment") {
                             onClose()
                             open()
                         }
                     }
                     services.saveFrame?.let { save ->
-                        ChoiceRow("Save this frame", "To your photos") {
+                        ChoiceRow(BlazixIcons.ImportFile, "Save this frame", help = "To your photos") {
                             onClose()
                             save(sheet.video?.title)
                         }
@@ -127,30 +132,31 @@ fun PlayerSettingsSheet(
                     services.openElsewhere?.let { open ->
                         // Offered only when there is an address with picture and sound together to hand over.
                         playback.linkForOtherApps()?.let { link ->
-                            ChoiceRow("Open in another player", "Such as a media player on this phone") {
+                            ChoiceRow(BlazixIcons.ExportFile, "Open in another player", help = "Such as a media player on this phone") {
                                 playback.pause()
                                 onClose()
                                 open(link, sheet.video?.title)
                             }
                         }
                     }
-                    ChoiceRow("On-the-go mode", "Big buttons, sound only") {
+                    ChoiceRow(BlazixIcons.Touch, "On-the-go mode", help = "Big buttons, sound only") {
                         sheet.onTheGo = true
                         onClose()
                     }
                     // As in the service's app: full screen with every touch ignored until unlocked.
-                    ChoiceRow("Lock the screen", if (sheet.fullscreen) "" else "Goes full screen") {
+                    ChoiceRow(BlazixIcons.Lock, "Lock the screen", help = if (sheet.fullscreen) null else "Goes full screen") {
                         sheet.fullscreen = true
                         sheet.locked = true
                         onClose()
                     }
                     if (!state.live && state.durationMs > 0) {
-                        ChoiceRow("Mark this moment", clock(state.positionMs)) { marking = state.positionMs }
+                        ChoiceRow(BlazixIcons.Star, "Mark this moment", clock(state.positionMs)) { marking = state.positionMs }
                     }
                     if (!state.live && state.durationMs > 0) {
                         val from = sheet.loopFromMs
                         val to = sheet.loopToMs
                         ChoiceRow(
+                            BlazixIcons.Loop,
                             "Loop a part",
                             when {
                                 from != null && to != null -> "${clock(from)}–${clock(to)}"
@@ -159,19 +165,20 @@ fun PlayerSettingsSheet(
                             },
                         ) { page = Page.Loop }
                     }
-                    ToggleRow("Autoplay", "Play the next video when this one ends", autoplay, onAutoplay)
+                    SwitchRow(BlazixIcons.Next, "Autoplay", "Play the next video when this one ends", autoplay, onAutoplay)
                     // Some channels' marked parts are worth watching: skipping can be turned off for them alone.
                     val channel = sheet.video?.channelId
                     val chosen = rememberPreferences()
                     if (channel != null && chosen.skipSponsors) {
-                        ToggleRow(
+                        SwitchRow(
+                            BlazixIcons.Skip,
                             "Skip marked parts on this channel",
                             "Sponsors and the other parts chosen in Settings, for ${sheet.video?.channelName ?: "this channel"}",
                             channel !in chosen.sponsorOffChannels,
                             { on -> services.preferences.update { it.copy(sponsorOffChannels = if (on) it.sponsorOffChannels - channel else it.sponsorOffChannels + channel) } },
                         )
                     }
-                    ChoiceRow("Stats for nerds", "") { page = Page.Stats }
+                    ChoiceRow(BlazixIcons.Chart, "Stats for nerds") { page = Page.Stats }
                 }
                 Page.Quality -> {
                     Header("Quality") { page = Page.Main }
@@ -200,14 +207,16 @@ fun PlayerSettingsSheet(
                         // A channel kept at its own speed keeps the one set now.
                         if (channel != null && channel in speeds) services.preferences.update { it.copy(channelSpeeds = it.channelSpeeds + (channel to speed)) }
                     }, Modifier.padding(bottom = 4.dp))
-                    ToggleRow(
+                    SwitchRow(
+                        null,
                         "Auto speed",
                         "Faster while they talk slowly, up to 2×, worked out from what's said in the captions",
                         chosen.autoSpeed,
                         { on -> services.preferences.update { it.copy(autoSpeed = on) } },
                     )
                     if (channel != null) {
-                        ToggleRow(
+                        SwitchRow(
+                            null,
                             "Always this speed for ${sheet.video?.channelName ?: "this channel"}",
                             "Their videos start at ${speedShort(state.speed)}",
                             channel in speeds,
@@ -218,7 +227,8 @@ fun PlayerSettingsSheet(
                             },
                         )
                     }
-                    ToggleRow(
+                    SwitchRow(
+                        null,
                         "Pitch follows speed",
                         "Faster sounds higher and slower lower, like a record",
                         chosen.pitchFollowsSpeed,
@@ -276,7 +286,7 @@ fun PlayerSettingsSheet(
                     } else if (from != null) {
                         Text("Play on past the start, then come back here to set the end.", style = Blazix.type.caption, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                     }
-                    ToggleRow("Speed up each time", "Start slower, and each time round it plays a little faster, up to normal speed", sheet.loopSpeedsUp, { on -> sheet.loopSpeedsUp = on })
+                    SwitchRow(null, "Speed up each time", "Start slower, and each time round it plays a little faster, up to normal speed", sheet.loopSpeedsUp, { on -> sheet.loopSpeedsUp = on })
                     if (from != null) {
                         Pick("Stop looping", null, false) {
                             sheet.loopFromMs = null
@@ -318,16 +328,48 @@ fun PlayerSettingsSheet(
     }
 }
 
+/**
+ * One row of the sheet: its icon and name, with what it does under the name when that needs saying,
+ * and on the right a short value, such as the quality in use. Every row keeps to one line for its name
+ * however narrow the phone, so the sheet reads as a tidy list.
+ */
 @Composable
-private fun ChoiceRow(title: String, value: String, onClick: () -> Unit) {
+private fun ChoiceRow(icon: ImageVector, title: String, value: String = "", help: String? = null, onClick: () -> Unit) {
+    SheetRow(icon, title, help, Modifier.clickable(onClick = onClick)) {
+        if (value.isNotEmpty()) {
+            Text(
+                value,
+                style = Blazix.type.label.copy(color = Blazix.colors.accent),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 132.dp),
+            )
+        }
+        Icon(BlazixIcons.Forward, null, tint = Blazix.colors.faint, modifier = Modifier.size(16.dp))
+    }
+}
+
+/** A row of the sheet that switches something on or off, lined up with the others. */
+@Composable
+private fun SwitchRow(icon: ImageVector?, title: String, help: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    SheetRow(icon, title, help, Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onChange)) {
+        Toggle(checked)
+    }
+}
+
+@Composable
+private fun SheetRow(icon: ImageVector?, title: String, help: String?, modifier: Modifier, end: @Composable () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 15.dp),
+        Modifier.fillMaxWidth().then(modifier).padding(horizontal = 20.dp, vertical = if (help == null) 14.dp else 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), modifier = Modifier.weight(1f))
-        Text(value, style = Blazix.type.label.copy(color = Blazix.colors.accent))
-        Icon(BlazixIcons.Forward, null, tint = Blazix.colors.faint, modifier = Modifier.size(16.dp))
+        icon?.let { Icon(it, null, tint = Blazix.colors.text, modifier = Modifier.padding(end = 4.dp).size(22.dp)) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            help?.let { Text(it, style = Blazix.type.caption, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        }
+        end()
     }
 }
 
