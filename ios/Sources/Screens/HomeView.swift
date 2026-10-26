@@ -199,7 +199,11 @@ struct HomeView: View {
         .background(PlayerIdleWatch { playerIdle = $0 })
         // A video with chapters shows them under its card, as the service's app does in its feed.
         .environment(\.chapterPeek, true)
-        .refreshable { await refresh() }
+        // A Home built afresh opens at its top, as on Android, whatever the new feed moved.
+        .refreshable {
+            await refresh()
+            scroller.scrollTo(Self.top, anchor: .top)
+        }
         // Home's tab tapped again on Home: to the top, and built afresh, with a spinner as pulling down shows.
         .onChange(of: refreshes.count) { _, _ in
             withAnimation(.easeOut(duration: 0.3)) { scroller.scrollTo(Self.top, anchor: .top) }
@@ -209,6 +213,7 @@ struct HomeView: View {
                 // A feed of the person's own builds itself afresh; the spinner shows long enough to be seen.
                 if own || local { try? await Task.sleep(for: .milliseconds(Self.refreshSpinMs)) }
                 withAnimation(.easeOut(duration: 0.2)) { refreshing = false }
+                scroller.scrollTo(Self.top, anchor: .top)
             }
         }
         }

@@ -148,7 +148,12 @@ fun HomeScreen(navigator: Navigator) {
 
     val preview = rememberPreview(list, navigator)
     LaunchedEffect(shelves.state, feed.loading, latest.state) {
-        if (shelves.state !is Load.Loading && !feed.loading && latest.state !is Load.Loading) refreshing = false
+        if (shelves.state !is Load.Loading && !feed.loading && latest.state !is Load.Loading) {
+            // A Home built afresh opens at its top. The list keeps to the video that was first before, and
+            // when the new feed has that video further down it would open partway down, beside it.
+            if (refreshing) list.scrollToItem(0)
+            refreshing = false
+        }
     }
     CompositionLocalProvider(LocalPreview provides preview) {
     // Pulling Home down builds it again, from what the person did since.
