@@ -200,4 +200,33 @@ class FormatChoiceTest {
         assertEquals("https://media.example/22", info(all + combined720).linkForOtherApps(), "the tallest with both")
         assertNull(info(listOf(vp9at1080, opus)).linkForOtherApps())
     }
+
+    @Test
+    fun aCodecReadOnlyInSoftwareIsOfferedButNeverPickedByAuto() {
+        // A phone whose VP9 decoder isn't hardware: H.264 first, VP9 after it with no height for Auto,
+        // as Android describes such a phone.
+        val wish = PlaybackWish(
+            maxHeight = 1080,
+            videoCodecs = listOf(VideoCodec.H264, VideoCodec.VP9),
+            decodeLimits = mapOf(VideoCodec.H264 to DecodeLimit(1080, 1080), VideoCodec.VP9 to DecodeLimit(0, 0)),
+        )
+        val auto = assertIs<FormatChoice.Separate>(chooseFormats(all, wish))
+        assertEquals(h264at1080, auto.video, "Auto keeps to the hardware")
+        assertEquals(listOf(2160, 1080, 360), allQualitiesFor(all, wish), "the menu offers 4K all the same")
+        assertEquals(1080, smoothestFor(all, wish), "and says what plays smoothly")
+        val picked = assertIs<FormatChoice.Separate>(chooseFormats(all, wish.anySize().copy(maxHeight = 2160)))
+        assertEquals(vp9at2160, picked.video, "asked for, 4K plays in software")
+        val sameHeight = assertIs<FormatChoice.Separate>(chooseFormats(all, wish.anySize().copy(maxHeight = 1080)))
+        assertEquals(h264at1080, sameHeight.video, "where hardware has the height too, it plays it")
+    }
+
+    @Test
+    fun theMenuOffersHdrTheDecoderReadsWhereAutoKeepsToTheScreen() {
+        // A screen without HDR: Auto's wish has no HDR codecs, the menu's has the decoder's.
+        val auto = PlaybackWish(videoCodecs = listOf(VideoCodec.VP9, VideoCodec.H264), allowHdr = true)
+        val menu = auto.copy(hdrCodecs = listOf(VideoCodec.VP9))
+        assertEquals(emptyMap(), hdrLabelsFor(all, auto))
+        assertEquals(mapOf(2160 to "2160p60 HDR"), hdrLabelsFor(all, menu))
+        assertFalse(assertIs<FormatChoice.Separate>(chooseFormats(all, auto)).video.isHdr)
+    }
 }

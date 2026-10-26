@@ -174,7 +174,10 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     private val baseWish by lazy { PlaybackWish(videoCodecs = deviceVideoCodecs(), decodeLimits = deviceDecodeLimits(), hdrCodecs = deviceHdrCodecs(context)) }
 
     /** What the quality menu offers: what this device plays, in HDR where the setting and the screen allow. */
-    private fun menuWish(): PlaybackWish = baseWish.copy(allowHdr = preferences.current.hdrVideo)
+    /** Every HDR version this phone can decode, offered in the menu even where Auto keeps to the ordinary picture. */
+    private val hdrDecoders by lazy { deviceHdrDecoders() }
+
+    private fun menuWish(): PlaybackWish = baseWish.copy(allowHdr = preferences.current.hdrVideo, hdrCodecs = hdrDecoders)
     private val current = MutableStateFlow(PlayerState())
     private var loading: Job? = null
     private var asked: Ask? = null
@@ -374,7 +377,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     private fun wishHere(): PlaybackWish {
         val now = current.value
         val picked = now.quality?.takeIf { now.qualityPicked }
-        return wishNow().copy(audioTrackId = audioPicked).let { if (picked != null) it.anySize().copy(maxHeight = picked) else it }
+        return wishNow().copy(audioTrackId = audioPicked).let { if (picked != null) it.anySize().copy(maxHeight = picked, hdrCodecs = hdrDecoders) else it }
     }
 
     override fun setAudioTrack(id: String?) {
@@ -794,7 +797,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         }
         val resolution = playing ?: return
         // A quality picked by hand plays even past what the decoder says it keeps up with, as in the service's app.
-        val wish = wishNow().copy(audioTrackId = audioPicked).let { if (height != null) it.anySize().copy(maxHeight = height) else it }
+        val wish = wishNow().copy(audioTrackId = audioPicked).let { if (height != null) it.anySize().copy(maxHeight = height, hdrCodecs = hdrDecoders) else it }
         val choice = chooseFormats(resolution.info.streams, wish) ?: return
         val position = player.currentPosition
         val wasPlaying = player.playWhenReady

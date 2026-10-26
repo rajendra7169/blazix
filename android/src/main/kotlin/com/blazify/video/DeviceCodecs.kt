@@ -10,22 +10,27 @@ import com.blazify.video.core.video.DecodeLimit
 import com.blazify.video.core.video.VideoCodec
 
 /**
- * The video codecs this phone decodes in hardware, best compression first.
- * Software decoding of 4K drains the battery and drops frames, so a codec only
- * counts when a hardware decoder exists for it. Every phone has H.264.
+ * The video codecs this phone plays, best first: those it decodes in hardware, then H.264, which every
+ * phone has, then those only a software decoder reads. Pictures taller than 1080p come in VP9 and AV1
+ * alone, so without these last a phone whose decoder doesn't say it is hardware is offered nothing past
+ * 1080p. Software decoding of 4K drains the battery and may drop frames, so Auto never picks one of
+ * these ([deviceDecodeLimits] gives them no height); the quality menu and downloads offer them.
  */
 fun deviceVideoCodecs(): List<VideoCodec> {
     val decoders = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder }
 
-    fun hardware(mime: String) = decoders.any { info ->
-        info.supportedTypes.any { it.equals(mime, ignoreCase = true) } &&
-            (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || info.isHardwareAccelerated)
-    }
+    fun reads(mime: String) = decoders.filter { info -> info.supportedTypes.any { it.equals(mime, ignoreCase = true) } }
+    fun hardware(mime: String) = reads(mime).any { Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || it.isHardwareAccelerated }
 
+    val av1 = MIME.getValue(VideoCodec.AV1)
+    val vp9 = MIME.getValue(VideoCodec.VP9)
     return buildList {
-        if (hardware("video/av01")) add(VideoCodec.AV1)
-        if (hardware("video/x-vnd.on2.vp9")) add(VideoCodec.VP9)
+        if (hardware(av1)) add(VideoCodec.AV1)
+        if (hardware(vp9)) add(VideoCodec.VP9)
         add(VideoCodec.H264)
+        // VP9 before AV1 in software, which costs a phone far less work.
+        if (!hardware(vp9) && reads(vp9).isNotEmpty()) add(VideoCodec.VP9)
+        if (!hardware(av1) && reads(av1).isNotEmpty()) add(VideoCodec.AV1)
     }
 }
 
@@ -55,7 +60,11 @@ fun deviceDecodeLimits(): Map<VideoCodec, DecodeLimit> {
                     (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || info.isHardwareAccelerated)
             }
             .mapNotNull { runCatching { it.getCapabilitiesForType(mime).videoCapabilities }.getOrNull() }
-        if (capabilities.isEmpty()) return@mapNotNull null
+        // Read in software only, a codec is played when asked for, never chosen by Auto.
+        if (capabilities.isEmpty()) {
+            val inSoftware = decoders.any { info -> info.supportedTypes.any { it.equals(mime, ignoreCase = true) } }
+            return@mapNotNull if (inSoftware) codec to DecodeLimit(maxHeight = 0, maxHeightAtHighFrameRate = 0) else null
+        }
 
         fun tallest(fps: Double) = SIZES.firstOrNull { (width, height) ->
             capabilities.any { runCatching { it.areSizeAndRateSupported(width, height, fps) }.getOrDefault(false) }
@@ -71,13 +80,21 @@ fun deviceDecodeLimits(): Map<VideoCodec, DecodeLimit> {
  * profile is never handed one. Empty when the screen can't show HDR, as most can't, so HDR videos play
  * their ordinary version there, as before.
  */
-fun deviceHdrCodecs(context: Context): List<VideoCodec> {
-    if (!screenShowsHdr(context)) return emptyList()
+fun deviceHdrCodecs(context: Context): List<VideoCodec> = if (screenShowsHdr(context)) hdrDecoders(hardwareOnly = true) else emptyList()
+
+/**
+ * The codecs whose HDR versions this phone can decode at all, in hardware or software, whatever its screen:
+ * the quality menu offers those versions when asked for, and a screen without HDR shows them in its own
+ * range. Auto keeps to [deviceHdrCodecs].
+ */
+fun deviceHdrDecoders(): List<VideoCodec> = hdrDecoders(hardwareOnly = false)
+
+private fun hdrDecoders(hardwareOnly: Boolean): List<VideoCodec> {
     val decoders = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder }
 
     fun decodes(mime: String, profiles: Set<Int>) = decoders.any { info ->
         info.supportedTypes.any { it.equals(mime, ignoreCase = true) } &&
-            (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || info.isHardwareAccelerated) &&
+            (!hardwareOnly || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || info.isHardwareAccelerated) &&
             runCatching { info.getCapabilitiesForType(mime).profileLevels.any { it.profile in profiles } }.getOrDefault(false)
     }
 
