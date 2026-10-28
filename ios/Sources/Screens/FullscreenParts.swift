@@ -172,6 +172,7 @@ struct MoreVideosPanel: View {
     let onClose: () -> Void
 
     var body: some View {
+        let card = Self.cardWidth
         VStack(spacing: 0) {
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 10) {
@@ -188,7 +189,7 @@ struct MoreVideosPanel: View {
                             Button { onOpen(video) } label: {
                                 VStack(alignment: .leading, spacing: 6) {
                                     Thumbnail(url: video.picture, corner: video.corner, radius: Corners.small)
-                                        .frame(width: Self.card, height: Self.card * 9 / 16)
+                                        .frame(width: card, height: card * 9 / 16)
                                     Text(video.title).font(TextStyle.label).foregroundStyle(fullscreenInk).lineLimit(2)
                                         .multilineTextAlignment(.leading)
                                     let line = [video.channel, Focus.countsHidden ? nil : video.item?.viewsText.map(viewsWords)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
@@ -196,7 +197,7 @@ struct MoreVideosPanel: View {
                                         Text(line).font(TextStyle.caption).foregroundStyle(fullscreenInk.opacity(0.7)).lineLimit(1)
                                     }
                                 }
-                                .frame(width: Self.card, alignment: .leading)
+                                .frame(width: card, alignment: .leading)
                             }
                             .buttonStyle(PressStyle(pressed: 0.97))
                         }
@@ -204,13 +205,18 @@ struct MoreVideosPanel: View {
                     .padding(.horizontal, 24)
                 }
             }
-            .padding(.top, 48)
-            .padding(.bottom, 16)
+            .padding(.top, 28)
+            .padding(.bottom, 12)
             .background(LinearGradient(colors: [.clear, Color.black.opacity(0.92)], startPoint: .top, endPoint: .bottom))
         }
     }
 
-    private static let card: CGFloat = 240
+    /// A card's width: two fifths of the screen's height, so the row stays low across the foot of the picture
+    /// as the service's app has it, rather than filling most of a phone held sideways.
+    @MainActor private static var cardWidth: CGFloat {
+        let bounds = UIScreen.main.bounds
+        return min(240, max(150, (min(bounds.width, bounds.height) * 0.4).rounded()))
+    }
 }
 
 /// "In this video": the video's chapters down the right of the full-screen player, each a tap away.
