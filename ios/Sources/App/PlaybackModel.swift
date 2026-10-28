@@ -988,9 +988,62 @@ final class PlaybackModel: NSObject, ObservableObject {
     func retry() {
         guard let again = asked else { return }
         found[again.id] = nil
+        searches[again.id] = nil
         id = nil
         load(again.id, start: again.start, loop: again.loop)
     }
+
+    /// When the app last went to the background, to tell on its return how long it was away.
+    private var leftAt: Date?
+
+    /// The app went to the background.
+    func leftApp() {
+        leftAt = Date()
+    }
+
+    /// Back in front. The sound is taken back first: a call or another app may have had it meanwhile, and
+    /// without it every video after would wait for ever. After a while away, what was made ready ahead is let
+    /// go, its connections likely closed while the iPhone held the app still, and made again; and a video that
+    /// failed or can't go on is found afresh and plays on from where it was, as closing and opening the app did.
+    func cameBack() {
+        try? AVAudioSession.sharedInstance().setActive(true)
+        guard let left = leftAt else { return }
+        leftAt = nil
+        let away = Date().timeIntervalSince(left)
+        guard away >= Self.longAwaySeconds else { return }
+        mark("back after \(Int(away)) s away")
+        prepared.removeAll()
+        let next = wanted
+        ready(nil)
+        ready(next)
+        guard let video = asked?.id else { return }
+        if player.currentItem?.status == .failed || resolving {
+            restartFresh()
+            return
+        }
+        // Not given up on yet: if it still can't play a moment later, it is found afresh too.
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(Self.backWaitSeconds))
+            guard self.asked?.id == video, self.loading || self.player.currentItem?.status == .failed else { return }
+            self.mark("still waiting after coming back, found afresh")
+            self.restartFresh()
+        }
+    }
+
+    /// Finds the video asked for afresh and plays it on from where it was, on new links and a new connection.
+    private func restartFresh() {
+        guard let again = asked else { return }
+        let at = position > 0 ? position : again.start
+        found[again.id] = nil
+        searches[again.id] = nil
+        id = nil
+        load(again.id, start: at, loop: again.loop)
+    }
+
+    /// Away at least this long, what was made ready ahead is made again on the way back.
+    private static let longAwaySeconds: TimeInterval = 30
+    /// Back in front, how long a video may still wait before it is found afresh.
+    private static let backWaitSeconds: Double = 8
 
     /// Stops and lets go of the video, as when the player is closed.
     func stop() {

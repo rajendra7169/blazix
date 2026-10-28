@@ -207,6 +207,8 @@ struct AppFrame: View {
             if now == .active { cast.appActive(true) } else if now == .background { cast.appActive(false) }
             // Noted, so the app stopping in the background isn't taken for a crash.
             if now == .background { Diagnostics.shared.left() } else if now == .active { Diagnostics.shared.back() }
+            // Back after a while away, the player starts again whatever lost its connection meanwhile.
+            if now == .background { models.playback?.leftApp() } else if now == .active { models.playback?.cameBack() }
             // The icon's Continue follows the video last left part way through.
             if now == .background { AppShortcuts.refresh(library.state) }
             // Lock Blazix: away long enough, the app is covered again until it is unlocked.
