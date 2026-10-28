@@ -1,5 +1,16 @@
 package com.blazify.video.desktop
 
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import com.blazify.video.ui.play.PlayerState
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.Composable
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -24,6 +35,7 @@ import com.blazify.video.ui.frame.BlazixApp
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Services
 import com.blazify.video.ui.play.NoPlayback
+import com.blazify.video.ui.play.Playback
 import com.blazify.video.ui.theme.BlazixTheme
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
@@ -31,37 +43,43 @@ import org.jetbrains.skia.Image
 
 /**
  * Blazix for Windows and Linux: the same screens as the phones, on the same
- * engine, in a window. Escape steps back. Playing videos on the desktop comes
- * in a later step; until then the player says so.
+ * engine, in a window. Escape steps back. Videos play through VLC.
  */
 fun main() = application {
     val account = remember { AccountStore() }
     val engine = remember { Engine(account) }
     val appearance = remember { AppearanceStore() }
+    val preferences = remember { PreferencesStore() }
+    // VLC on the computer plays the videos; without it, the player says how to get it.
+    val playback = remember { VlcPlayback.createOrNull(engine, preferences) }
     val services = remember {
         Services(
             engine,
             appearance,
             LibraryStore(),
             account,
-            PreferencesStore(),
-            NoPlayback,
+            preferences,
+            playback ?: WithoutVlc,
             // Sharing on the desktop copies the link, ready to paste anywhere.
             share = { text -> Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) },
         )
     }
     val navigator = remember { Navigator() }
+    val window = rememberWindowState(width = 480.dp, height = 900.dp)
+    // The player in full screen fills the whole screen, as a video player on a computer does; leaving it gives
+    // the window back.
+    val fullscreen = navigator.player.fullscreen
+    LaunchedEffect(fullscreen) { window.placement = if (fullscreen) WindowPlacement.Fullscreen else WindowPlacement.Floating }
     Window(
         onCloseRequest = {
+            playback?.close()
             engine.close()
             exitApplication()
         },
         title = "Blazix",
         icon = remember { mark() },
-        state = rememberWindowState(width = 480.dp, height = 900.dp),
-        onKeyEvent = { event ->
-            if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) navigator.back() else false
-        },
+        state = window,
+        onKeyEvent = { event -> event.type == KeyEventType.KeyDown && keys(event.key, navigator, services.playback) },
     ) {
         val look by appearance.appearance.collectAsState()
         BlazixTheme(appearance = look, systemIsDark = isSystemInDarkTheme()) {
@@ -70,7 +88,51 @@ fun main() = application {
     }
 }
 
+/**
+ * The keys a video player answers on a computer, as the service's site has them: Space or K plays and pauses,
+ * the arrows jump five seconds and J and L ten, F goes full screen, M mutes; Escape leaves full screen, or
+ * steps back. A key typed into a search box never reaches here.
+ */
+private fun keys(key: Key, navigator: Navigator, playback: Playback): Boolean {
+    val sheet = navigator.player
+    if (key == Key.Escape) {
+        if (sheet.fullscreen) sheet.fullscreen = false else navigator.back()
+        return true
+    }
+    if (sheet.video == null) return false
+    val now = playback.state.value
+    when (key) {
+        Key.Spacebar, Key.K -> playback.toggle()
+        Key.DirectionLeft -> playback.seekTo(now.positionMs - SMALL_JUMP_MS)
+        Key.DirectionRight -> playback.seekTo(now.positionMs + SMALL_JUMP_MS)
+        Key.J -> playback.seekTo(now.positionMs - BIG_JUMP_MS)
+        Key.L -> playback.seekTo(now.positionMs + BIG_JUMP_MS)
+        Key.F -> sheet.fullscreen = !sheet.fullscreen
+        Key.M -> playback.setMuted(!now.muted)
+        else -> return false
+    }
+    return true
+}
+
+private const val SMALL_JUMP_MS = 5_000L
+private const val BIG_JUMP_MS = 10_000L
+
 /** The flame and play, for the title bar, the task bar and the window switcher. */
 private fun mark(): Painter? =
     Thread.currentThread().contextClassLoader?.getResourceAsStream("icons/blazix.png")
         ?.use { BitmapPainter(Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap()) }
+
+/** The player when VLC isn't on the computer: everything else works, and the player says how to get VLC. */
+private object WithoutVlc : Playback by NoPlayback {
+    private val missing = MutableStateFlow(PlayerState(problem = "Blazix plays videos through VLC. Install VLC, then open Blazix again."))
+    override val state: StateFlow<PlayerState> = missing
+
+    override fun load(id: String, startSeconds: Long, loop: Boolean) {
+        missing.value = missing.value.copy(id = id)
+    }
+
+    @Composable
+    override fun Picture(modifier: Modifier, fill: Boolean) {
+        Box(modifier, contentAlignment = Alignment.Center) { Text(missing.value.problem.orEmpty(), textAlign = TextAlign.Center) }
+    }
+}

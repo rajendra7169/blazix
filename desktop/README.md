@@ -12,4 +12,8 @@ screens as the phones (`ui/`) on the same engine (`core/`).
 Packages are built on our own machines (Linux here, Windows in a VM) and
 offered from the website, never uploaded to GitHub.
 
-Playing videos on the desktop comes in a later step.
+Videos play through VLC, which needs to be on the computer (`sudo apt install vlc`
+on Debian and Ubuntu); its pictures are drawn into the app's own screens, so the
+controls, captions and gestures are the same as on the phones. In the player,
+Space or K plays and pauses, the arrows jump five seconds, J and L ten, F goes
+full screen, M mutes and Escape steps back.

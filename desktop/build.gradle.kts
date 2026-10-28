@@ -16,6 +16,8 @@ dependencies {
     implementation(libs.coroutines.core)
     // The main thread for coroutines on the desktop is Swing's.
     implementation(libs.coroutines.swing)
+    // Videos play through VLC, installed on the computer, drawn into the app's own screens.
+    implementation(libs.vlcj)
 }
 
 compose.desktop {

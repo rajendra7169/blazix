@@ -1,0 +1,434 @@
+package com.blazify.video.desktop
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asComposeImageBitmap
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import com.blazify.video.core.Engine
+import com.blazify.video.core.service.Resolution
+import com.blazify.video.core.service.streams
+import com.blazify.video.core.settings.PreferencesStore
+import com.blazify.video.core.video.FormatChoice
+import com.blazify.video.core.video.PlaybackWish
+import com.blazify.video.core.video.StreamLink
+import com.blazify.video.core.video.VideoCodec
+import com.blazify.video.core.video.allQualitiesFor
+import com.blazify.video.core.video.anySize
+import com.blazify.video.core.video.chooseFormats
+import com.blazify.video.core.video.quality
+import com.blazify.video.core.video.qualityForScreen
+import com.blazify.video.ui.play.Playback
+import com.blazify.video.ui.play.PlaybackStats
+import com.blazify.video.ui.play.PlayerState
+import java.awt.GraphicsEnvironment
+import java.nio.ByteBuffer
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.swing.Swing
+import kotlinx.coroutines.withContext
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.ColorAlphaType
+import org.jetbrains.skia.ImageInfo
+import uk.co.caprica.vlcj.factory.MediaPlayerFactory
+import uk.co.caprica.vlcj.factory.discovery.NativeDiscovery
+import uk.co.caprica.vlcj.player.base.MediaPlayer
+import uk.co.caprica.vlcj.player.base.MediaPlayerEventAdapter
+import uk.co.caprica.vlcj.player.base.State
+import uk.co.caprica.vlcj.player.embedded.EmbeddedMediaPlayer
+import uk.co.caprica.vlcj.player.embedded.videosurface.callback.BufferFormat
+import uk.co.caprica.vlcj.player.embedded.videosurface.callback.BufferFormatCallback
+import uk.co.caprica.vlcj.player.embedded.videosurface.callback.RenderCallback
+import uk.co.caprica.vlcj.player.embedded.videosurface.callback.format.RV32BufferFormat
+
+/**
+ * The desktop's player: VLC, already on the computer, plays the streams the engine finds, and each
+ * picture it decodes is drawn into the app's own screens, so the shared controls, captions and
+ * gestures sit over it as on the phones. The picture and the sound come as two streams, which VLC
+ * plays together.
+ */
+class VlcPlayback private constructor(
+    private val engine: Engine,
+    private val preferences: PreferencesStore,
+    private val factory: MediaPlayerFactory,
+) : Playback {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Swing)
+    private val current = MutableStateFlow(PlayerState())
+    override val state: StateFlow<PlayerState> = current.asStateFlow()
+
+    private val player: EmbeddedMediaPlayer = factory.mediaPlayers().newEmbeddedMediaPlayer()
+
+    /** The video asked for: what plays, from where, and whether it repeats. */
+    private data class Ask(val id: String, val startSeconds: Long, val loop: Boolean)
+
+    private var asked: Ask? = null
+    private var playing: Resolution.Playable? = null
+    private var loading: Job? = null
+    private var picked: Int? = null
+    private var soundOnly = false
+    private var looping = false
+    private var retried: String? = null
+
+    /** What was found for each video lately, kept half an hour, so a video found ahead starts at once. */
+    private val found = HashMap<String, Pair<Resolution.Playable, Long>>()
+
+    // The picture, as VLC hands it over: drawn into one of two bitmaps in turn, the other shown meanwhile.
+    private val frame = mutableStateOf<Frame?>(null)
+    private val drawn = mutableIntStateOf(0)
+    private var frames: Array<Frame> = emptyArray()
+    private var next = 0
+    private var pixels = ByteArray(0)
+
+    private class Frame(val bitmap: Bitmap, val image: ImageBitmap, val width: Int, val height: Int)
+
+    init {
+        player.videoSurface().set(
+            factory.videoSurfaces().newVideoSurface(
+                object : BufferFormatCallback {
+                    override fun getBufferFormat(sourceWidth: Int, sourceHeight: Int): BufferFormat {
+                        // A picture taller than 1080p is drawn at 1080p: copying each one costs less, and a
+                        // window seldom shows more.
+                        val scale = minOf(1f, MAX_DRAWN_HEIGHT.toFloat() / minOf(sourceWidth, sourceHeight).coerceAtLeast(1))
+                        val width = (sourceWidth * scale).roundToInt().coerceAtLeast(2) and 1.inv()
+                        val height = (sourceHeight * scale).roundToInt().coerceAtLeast(2) and 1.inv()
+                        val info = ImageInfo.makeN32(width, height, ColorAlphaType.OPAQUE)
+                        frames = Array(2) {
+                            val bitmap = Bitmap().apply { allocPixels(info) }
+                            Frame(bitmap, bitmap.asComposeImageBitmap(), width, height)
+                        }
+                        pixels = ByteArray(width * height * 4)
+                        return RV32BufferFormat(width, height)
+                    }
+
+                    override fun newFormatSize(bufferWidth: Int, bufferHeight: Int, displayWidth: Int, displayHeight: Int) = Unit
+
+                    override fun allocatedBuffers(buffers: Array<ByteBuffer>) = Unit
+                },
+                object : RenderCallback {
+                    override fun lock(mediaPlayer: MediaPlayer) = Unit
+
+                    override fun display(mediaPlayer: MediaPlayer, nativeBuffers: Array<ByteBuffer>, bufferFormat: BufferFormat, displayWidth: Int, displayHeight: Int) {
+                        val target = frames.getOrNull(next) ?: return
+                        val buffer = nativeBuffers[0]
+                        buffer.rewind()
+                        if (buffer.remaining() < pixels.size) return
+                        buffer.get(pixels)
+                        target.bitmap.installPixels(pixels)
+                        target.bitmap.notifyPixelsChanged()
+                        next = 1 - next
+                        frame.value = target
+                        drawn.intValue++
+                    }
+
+                    override fun unlock(mediaPlayer: MediaPlayer) = Unit
+                },
+                true,
+            ),
+        )
+        player.events().addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
+            // VLC's own thread tells of these; what they change is done on the app's.
+            override fun finished(mediaPlayer: MediaPlayer) {
+                scope.launch { current.update { it.copy(ended = !looping, playing = false) } }
+            }
+
+            override fun error(mediaPlayer: MediaPlayer) {
+                scope.launch { failedWhilePlaying() }
+            }
+        })
+        // Where it is, read four times a second while something is loaded.
+        scope.launch {
+            while (isActive) {
+                delay(TICK_MS)
+                if (asked == null) continue
+                val status = player.status()
+                val nowPlaying = status.isPlaying
+                val time = status.time().coerceAtLeast(0)
+                val length = status.length()
+                val vlc = status.state()
+                current.update {
+                    it.copy(
+                        playing = nowPlaying,
+                        // Still being found, or VLC opening it and waiting for its first pieces.
+                        loading = loading?.isActive == true || vlc == State.OPENING || vlc == State.BUFFERING,
+                        positionMs = if (it.loading && time == 0L) it.positionMs else time,
+                        durationMs = if (length > 0) length else it.durationMs,
+                    )
+                }
+            }
+        }
+    }
+
+    override fun load(id: String, startSeconds: Long, loop: Boolean) {
+        looping = loop
+        if (asked?.id == id && current.value.problem == null) {
+            player.controls().setRepeat(loop)
+            play()
+            return
+        }
+        asked = Ask(id, startSeconds, loop)
+        picked = null
+        retried = null
+        find(id, startSeconds * 1000)
+    }
+
+    /** Finds [id]'s streams, the ones found lately if any, and plays them from [atMs]. */
+    private fun find(id: String, atMs: Long, fresh: Boolean = false) {
+        loading?.cancel()
+        player.controls().stop()
+        playing = null
+        frame.value = null
+        current.value = PlayerState(id = id, loading = true, speed = current.value.speed, muted = current.value.muted)
+        loading = scope.launch {
+            val wish = wishNow()
+            val kept = found[id]?.takeIf { !fresh && System.currentTimeMillis() - it.second < KEPT_MS }?.first
+            val resolution = kept ?: withContext(Dispatchers.IO) { runCatching { engine.resolve(id, wish, audioOnly = soundOnly) }.getOrNull() }
+            if (asked?.id != id) return@launch
+            loading = null
+            when (resolution) {
+                is Resolution.Playable -> {
+                    found[id] = resolution to System.currentTimeMillis()
+                    val choice = if (picked != null) chooseFormats(resolution.info.streams, wish.anySize().copy(maxHeight = picked)) ?: resolution.choice else resolution.choice
+                    start(resolution, choice, atMs)
+                }
+                is Resolution.Live -> startLive(resolution)
+                is Resolution.Refused -> fail(resolution.reason)
+                else -> fail("This video can't be played right now.")
+            }
+        }
+    }
+
+    private fun start(resolution: Resolution.Playable, choice: FormatChoice, atMs: Long) {
+        playing = resolution
+        val links = choice.streams().mapNotNull { (it.link as? StreamLink.Plain)?.url }
+        val main = links.firstOrNull() ?: return fail("This video can't be played right now.")
+        val options = buildList {
+            add(":http-user-agent=${resolution.userAgent}")
+            add(":network-caching=$CACHING_MS")
+            if (atMs > 0) add(":start-time=${atMs / 1000.0}")
+            // The sound comes as its own stream beside the picture's.
+            if (choice is FormatChoice.Separate) links.getOrNull(1)?.let { add(":input-slave=$it") }
+            if (soundOnly) add(":no-video")
+        }
+        player.controls().setRepeat(looping)
+        player.media().play(main, *options.toTypedArray())
+        applyNow()
+        val wish = wishNow()
+        current.update {
+            it.copy(
+                title = resolution.info.title,
+                channelName = resolution.info.channelName,
+                durationMs = resolution.info.lengthSeconds * 1000,
+                qualities = allQualitiesFor(resolution.info.streams, wish),
+                quality = choice.quality,
+                qualityPicked = picked != null,
+                problem = null,
+                ended = false,
+                positionMs = atMs,
+            )
+        }
+    }
+
+    private fun startLive(live: Resolution.Live) {
+        player.controls().setRepeat(false)
+        player.media().play(live.manifest, ":http-user-agent=${live.userAgent}", ":network-caching=$CACHING_MS")
+        applyNow()
+        current.update { it.copy(title = live.info.title, channelName = live.info.channelName, live = true, problem = null) }
+    }
+
+    /** The speed and sound asked for, again on the new stream. */
+    private fun applyNow() {
+        val now = current.value
+        player.controls().setRate(now.speed)
+        player.audio().setMute(now.muted)
+    }
+
+    private fun fail(reason: String) {
+        loading = null
+        current.update { it.copy(loading = false, playing = false, problem = reason) }
+    }
+
+    /** The stream stopped working while it played: found again once, from where it was, before the person is told. */
+    private fun failedWhilePlaying() {
+        val ask = asked ?: return
+        if (retried == ask.id) return fail("This video stopped playing. Try again.")
+        retried = ask.id
+        find(ask.id, current.value.positionMs, fresh = true)
+    }
+
+    /** What the settings ask for: as sharp as this screen shows, at most, unless a quality is chosen in Settings. */
+    private fun wishNow(): PlaybackWish {
+        val prefs = preferences.current
+        val screen = runCatching {
+            GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.displayMode.let { minOf(it.width, it.height) }
+        }.getOrDefault(1080)
+        val height = prefs.qualityOnWifi.maxHeight ?: qualityForScreen(screen)
+        return PlaybackWish(
+            maxHeight = height,
+            // VLC decodes all three; VP9 gives the most picture for the data, H.264 is the lightest to decode.
+            videoCodecs = listOf(VideoCodec.VP9, VideoCodec.H264, VideoCodec.AV1),
+            originalAudio = prefs.originalAudio,
+        )
+    }
+
+    override fun toggle() = if (player.status().isPlaying) pause() else play()
+
+    override fun play() {
+        val now = current.value
+        if (now.ended) {
+            seekTo(0)
+            current.update { it.copy(ended = false) }
+        }
+        player.controls().play()
+    }
+
+    override fun pause() = player.controls().setPause(true)
+
+    override fun seekTo(positionMs: Long) {
+        player.controls().setTime(positionMs.coerceAtLeast(0))
+        current.update { it.copy(positionMs = positionMs.coerceAtLeast(0), ended = false) }
+    }
+
+    override fun retry() {
+        val ask = asked ?: return
+        retried = null
+        find(ask.id, ask.startSeconds * 1000, fresh = true)
+    }
+
+    override fun setSpeed(speed: Float) {
+        player.controls().setRate(speed)
+        current.update { it.copy(speed = speed) }
+    }
+
+    override fun setMuted(muted: Boolean) {
+        player.audio().setMute(muted)
+        current.update { it.copy(muted = muted) }
+    }
+
+    override fun setFade(level: Float) {
+        player.audio().setVolume((level.coerceIn(0f, 1f) * 100).roundToInt())
+    }
+
+    override fun setQuality(height: Int?) {
+        val ask = asked ?: return
+        picked = height
+        val resolution = playing ?: return
+        val at = current.value.positionMs
+        val wish = wishNow().let { if (height != null) it.anySize().copy(maxHeight = height) else it }
+        val choice = chooseFormats(resolution.info.streams, wish) ?: return
+        if (ask.id != resolution.info.id.value) return
+        start(resolution, choice, at)
+        current.update { it.copy(qualityPicked = height != null) }
+    }
+
+    override fun setSoundOnly(on: Boolean) {
+        if (soundOnly == on) return
+        soundOnly = on
+        val ask = asked ?: return
+        find(ask.id, current.value.positionMs)
+    }
+
+    override fun setLooping(loop: Boolean) {
+        looping = loop
+        player.controls().setRepeat(loop)
+    }
+
+    override fun stop() {
+        loading?.cancel()
+        loading = null
+        asked = null
+        playing = null
+        player.controls().stop()
+        frame.value = null
+        current.value = PlayerState(speed = current.value.speed, muted = current.value.muted)
+    }
+
+    override fun prefetch(id: String) {
+        if (asked?.id == id || found[id]?.let { System.currentTimeMillis() - it.second < KEPT_MS } == true) return
+        val wish = wishNow()
+        scope.launch {
+            val resolution = withContext(Dispatchers.IO) { runCatching { engine.resolve(id, wish) }.getOrNull() }
+            if (resolution is Resolution.Playable) found[id] = resolution to System.currentTimeMillis()
+        }
+    }
+
+    override fun stats(): PlaybackStats? {
+        val resolution = playing ?: return null
+        val choice = resolution.choice
+        val streams = choice.streams()
+        return PlaybackStats(
+            listOfNotNull(
+                "Found through" to resolution.door.key,
+                "Video" to (streams.firstOrNull()?.let { "${it.width}×${it.height} ${it.codecs.firstOrNull().orEmpty()}" } ?: "none"),
+                (choice as? FormatChoice.Separate)?.audio?.let { "Sound" to "${it.codecs.firstOrNull().orEmpty()} ${it.bitrate?.div(1000) ?: "?"} kbps" },
+                frame.value?.let { "Drawn at" to "${it.width}×${it.height}" },
+                "Player" to "VLC ${factory.application().version()}",
+            ),
+        )
+    }
+
+    @Composable
+    override fun Picture(modifier: Modifier, fill: Boolean) {
+        Box(modifier.background(Color.Black)) {
+            Canvas(Modifier.fillMaxSize()) {
+                // Read here, so each new picture redraws only this, not the screens around it.
+                drawn.intValue
+                val shown = frame.value ?: return@Canvas
+                if (soundOnly) return@Canvas
+                val scale = if (fill) maxOf(size.width / shown.width, size.height / shown.height) else minOf(size.width / shown.width, size.height / shown.height)
+                val width = (shown.width * scale).roundToInt()
+                val height = (shown.height * scale).roundToInt()
+                drawImage(
+                    shown.image,
+                    srcSize = IntSize(shown.width, shown.height),
+                    dstOffset = IntOffset(((size.width - width) / 2).roundToInt(), ((size.height - height) / 2).roundToInt()),
+                    dstSize = IntSize(width, height),
+                )
+            }
+        }
+    }
+
+    @Composable
+    override fun PictureOf(id: String, modifier: Modifier, fill: Boolean, cover: @Composable () -> Unit) {
+        if (current.value.id == id && frame.value != null) Picture(modifier, fill) else cover()
+    }
+
+    /** Lets go of VLC, as the app closes. */
+    fun close() {
+        stop()
+        player.release()
+        factory.release()
+    }
+
+    companion object {
+        /** A player when VLC is on the computer; null when it isn't, for the app to say how to get it. */
+        fun createOrNull(engine: Engine, preferences: PreferencesStore): VlcPlayback? {
+            if (!runCatching { NativeDiscovery().discover() }.getOrDefault(false)) return null
+            val factory = runCatching { MediaPlayerFactory("--quiet", "--no-video-title-show", "--avcodec-hw=any") }.getOrNull() ?: return null
+            return VlcPlayback(engine, preferences, factory)
+        }
+
+        private const val TICK_MS = 250L
+        private const val KEPT_MS = 30 * 60 * 1000L
+        private const val CACHING_MS = 1500
+        private const val MAX_DRAWN_HEIGHT = 1080
+    }
+}
