@@ -44,6 +44,9 @@ class PlayerSheet {
     /** On a computer, how far the page under the open video has scrolled it up, in pixels, as a web page would. */
     var pageScroll by mutableFloatStateOf(0f)
 
+    /** On a computer, the video across the window's whole width with the page under it, as the service's site's theater mode. */
+    var theater by mutableStateOf(false)
+
     /** On a computer, the music player's panels beside it: the words of the song, and what plays next. */
     var lyricsShown by mutableStateOf(true)
     var songsShown by mutableStateOf(false)

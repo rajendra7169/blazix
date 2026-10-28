@@ -17,6 +17,13 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -128,7 +135,7 @@ private fun WideSubscribe(followed: Boolean, onClick: () -> Unit) {
 
 /** Like with its count and Dislike, as two halves of one pill. A like gives the thumb a small bounce. */
 @Composable
-internal fun LikePill(liked: Boolean, disliked: Boolean, likes: String?, onLike: () -> Unit, onDislike: () -> Unit) {
+internal fun LikePill(liked: Boolean, disliked: Boolean, likes: String?, dislikes: String?, onLike: () -> Unit, onDislike: () -> Unit) {
     val colors = Blazix.colors
     val moving = Blazix.appearance.motion != MotionLevel.Off
     val bounce = remember { Animatable(1f) }
@@ -161,6 +168,10 @@ internal fun LikePill(liked: Boolean, disliked: Boolean, likes: String?, onLike:
                 tint = if (disliked) colors.accent else colors.text,
                 modifier = Modifier.size(20.dp),
             )
+            dislikes?.let {
+                Spacer(Modifier.width(8.dp))
+                Text(it, style = Blazix.type.label.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
+            }
         }
     }
 }
@@ -257,3 +268,43 @@ internal fun DescriptionBox(page: VideoPage, shortViews: String?, hideCounts: Bo
         )
     }
 }
+
+/**
+ * Arrows at the ends of a row of chips too long for its room, each over a fade, as the service's site has them:
+ * one shows only while there is more that way, and a click moves the row most of its width.
+ */
+@Composable
+internal fun BoxScope.RowArrows(state: LazyListState) {
+    val scope = rememberCoroutineScope()
+    val ground = Blazix.colors.ground
+    fun move(way: Int) {
+        scope.launch { state.animateScrollBy(state.layoutInfo.viewportSize.width * 0.7f * way) }
+    }
+    if (state.canScrollBackward) {
+        Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
+            RowArrow(BlazixIcons.Back, "Earlier chips") { move(-1) }
+            Box(Modifier.width(ARROW_FADE).height(36.dp).background(Brush.horizontalGradient(listOf(ground, Color.Transparent))))
+        }
+    }
+    if (state.canScrollForward) {
+        Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(ARROW_FADE).height(36.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, ground))))
+            RowArrow(BlazixIcons.Forward, "More chips") { move(1) }
+        }
+    }
+}
+
+@Composable
+private fun RowArrow(icon: ImageVector, label: String, onClick: () -> Unit) {
+    val hover = remember { MutableInteractionSource() }
+    val lit by hover.collectIsHoveredAsState()
+    val fill by animateColorAsState(if (lit) Blazix.colors.raised else Blazix.colors.ground, tween(120))
+    Box(Modifier.background(Blazix.colors.ground)) {
+        Box(
+            Modifier.size(36.dp).clip(CircleShape).background(fill).hoverable(hover).clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, label, tint = Blazix.colors.text, modifier = Modifier.size(20.dp)) }
+    }
+}
+
+private val ARROW_FADE = 40.dp

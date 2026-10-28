@@ -201,6 +201,10 @@ fun BlazixApp(
             // With a computer's room, the app is laid out as the service's site: see [LocalWide].
             val wide = maxWidth >= WIDE_MIN && !pictureInPicture
             var guideOpen by remember { mutableStateOf(true) }
+            // Over a video's page, or where the window is too narrow for it to stay open, the guide slides in over everything.
+            var guideOver by remember { mutableStateOf(false) }
+            val pageShowing = navigator.player.video != null && navigator.player.expanded
+            val guideFits = maxWidth >= GUIDE_FULL_MIN
             val fullGuide = wide && guideOpen && maxWidth >= GUIDE_FULL_MIN
             val columns = Blazix.appearance.gridColumns
             val wideGrid = if (wide) wideColumns(maxWidth - (if (fullGuide) GUIDE_FULL else GUIDE_MINI) - 40.dp) else null
@@ -228,7 +232,7 @@ fun BlazixApp(
             HiddenWhile(pictureInPicture && !shortInWindow) {
             if (wide) {
                 Column(Modifier.fillMaxSize()) {
-                    WideTopBar(navigator, onGuide = { guideOpen = !guideOpen })
+                    WideTopBar(navigator, onGuide = { if (pageShowing || !guideFits) guideOver = !guideOver else guideOpen = !guideOpen })
                     Row(Modifier.weight(1f)) {
                         SideGuide(navigator, open = fullGuide)
                         screens(Modifier.weight(1f).fillMaxHeight())
@@ -260,6 +264,7 @@ fun BlazixApp(
             }
             }
             PlayerOverlay(navigator, if (wide) 0.dp else barHeight, pictureInPicture = pictureInPicture)
+            if (wide) GuideDrawer(navigator, guideOver, onClose = { guideOver = false })
             // Locked, the app is covered; the floating window of picture in picture never is.
             // With no lock left on the phone to ask for, the app can't be locked, so it never shuts its person out.
             if (AppLock.locked && !pictureInPicture) LockCover(services.unlock.takeIf { services.canLock() })

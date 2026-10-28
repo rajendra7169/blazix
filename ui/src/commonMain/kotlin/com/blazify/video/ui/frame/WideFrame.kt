@@ -41,6 +41,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.graphicsLayer
+import com.blazify.video.ui.theme.BlazixMotion
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,13 +98,16 @@ fun WideTopBar(navigator: Navigator, onGuide: () -> Unit) {
     val services = services
     val hidden = Blazix.appearance.hiddenTabs
     var typed by remember { mutableStateOf("") }
-    fun go() = navigator.search(typed, Tab.Explore.name in hidden)
+    fun go() {
+        navigator.leavePage()
+        navigator.search(typed, Tab.Explore.name in hidden)
+    }
     Row(
         Modifier.fillMaxWidth().height(TOP_BAR).background(Blazix.colors.ground).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(BlazixIcons.Rows, "Guide", onGuide)
-        Box(Modifier.padding(start = 8.dp).clip(BlazixShapes.small).clickable { navigator.select(Tab.Home) }.padding(horizontal = 6.dp, vertical = 4.dp)) { Wordmark() }
+        Box(Modifier.padding(start = 8.dp).clip(BlazixShapes.small).clickable { navigator.leavePage(); navigator.select(Tab.Home) }.padding(horizontal = 6.dp, vertical = 4.dp)) { Wordmark() }
         Row(Modifier.weight(1f).padding(horizontal = 40.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.widthIn(max = SEARCH_MAX).weight(1f, fill = false).fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -134,15 +148,15 @@ fun WideTopBar(navigator: Navigator, onGuide: () -> Unit) {
             services.listen?.let { listen ->
                 Box(
                     Modifier.padding(start = 12.dp).size(40.dp).clip(CircleShape).background(Blazix.colors.surface).clickable {
-                        listen { heard -> typed = heard; navigator.search(heard, Tab.Explore.name in hidden) }
+                        listen { heard -> typed = heard; go() }
                     },
                     contentAlignment = Alignment.Center,
                 ) { Icon(BlazixIcons.Mic, "Search by voice", tint = Blazix.colors.text, modifier = Modifier.size(20.dp)) }
             }
         }
-        IconButton(BlazixIcons.Bell, "Reminders", { navigator.open(Screen.Reminders) })
+        IconButton(BlazixIcons.Bell, "Reminders", { navigator.leavePage(); navigator.open(Screen.Reminders) })
         Spacer(Modifier.width(8.dp))
-        AvatarButton { navigator.open(Screen.Account) }
+        AvatarButton { navigator.leavePage(); navigator.open(Screen.Account) }
     }
 }
 
@@ -153,7 +167,12 @@ fun WideTopBar(navigator: Navigator, onGuide: () -> Unit) {
  * with music and the topics; then Settings and Look & feel.
  */
 @Composable
-fun SideGuide(navigator: Navigator, open: Boolean) {
+fun SideGuide(navigator: Navigator, open: Boolean, onGo: () -> Unit = {}) {
+    CompositionLocalProvider(LocalGuideGo provides { navigator.leavePage(); onGo() }) { GuideLines(navigator, open) }
+}
+
+@Composable
+private fun GuideLines(navigator: Navigator, open: Boolean) {
     val screen = navigator.current.screen
     val atRoot = screen is Screen.Root
     if (!open) {
@@ -234,7 +253,7 @@ private fun MiniLine(icon: ImageVector, label: String, chosen: Boolean, onClick:
             .fillMaxWidth()
             .clip(BlazixShapes.small)
             .background(if (chosen) Blazix.colors.surface else Color.Transparent)
-            .clickable(onClick = onClick)
+            .clickable(onClick = guided(onClick))
             .padding(top = 16.dp, bottom = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -247,7 +266,7 @@ private fun MiniLine(icon: ImageVector, label: String, chosen: Boolean, onClick:
 @Composable
 private fun GuideHeading(title: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(40.dp).clip(BlazixShapes.small).clickable(onClick = onClick).padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().height(40.dp).clip(BlazixShapes.small).clickable(onClick = guided(onClick)).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -267,13 +286,62 @@ private fun GuideLine(icon: ImageVector, label: String, chosen: Boolean = false,
             .height(40.dp)
             .clip(BlazixShapes.small)
             .background(if (chosen) Blazix.colors.surface else Color.Transparent)
-            .clickable(onClick = onClick)
+            .clickable(onClick = guided(onClick))
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         Icon(icon, null, tint = if (chosen) Blazix.colors.accent else Blazix.colors.text, modifier = Modifier.size(22.dp))
         Text(label, style = Blazix.type.body.copy(color = Blazix.colors.text, fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal), maxLines = 1)
+    }
+}
+
+/** What a line of the guide does first, before going where it leads: put the open video away, close the guide over the page. */
+private val LocalGuideGo = staticCompositionLocalOf<() -> Unit> { {} }
+
+@Composable
+private fun guided(onClick: () -> Unit): () -> Unit {
+    val first = LocalGuideGo.current
+    return { first(); onClick() }
+}
+
+/** Puts the open video's page away into the small player, as going anywhere else from it does on the service's site. */
+internal fun Navigator.leavePage() {
+    if (player.expanded) player.minimize()
+}
+
+/**
+ * The guide over everything, sliding in from the left with the rest dimmed behind it, as the service's site opens
+ * it over a video's page, or in a window too narrow for it to stay open down the side. It has its own button and
+ * name along its top, as the bar under it does; a click outside it, or on a place in it, closes it.
+ */
+@Composable
+fun GuideDrawer(navigator: Navigator, open: Boolean, onClose: () -> Unit) {
+    val shade by animateFloatAsState(if (open) 1f else 0f, tween(BlazixMotion.QUICK_MS), label = "guide shade")
+    if (shade > 0f) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = shade }
+                .background(Color.Black.copy(alpha = 0.5f))
+                // Only while open: fading away, it lets clicks through to what is under it.
+                .then(if (open) Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose) else Modifier),
+        )
+    }
+    AnimatedVisibility(
+        open,
+        enter = slideInHorizontally(tween(BlazixMotion.ENTER_MS, easing = BlazixMotion.easeOut)) { -it },
+        exit = slideOutHorizontally(tween(BlazixMotion.QUICK_MS)) { -it },
+    ) {
+        Column(Modifier.width(GUIDE_FULL).fillMaxHeight().background(Blazix.colors.ground)) {
+            Row(Modifier.height(TOP_BAR).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(BlazixIcons.Rows, "Close the guide", onClose)
+                Box(
+                    Modifier.padding(start = 8.dp).clip(BlazixShapes.small).clickable { onClose(); navigator.leavePage(); navigator.select(Tab.Home) }.padding(horizontal = 6.dp, vertical = 4.dp),
+                ) { Wordmark() }
+            }
+            SideGuide(navigator, open = true, onGo = onClose)
+        }
     }
 }
 

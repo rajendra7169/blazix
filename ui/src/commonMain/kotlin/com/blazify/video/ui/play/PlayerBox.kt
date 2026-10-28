@@ -118,6 +118,9 @@ class PlayerActions(
     val onNext: (() -> Unit)? = null,
     val onCaptions: (() -> Unit)? = null,
     val captionsOn: Boolean = false,
+    /** On a computer: the video across the whole window and back. */
+    val onTheater: (() -> Unit)? = null,
+    val theaterOn: Boolean = false,
     /** Moves one frame on (true) or back, where the player can; shown while paused. */
     val onStepFrame: ((forward: Boolean) -> Unit)? = null,
 )

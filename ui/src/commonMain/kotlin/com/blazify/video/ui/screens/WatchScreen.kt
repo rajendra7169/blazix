@@ -41,6 +41,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -149,6 +152,8 @@ fun WatchPage(
     nextBeside: Boolean = false,
     /** Room above the videos to watch next beside the page, level with the video's top. */
     nextTop: Dp = 0.dp,
+    /** The videos to watch next start under the video, in theater mode, moving up with it as the page scrolls. */
+    nextUnder: Boolean = false,
 ) {
     val services = services
     val id = video.id.value
@@ -340,7 +345,9 @@ fun WatchPage(
                         onChannel = { navigator.open(Screen.Channel(owner.id, owner.name)); sheet.minimize() },
                         onSubscribe = { subscribe(owner, followed) },
                     ) {
-                        LikePill(liked, disliked, likes?.takeIf { !prefs.hideCounts }, ::like, ::dislike)
+                        // How many disliked comes from the open project that estimates it, as the service shows no count.
+                        val dislikes = votes?.let { compactCount(it.dislikes) }
+                        LikePill(liked, disliked, likes?.takeIf { !prefs.hideCounts }, dislikes?.takeIf { !prefs.hideCounts }, ::like, ::dislike)
                         ActionPill(BlazixIcons.Share, "Share", ::share)
                         if (canKeep) {
                             val (label, lit) = downloadLabel(id)
@@ -463,6 +470,8 @@ fun WatchPage(
             }
         }
         val chipRow: @Composable () -> Unit = {
+            val chipList = rememberLazyListState()
+            Box {
             LazyRow(
                 (if (beside) Modifier else Modifier
                     .layout { measurable, constraints ->
@@ -472,12 +481,15 @@ fun WatchPage(
                     }
                     .background(Blazix.colors.ground))
                     .padding(vertical = 8.dp),
+                state = chipList,
                 contentPadding = PaddingValues(horizontal = if (beside) 0.dp else PAGE_MARGIN),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(chips, key = { it.name }) { each ->
                     Chip(each.label(loaded?.channel?.name), each == chip, { chip = each })
                 }
+            }
+            if (wide) RowArrows(chipList)
             }
         }
         // The chips stay under the video as the list scrolls, as in the service's app, across the page's whole width;
@@ -521,9 +533,12 @@ fun WatchPage(
                 infoItems()
             }
             LazyColumn(
-                Modifier.width(WIDE_NEXT).fillMaxHeight(),
+                Modifier
+                    .width(WIDE_NEXT)
+                    .fillMaxHeight()
+                    .then(if (nextUnder) Modifier.offset { IntOffset(0, (nextTop.toPx() - sheet.pageScroll).coerceAtLeast(0f).roundToInt()) } else Modifier),
                 state = rememberLazyListState(),
-                contentPadding = PaddingValues(top = nextTop, bottom = 32.dp),
+                contentPadding = PaddingValues(top = if (nextUnder) 0.dp else nextTop, bottom = 32.dp + if (nextUnder) nextTop else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 content = nextItems,
             )

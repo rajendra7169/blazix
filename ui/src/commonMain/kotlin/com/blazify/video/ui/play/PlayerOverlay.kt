@@ -289,6 +289,8 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         onNext = sheet.next?.let { { sheet.advance() } },
         onCaptions = { sheet.captions = !sheet.captions },
         captionsOn = sheet.captions,
+        onTheater = if (LocalWide.current) { { sheet.theater = !sheet.theater } } else null,
+        theaterOn = sheet.theater,
         onStepFrame = if (playback.canStepFrames) { forward -> playback.stepFrame(forward) } else null,
     )
 
@@ -467,8 +469,17 @@ private fun Stage(
         val margin = if (wide) WIDE_MARGIN else 0.dp
         val beside = wide && width - margin * 2 - WIDE_NEXT - WIDE_GAP >= WIDE_PAGE_MIN
         val column = if (beside) width - margin * 2 - WIDE_NEXT - WIDE_GAP else width - margin * 2
-        val open = if (wide) {
-            Spot(margin, top + margin, column, minOf(column * 9f / 16f, (height - top) * 0.75f))
+        // As on the service's site the video keeps its shape, no taller than leaves room under it for its title and
+        // channel; where that makes it narrower than its column, the page and the list beside it close in around it,
+        // in the middle of the window, rather than leaving bars down its sides.
+        val shaped = if (wide) minOf(column, (height - top - margin - WIDE_BELOW).coerceAtLeast(WIDE_LOWEST) * 16f / 9f) else width
+        // In theater mode the video runs the window's whole width on black, under the bar, and the page goes under it.
+        val theater = wide && sheet.theater
+        val inset = if (wide && !theater) (column - shaped) / 2 else 0.dp
+        val open = if (theater) {
+            Spot(0.dp, top, width, minOf(width * 9f / 16f, (height - top - WIDE_THEATER_BELOW).coerceAtLeast(WIDE_LOWEST)))
+        } else if (wide) {
+            Spot(margin + inset, top + margin, shaped, shaped * 9f / 16f)
         } else {
             Spot(0.dp, statusTop, width, width * 9f / 16f)
         }
@@ -564,7 +575,7 @@ private fun Stage(
             // Behind the open page, the app fades out of view, and the page sinks away as the player is put away.
             // On a computer the window's own bar stays in view above it.
             Box(Modifier.fillMaxSize().padding(top = if (wide) top else 0.dp).graphicsLayer { alpha = 1f - p }.background(Blazix.colors.ground))
-            if (Blazix.appearance.ambient && !video.isSong) {
+            if (Blazix.appearance.ambient && !video.isSong && !theater) {
                 val playing = services.playback.state
                 if (wide) {
                     // On a computer the glow is a soft light around the video, as on the service's site: it fades out
@@ -601,8 +612,8 @@ private fun Stage(
             val pageTop = if (wide) top else open.y + open.height
             Box(
                 Modifier
-                    .offset(x = margin, y = pageTop)
-                    .width(width - margin * 2)
+                    .offset(x = margin + inset, y = pageTop)
+                    .width(width - (margin + inset) * 2)
                     .height(height - pageTop)
                     .graphicsLayer {
                         alpha = (1f - p * 2f).coerceIn(0f, 1f)
@@ -615,9 +626,10 @@ private fun Stage(
                         sheet,
                         navigator,
                         Modifier.fillMaxSize(),
-                        videoRoom = if (wide) open.y - top + open.height else 0.dp,
+                        videoRoom = if (theater) open.height + margin else if (wide) open.y - top + open.height else 0.dp,
                         nextBeside = beside,
-                        nextTop = if (wide) open.y - top else 0.dp,
+                        nextTop = if (theater) open.height + margin else if (wide) open.y - top else 0.dp,
+                        nextUnder = theater,
                     )
                 }
             }
@@ -649,7 +661,7 @@ private fun Stage(
 
         // The video: the same one in every form.
         // Rounded on a computer's page as on the service's site; edge to edge on a phone's.
-        val corner = if (whole) 0.dp else lerp(if (wide) WIDE_CORNER else 0.dp, if (floating) 14.dp else 8.dp, p)
+        val corner = if (whole) 0.dp else lerp(if (wide && !theater) WIDE_CORNER else 0.dp, if (floating) 14.dp else 8.dp, p)
         val shape = if (corner > 0.dp) RoundedCornerShape(corner) else RectangleShape
         val moving = floating && away && !whole
         // Cut off under the window's bar on a computer, so a video scrolled up goes behind it and can't be clicked there.
@@ -711,6 +723,13 @@ private fun Stage(
 private val WIDE_TOP = 56.dp
 private val WIDE_MARGIN = 24.dp
 private val WIDE_PAGE_MIN = 480.dp
+
+/** The room kept under the open video on a computer for its title and channel, and the least height it keeps. */
+private val WIDE_BELOW = 136.dp
+private val WIDE_LOWEST = 270.dp
+
+/** In theater mode, the room kept under the video for its title, as the service's site keeps it. */
+private val WIDE_THEATER_BELOW = 113.dp
 private val GLOW_REACH = 72.dp
 private val WIDE_CORNER = 12.dp
 

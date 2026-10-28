@@ -101,8 +101,8 @@ fun main() = application {
 
 /**
  * The keys a video player answers on a computer, as the service's site has them: Space or K plays and pauses,
- * the arrows jump five seconds and J and L ten, F goes full screen, M mutes; Escape leaves full screen, or
- * steps back. A key typed into a search box never reaches here.
+ * the arrows jump five seconds and J and L ten, F goes full screen, T to theater mode and back, M mutes; Escape
+ * leaves full screen, or steps back. A key typed into a search box never reaches here.
  */
 private fun keys(key: Key, navigator: Navigator, playback: Playback): Boolean {
     val sheet = navigator.player
@@ -119,6 +119,7 @@ private fun keys(key: Key, navigator: Navigator, playback: Playback): Boolean {
         Key.J -> playback.seekTo(now.positionMs - BIG_JUMP_MS)
         Key.L -> playback.seekTo(now.positionMs + BIG_JUMP_MS)
         Key.F -> sheet.fullscreen = !sheet.fullscreen
+        Key.T -> if (!sheet.fullscreen) sheet.theater = !sheet.theater
         Key.M -> playback.setMuted(!now.muted)
         else -> return false
     }

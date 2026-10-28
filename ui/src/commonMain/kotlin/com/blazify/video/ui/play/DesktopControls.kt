@@ -57,7 +57,8 @@ import com.blazify.video.ui.theme.Blazix
 /**
  * The player's controls on a computer, placed as the service's site places them: nothing over the picture but a
  * soft shade at its foot, the bar across it, and under the bar one row: play, next, the sound with its slider,
- * the time and the chapter on the left; captions, settings, the small player and full screen on the right. In
+ * the time and the chapter on the left; autoplay, captions, settings, the small player, theater mode and full
+ * screen on the right. In
  * full screen the title shows along the top.
  */
 @Composable
@@ -115,6 +116,9 @@ internal fun DesktopControls(
                 actions.onCaptions?.let { BarButton(BlazixIcons.Captions, if (actions.captionsOn) "Captions off (c)" else "Captions (c)", it, on = actions.captionsOn) }
                 actions.onSettings?.let { BarButton(BlazixIcons.Settings, "Settings", it) }
                 if (!fullscreen) actions.onMinimize?.let { BarButton(BlazixIcons.PictureInPicture, "Small player", it) }
+                if (!fullscreen) actions.onTheater?.let {
+                    BarButton(if (actions.theaterOn) BlazixIcons.TheaterOff else BlazixIcons.Theater, if (actions.theaterOn) "Default view (t)" else "Theater mode (t)", it)
+                }
                 actions.onFullscreen?.let {
                     BarButton(if (fullscreen) BlazixIcons.ExitFullscreen else BlazixIcons.Fullscreen, if (fullscreen) "Leave full screen (f)" else "Full screen (f)", it)
                 }
