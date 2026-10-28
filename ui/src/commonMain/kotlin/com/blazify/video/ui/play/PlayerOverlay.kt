@@ -553,7 +553,14 @@ private fun Stage(
             Box(Modifier.fillMaxSize().padding(top = if (wide) top else 0.dp).graphicsLayer { alpha = 1f - p }.background(Blazix.colors.ground))
             if (Blazix.appearance.ambient && !video.isSong) {
                 val playing = services.playback.state
-                AmbientGlow(video.id.value, storyboard, { playing.value }, open.y, open.height, Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p * 2f).coerceIn(0f, 1f) })
+                if (wide) {
+                    // On a computer the glow stays close around the video, as on the service's site, not over the page.
+                    Box(Modifier.offset(x = open.x - GLOW_REACH, y = open.y - GLOW_REACH).size(open.width + GLOW_REACH * 2, open.height + GLOW_REACH * 2)) {
+                        AmbientGlow(video.id.value, storyboard, { playing.value }, GLOW_REACH, open.height, Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p * 2f).coerceIn(0f, 1f) * 0.7f })
+                    }
+                } else {
+                    AmbientGlow(video.id.value, storyboard, { playing.value }, open.y, open.height, Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p * 2f).coerceIn(0f, 1f) })
+                }
             }
             // On a phone the page goes under the video; on a computer it starts beside the video's top, keeping
             // room for it, so the videos to watch next can run down the right from there.
@@ -647,6 +654,7 @@ private fun Stage(
 private val WIDE_TOP = 56.dp
 private val WIDE_MARGIN = 24.dp
 private val WIDE_PAGE_MIN = 480.dp
+private val GLOW_REACH = 40.dp
 
 /** Play and close on the floating window, and how far the video has got along its foot. */
 @Composable

@@ -27,7 +27,7 @@ compose.desktop {
             // Built on the person's own machines (Linux here, Windows in a VM), never on GitHub.
             targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Blazix"
-            packageVersion = "1.0.3"
+            packageVersion = "1.0.4"
             // The Java parts the app needs past the bare runtime. VLC hands each picture over through
             // jdk.unsupported, so without it only the sound plays.
             modules("java.instrument", "java.management", "java.prefs", "jdk.unsupported")

@@ -1,5 +1,6 @@
 package com.blazify.video.ui.blocks
 
+import com.blazify.video.ui.frame.LocalWide
 import kotlin.time.TimeSource
 import com.blazify.video.core.net.Diagnostics
 import androidx.compose.foundation.background
@@ -229,14 +230,31 @@ fun FeedSkeleton(modifier: Modifier = Modifier, count: Int = 3) {
             }
         }
         CardLayout.List -> RowsSkeleton(count * 2, modifier)
-        CardLayout.Grid -> Column(modifier, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            repeat(count) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    repeat(2) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Shimmer(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(BlazixShapes.small))
-                            Shimmer(Modifier.fillMaxWidth(0.9f).height(12.dp).clip(BlazixShapes.pill))
-                            Shimmer(Modifier.fillMaxWidth(0.6f).height(10.dp).clip(BlazixShapes.pill))
+        CardLayout.Grid -> {
+            // As many columns as the grid has; on a computer each card as the service's site draws its own while
+            // it loads: the picture, the channel's round picture, and the lines of words beside it.
+            val wide = LocalWide.current
+            val columns = gridColumns.value
+            Column(modifier, verticalArrangement = Arrangement.spacedBy(if (wide) 36.dp else 18.dp)) {
+                repeat(count) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(if (wide) 16.dp else 12.dp)) {
+                        repeat(columns) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (wide) 12.dp else 8.dp)) {
+                                Shimmer(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(BlazixShapes.small))
+                                if (wide) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Shimmer(Modifier.size(36.dp).clip(CircleShape))
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                            Shimmer(Modifier.fillMaxWidth(0.92f).height(15.dp).clip(BlazixShapes.pill))
+                                            Shimmer(Modifier.fillMaxWidth(0.62f).height(15.dp).clip(BlazixShapes.pill))
+                                            Shimmer(Modifier.fillMaxWidth(0.42f).height(12.dp).clip(BlazixShapes.pill))
+                                        }
+                                    }
+                                } else {
+                                    Shimmer(Modifier.fillMaxWidth(0.9f).height(12.dp).clip(BlazixShapes.pill))
+                                    Shimmer(Modifier.fillMaxWidth(0.6f).height(10.dp).clip(BlazixShapes.pill))
+                                }
+                            }
                         }
                     }
                 }

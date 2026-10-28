@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
@@ -207,7 +209,11 @@ class VlcPlayback private constructor(
         loading = scope.launch {
             val wish = wishNow()
             val kept = found[id]?.takeIf { !fresh && System.currentTimeMillis() - it.second < KEPT_MS }?.first
-            val resolution = kept ?: withContext(Dispatchers.IO) { runCatching { engine.resolve(id, wish, audioOnly = soundOnly) }.getOrNull() }
+            // The links are tried as they play rather than checked first, which takes a second or two; should they
+            // fail, the video is found again the slower way, checking each.
+            val resolution = kept ?: withContext(Dispatchers.IO) {
+                runCatching { if (fresh || soundOnly) engine.resolve(id, wish, audioOnly = soundOnly) else engine.resolveStreaming(id, wish) }.getOrNull()
+            }
             if (asked?.id != id) return@launch
             loading = null
             when (resolution) {
@@ -373,7 +379,7 @@ class VlcPlayback private constructor(
         if (asked?.id == id || found[id]?.let { System.currentTimeMillis() - it.second < KEPT_MS } == true) return
         val wish = wishNow()
         scope.launch {
-            val resolution = withContext(Dispatchers.IO) { runCatching { engine.resolve(id, wish) }.getOrNull() }
+            val resolution = withContext(Dispatchers.IO) { runCatching { engine.resolveStreaming(id, wish) }.getOrNull() }
             if (resolution is Resolution.Playable) found[id] = resolution to System.currentTimeMillis()
         }
     }
@@ -429,7 +435,13 @@ class VlcPlayback private constructor(
 
     @Composable
     override fun PictureOf(id: String, modifier: Modifier, fill: Boolean, cover: @Composable () -> Unit) {
-        if (current.value.id == id && newest != null) Picture(modifier, fill) else cover()
+        // Followed, not read once: the short's cover shows until its first picture is drawn, then the video.
+        val now by state.collectAsState()
+        if (now.id != id) return cover()
+        Box(modifier) {
+            Picture(Modifier.fillMaxSize(), fill)
+            if (frame.value == null) cover()
+        }
     }
 
     /** Lets go of VLC, as the app closes. */
@@ -449,7 +461,7 @@ class VlcPlayback private constructor(
 
         private const val TICK_MS = 250L
         private const val KEPT_MS = 30 * 60 * 1000L
-        private const val CACHING_MS = 1500
+        private const val CACHING_MS = 800
         private const val MAX_DRAWN_HEIGHT = 1080
     }
 }

@@ -1,5 +1,6 @@
 package com.blazify.video.ui.blocks
 
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.sp
@@ -328,6 +329,15 @@ fun VideoTile(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
     val menu = LocalItemMenu.current
     // On a computer, the pointer over a card lights it softly and a right click opens its menu, as on the service's site.
     val hovered by press.collectIsHoveredAsState()
+    // Resting on a card, its streams start being found, so a click on it starts at once.
+    if (wide && !video.isShort && !video.isLive) {
+        val services = services
+        LaunchedEffect(hovered) {
+            if (!hovered) return@LaunchedEffect
+            delay(HOVER_FIND_MS)
+            services.playback.onThisDevice.prefetch(video.id.value)
+        }
+    }
     Column(
         modifier
             .then(if (wide) Modifier.hoverable(press).clip(HOVER_SHAPE).background(if (hovered) Blazix.colors.surface.copy(alpha = 0.6f) else Color.Transparent) else Modifier)
@@ -358,6 +368,9 @@ fun VideoTile(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
 }
 
 private val HOVER_SHAPE = RoundedCornerShape(14.dp)
+
+/** How long the pointer rests on a card before its streams are looked for. */
+private const val HOVER_FIND_MS = 300L
 
 /** Calls [onClick] on a right click, as a computer's mouse opens a menu. */
 fun Modifier.rightClick(onClick: () -> Unit): Modifier = pointerInput(onClick) {

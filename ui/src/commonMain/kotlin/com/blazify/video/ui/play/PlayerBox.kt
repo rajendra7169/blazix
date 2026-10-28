@@ -1,5 +1,7 @@
 package com.blazify.video.ui.play
 
+import androidx.compose.ui.input.pointer.PointerEventType
+import com.blazify.video.ui.frame.LocalWide
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.foundation.gestures.detectDragGestures
 import com.blazify.video.ui.frame.LocalPictureInPicture
@@ -211,9 +213,13 @@ fun PlayerBox(
             jump = 0L to jump.second
         }
     }
-    LaunchedEffect(controls, state.playing) {
+    // On a computer the controls come with the mouse moving over the picture and go when it rests, as on the
+    // service's site; a click plays and pauses, and a double click goes full screen.
+    val wide = LocalWide.current
+    var moved by remember { mutableStateOf(0) }
+    LaunchedEffect(controls, state.playing, moved) {
         if (controls && state.playing) {
-            delay(CONTROLS_SHOWN_MS)
+            delay(if (wide) DESKTOP_CONTROLS_MS else CONTROLS_SHOWN_MS)
             controls = false
         }
     }
@@ -222,7 +228,30 @@ fun PlayerBox(
             .clipToBounds()
             .background(Color.Black)
             .then(if (locked) Modifier.pointerInput(Unit) { detectTapGestures { lockShown = true } } else Modifier)
-            .then(if (bare || locked) Modifier else Modifier.pointerInput(state.durationMs, seekSeconds, state.live) {
+            .then(if (wide && !bare && !locked) Modifier.pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        when (event.type) {
+                            PointerEventType.Move, PointerEventType.Enter -> { controls = true; moved++ }
+                            PointerEventType.Exit -> if (playback.state.value.playing) controls = false
+                        }
+                    }
+                }
+            } else Modifier)
+            .then(if (wide && !bare && !locked) Modifier.pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = {
+                        when {
+                            showMore -> showMore = false
+                            showChapters -> showChapters = false
+                            else -> { playback.toggle(); controls = true; moved++ }
+                        }
+                    },
+                    onDoubleTap = { actions.onFullscreen?.invoke() },
+                )
+            } else Modifier)
+            .then(if (bare || locked || wide) Modifier else Modifier.pointerInput(state.durationMs, seekSeconds, state.live) {
                 detectTapGestures(
                     onPress = {
                         tryAwaitRelease()
@@ -530,6 +559,10 @@ internal fun ControlsLayer(
     onChapters: () -> Unit = {},
     onLive: () -> Unit = {},
 ) {
+    // On a computer, the service's site's bar along the foot of the picture, in and out of full screen.
+    if (LocalWide.current) {
+        return DesktopControls(state, actions, fullscreen, chapters, segments, replays, onToggle, onSeek, onLive, storyboard, extras, modifier)
+    }
     if (fullscreen && extras != null) {
         return FullscreenControls(state, actions, extras, chapters, segments, replays, style, seekStyle, storyboard, onToggle, onSeek, onMoreVideos, onChapters, onLive)
     }
@@ -620,7 +653,7 @@ internal fun ControlsLayer(
  * behind the live edge it plays, with LIVE turned grey, a tap taking it back to the live edge.
  */
 @Composable
-private fun TimeText(state: PlayerState, chapters: List<Chapter>, modifier: Modifier = Modifier, onLive: () -> Unit = {}) {
+internal fun TimeText(state: PlayerState, chapters: List<Chapter>, modifier: Modifier = Modifier, onLive: () -> Unit = {}) {
     if (state.live) {
         LiveTime(state, onLive, modifier)
     } else {
@@ -984,7 +1017,7 @@ private fun BoxScope.Problem(message: String, onRetry: () -> Unit) {
     }
 }
 
-private val WHITE = Color(0xFFF7F4EF)
+internal val WHITE = Color(0xFFF7F4EF)
 
 /** The parts viewers marked to skip, in a calm yellow that reads on any picture. */
 /** The colour of the parts viewers marked, on the seek bar, and of the labels they give whole videos under the title. */
@@ -998,6 +1031,9 @@ private const val PINCH_TO_FILL = 1.15f
 internal const val LOOP_PART = "practice-loop"
 internal const val MOMENT_PART = "moment"
 private const val CONTROLS_SHOWN_MS = 3000L
+
+/** On a computer, how long the controls stay once the mouse rests. */
+private const val DESKTOP_CONTROLS_MS = 2500L
 
 /** How far behind the live edge a rewound broadcast plays, then LIVE, which a tap takes back to the edge. */
 @Composable
