@@ -1,5 +1,9 @@
 package com.blazify.video.ui.screens
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.shadow
 import com.blazify.video.ui.blocks.StackedThumbnail
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -587,6 +591,38 @@ private fun MusicShelvesPage(title: String, state: Load<MusicPage>, retry: () ->
 @Composable
 private fun CollectionHead(picture: String?, title: String, byline: String?, detail: String?, round: Boolean, onByline: (() -> Unit)? = null) {
     val colors = Blazix.colors
+    // On a computer, as a desktop music app has it: the cover on the left, the name large beside it.
+    if (LocalWide.current) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .riseIn(0)
+                .clip(BlazixShapes.card)
+                .background(Brush.linearGradient(listOf(colors.accent.copy(alpha = 0.22f), colors.accent.copy(alpha = 0.04f), Color.Transparent)))
+                .padding(24.dp),
+            horizontalArrangement = Arrangement.spacedBy(28.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            AsyncImage(
+                picture,
+                null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(220.dp).shadow(24.dp, if (round) CircleShape else RoundedCornerShape(16.dp)).clip(if (round) CircleShape else RoundedCornerShape(16.dp)).background(colors.surface),
+            )
+            Column(Modifier.weight(1f).padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                detail?.let { Text(it, style = Blazix.type.label.copy(color = colors.muted)) }
+                Text(title, style = Blazix.type.heading.copy(fontSize = 42.sp, lineHeight = 48.sp, fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                byline?.let {
+                    Text(
+                        it,
+                        style = Blazix.type.title.copy(fontSize = 16.sp, color = if (onByline != null) colors.accent else colors.text),
+                        modifier = if (onByline != null) Modifier.clip(BlazixShapes.pill).clickable(onClick = onByline) else Modifier,
+                    )
+                }
+            }
+        }
+        return
+    }
     Column(
         Modifier.fillMaxWidth().riseIn(0).background(Brush.verticalGradient(listOf(colors.accent.copy(alpha = 0.10f), Color.Transparent)), BlazixShapes.card).padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

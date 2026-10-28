@@ -1,5 +1,13 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.durationText
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import com.blazify.video.ui.frame.LocalWide
 import androidx.compose.foundation.horizontalScroll
 import com.blazify.video.ui.blocks.FetchPicturesAhead
 import com.blazify.video.ui.play.PlayingList
@@ -129,6 +137,7 @@ private val SORTED_TABS = setOf(ChannelTabKind.Videos, ChannelTabKind.Shorts, Ch
 @Composable
 fun ChannelScreen(id: String, name: String?, navigator: Navigator, startTab: ChannelTabKind? = null) {
     val layout = Blazix.appearance.cards
+    val wide = LocalWide.current
     val services = services
     val page = rememberLoad("page", id) { services.engine.channels.get(id) }
     val loaded = (page.state as? Load.Ready)?.value
@@ -208,7 +217,7 @@ fun ChannelScreen(id: String, name: String?, navigator: Navigator, startTab: Cha
                 is Load.Ready -> {
                     val channel = state.value
                     if (words == null) {
-                        channelHead(channel, navigator, onAbout = { about = true })
+                        channelHead(channel, navigator, onAbout = { about = true }, wide = wide)
                         stickyHeader("tabs") {
                             ChannelTabs(channel.tabs.filter { it.kind in SHOWN_TABS }, tab, onPick = { tab = it })
                         }
@@ -227,7 +236,7 @@ fun ChannelScreen(id: String, name: String?, navigator: Navigator, startTab: Cha
                         words != null -> pagedFeed(content, layout, navigator::open, keyPrefix = "found:") {
                             EmptyState(BlazixIcons.Search, "Nothing here matches", "Try other words, or look through the channel's tabs.")
                         }
-                        kind == ChannelTabKind.Home -> channelHome(channel, navigator)
+                        kind == ChannelTabKind.Home -> channelHome(channel, navigator, wide = wide)
                         kind == ChannelTabKind.Posts -> posts?.let { postList(it, navigator) }
                         kind == ChannelTabKind.Shorts -> shortsGrid(content, navigator)
                         else -> pagedFeed(content, layout, navigator::open, keyPrefix = "tab:") {
@@ -246,9 +255,13 @@ private fun channelAddress(channel: ChannelPage?, id: String): String =
     channel?.handle?.let { "https://www.youtube.com/$it" } ?: "https://www.youtube.com/channel/$id"
 
 /** The banner, the picture and name, the description and links, and Subscribe. */
-private fun LazyListScope.channelHead(channel: ChannelPage, navigator: Navigator, onAbout: () -> Unit) {
+private fun LazyListScope.channelHead(channel: ChannelPage, navigator: Navigator, onAbout: () -> Unit, wide: Boolean = false) {
     channel.banner.firstOrNull()?.let { banner ->
         item("banner") { Thumbnail(banner.url, Modifier.fillMaxWidth().aspectRatio(6.2f), shape = BlazixShapes.card) }
+    }
+    if (wide) {
+        item("about") { WideChannelHead(channel, navigator, onAbout) }
+        return
     }
     item("about") {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -296,6 +309,81 @@ private fun LazyListScope.channelHead(channel: ChannelPage, navigator: Navigator
     item("play") { PlayUploads(channel.id, channel.name, navigator) }
 }
 
+/**
+ * On a computer, the head as the service's site has it: a large round picture beside the name, a line of handle,
+ * subscribers and videos, a line of the description and the links, then Subscribe and the play keys in one row.
+ */
+@Composable
+private fun WideChannelHead(channel: ChannelPage, navigator: Navigator, onAbout: () -> Unit) {
+    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(150.dp)) {
+            Initial(channel.name, Modifier.size(150.dp))
+            AsyncImage(channel.avatar.lastOrNull()?.url ?: channel.avatar.firstOrNull()?.url, null, Modifier.size(150.dp).clip(CircleShape))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    channel.name,
+                    style = Blazix.type.heading.copy(fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (channel.verified) VerifiedTick()
+            }
+            val line = listOfNotNull(channel.handle, channel.subscribersText?.takeIf { !countsHidden.value }, channel.videosText)
+            if (line.isNotEmpty()) {
+                Text(
+                    buildAnnotatedString {
+                        line.forEachIndexed { at, part ->
+                            if (at > 0) append("  ·  ")
+                            if (at == 0 && channel.handle != null) withStyle(SpanStyle(color = Blazix.colors.text, fontWeight = FontWeight.SemiBold)) { append(part) } else append(part)
+                        }
+                    },
+                    style = Blazix.type.body.copy(color = Blazix.colors.muted),
+                    maxLines = 1,
+                )
+            }
+            channel.description?.takeIf { it.isNotBlank() }?.let { text ->
+                Row(Modifier.clip(BlazixShapes.small).clickable(onClick = onAbout), verticalAlignment = Alignment.CenterVertically) {
+                    Text(text.lines().first { it.isNotBlank() }, style = Blazix.type.body.copy(color = Blazix.colors.muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text("  …more", style = Blazix.type.body.copy(fontWeight = FontWeight.SemiBold))
+                }
+            }
+            channel.linksText?.let { links ->
+                Row(
+                    Modifier.clip(BlazixShapes.small).clickable(onClick = onAbout),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(BlazixIcons.Link, null, tint = Blazix.colors.accent, modifier = Modifier.size(16.dp))
+                    Text(links, style = Blazix.type.label.copy(color = Blazix.colors.accent), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                SubscribeButton(channel, compact = true)
+                PlayUploads(channel.id, channel.name, navigator)
+            }
+        }
+    }
+}
+
+/** On a computer, the channel's featured video as the service's site shows it: the picture on the left, the words beside it. */
+@Composable
+private fun WideFeatured(video: Item.Video, onClick: () -> Unit) {
+    val press = rememberPress()
+    Row(
+        Modifier.fillMaxWidth().pressScale(press, 0.99f).clip(BlazixShapes.card).clickable(interactionSource = press, indication = null, onClick = onClick),
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        Box(Modifier.width(424.dp)) { Thumbnail(video.picture, Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = BlazixShapes.card, corner = video.lengthSeconds?.let(::durationText)) }
+        Column(Modifier.weight(1f).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(video.title, style = Blazix.type.title.copy(fontSize = 18.sp, lineHeight = 24.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(video.metaLine(withChannel = false), style = Blazix.type.caption.copy(fontSize = 13.sp), maxLines = 1)
+        }
+    }
+}
+
 /** Play the channel's videos from the newest, or all of them in a mixed order. */
 @Composable
 private fun PlayUploads(id: String, name: String, navigator: Navigator) {
@@ -334,7 +422,7 @@ private fun VerifiedTick() {
 
 /** Subscribe across the page: bright when not following yet, quiet with a bell once following. */
 @Composable
-private fun SubscribeButton(channel: ChannelPage) {
+private fun SubscribeButton(channel: ChannelPage, compact: Boolean = false) {
     val services = services
     val library = rememberLibrary()
     val following = library.isSubscribed(channel.id)
@@ -342,8 +430,8 @@ private fun SubscribeButton(channel: ChannelPage) {
     val press = rememberPress()
     Row(
         Modifier
-            .fillMaxWidth()
-            .height(44.dp)
+            .then(if (compact) Modifier.padding(end = 4.dp) else Modifier.fillMaxWidth())
+            .height(if (compact) 40.dp else 44.dp)
             .pressScale(press, 0.98f)
             .clip(BlazixShapes.pill)
             .background(if (following) colors.surface else colors.text)
@@ -353,12 +441,14 @@ private fun SubscribeButton(channel: ChannelPage) {
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (compact) Spacer(Modifier.width(18.dp))
         if (following) {
             Icon(BlazixIcons.Bell, null, tint = colors.text, modifier = Modifier.size(18.dp))
             Text("Subscribed", style = Blazix.type.label, modifier = Modifier.padding(start = 8.dp))
         } else {
             Text("Subscribe", style = Blazix.type.label.copy(color = colors.ground))
         }
+        if (compact) Spacer(Modifier.width(18.dp))
     }
 }
 
@@ -391,9 +481,9 @@ private fun ChannelTabs(tabs: List<ChannelTab>, open: ChannelTab?, onPick: (Chan
 }
 
 /** Home: the featured video, then each shelf as a row to swipe through. */
-private fun LazyListScope.channelHome(channel: ChannelPage, navigator: Navigator) {
+private fun LazyListScope.channelHome(channel: ChannelPage, navigator: Navigator, wide: Boolean = false) {
     channel.featured?.let { video ->
-        item("featured") { VideoCard(video, { navigator.open(video) }) }
+        item("featured") { if (wide) WideFeatured(video) { navigator.open(video) } else VideoCard(video, { navigator.open(video) }) }
     }
     channel.sections.forEachIndexed { index, shelf ->
         item("section$index") { ChannelShelf(shelf, navigator) }
