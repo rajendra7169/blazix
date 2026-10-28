@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -91,7 +93,11 @@ class VlcPlayback private constructor(
     /** What was found for each video lately, kept half an hour, so a video found ahead starts at once. */
     private val found = HashMap<String, Pair<Resolution.Playable, Long>>()
 
-    // The picture, as VLC hands it over: drawn into one of two bitmaps in turn, the other shown meanwhile.
+    // The picture, as VLC hands it over on its own thread: drawn into one of two bitmaps in turn, the other shown
+    // meanwhile. The screen picks up the newest at each of its own frames, so nothing on VLC's thread touches
+    // the screens' state.
+    @Volatile private var newest: Frame? = null
+    @Volatile private var count = 0
     private val frame = mutableStateOf<Frame?>(null)
     private val drawn = mutableIntStateOf(0)
     private var frames: Array<Frame> = emptyArray()
@@ -135,8 +141,8 @@ class VlcPlayback private constructor(
                         target.bitmap.installPixels(pixels)
                         target.bitmap.notifyPixelsChanged()
                         next = 1 - next
-                        frame.value = target
-                        drawn.intValue++
+                        newest = target
+                        count++
                     }
 
                     override fun unlock(mediaPlayer: MediaPlayer) = Unit
@@ -195,6 +201,7 @@ class VlcPlayback private constructor(
         loading?.cancel()
         player.controls().stop()
         playing = null
+        newest = null
         frame.value = null
         current.value = PlayerState(id = id, loading = true, speed = current.value.speed, muted = current.value.muted)
         loading = scope.launch {
@@ -357,6 +364,7 @@ class VlcPlayback private constructor(
         asked = null
         playing = null
         player.controls().stop()
+        newest = null
         frame.value = null
         current.value = PlayerState(speed = current.value.speed, muted = current.value.muted)
     }
@@ -387,6 +395,19 @@ class VlcPlayback private constructor(
 
     @Composable
     override fun Picture(modifier: Modifier, fill: Boolean) {
+        // Each frame of the screen takes the newest picture VLC drew, if there is a new one.
+        LaunchedEffect(Unit) {
+            var seen = -1
+            while (isActive) {
+                withFrameNanos { }
+                val now = count
+                if (now != seen) {
+                    seen = now
+                    frame.value = newest
+                    drawn.intValue = now
+                }
+            }
+        }
         Box(modifier.background(Color.Black)) {
             Canvas(Modifier.fillMaxSize()) {
                 // Read here, so each new picture redraws only this, not the screens around it.
@@ -408,7 +429,7 @@ class VlcPlayback private constructor(
 
     @Composable
     override fun PictureOf(id: String, modifier: Modifier, fill: Boolean, cover: @Composable () -> Unit) {
-        if (current.value.id == id && frame.value != null) Picture(modifier, fill) else cover()
+        if (current.value.id == id && newest != null) Picture(modifier, fill) else cover()
     }
 
     /** Lets go of VLC, as the app closes. */
@@ -422,7 +443,7 @@ class VlcPlayback private constructor(
         /** A player when VLC is on the computer; null when it isn't, for the app to say how to get it. */
         fun createOrNull(engine: Engine, preferences: PreferencesStore): VlcPlayback? {
             if (!runCatching { NativeDiscovery().discover() }.getOrDefault(false)) return null
-            val factory = runCatching { MediaPlayerFactory("--quiet", "--no-video-title-show", "--avcodec-hw=any") }.getOrNull() ?: return null
+            val factory = runCatching { MediaPlayerFactory("--quiet", "--no-video-title-show", "--avcodec-hw=none") }.getOrNull() ?: return null
             return VlcPlayback(engine, preferences, factory)
         }
 
