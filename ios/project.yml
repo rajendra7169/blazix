@@ -54,6 +54,9 @@ targets:
         NSBonjourServices:
           - _googlecast._tcp
         UILaunchScreen: {}
+        # Lets scrolling and animations run at 120 frames a second on iPhones whose screens go that fast;
+        # without it an app is held to 60 and a scroll coming to rest moves in visible steps.
+        CADisableMinimumFrameDurationOnPhone: true
         # Backups made by themselves are kept in the app's own folder, which the Files app shows under On My iPhone › Blazix.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
