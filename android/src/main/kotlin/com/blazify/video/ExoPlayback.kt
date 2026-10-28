@@ -360,14 +360,14 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         }
     }
 
-    /** True while the battery saver is on, or the battery is low, and the phone isn't charging. */
+    /**
+     * True while the battery saver is on and the phone isn't charging. A low battery alone doesn't count: the
+     * picture dropping for it every day, on good Wi-Fi, read as Auto being stuck low.
+     */
     private fun savingBattery(): Boolean {
         val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return false
         if (battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0) return false
-        if ((context.getSystemService(Context.POWER_SERVICE) as PowerManager).isPowerSaveMode) return true
-        val level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-        val scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
-        return level >= 0 && scale > 0 && level * 100 / scale <= LOW_BATTERY_PERCENT
+        return (context.getSystemService(Context.POWER_SERVICE) as PowerManager).isPowerSaveMode
     }
 
     /** The audio track the person picked for the video playing, kept when the quality changes. */
@@ -962,9 +962,8 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     private companion object {
         const val LOG_TAG = "Blazix"
 
-        /** Below this much battery, or with the battery saver on, videos play at [BATTERY_SAVING_HEIGHT] at most. */
-        private const val LOW_BATTERY_PERCENT = 20
-        private const val BATTERY_SAVING_HEIGHT = 480
+        /** With the battery saver on, videos play at this at most. */
+        private const val BATTERY_SAVING_HEIGHT = 720
         const val TICK_MS = 250L
 
         // Playback starts after one second of buffer instead of the default two and a half.

@@ -216,7 +216,7 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                     ToggleRow("Original audio", "Play videos in the language they were made in, not a dubbed version", prefs.originalAudio, { on -> update { it.copy(originalAudio = on) } }, icon = BlazixIcons.Globe)
                     ToggleRow("Even volume", "Quieten videos mastered louder than the rest", prefs.evenVolume, { on -> update { it.copy(evenVolume = on) } }, icon = BlazixIcons.Volume)
                     ToggleRow("Skip silence", "Silent stretches and long pauses go by quicker, as in podcast players", prefs.skipSilence, { on -> update { it.copy(skipSilence = on) } }, icon = BlazixIcons.Skip)
-                    ToggleRow("Save battery when low", "Below 20%, or with the battery saver on, and not charging: videos play at 480p at most", prefs.saveBattery, { on -> update { it.copy(saveBattery = on) } }, icon = BlazixIcons.Bolt)
+                    ToggleRow("Save battery", "With the battery saver on and not charging, videos play at 720p at most", prefs.saveBattery, { on -> update { it.copy(saveBattery = on) } }, icon = BlazixIcons.Bolt)
                     ValueRow(BlazixIcons.Bolt, "Hold to speed up", speedText(prefs.holdSpeed)) {
                         picker = Picker("Hold to speed up", listOf(1.5f, 2f, 2.5f, 3f, 4f, 5f, 6f, 8f, 10f).map { Choice(it, speedText(it), null) }, prefs.holdSpeed) { s -> update { it.copy(holdSpeed = s) } }
                     }
@@ -985,7 +985,7 @@ private val SETTINGS = listOf(
     SettingEntry("playing", "Original audio", "Play videos in the language they were made in, not a dubbed version", ""),
     SettingEntry("playing", "Even volume", "Quieten videos mastered louder than the rest", ""),
     SettingEntry("playing", "Skip silence", "Silent stretches and long pauses go by quicker", "pauses quiet podcast"),
-    SettingEntry("playing", "Save battery when low", "Below 20%, or with the battery saver on, and not charging: videos play at 480p at most", "power"),
+    SettingEntry("playing", "Save battery", "With the battery saver on and not charging, videos play at 720p at most", "power"),
     SettingEntry("playing", "Hold to speed up", "", ""),
     SettingEntry("playing", "Double tap jumps", "", ""),
     SettingEntry("playing", "When you leave the app", "", "background picture in picture popup"),
