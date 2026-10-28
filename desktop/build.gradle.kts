@@ -34,8 +34,9 @@ compose.desktop {
             packageName = "Blazix"
             packageVersion = "1.0.5"
             // The Java parts the app needs past the bare runtime. VLC hands each picture over through
-            // jdk.unsupported, so without it only the sound plays; java.sql reads the sign-in's cookies.
-            modules("java.instrument", "java.management", "java.prefs", "jdk.unsupported", "java.sql")
+            // jdk.unsupported, so without it only the sound plays; java.sql reads the sign-in's cookies; the relay
+            // that serves VLC the video's list and fetches files at full speed is a jdk.httpserver.
+            modules("java.instrument", "java.management", "java.prefs", "jdk.unsupported", "java.sql", "jdk.httpserver")
             description = "Videos with no ads, a popup player and offline watching"
             vendor = "Rajendra Pandey"
             linux {
@@ -54,3 +55,4 @@ compose.desktop {
         }
     }
 }
+

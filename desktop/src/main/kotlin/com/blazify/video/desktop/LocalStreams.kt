@@ -1,0 +1,192 @@
+package com.blazify.video.desktop
+
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.URI
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
+
+/**
+ * A relay on this computer between VLC and the service's servers. VLC asks for a stream in one request from
+ * wherever it starts to the end, and the service sends a request like that at little more than the speed the
+ * video plays, so a long video waited to start and a jump sat loading. Asked for a few megabytes at a time it
+ * sends as fast as the connection goes, so the relay answers VLC's one request with many of those, one after
+ * another. Only this computer can reach it.
+ *
+ * A video the service also hands out as a list of short pieces is played from that list instead, which this
+ * serves cut down to the pictures VLC should choose from: VLC plays the picture and the sound of a list as one,
+ * so a jump lands at once, where two separate streams lose the sound's place on every jump.
+ */
+object LocalStreams {
+
+    private class Source(val url: String, val size: Long, val type: String, val userAgent: String)
+
+    private val sources = ConcurrentHashMap<String, Source>()
+    private val lists = ConcurrentHashMap<String, String>()
+    private val fetched = ConcurrentHashMap<String, String>()
+    private val counter = AtomicLong()
+
+    /** A list served here: its [address], and the tallest picture it holds by its shorter side. */
+    class Listing(val address: String, val quality: Int)
+
+    private val server: HttpServer by lazy {
+        HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
+            createContext("/s/") { exchange -> runCatching { serve(exchange) }; exchange.close() }
+            createContext("/l/") { exchange -> runCatching { serveList(exchange) }; exchange.close() }
+            executor = Executors.newCachedThreadPool { work -> Thread(work, "local-streams").apply { isDaemon = true } }
+            start()
+        }
+    }
+
+    /** The address on this computer that plays [url], [size] bytes long, fetched as [userAgent]. */
+    fun address(url: String, size: Long, type: String, userAgent: String): String {
+        val name = counter.incrementAndGet().toString()
+        sources[name] = Source(url, size, type, userAgent)
+        // The few most recent are kept: a video's picture and sound, and the one before while it hands over.
+        if (sources.size > KEPT) sources.keys.mapNotNull { it.toLongOrNull() }.sorted().dropLast(KEPT).forEach { sources.remove(it.toString()) }
+        return "http://127.0.0.1:${server.address.port}/s/$name"
+    }
+
+    /**
+     * The address on this computer of the service's list at [url], holding only the pictures in standard range
+     * no taller than [maxQuality] by their shorter side, all in the first of [codecs] the list has, such as
+     * "vp09": VLC can't show an HDR picture in its true colours here, and a list mixing codecs could switch
+     * between them partway. Null when the list can't be fetched or holds no picture.
+     */
+    fun list(url: String, userAgent: String, maxQuality: Int, codecs: List<String>): Listing? {
+        fetchAhead(url, userAgent)
+        val text = fetched[url] ?: return null
+        val (cut, quality) = cutList(text, maxQuality, codecs) ?: return null
+        val name = counter.incrementAndGet().toString()
+        if (lists.size >= KEPT) lists.clear()
+        lists[name] = cut
+        return Listing("http://127.0.0.1:${server.address.port}/l/$name.m3u8", quality)
+    }
+
+    /** Fetches the list at [url] ahead, as the pointer rests on a video, so it starts without waiting for it. */
+    fun fetchAhead(url: String, userAgent: String) {
+        if (fetched.containsKey(url)) return
+        fetch(url, userAgent)?.let {
+            if (fetched.size >= KEPT) fetched.clear()
+            fetched[url] = it
+        }
+    }
+
+    private fun fetch(url: String, userAgent: String): String? {
+        val connection = URI(url).toURL().openConnection() as HttpURLConnection
+        connection.setRequestProperty("User-Agent", userAgent)
+        connection.connectTimeout = TIMEOUT_MS
+        connection.readTimeout = TIMEOUT_MS
+        return try {
+            if (connection.responseCode == 200) connection.inputStream.use { it.readBytes().decodeToString() } else null
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private class Variant(val info: String, val uri: String, val quality: Int, val codecs: String, val standard: Boolean)
+
+    /** [text] with only the pictures [list] keeps, and the tallest of them; null when none is left. */
+    private fun cutList(text: String, maxQuality: Int, codecs: List<String>): Pair<String, Int>? {
+        val lines = text.lines()
+        val variants = mutableListOf<Variant>()
+        val rest = mutableListOf<String>()
+        var at = 0
+        while (at < lines.size) {
+            val line = lines[at]
+            if (line.startsWith("#EXT-X-STREAM-INF") && at + 1 < lines.size) {
+                val size = Regex("RESOLUTION=(\\d+)x(\\d+)").find(line)?.groupValues
+                val quality = size?.let { minOf(it[1].toInt(), it[2].toInt()) } ?: 0
+                val range = Regex("VIDEO-RANGE=([A-Z]+)").find(line)?.groupValues?.get(1) ?: "SDR"
+                val codec = Regex("CODECS=\"([^\"]*)\"").find(line)?.groupValues?.get(1).orEmpty()
+                // Its captions are the app's to draw, so the list's own are left out.
+                variants += Variant(line.replace(Regex(",SUBTITLES=\"[^\"]*\""), ""), lines[at + 1], quality, codec, range == "SDR")
+                at += 2
+                continue
+            }
+            if (line.isNotBlank() && !(line.startsWith("#EXT-X-MEDIA") && "TYPE=SUBTITLES" in line)) rest += line
+            at++
+        }
+        val standard = variants.filter { it.standard }.ifEmpty { variants }
+        val codec = codecs.firstOrNull { wanted -> standard.any { it.codecs.startsWith(wanted) } }
+        val ofCodec = if (codec == null) standard else standard.filter { it.codecs.startsWith(codec) }
+        val kept = ofCodec.filter { it.quality <= maxQuality }.ifEmpty { listOfNotNull(ofCodec.minByOrNull { it.quality }) }
+        if (kept.isEmpty()) return null
+        val cut = (rest + kept.flatMap { listOf(it.info, it.uri) }).joinToString("\n", postfix = "\n")
+        return cut to kept.maxOf { it.quality }
+    }
+
+    private fun serveList(exchange: HttpExchange) {
+        val text = lists[exchange.requestURI.path.removePrefix("/l/").removeSuffix(".m3u8")] ?: return exchange.sendResponseHeaders(404, -1)
+        val bytes = text.encodeToByteArray()
+        exchange.responseHeaders.add("Content-Type", "application/vnd.apple.mpegurl")
+        exchange.sendResponseHeaders(200, bytes.size.toLong())
+        exchange.responseBody.use { it.write(bytes) }
+    }
+
+    private fun serve(exchange: HttpExchange) {
+        val source = sources[exchange.requestURI.path.removePrefix("/s/")] ?: return exchange.sendResponseHeaders(404, -1)
+        val asked = exchange.requestHeaders.getFirst("Range")
+        val (from, to) = range(asked, source.size)
+        if (from >= source.size || from > to) {
+            exchange.responseHeaders.add("Content-Range", "bytes */${source.size}")
+            return exchange.sendResponseHeaders(416, -1)
+        }
+        exchange.responseHeaders.add("Content-Type", source.type)
+        exchange.responseHeaders.add("Accept-Ranges", "bytes")
+        if (asked != null) exchange.responseHeaders.add("Content-Range", "bytes $from-$to/${source.size}")
+        exchange.sendResponseHeaders(if (asked != null) 206 else 200, to - from + 1)
+        val out = exchange.responseBody
+        val buffer = ByteArray(BUFFER)
+        var at = from
+        try {
+            while (at <= to) {
+                val end = minOf(at + PIECE - 1, to)
+                val piece = URI(source.url).toURL().openConnection() as HttpURLConnection
+                piece.setRequestProperty("Range", "bytes=$at-$end")
+                piece.setRequestProperty("User-Agent", source.userAgent)
+                piece.connectTimeout = TIMEOUT_MS
+                piece.readTimeout = TIMEOUT_MS
+                piece.inputStream.use { input ->
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        out.write(buffer, 0, read)
+                        at += read
+                    }
+                }
+                piece.disconnect()
+                if (at <= end) break
+            }
+        } catch (_: IOException) {
+            // VLC let go of the stream, as after a jump; the next request carries on from wherever it asks.
+        } finally {
+            runCatching { out.close() }
+        }
+    }
+
+    /** The bytes asked for by a Range header such as "bytes=1000-", as first and last, within [size]. */
+    private fun range(header: String?, size: Long): Pair<Long, Long> {
+        val spec = header?.removePrefix("bytes=")?.split(",")?.firstOrNull()?.trim() ?: return 0L to size - 1
+        val dash = spec.indexOf('-')
+        if (dash < 0) return 0L to size - 1
+        val start = spec.substring(0, dash).toLongOrNull()
+        val end = spec.substring(dash + 1).toLongOrNull()
+        return when {
+            start == null && end != null -> (size - end).coerceAtLeast(0) to size - 1
+            start != null -> start to minOf(end ?: size - 1, size - 1)
+            else -> 0L to size - 1
+        }
+    }
+
+    /** How much is asked of the service at a time: well under where it starts to slow a request down. */
+    private const val PIECE = 4L * 1024 * 1024
+    private const val BUFFER = 64 * 1024
+    private const val TIMEOUT_MS = 15_000
+    private const val KEPT = 8
+}

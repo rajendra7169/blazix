@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.blazify.video.core.Engine
+import com.blazify.video.core.net.Diagnostics
 import com.blazify.video.core.service.Resolution
 import com.blazify.video.core.service.streams
 import com.blazify.video.core.settings.PreferencesStore
@@ -91,6 +92,8 @@ class VlcPlayback private constructor(
     private var soundOnly = false
     private var looping = false
     private var retried: String? = null
+    /** True while the video plays from its list of pieces rather than from files. */
+    private var listed = false
 
     /** What was found for each video lately, kept half an hour, so a video found ahead starts at once. */
     private val found = HashMap<String, Pair<Resolution.Playable, Long>>()
@@ -231,7 +234,42 @@ class VlcPlayback private constructor(
 
     private fun start(resolution: Resolution.Playable, choice: FormatChoice, atMs: Long) {
         playing = resolution
-        val links = choice.streams().mapNotNull { (it.link as? StreamLink.Plain)?.url }
+        val manifest = resolution.info.hlsManifestUrl
+        if (manifest == null || soundOnly) return startFiles(resolution, choice, atMs)
+        // The video's list of short pieces, cut to the quality wanted, plays the picture and the sound as one, so
+        // jumps land at once; should it fail to come, the files play instead.
+        val wish = wishNow()
+        val most = picked ?: wish.maxHeight ?: Int.MAX_VALUE
+        val codecs = wish.videoCodecs.map { HLS_CODECS.getValue(it) }
+        loading = scope.launch {
+            val listing = withContext(Dispatchers.IO) { runCatching { LocalStreams.list(manifest, resolution.userAgent, most, codecs) }.getOrNull() }
+            if (playing !== resolution) return@launch
+            loading = null
+            if (listing == null) return@launch startFiles(resolution, choice, atMs)
+            listed = true
+            val options = buildList {
+                add(":http-user-agent=${resolution.userAgent}")
+                add(":network-caching=$LIST_CACHING_MS")
+                add(":adaptive-logic=highest")
+                if (atMs > 0) add(":start-time=${atMs / 1000.0}")
+            }
+            player.controls().setRepeat(looping)
+            player.media().play(listing.address, *options.toTypedArray())
+            applyNow()
+            showing(resolution, listing.quality, atMs)
+        }
+    }
+
+    /** The picture and the sound as files, each from its own address, for a video with no list of pieces. */
+    private fun startFiles(resolution: Resolution.Playable, choice: FormatChoice, atMs: Long) {
+        listed = false
+        // Through the relay on this computer, which fetches in pieces at full speed rather than as slowly as the
+        // service sends one long request; a stream whose length isn't known goes to VLC as it is.
+        val links = choice.streams().mapNotNull { stream ->
+            val url = (stream.link as? StreamLink.Plain)?.url ?: return@mapNotNull null
+            val size = stream.sizeBytes
+            if (size != null && size > 0) LocalStreams.address(url, size, stream.mimeType.substringBefore(';'), resolution.userAgent) else url
+        }
         val main = links.firstOrNull() ?: return fail("This video can't be played right now.")
         val options = buildList {
             add(":http-user-agent=${resolution.userAgent}")
@@ -244,14 +282,17 @@ class VlcPlayback private constructor(
         player.controls().setRepeat(looping)
         player.media().play(main, *options.toTypedArray())
         applyNow()
-        val wish = wishNow()
+        showing(resolution, choice.quality, atMs)
+    }
+
+    private fun showing(resolution: Resolution.Playable, quality: Int?, atMs: Long) {
         current.update {
             it.copy(
                 title = resolution.info.title,
                 channelName = resolution.info.channelName,
                 durationMs = resolution.info.lengthSeconds * 1000,
-                qualities = allQualitiesFor(resolution.info.streams, wish),
-                quality = choice.quality,
+                qualities = allQualitiesFor(resolution.info.streams, wishNow()),
+                quality = quality,
                 qualityPicked = picked != null,
                 problem = null,
                 ended = false,
@@ -282,6 +323,7 @@ class VlcPlayback private constructor(
     /** The stream stopped working while it played: found again once, from where it was, before the person is told. */
     private fun failedWhilePlaying() {
         val ask = asked ?: return
+        Diagnostics.warn("video", "VLC stopped ${ask.id} at ${current.value.positionMs} ms, playing ${if (listed) "its list of pieces" else "files"}")
         if (retried == ask.id) return fail("This video stopped playing. Try again.")
         retried = ask.id
         find(ask.id, current.value.positionMs, fresh = true)
@@ -348,6 +390,7 @@ class VlcPlayback private constructor(
         val wish = wishNow().let { if (height != null) it.anySize().copy(maxHeight = height) else it }
         val choice = chooseFormats(resolution.info.streams, wish) ?: return
         if (ask.id != resolution.info.id.value) return
+        loading?.cancel()
         start(resolution, choice, at)
         current.update { it.copy(qualityPicked = height != null) }
     }
@@ -379,7 +422,12 @@ class VlcPlayback private constructor(
         if (asked?.id == id || found[id]?.let { System.currentTimeMillis() - it.second < KEPT_MS } == true) return
         val wish = wishNow()
         scope.launch {
-            val resolution = withContext(Dispatchers.IO) { runCatching { engine.resolveStreaming(id, wish) }.getOrNull() }
+            val resolution = withContext(Dispatchers.IO) {
+                runCatching { engine.resolveStreaming(id, wish) }.getOrNull()?.also { found ->
+                    val manifest = (found as? Resolution.Playable)?.info?.hlsManifestUrl
+                    if (manifest != null) runCatching { LocalStreams.fetchAhead(manifest, found.userAgent) }
+                }
+            }
             if (resolution is Resolution.Playable) found[id] = resolution to System.currentTimeMillis()
         }
     }
@@ -391,6 +439,7 @@ class VlcPlayback private constructor(
         return PlaybackStats(
             listOfNotNull(
                 "Found through" to resolution.door.key,
+                "Streamed as" to if (listed) "a list of pieces" else "files",
                 "Video" to (streams.firstOrNull()?.let { "${it.width}×${it.height} ${it.codecs.firstOrNull().orEmpty()}" } ?: "none"),
                 (choice as? FormatChoice.Separate)?.audio?.let { "Sound" to "${it.codecs.firstOrNull().orEmpty()} ${it.bitrate?.div(1000) ?: "?"} kbps" },
                 frame.value?.let { "Drawn at" to "${it.width}×${it.height}" },
@@ -462,6 +511,10 @@ class VlcPlayback private constructor(
         private const val TICK_MS = 250L
         private const val KEPT_MS = 30 * 60 * 1000L
         private const val CACHING_MS = 800
+        /** Less for a list: its pieces are fetched ahead anyway, and VLC starts sooner on it. */
+        private const val LIST_CACHING_MS = 300
+        /** How a list of pieces names each codec. */
+        private val HLS_CODECS = mapOf(VideoCodec.VP9 to "vp09", VideoCodec.H264 to "avc1", VideoCodec.AV1 to "av01")
         private const val MAX_DRAWN_HEIGHT = 1080
     }
 }
