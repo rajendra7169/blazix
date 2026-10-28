@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -275,6 +277,43 @@ private fun CommentsBody(list: CommentList, modifier: Modifier, onClose: (() -> 
                     shown.isEmpty() -> Text("No comment read so far has those words.", style = Blazix.type.caption)
                 }
             }
+        }
+    }
+}
+
+/**
+ * On a computer, the comments on the page itself, under the description, as the service's site has them: how many,
+ * the orders it offers, where to write one, then the comments, read page after page as the page scrolls to them.
+ */
+internal fun LazyListScope.commentsOnPage(list: CommentList, blocked: List<String>, onTime: (Long) -> Unit, onLink: (String) -> Unit) {
+    item("comments-head") {
+        val scope = rememberCoroutineScope()
+        var order by remember(list) { mutableStateOf<String?>(null) }
+        LaunchedEffect(list) { list.start() }
+        Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Text(list.countText?.let { count -> "${count.substringBefore(' ')} Comments" } ?: "Comments", style = Blazix.type.heading.copy(fontSize = 20.sp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    list.orders.forEach { each ->
+                        Chip(each.title, (order ?: list.orders.first().title) == each.title, {
+                            order = each.title
+                            scope.launch { list.reorder(each) }
+                        })
+                    }
+                }
+            }
+            WriteBox(list)
+        }
+    }
+    val shown = list.items.filterNot { it.hasBlockedWord(blocked) }
+    items(shown, key = { "comment:" + it.id }) { comment -> CommentRow(comment, onTime = onTime, onLink = onLink) }
+    item("comments-foot") {
+        val scope = rememberCoroutineScope()
+        LaunchedEffect(list.items.size, list.hasMore) { if (list.hasMore && !list.failed) list.more() }
+        when {
+            list.failed -> ProblemState(onRetry = { scope.launch { list.retry() } })
+            list.loading || list.hasMore -> Column(verticalArrangement = Arrangement.spacedBy(18.dp)) { repeat(3) { CommentSkeleton() } }
+            list.items.isEmpty() -> Text("No comments yet.", style = Blazix.type.caption)
         }
     }
 }

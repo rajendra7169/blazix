@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.blazify.video.core.browse.Chapter
@@ -39,6 +40,9 @@ class PlayerSheet {
     /** True when the person last asked for the full page rather than the mini player. */
     var expanded by mutableStateOf(false)
         private set
+
+    /** On a computer, how far the page under the open video has scrolled it up, in pixels, as a web page would. */
+    var pageScroll by mutableFloatStateOf(0f)
 
     private var fullscreenNow by mutableStateOf(false)
 

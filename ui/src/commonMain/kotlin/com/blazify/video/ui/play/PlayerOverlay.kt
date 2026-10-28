@@ -52,10 +52,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -474,6 +479,11 @@ private fun Stage(
         )
         val dockSpot = Spot(8.dp, height - bottomInset - MiniHeight - 6.dp, MiniHeight * 16f / 9f, MiniHeight)
         val spot = if (whole) Spot(0.dp, 0.dp, width, height) else open.towards(if (floating) floatSpot else dockSpot, p)
+        // On a computer the open video scrolls up with the page under it, behind the window's bar, as on a web page;
+        // read only where it is drawn and placed, so a scroll recomposes nothing here.
+        val scrolls = wide && !whole
+        val scrollLimit = with(density) { (open.y + open.height).toPx() }
+        fun scrolled(): Float = if (scrolls) sheet.pageScroll.coerceIn(0f, scrollLimit) * (1f - sheet.collapse.value.coerceIn(0f, 1f)) else 0f
         // Where the video rests in its present form, for a picture-in-picture window to grow out of: told
         // when the form changes, never a frame partway between two, which the window would grow out of wrong.
         val rest = when {
@@ -554,9 +564,30 @@ private fun Stage(
             if (Blazix.appearance.ambient && !video.isSong) {
                 val playing = services.playback.state
                 if (wide) {
-                    // On a computer the glow stays close around the video, as on the service's site, not over the page.
-                    Box(Modifier.offset(x = open.x - GLOW_REACH, y = open.y - GLOW_REACH).size(open.width + GLOW_REACH * 2, open.height + GLOW_REACH * 2)) {
-                        AmbientGlow(video.id.value, storyboard, { playing.value }, GLOW_REACH, open.height, Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p * 2f).coerceIn(0f, 1f) * 0.7f })
+                    // On a computer the glow is a soft light around the video, as on the service's site: it fades out
+                    // on every side well before its edges, and stops under the window's bar.
+                    val glowTop = maxOf(open.y - GLOW_REACH, top)
+                    val above = open.y - glowTop
+                    Box(Modifier.fillMaxSize().padding(top = top).clipToBounds()) {
+                    Box(
+                        Modifier
+                            .offset { IntOffset((open.x - GLOW_REACH).roundToPx(), (glowTop - top).roundToPx() - scrolled().roundToInt()) }
+                            .size(open.width + GLOW_REACH * 2, above + open.height + GLOW_REACH)
+                            .graphicsLayer {
+                                alpha = (1f - p * 2f).coerceIn(0f, 1f) * 0.85f
+                                compositingStrategy = CompositingStrategy.Offscreen
+                            }
+                            .drawWithContent {
+                                drawContent()
+                                val sides = GLOW_REACH.toPx() / size.width
+                                val upper = above.toPx() / size.height
+                                val lower = GLOW_REACH.toPx() / size.height
+                                drawRect(Brush.horizontalGradient(0f to Color.Transparent, sides to Color.Black, 1f - sides to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+                                drawRect(Brush.verticalGradient(0f to Color.Transparent, upper to Color.Black, 1f - lower to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+                            },
+                    ) {
+                        AmbientGlow(video.id.value, storyboard, { playing.value }, above, open.height, Modifier.fillMaxSize())
+                    }
                     }
                 } else {
                     AmbientGlow(video.id.value, storyboard, { playing.value }, open.y, open.height, Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p * 2f).coerceIn(0f, 1f) })
@@ -564,7 +595,7 @@ private fun Stage(
             }
             // On a phone the page goes under the video; on a computer it starts beside the video's top, keeping
             // room for it, so the videos to watch next can run down the right from there.
-            val pageTop = if (wide) open.y else open.y + open.height
+            val pageTop = if (wide) top else open.y + open.height
             Box(
                 Modifier
                     .offset(x = margin, y = pageTop)
@@ -576,7 +607,15 @@ private fun Stage(
                     },
             ) {
                 if (sheet.entry != null && !video.isSong) {
-                    WatchPage(video, sheet, navigator, Modifier.fillMaxSize(), videoRoom = if (wide) open.height else 0.dp, nextBeside = beside)
+                    WatchPage(
+                        video,
+                        sheet,
+                        navigator,
+                        Modifier.fillMaxSize(),
+                        videoRoom = if (wide) open.y - top + open.height else 0.dp,
+                        nextBeside = beside,
+                        nextTop = if (wide) open.y - top else 0.dp,
+                    )
                 }
             }
         }
@@ -597,14 +636,18 @@ private fun Stage(
         }
 
         // The video: the same one in every form.
-        val corner = if (whole) 0.dp else lerp(0.dp, if (floating) 14.dp else 8.dp, p)
+        // Rounded on a computer's page as on the service's site; edge to edge on a phone's.
+        val corner = if (whole) 0.dp else lerp(if (wide) WIDE_CORNER else 0.dp, if (floating) 14.dp else 8.dp, p)
         val shape = if (corner > 0.dp) RoundedCornerShape(corner) else RectangleShape
         val moving = floating && away && !whole
+        // Cut off under the window's bar on a computer, so a video scrolled up goes behind it and can't be clicked there.
+        val cut = if (scrolls) top else 0.dp
+        Box(Modifier.fillMaxSize().padding(top = cut).then(if (scrolls) Modifier.clipToBounds() else Modifier)) {
         Box(
             Modifier
                 .offset {
                     val shift = if (moving) nudge.value else Offset.Zero
-                    IntOffset((spot.x.toPx() + shift.x).roundToInt(), (spot.y.toPx() + shift.y).roundToInt())
+                    IntOffset((spot.x.toPx() + shift.x).roundToInt(), ((spot.y - cut).toPx() + shift.y - scrolled()).roundToInt())
                 }
                 .size(spot.width, spot.height)
                 .then(if (floating && !whole && p > 0.5f) Modifier.shadow(10.dp, shape) else Modifier)
@@ -632,6 +675,7 @@ private fun Stage(
             player(Modifier.fillMaxSize(), pictureInPicture || (!whole && p > 0.5f), !whole && p > 0.5f)
             if (moving) FloatControls(state, services.playback::toggle, ::close)
         }
+        }
 
         // A song shows as a music player over its video, which plays on underneath for the sound and the mini player.
         if (video.isSong && !whole && p < 0.5f) {
@@ -654,7 +698,8 @@ private fun Stage(
 private val WIDE_TOP = 56.dp
 private val WIDE_MARGIN = 24.dp
 private val WIDE_PAGE_MIN = 480.dp
-private val GLOW_REACH = 40.dp
+private val GLOW_REACH = 72.dp
+private val WIDE_CORNER = 12.dp
 
 /** Play and close on the floating window, and how far the video has got along its foot. */
 @Composable

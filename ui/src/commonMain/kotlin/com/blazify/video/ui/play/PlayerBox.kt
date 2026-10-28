@@ -76,6 +76,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -479,6 +480,10 @@ fun PlayerBox(
             )
         }
         if (!showMore) upNext?.let { card -> UpNext(card, compact = !fullscreen) }
+        // On a computer the controls hide while the mouse rests, but a video still loading always says so.
+        if (wide && !bare && state.loading && !controls && state.problem == null) {
+            CircularProgressIndicator(Modifier.align(Alignment.Center).size(48.dp), color = WHITE, strokeWidth = 3.dp)
+        }
         AnimatedVisibility(
             visible = controls && !locked && state.problem == null && upNext == null && !showMore && !showChapters,
             enter = fadeIn(tween(BlazixMotion.QUICK_MS)),
@@ -694,6 +699,9 @@ fun SeekBar(
     var precise by remember { mutableStateOf(false) }
     var lift by remember { mutableFloatStateOf(0f) }
     var preciseMs by remember { mutableLongStateOf(0L) }
+    // Where a mouse rests over the bar, as a share of it: the bar thickens, lightens up to there and shows that
+    // moment's picture, as on the service's site. Fingers never set it.
+    var hovering by remember { mutableStateOf<Float?>(null) }
     // Over a picture the track is white; on a page, such as the music player's, it takes the text colour.
     val ink = if (onPage) Blazix.colors.text else WHITE
     val duration = state.durationMs.coerceAtLeast(1)
@@ -703,7 +711,7 @@ fun SeekBar(
     val shown = (dragging ?: (state.positionMs.toFloat() / duration)).coerceIn(0f, 1f)
     val loaded = (state.bufferedMs.toFloat() / duration).coerceIn(0f, 1f)
     val accent = Blazix.colors.accent
-    val active = dragging != null
+    val active = dragging != null || hovering != null
     val look = SeekLook.of(style)
     // The wave rolls on while the video plays and lies flat while it is paused.
     val swell by animateFloatAsState(if (style == SeekBarStyle.Wave && state.playing && !active) 1f else 0f, tween(400))
@@ -722,6 +730,20 @@ fun SeekBar(
             .padding(horizontal = inset)
             .pointerInput(Unit) {
                 detectTapGestures { at -> seek((at.x / size.width * length).toLong().coerceIn(0, length)) }
+            }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull() ?: continue
+                        if (change.type != PointerType.Mouse) continue
+                        hovering = when (event.type) {
+                            PointerEventType.Exit -> null
+                            PointerEventType.Enter, PointerEventType.Move -> (change.position.x / size.width).coerceIn(0f, 1f)
+                            else -> hovering
+                        }
+                    }
+                }
             }
             .pointerInput(storyboard) {
                 detectDragGestures(
@@ -779,6 +801,9 @@ fun SeekBar(
                 }
                 drawRoundRect(ink.copy(alpha = if (onPage) 0.14f else 0.25f), Offset(0f, top), Size(size.width, thickness), corner)
                 drawRoundRect(ink.copy(alpha = if (onPage) 0.24f else 0.45f), Offset(0f, top), Size(size.width * loaded, thickness), corner)
+                hovering?.takeIf { dragging == null }?.let { at ->
+                    drawRoundRect(ink.copy(alpha = if (onPage) 0.3f else 0.5f), Offset(0f, top), Size(size.width * at, thickness), corner)
+                }
                 segments.forEach { part ->
                     val start = size.width * (part.startMs.toFloat() / duration).coerceIn(0f, 1f)
                     val end = size.width * (part.endMs.toFloat() / duration).coerceIn(0f, 1f)
@@ -838,8 +863,8 @@ fun SeekBar(
             Modifier.align(Alignment.BottomStart).wrapContentSize(Alignment.BottomStart, unbounded = true).offset(y = -STRIP_LIFT).width(maxWidth),
         )
     }
-    // While dragging, the picture of where the finger is rides above it, with its time.
-    val held = dragging
+    // While dragging, the picture of where the finger is rides above it, with its time; so it does under a resting mouse.
+    val held = dragging ?: hovering
     if (held != null && !precise && storyboard != null && state.durationMs > 0) {
         val at = (held * duration).toLong()
         val track = maxWidth - inset * 2

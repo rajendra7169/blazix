@@ -18,6 +18,8 @@ dependencies {
     implementation(libs.coroutines.swing)
     // Videos play through VLC, installed on the computer, drawn into the app's own screens.
     implementation(libs.vlcj)
+    // The video's own picture stands in for it until its first frame is drawn.
+    implementation(libs.coil.compose)
     // The sign-in window's cookies, read from the browser's own store, or asked of the browser itself.
     implementation(libs.sqlite.jdbc)
     implementation(libs.ktor.client.core)
@@ -32,7 +34,7 @@ compose.desktop {
             // Built on the person's own machines (Linux here, Windows in a VM), never on GitHub.
             targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Blazix"
-            packageVersion = "1.0.5"
+            packageVersion = "1.0.6"
             // The Java parts the app needs past the bare runtime. VLC hands each picture over through
             // jdk.unsupported, so without it only the sound plays; java.sql reads the sign-in's cookies; the relay
             // that serves VLC the video's list and fetches files at full speed is a jdk.httpserver.
@@ -55,4 +57,5 @@ compose.desktop {
         }
     }
 }
+
 

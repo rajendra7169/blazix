@@ -45,6 +45,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.snapshotFlow
+import com.blazify.video.core.browse.ChannelSummary
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -85,6 +92,7 @@ import com.blazify.video.ui.blocks.Initial
 import com.blazify.video.ui.blocks.Load
 import com.blazify.video.ui.blocks.SaveSheet
 import com.blazify.video.ui.blocks.Shimmer
+import com.blazify.video.ui.blocks.RowsSkeleton
 import com.blazify.video.ui.blocks.Thumbnail
 import com.blazify.video.ui.blocks.Toggle
 import com.blazify.video.ui.blocks.VideoRow
@@ -109,6 +117,7 @@ import com.blazify.video.ui.play.CommentList
 import com.blazify.video.ui.play.CommentRow
 import com.blazify.video.ui.play.CommentsPanel
 import com.blazify.video.ui.play.CommentsSheet
+import com.blazify.video.ui.play.commentsOnPage
 import com.blazify.video.ui.play.ChatFeed
 import com.blazify.video.ui.play.ChatTeaser
 import com.blazify.video.ui.play.LiveChatPanel
@@ -138,6 +147,8 @@ fun WatchPage(
     videoRoom: Dp = 0.dp,
     /** The videos to watch next go beside the page rather than under it, on a computer with the room. */
     nextBeside: Boolean = false,
+    /** Room above the videos to watch next beside the page, level with the video's top. */
+    nextTop: Dp = 0.dp,
 ) {
     val services = services
     val id = video.id.value
@@ -270,6 +281,31 @@ fun WatchPage(
         if (services.engine.signedIn) scope.launch { if (disliked) services.engine.actions.dislike(id) else services.engine.actions.unrate(id) }
     }
 
+    fun share() {
+        // Partway in, the person can share the moment they are at, as the link's start.
+        val now = services.playback.state.value.takeIf { it.id == id && !it.live }?.positionMs ?: 0
+        if (now >= SHARE_FROM_MS) sharingFrom = now / 1000 else services.share("https://youtu.be/$id")
+    }
+
+    fun subscribe(owner: ChannelSummary, followed: Boolean) {
+        services.library.toggleSubscription(SavedChannel.from(owner))
+        if (services.engine.signedIn) {
+            scope.launch { if (followed) services.engine.actions.unsubscribe(owner.id) else services.engine.actions.subscribe(owner.id) }
+        }
+    }
+
+    // A time tapped in the words jumps the video there, with the sheet put away so it shows;
+    // a link to the service's own pages opens here, any other in the browser.
+    val uris = LocalUriHandler.current
+    val jumpTo: (Long) -> Unit = { ms ->
+        describing = false
+        services.playback.seekTo(ms)
+    }
+    val follow: (String) -> Unit = { link -> if (!navigator.openLink(link)) runCatching { uris.openUri(link) } }
+    // A broadcast that is live now can only be watched, not kept; one still to come has nothing to keep yet.
+    val canKeep = services.downloads != null && !video.isLive && !liveNow && upcoming == null
+    val wide = LocalWide.current
+
     val uriHandler = LocalUriHandler.current
     // The comments open over the page, under the video, which goes on playing above them.
     val commentsShown = sheet.commentsOpen && comments != null
@@ -282,6 +318,51 @@ fun WatchPage(
         // then the channel and every action on a single row of plain icons, the rest under the dots.
         // In a watch-together room, a pill says so, and opens the room.
         item("together") { com.blazify.video.ui.play.TogetherPill(onOpen = { navigator.togetherOpen = true }, Modifier.padding(bottom = 4.dp)) }
+        if (wide) {
+            item("title") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val title = shownTitle(video.id.value, loaded?.title ?: video.title)
+                    if (title.isBlank()) Shimmer(Modifier.fillMaxWidth(0.7f).height(24.dp).clip(BlazixShapes.pill)) else WideTitle(title)
+                    WholeVideoLabels(id)
+                }
+            }
+            item("channel") {
+                val owner = loaded?.channel
+                if (owner == null) {
+                    Shimmer(Modifier.fillMaxWidth(0.5f).height(40.dp).clip(BlazixShapes.pill))
+                } else {
+                    val followed = library.isSubscribed(owner.id)
+                    val likes = votes?.let { compactCount(it.likes) } ?: loaded.likesText
+                    WideChannelRow(
+                        owner,
+                        followed,
+                        prefs.hideCounts,
+                        onChannel = { navigator.open(Screen.Channel(owner.id, owner.name)); sheet.minimize() },
+                        onSubscribe = { subscribe(owner, followed) },
+                    ) {
+                        LikePill(liked, disliked, likes?.takeIf { !prefs.hideCounts }, ::like, ::dislike)
+                        ActionPill(BlazixIcons.Share, "Share", ::share)
+                        if (canKeep) {
+                            val (label, lit) = downloadLabel(id)
+                            ActionPill(if (lit) BlazixIcons.Check else BlazixIcons.Offline, label, { downloading = true }, on = lit)
+                        }
+                        val kept = library.isInWatchLater(id) || library.myPlaylists.any { it.has(id) }
+                        ActionPill(if (kept) BlazixIcons.SaveFilled else BlazixIcons.Save, if (kept) "Saved" else "Save", { saving = true }, on = kept)
+                        Box {
+                            MorePill { more = true }
+                            WideMoreMenu(
+                                open = more,
+                                link = "https://youtu.be/$id",
+                                canRead = !video.isLive && !liveNow && upcoming == null,
+                                onRead = { more = false; reading = true },
+                                onClose = { more = false },
+                            )
+                        }
+                    }
+                }
+            }
+            loaded?.let { page -> item("description") { DescriptionBox(page, page.viewsText?.let(::shortViews), prefs.hideCounts, jumpTo, follow) } }
+        } else {
         item("title") {
             val owner = loaded?.channel
             Column(Modifier.clip(BlazixShapes.small).clickable(enabled = loaded != null) { describing = true }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -326,23 +407,13 @@ fun WatchPage(
                         AsyncImage(owner.thumbnails.firstOrNull()?.url, owner.name, Modifier.size(38.dp).clip(CircleShape))
                     }
                     Spacer(Modifier.width(10.dp))
-                    SubscribeButton(followed) {
-                        services.library.toggleSubscription(SavedChannel.from(owner))
-                        if (services.engine.signedIn) {
-                            scope.launch { if (followed) services.engine.actions.unsubscribe(owner.id) else services.engine.actions.subscribe(owner.id) }
-                        }
-                    }
+                    SubscribeButton(followed) { subscribe(owner, followed) }
                     // The icons share what room is left, each up to its full size, so all fit on a narrow phone.
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                     PageIcon(if (liked) BlazixIcons.ThumbUpFilled else BlazixIcons.ThumbUp, if (liked) "Liked" else "Like", ::like, on = liked)
                     PageIcon(if (disliked) BlazixIcons.ThumbDownFilled else BlazixIcons.ThumbDown, if (disliked) "Disliked" else "Dislike", ::dislike, on = disliked)
-                    PageIcon(BlazixIcons.Share, "Share", {
-                        // Partway in, the person can share the moment they are at, as the link's start.
-                        val now = services.playback.state.value.takeIf { it.id == id && !it.live }?.positionMs ?: 0
-                        if (now >= SHARE_FROM_MS) sharingFrom = now / 1000 else services.share("https://youtu.be/$id")
-                    })
-                    // A broadcast that is live now can only be watched, not kept; one still to come has nothing to keep yet.
-                    if (services.downloads != null && !video.isLive && !liveNow && upcoming == null) {
+                    PageIcon(BlazixIcons.Share, "Share", ::share)
+                    if (canKeep) {
                         val (label, lit) = downloadLabel(id)
                         PageIcon(if (lit) BlazixIcons.Check else BlazixIcons.Offline, label, { downloading = true }, on = lit)
                     }
@@ -350,6 +421,7 @@ fun WatchPage(
                     }
                 }
             }
+        }
         }
         upcoming?.let { found ->
             item("upcoming") { UpcomingCard(found, onWatch = { services.playback.retry() }) }
@@ -360,20 +432,28 @@ fun WatchPage(
         if (chat != null) {
             item("chat") { ChatTeaser(chat.replay) { sheet.chatOpen = true } }
         }
+        // The playlist or queue playing, folded to its name and what plays next; it opens over the page.
+        if (wide && (sheet.list != null || sheet.queue.isNotEmpty())) {
+            item("playlist") { PlaylistBar(sheet) }
+        }
         if (comments != null && !prefs.hideComments) {
-            item("comments") {
-                CommentsTeaser(comments) { sheet.commentsOpen = true }
+            if (wide) {
+                commentsOnPage(comments, prefs.blockedWords, onTime = { ms -> services.playback.seekTo(ms) }, onLink = follow)
+            } else {
+                item("comments") {
+                    CommentsTeaser(comments) { sheet.commentsOpen = true }
+                }
             }
         }
-        // The playlist or queue playing, folded to its name and what plays next; it opens over the page.
-        if (sheet.list != null || sheet.queue.isNotEmpty()) {
+        if (!wide && (sheet.list != null || sheet.queue.isNotEmpty())) {
             item("playlist") { PlaylistBar(sheet) }
         }
     }
     val nextItems: LazyListScope.() -> Unit = {
         // Focus in Settings can leave the list of videos to watch next out; autoplay still goes on to one.
         if (!prefs.hideUpNext) {
-        item("next") {
+        // On a computer the chips lead the column, and autoplay is a switch in the player's bar, as on the service's site.
+        if (!wide) item("next") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Up next", style = Blazix.type.heading, modifier = Modifier.weight(1f))
                 Text("Autoplay", style = Blazix.type.caption, modifier = Modifier.padding(end = 8.dp))
@@ -382,16 +462,15 @@ fun WatchPage(
                 }
             }
         }
-        // The chips stay under the video as the list scrolls, as in the service's app, across the page's whole width.
-        stickyHeader("next-chips") {
+        val chipRow: @Composable () -> Unit = {
             LazyRow(
                 (if (beside) Modifier else Modifier
                     .layout { measurable, constraints ->
                         val margin = PAGE_MARGIN.roundToPx()
                         val wide = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + margin * 2, maxWidth = constraints.maxWidth + margin * 2))
                         layout(constraints.maxWidth, wide.height) { wide.place(-margin, 0) }
-                    })
-                    .background(Blazix.colors.ground)
+                    }
+                    .background(Blazix.colors.ground))
                     .padding(vertical = 8.dp),
                 contentPadding = PaddingValues(horizontal = if (beside) 0.dp else PAGE_MARGIN),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -401,7 +480,12 @@ fun WatchPage(
                 }
             }
         }
+        // The chips stay under the video as the list scrolls, as in the service's app, across the page's whole width;
+        // beside the page on a computer they lead the column and scroll with it, over the video's glow.
+        if (beside) item("next-chips") { chipRow() } else stickyHeader("next-chips") { chipRow() }
         if (chip == NextChip.All) {
+            // The videos to watch next come with the page; until it does, rows shaped like them stand in.
+            if (page.state is Load.Loading) item("related-loading") { RowsSkeleton(6) }
             pagedFeed(related, nextLayout, navigator::open, keyPrefix = "related:", withShorts = prefs.shortsInFeeds)
         } else {
             val shown = chosen
@@ -413,6 +497,16 @@ fun WatchPage(
         }
         }
     }
+    // On a computer the video is the top of the page: the room kept for it scrolls away with the rest, and the
+    // player follows, as a web page's video would.
+    val room: LazyListScope.() -> Unit = { if (videoRoom > 0.dp) item("video-room") { Spacer(Modifier.height(videoRoom - 2.dp)) } }
+    if (videoRoom > 0.dp) {
+        LaunchedEffect(list) {
+            snapshotFlow { if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset.toFloat() else Float.MAX_VALUE }
+                .collect { sheet.pageScroll = it }
+        }
+        DisposableEffect(Unit) { onDispose { sheet.pageScroll = 0f } }
+    }
     Box(modifier) {
     if (beside) {
         // The page under the video on the left, and the videos to watch next down the right, as the service's site has them.
@@ -420,14 +514,16 @@ fun WatchPage(
             LazyColumn(
                 Modifier.weight(1f).fillMaxHeight(),
                 state = list,
-                contentPadding = PaddingValues(top = videoRoom + 12.dp, bottom = 32.dp),
+                contentPadding = PaddingValues(top = if (videoRoom > 0.dp) 0.dp else 12.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
-                content = infoItems,
-            )
+            ) {
+                room()
+                infoItems()
+            }
             LazyColumn(
                 Modifier.width(WIDE_NEXT).fillMaxHeight(),
                 state = rememberLazyListState(),
-                contentPadding = PaddingValues(bottom = 32.dp),
+                contentPadding = PaddingValues(top = nextTop, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 content = nextItems,
             )
@@ -436,9 +532,10 @@ fun WatchPage(
     LazyColumn(
         Modifier.fillMaxSize(),
         state = list,
-        contentPadding = PaddingValues(start = PAGE_MARGIN, top = videoRoom + 12.dp, end = PAGE_MARGIN, bottom = 32.dp),
+        contentPadding = PaddingValues(start = PAGE_MARGIN, top = if (videoRoom > 0.dp) 0.dp else 12.dp, end = PAGE_MARGIN, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        room()
         infoItems()
         nextItems()
     }
@@ -464,7 +561,7 @@ fun WatchPage(
         )
     }
     if (downloading) DownloadSheet(video, onClose = { downloading = false })
-    if (more) {
+    if (more && !wide) {
         val kept = library.isInWatchLater(id) || library.myPlaylists.any { it.has(id) }
         MoreSheet(
             kept = kept,
@@ -475,15 +572,6 @@ fun WatchPage(
             onClose = { more = false },
         )
     }
-    // A time tapped in the words jumps the video there, with the sheet put away so it shows;
-    // a link to the service's own pages opens here, any other in the browser.
-    val uris = LocalUriHandler.current
-    val jumpTo: (Long) -> Unit = { ms ->
-        describing = false
-        services.playback.seekTo(ms)
-    }
-    val follow: (String) -> Unit = { link -> if (!navigator.openLink(link)) runCatching { uris.openUri(link) } }
-
     if (reading) {
         TranscriptSheet(id, onClose = { reading = false }, onTime = { ms ->
             reading = false
@@ -533,6 +621,29 @@ private fun MoreSheet(kept: Boolean, canRead: Boolean, onSave: () -> Unit, onRea
             if (canRead) MenuRow(BlazixIcons.Lyrics, "Transcript", onRead)
             MenuRow(BlazixIcons.Info, "Description", onDescribe)
         }
+    }
+}
+
+/** On a computer, what the pills leave out, in a menu by the dots rather than a sheet from the foot. */
+@Composable
+private fun WideMoreMenu(open: Boolean, link: String, canRead: Boolean, onRead: () -> Unit, onClose: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    DropdownMenu(open, onDismissRequest = onClose, modifier = Modifier.background(Blazix.colors.raised)) {
+        if (canRead) {
+            DropdownMenuItem(
+                text = { Text("Show transcript", style = Blazix.type.body) },
+                onClick = onRead,
+                leadingIcon = { Icon(BlazixIcons.Lyrics, null, tint = Blazix.colors.text, modifier = Modifier.size(20.dp)) },
+            )
+        }
+        DropdownMenuItem(
+            text = { Text("Copy link", style = Blazix.type.body) },
+            onClick = {
+                clipboard.setText(AnnotatedString(link))
+                onClose()
+            },
+            leadingIcon = { Icon(BlazixIcons.Link, null, tint = Blazix.colors.text, modifier = Modifier.size(20.dp)) },
+        )
     }
 }
 

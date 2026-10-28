@@ -14,6 +14,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -109,7 +111,14 @@ class VlcPlayback private constructor(
     private var next = 0
     private var pixels = ByteArray(0)
 
-    private class Frame(val bitmap: Bitmap, val image: ImageBitmap, val width: Int, val height: Int)
+    private class Frame(val bitmap: Bitmap, val image: ImageBitmap, val width: Int, val height: Int) {
+        /** The part of the picture that shows: decoders pad its height to a multiple of 16, such as 1080 to 1088. */
+        @Volatile var shownWidth = width
+        @Volatile var shownHeight = height
+    }
+
+    private var scale = 1f
+    @Volatile private var sized = false
 
     init {
         player.videoSurface().set(
@@ -118,7 +127,7 @@ class VlcPlayback private constructor(
                     override fun getBufferFormat(sourceWidth: Int, sourceHeight: Int): BufferFormat {
                         // A picture taller than 1080p is drawn at 1080p: copying each one costs less, and a
                         // window seldom shows more.
-                        val scale = minOf(1f, MAX_DRAWN_HEIGHT.toFloat() / minOf(sourceWidth, sourceHeight).coerceAtLeast(1))
+                        scale = minOf(1f, MAX_DRAWN_HEIGHT.toFloat() / minOf(sourceWidth, sourceHeight).coerceAtLeast(1))
                         val width = (sourceWidth * scale).roundToInt().coerceAtLeast(2) and 1.inv()
                         val height = (sourceHeight * scale).roundToInt().coerceAtLeast(2) and 1.inv()
                         val info = ImageInfo.makeN32(width, height, ColorAlphaType.OPAQUE)
@@ -127,6 +136,7 @@ class VlcPlayback private constructor(
                             Frame(bitmap, bitmap.asComposeImageBitmap(), width, height)
                         }
                         pixels = ByteArray(width * height * 4)
+                        sized = false
                         return RV32BufferFormat(width, height)
                     }
 
@@ -139,6 +149,16 @@ class VlcPlayback private constructor(
 
                     override fun display(mediaPlayer: MediaPlayer, nativeBuffers: Array<ByteBuffer>, bufferFormat: BufferFormat, displayWidth: Int, displayHeight: Int) {
                         val target = frames.getOrNull(next) ?: return
+                        // The size that shows, asked of VLC once for each new format, as the buffer's may be padded.
+                        if (!sized) {
+                            mediaPlayer.video().videoDimension()?.let { shown ->
+                                frames.forEach { frame ->
+                                    frame.shownWidth = (shown.width * scale).roundToInt().coerceIn(1, frame.width)
+                                    frame.shownHeight = (shown.height * scale).roundToInt().coerceIn(1, frame.height)
+                                }
+                                sized = true
+                            }
+                        }
                         val buffer = nativeBuffers[0]
                         buffer.rewind()
                         if (buffer.remaining() < pixels.size) return
@@ -178,8 +198,9 @@ class VlcPlayback private constructor(
                 current.update {
                     it.copy(
                         playing = nowPlaying,
-                        // Still being found, or VLC opening it and waiting for its first pieces.
-                        loading = loading?.isActive == true || vlc == State.OPENING || vlc == State.BUFFERING,
+                        // Still being found, or VLC opening it and waiting for its first pieces, or for its first picture.
+                        loading = loading?.isActive == true || vlc == State.OPENING || vlc == State.BUFFERING ||
+                            (newest == null && !soundOnly && vlc != State.ERROR && vlc != State.ENDED && vlc != State.STOPPED),
                         positionMs = if (it.loading && time == 0L) it.positionMs else time,
                         durationMs = if (length > 0) length else it.durationMs,
                     )
@@ -464,17 +485,26 @@ class VlcPlayback private constructor(
             }
         }
         Box(modifier.background(Color.Black)) {
+            // Until its first frame is drawn, the video's own picture stands in for it, rather than black.
+            val id = state.collectAsState().value.id
+            if (frame.value == null && id != null && !soundOnly) {
+                val crop = if (fill) ContentScale.Crop else ContentScale.Fit
+                AsyncImage("https://i.ytimg.com/vi/$id/mqdefault.jpg", null, Modifier.fillMaxSize(), contentScale = crop)
+                AsyncImage("https://i.ytimg.com/vi/$id/maxresdefault.jpg", null, Modifier.fillMaxSize(), contentScale = crop)
+            }
             Canvas(Modifier.fillMaxSize()) {
                 // Read here, so each new picture redraws only this, not the screens around it.
                 drawn.intValue
                 val shown = frame.value ?: return@Canvas
                 if (soundOnly) return@Canvas
-                val scale = if (fill) maxOf(size.width / shown.width, size.height / shown.height) else minOf(size.width / shown.width, size.height / shown.height)
-                val width = (shown.width * scale).roundToInt()
-                val height = (shown.height * scale).roundToInt()
+                val sourceWidth = shown.shownWidth
+                val sourceHeight = shown.shownHeight
+                val scale = if (fill) maxOf(size.width / sourceWidth, size.height / sourceHeight) else minOf(size.width / sourceWidth, size.height / sourceHeight)
+                val width = (sourceWidth * scale).roundToInt()
+                val height = (sourceHeight * scale).roundToInt()
                 drawImage(
                     shown.image,
-                    srcSize = IntSize(shown.width, shown.height),
+                    srcSize = IntSize(sourceWidth, sourceHeight),
                     dstOffset = IntOffset(((size.width - width) / 2).roundToInt(), ((size.height - height) / 2).roundToInt()),
                     dstSize = IntSize(width, height),
                 )

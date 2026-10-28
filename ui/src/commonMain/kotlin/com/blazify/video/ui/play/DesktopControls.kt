@@ -1,6 +1,12 @@
 package com.blazify.video.ui.play
 
 import androidx.compose.animation.AnimatedVisibility
+import com.blazify.video.ui.theme.BlazixMotion
+import com.blazify.video.ui.frame.rememberPreferences
+import androidx.compose.foundation.layout.offset
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -105,6 +111,7 @@ internal fun DesktopControls(
                 actions.onNext?.let { BarButton(BlazixIcons.Next, "Next", it) }
                 SoundControl(state)
                 TimeText(state, chapters, Modifier.weight(1f).padding(start = 8.dp), onLive)
+                AutoplaySwitch()
                 actions.onCaptions?.let { BarButton(BlazixIcons.Captions, if (actions.captionsOn) "Captions off (c)" else "Captions (c)", it, on = actions.captionsOn) }
                 actions.onSettings?.let { BarButton(BlazixIcons.Settings, "Settings", it) }
                 if (!fullscreen) actions.onMinimize?.let { BarButton(BlazixIcons.PictureInPicture, "Small player", it) }
@@ -136,6 +143,26 @@ private fun SoundControl(state: PlayerState) {
                 modifier = Modifier.width(72.dp).padding(end = 6.dp),
                 colors = SliderDefaults.colors(thumbColor = WHITE, activeTrackColor = WHITE, inactiveTrackColor = WHITE.copy(alpha = 0.3f)),
             )
+        }
+    }
+}
+
+/** Autoplay, as the service's site has it in the bar: a small switch whose knob shows play or pause. */
+@Composable
+private fun AutoplaySwitch() {
+    val services = services
+    val on = rememberPreferences().autoplay
+    val shift by animateDpAsState(if (on) 16.dp else 0.dp, tween(200, easing = BlazixMotion.easeOut))
+    val track by animateColorAsState(if (on) Blazix.colors.accent else WHITE.copy(alpha = 0.3f), tween(200))
+    Box(
+        Modifier.size(width = 52.dp, height = 44.dp).clip(CircleShape).clickable { services.preferences.update { it.copy(autoplay = !it.autoplay) } },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.width(36.dp).height(20.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.fillMaxWidth().height(14.dp).clip(CircleShape).background(track))
+            Box(Modifier.offset(x = shift).size(20.dp).clip(CircleShape).background(WHITE), contentAlignment = Alignment.Center) {
+                Icon(if (on) BlazixIcons.Play else BlazixIcons.Pause, if (on) "Autoplay is on" else "Autoplay is off", tint = Color.Black, modifier = Modifier.size(12.dp))
+            }
         }
     }
 }
