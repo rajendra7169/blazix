@@ -233,7 +233,11 @@ fun BlazixApp(
                         SideGuide(navigator, open = fullGuide)
                         screens(Modifier.weight(1f).fillMaxHeight())
                     }
-                    if (navigator.player.video != null && prefs.miniPlayer == MiniPlayer.Docked) Spacer(Modifier.height(MiniRoom))
+                    // Room for the music bar across the foot while a song plays, or for the docked mini player.
+                    when {
+                        navigator.player.video?.isSong == true -> Spacer(Modifier.height(com.blazify.video.ui.play.MusicBarHeight))
+                        navigator.player.video != null && prefs.miniPlayer == MiniPlayer.Docked -> Spacer(Modifier.height(MiniRoom))
+                    }
                 }
             } else {
             Column(Modifier.fillMaxSize()) {

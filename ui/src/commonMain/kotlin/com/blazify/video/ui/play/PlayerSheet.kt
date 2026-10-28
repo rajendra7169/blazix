@@ -44,6 +44,16 @@ class PlayerSheet {
     /** On a computer, how far the page under the open video has scrolled it up, in pixels, as a web page would. */
     var pageScroll by mutableFloatStateOf(0f)
 
+    /** On a computer, the music player's panels beside it: the words of the song, and what plays next. */
+    var lyricsShown by mutableStateOf(true)
+    var songsShown by mutableStateOf(false)
+
+    /** On a computer, the song as a record turning on a player rather than its square picture. */
+    var record by mutableStateOf(true)
+
+    /** On a computer, the sound's level from the music player's slider, from 0 to 1. */
+    var volume by mutableFloatStateOf(1f)
+
     private var fullscreenNow by mutableStateOf(false)
 
     /** Full screen; leaving it unlocks the screen too. */

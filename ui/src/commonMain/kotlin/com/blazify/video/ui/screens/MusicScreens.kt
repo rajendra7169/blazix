@@ -76,6 +76,7 @@ import com.blazify.video.ui.blocks.durationText
 import com.blazify.video.ui.blocks.offScreen
 import com.blazify.video.ui.blocks.rememberLoad
 import com.blazify.video.ui.blocks.riseIn
+import com.blazify.video.ui.frame.LocalWide
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Screen
 import com.blazify.video.ui.frame.rememberKept
@@ -147,15 +148,31 @@ fun MusicScreen(navigator: Navigator) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(pager) { pager.start() }
 
+    val wide = LocalWide.current
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Music", { if (searching) searching = false else navigator.back() }) {
-            if (!searching) IconButton(BlazixIcons.Search, "Search music", { searching = true })
+        // On a computer the greeting at the top of the page stands in for the heading, with search beside Play.
+        if (!wide || searching) {
+            ScreenHeader("Music", { if (searching) searching = false else navigator.back() }) {
+                if (!searching) IconButton(BlazixIcons.Search, "Search music", { searching = true })
+            }
         }
         if (searching) {
             MusicSearch(navigator)
             return@Column
         }
-        LazyColumn(Modifier.weight(1f), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        LazyColumn(
+            Modifier.weight(1f),
+            state = list,
+            contentPadding = if (wide) PaddingValues(start = 28.dp, end = 28.dp, top = 20.dp, bottom = 32.dp) else PagePadding,
+            verticalArrangement = Arrangement.spacedBy(if (wide) 30.dp else 18.dp),
+        ) {
+            if (wide) {
+                item("hero") {
+                    val songs = pager.shelves.flatMap { it.songs }.distinctBy { it.id }
+                    val covers = pager.shelves.flatMap { shelf -> shelf.cards.mapNotNull { it.picture } }.ifEmpty { songs.mapNotNull { it.picture } }
+                    MusicHero(songs, covers, navigator, onSearch = { searching = true })
+                }
+            }
             item("moods") {
                 val state = moods.state
                 if (state is Load.Ready) {
@@ -168,7 +185,7 @@ fun MusicScreen(navigator: Navigator) {
                     }
                 }
             }
-            musicShelves(pager.shelves, navigator)
+            musicShelves(pager.shelves, navigator, wide = wide)
             item("footer") {
                 when {
                     pager.failed -> ProblemState({ scope.launch { pager.retry() } }, message = "Couldn't load music. Check the connection and try again.")
@@ -245,8 +262,19 @@ private fun filterName(filter: MusicFilter) = when (filter) {
     MusicFilter.Playlists -> "Playlists"
 }
 
-/** Shelves as the music side lays them out: songs as a list with Play all, everything else as a row of tiles. */
-internal fun LazyListScope.musicShelves(shelves: List<MusicShelf>, navigator: Navigator, wholeLists: Boolean = false) {
+/**
+ * Shelves as the music side lays them out: songs as a list with Play all, everything else as a row of tiles. On a
+ * computer, [wide], songs go three columns wide a page at a time, and the tiles are larger with arrows.
+ */
+internal fun LazyListScope.musicShelves(shelves: List<MusicShelf>, navigator: Navigator, wholeLists: Boolean = false, wide: Boolean = false) {
+    if (wide) {
+        shelves.forEachIndexed { index, shelf ->
+            val key = "shelf$index:${shelf.title}"
+            if (shelf.songs.isNotEmpty()) item("$key-songs") { WideSongShelf(shelf, navigator, wholeList = wholeLists) }
+            if (shelf.cards.isNotEmpty()) item("$key-cards") { WideCardShelf(shelf, navigator, showTitle = shelf.songs.isEmpty()) }
+        }
+        return
+    }
     shelves.forEachIndexed { index, shelf ->
         val key = "shelf$index:${shelf.title}"
         item("$key-title") {
@@ -497,6 +525,7 @@ fun MusicArtistScreen(id: String, name: String?, navigator: Navigator) {
             Load.Failed -> ProblemState(artist::retry)
             is Load.Ready -> {
                 val page = state.value
+                val wide = LocalWide.current
                 LazyColumn(contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item("head") { CollectionHead(page.picture, page.name, page.subscribers?.let { "$it subscribers" }, null, round = true) }
                     item("buttons") {
@@ -513,7 +542,7 @@ fun MusicArtistScreen(id: String, name: String?, navigator: Navigator) {
                         SongRow(song, onClick = { navigator.player.playSongs(page.songs, from = at, title = page.name) })
                     }
                     page.description?.let { words -> item("about") { Text(words, style = Blazix.type.caption, maxLines = 5, overflow = TextOverflow.Ellipsis) } }
-                    musicShelves(page.shelves, navigator)
+                    musicShelves(page.shelves, navigator, wide = wide)
                 }
             }
         }
@@ -538,13 +567,17 @@ fun MusicMoreScreen(browseId: String, title: String, navigator: Navigator) {
 
 @Composable
 private fun MusicShelvesPage(title: String, state: Load<MusicPage>, retry: () -> Unit, navigator: Navigator) {
+    val wide = LocalWide.current
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(title, { navigator.back() })
         when (state) {
             Load.Loading -> RowsSkeleton(8, Modifier.padding(20.dp))
             Load.Failed -> ProblemState(retry)
-            is Load.Ready -> LazyColumn(contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                musicShelves(state.value.shelves, navigator, wholeLists = true)
+            is Load.Ready -> LazyColumn(
+                contentPadding = if (wide) PaddingValues(start = 28.dp, end = 28.dp, top = 8.dp, bottom = 32.dp) else PagePadding,
+                verticalArrangement = Arrangement.spacedBy(if (wide) 30.dp else 18.dp),
+            ) {
+                musicShelves(state.value.shelves, navigator, wholeLists = true, wide = wide)
             }
         }
     }

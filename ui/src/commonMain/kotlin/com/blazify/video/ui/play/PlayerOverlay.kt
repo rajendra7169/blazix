@@ -434,7 +434,7 @@ private fun Stage(
     navigator: Navigator,
     bottomInset: Dp,
     state: PlayerState,
-    floating: Boolean,
+    floatingAsked: Boolean,
     pictureInPicture: Boolean,
     modifier: Modifier,
     storyboard: Storyboard?,
@@ -460,6 +460,9 @@ private fun Stage(
         // On a computer the window's bar stays across the top, the video sits at the left under it, no taller
         // than most of the window, and the videos to watch next go down the right when there is room.
         val wide = LocalWide.current
+        // On a computer a song is put away into the music bar across the window's foot, never a floating window.
+        val songBar = wide && video.isSong && !whole
+        val floating = floatingAsked && !songBar
         val top = if (wide) WIDE_TOP else statusTop
         val margin = if (wide) WIDE_MARGIN else 0.dp
         val beside = wide && width - margin * 2 - WIDE_NEXT - WIDE_GAP >= WIDE_PAGE_MIN
@@ -619,7 +622,16 @@ private fun Stage(
                 }
             }
         }
-        if (!whole && !floating && p > 0.5f) {
+        if (songBar && p > 0.5f) {
+            MusicBar(
+                video,
+                sheet,
+                state,
+                Modifier
+                    .offset(y = height - MusicBarHeight)
+                    .graphicsLayer { alpha = ((p - 0.5f) * 2f).coerceIn(0f, 1f) },
+            )
+        } else if (!whole && !floating && p > 0.5f) {
             DockBar(
                 state,
                 video.title,
@@ -642,7 +654,8 @@ private fun Stage(
         val moving = floating && away && !whole
         // Cut off under the window's bar on a computer, so a video scrolled up goes behind it and can't be clicked there.
         val cut = if (scrolls) top else 0.dp
-        Box(Modifier.fillMaxSize().padding(top = cut).then(if (scrolls) Modifier.clipToBounds() else Modifier)) {
+        // A song on a computer shows as its music player and bar, never its video, which plays on unseen for the sound.
+        if (!songBar) Box(Modifier.fillMaxSize().padding(top = cut).then(if (scrolls) Modifier.clipToBounds() else Modifier)) {
         Box(
             Modifier
                 .offset {
@@ -688,7 +701,7 @@ private fun Stage(
                     }
                     .then(pullable),
             ) {
-                MusicPage(video, sheet, navigator, state, onMore = onMore)
+                if (wide) WideMusicPage(video, sheet, navigator, state, onMore = onMore) else MusicPage(video, sheet, navigator, state, onMore = onMore)
             }
         }
     }

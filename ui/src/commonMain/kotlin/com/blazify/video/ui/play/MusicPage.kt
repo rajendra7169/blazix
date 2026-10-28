@@ -1,6 +1,9 @@
 package com.blazify.video.ui.play
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -124,7 +127,7 @@ internal fun MusicPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigat
                 label = "art-or-words",
             ) { showWords ->
                 if (showWords) {
-                    LyricsView(lyrics!!, state.positionMs, state.durationMs) { ms -> playback.seekTo(ms) }
+                    LyricsView(lyrics!!, state.positionMs, state.durationMs, onSeek = { ms -> playback.seekTo(ms) })
                 } else {
                     AsyncImage(
                         video.picture,
@@ -251,7 +254,7 @@ internal fun sleepLabel(sleep: SleepTimer): String = when {
  * as they are.
  */
 @Composable
-private fun LyricsView(lyrics: Lyrics, positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit) {
+internal fun LyricsView(lyrics: Lyrics, positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit, centred: Boolean = false) {
     val colors = Blazix.colors
     val list = rememberLazyListState()
     // Words with no times follow the song too: their lines are spread over it, from just after
@@ -265,24 +268,48 @@ private fun LyricsView(lyrics: Lyrics, positionMs: Long, durationMs: Long, onSee
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             itemsIndexed(lines) { index, line ->
                 val sung = index == now
+                // Centred beside the player on a computer, the line being sung warms to the accent and grows a little.
+                val ink by animateColorAsState(
+                    when {
+                        sung && centred -> colors.accent
+                        sung -> colors.text
+                        else -> colors.text.copy(alpha = if (index < now) 0.35f else 0.5f)
+                    },
+                    tween(300),
+                )
+                val grow by animateFloatAsState(if (sung && centred) 1.08f else 1f, tween(300))
                 Text(
                     line.text.ifBlank { "♪" },
                     style = Blazix.type.heading.copy(
                         fontSize = 22.sp,
+                        lineHeight = 30.sp,
                         fontWeight = if (sung) FontWeight.Bold else FontWeight.Medium,
-                        color = if (sung) colors.text else colors.text.copy(alpha = if (index < now) 0.35f else 0.5f),
+                        color = ink,
                     ),
-                    modifier = Modifier.fillMaxWidth().clip(BlazixShapes.small).clickable { onSeek(line.atMs) }.padding(vertical = 2.dp),
+                    textAlign = if (centred) TextAlign.Center else null,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer { scaleX = grow; scaleY = grow }
+                        .clip(BlazixShapes.small)
+                        .clickable { onSeek(line.atMs) }
+                        .padding(vertical = 2.dp, horizontal = if (centred) 12.dp else 0.dp),
                 )
             }
             lyrics.source?.let { from ->
-                item { Text(if (lyrics.synced) "Words from $from" else "Words from $from, following the song by estimate", style = Blazix.type.caption, modifier = Modifier.padding(top = 16.dp)) }
+                item {
+                    Text(
+                        if (lyrics.synced) "Words from $from" else "Words from $from, following the song by estimate",
+                        style = Blazix.type.caption,
+                        textAlign = if (centred) TextAlign.Center else null,
+                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                    )
+                }
             }
         }
     } else {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 24.dp)) {
             item {
-                Text(lyrics.text.orEmpty(), style = Blazix.type.body.copy(fontSize = 17.sp, lineHeight = 26.sp))
+                Text(lyrics.text.orEmpty(), style = Blazix.type.body.copy(fontSize = 17.sp, lineHeight = 26.sp), textAlign = if (centred) TextAlign.Center else null, modifier = Modifier.fillMaxWidth())
                 lyrics.source?.let { from -> Text(from, style = Blazix.type.caption, modifier = Modifier.padding(top = 16.dp)) }
             }
         }
