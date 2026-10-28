@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.gridColumns
 import com.blazify.video.ui.frame.LocalWide
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.Box
@@ -195,6 +196,15 @@ fun HomeScreen(navigator: Navigator) {
         delay(RETRY_UNREACHABLE_MS)
         reload()
     }
+    // Subscriptions in a wide window's guide: Home's own feed of the channels followed.
+    val subscriptionsSeen = rememberKept("subscriptions-seen") { intArrayOf(navigator.subscriptionsAsked) }
+    LaunchedEffect(navigator.subscriptionsAsked) {
+        if (navigator.subscriptionsAsked == subscriptionsSeen[0]) return@LaunchedEffect
+        subscriptionsSeen[0] = navigator.subscriptionsAsked
+        topic = null
+        subscriptions = true
+        list.scrollToItem(0)
+    }
     // Home's tab tapped again on Home: to the top, and built afresh, with the spinner pulling down shows.
     val refreshesSeen = rememberKept("refreshes-seen") { intArrayOf(navigator.homeRefreshes) }
     LaunchedEffect(navigator.homeRefreshes) {
@@ -347,7 +357,8 @@ fun HomeScreen(navigator: Navigator) {
                 IconButton(BlazixIcons.Search, "Search", { navigator.openSearch(Tab.Explore.name in hiddenTabs) })
                 AvatarButton { navigator.open(Screen.Account) }
             }
-            AnimatedVisibility(visible = online && !unreachable && chipsShown, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            // On a computer the chips stay, as on the service's site.
+            AnimatedVisibility(visible = online && !unreachable && (chipsShown || LocalWide.current), enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 LazyRow(Modifier.padding(top = 12.dp, bottom = 10.dp).riseIn(1), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
                         Chip("All", topic == null && !subscriptions, {
@@ -388,7 +399,10 @@ fun LazyListScope.shelves(list: List<HomeShelf>, layout: CardLayout, navigator: 
                 },
             )
         }
-        feed(shelf.items.take(shown), layout, navigator::open, keyPrefix = "shelf$index:")
+        // In a grid, whole rows only, so a shelf never ends on a row with a gap in it.
+        val columns = gridColumns.value
+        val taken = shelf.items.take(shown).let { first -> if (layout == CardLayout.Grid && first.size >= columns) first.take(first.size / columns * columns) else first }
+        feed(taken, layout, navigator::open, keyPrefix = "shelf$index:")
     }
 }
 

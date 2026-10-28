@@ -1,5 +1,7 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.core.look.CardLayout
+import com.blazify.video.ui.frame.LocalWide
 import androidx.compose.foundation.layout.BoxWithConstraints
 import com.blazify.video.ui.blocks.FetchPicturesAhead
 import androidx.compose.runtime.LaunchedEffect
@@ -179,9 +181,17 @@ fun ExploreScreen(navigator: Navigator) {
             else -> navigator.back()
         }
     }
+    // Words searched for from the bar across the top of a wide window.
+    LaunchedEffect(navigator.pendingSearch) {
+        val words = navigator.pendingSearch ?: return@LaunchedEffect
+        navigator.pendingSearch = null
+        search(words)
+    }
     val searching = typing || query != null
+    // Wide, the bar across the top is the search field, so the page has none of its own.
+    val wide = LocalWide.current
     Column(Modifier.fillMaxSize()) {
-        SearchField(
+        if (!wide) SearchField(
             text,
             onChange = { text = it },
             onSearch = { search(text) },
@@ -295,7 +305,8 @@ private val FILTERS = listOf(
 
 @Composable
 private fun Results(query: String, options: SearchOptions, onOptions: (SearchOptions) -> Unit, navigator: Navigator) {
-    val layout = Blazix.appearance.cards
+    // On a computer, results are rows with a large picture, as the service's site lists them.
+    val layout = if (LocalWide.current) CardLayout.List else Blazix.appearance.cards
     val prefs = rememberPreferences()
     val services = services
     var narrowing by remember { mutableStateOf(false) }

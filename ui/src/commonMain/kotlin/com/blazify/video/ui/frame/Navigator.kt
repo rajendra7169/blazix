@@ -161,6 +161,26 @@ class Navigator(start: Tab = Tab.Home) {
     var searchAsked by mutableStateOf(0)
     var searchHandled = 0
 
+    /** Words typed into the search across the top of a wide window, for Explore to search for when it opens. */
+    var pendingSearch: String? by mutableStateOf(null)
+
+    /** Searches for [words] at once, as the search across the top of a wide window does on Enter. */
+    fun search(words: String, exploreHidden: Boolean) {
+        if (words.isBlank()) return
+        pendingSearch = words.trim()
+        if (exploreHidden) open(Screen.Root(Tab.Explore)) else select(Tab.Explore)
+    }
+
+    /** Asks Home for the feed of the channels followed, from Subscriptions in a wide window's guide; a count, so each ask is seen once. */
+    var subscriptionsAsked by mutableStateOf(0)
+        private set
+
+    fun openSubscriptions() {
+        subscriptionsAsked++
+        select(Tab.Home)
+        stacks = stacks + (Tab.Home to stacks.getValue(Tab.Home).take(1))
+    }
+
     /** Opens search with the keyboard up, from a search button anywhere: in Explore, or over this tab when Explore is hidden. */
     fun openSearch(exploreHidden: Boolean) {
         searchAsked++

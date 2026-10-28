@@ -1,5 +1,6 @@
 package com.blazify.video.ui.blocks
 
+import com.blazify.video.ui.frame.LocalWide
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -45,21 +46,26 @@ fun Chip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifi
     val ink by animateColorAsState(if (selected) colors.ground else colors.text, tween(BlazixMotion.QUICK_MS * 2))
     val edge by animateColorAsState(if (selected) colors.text else colors.line, tween(BlazixMotion.QUICK_MS * 2))
     val press = rememberPress()
+    // On a computer, as the service's site has its chips: rounded corners rather than a pill, a little lower.
+    val wide = LocalWide.current
+    val shape = if (wide) WIDE_CHIP else BlazixShapes.pill
     Box(
         modifier
-            .height(40.dp)
+            .height(if (wide) 32.dp else 40.dp)
             .pressScale(press)
-            .clip(BlazixShapes.pill)
+            .clip(shape)
             .background(fill)
-            .border(1.dp, edge, BlazixShapes.pill)
+            .border(1.dp, if (wide) fill else edge, shape)
             .clickable(interactionSource = press, indication = null, onClick = onClick)
             .semantics { this.selected = selected; role = Role.Tab }
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = if (wide) 12.dp else 16.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, style = Blazix.type.label.copy(color = ink))
     }
 }
+
+private val WIDE_CHIP = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
 
 /** The main action on a screen: an ember pill. */
 @Composable

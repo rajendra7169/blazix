@@ -1,5 +1,14 @@
 package com.blazify.video.ui.blocks
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.hoverable
 import com.blazify.video.ui.frame.LocalWide
 import androidx.compose.ui.unit.Dp
 import kotlin.math.roundToInt
@@ -156,17 +165,39 @@ fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifi
             .combinedClickable(interactionSource = press, indication = null, onClick = picking(video, onClick), onLongClick = holding(video)),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // On a computer the picture may grow to the size the service's site lists results at, with the title larger.
+        val wide = LocalWide.current
         Thumbnail(
             shownPicture(video.id.value, video.picture),
-            Modifier.listPicture().aspectRatio(16f / 9f),
+            (if (wide) Modifier.listPicture(share = 0.4f, narrowest = 120.dp, widest = 360.dp) else Modifier.listPicture()).aspectRatio(16f / 9f),
             shape = BlazixShapes.small,
             corner = video.cornerLabel(),
             progress = watchedPart(video.id.value),
         ) { PickedMark(video.id.value) }
-        Column(Modifier.weight(1f).padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(shownTitle(video.id.value, video.title), style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            video.channelName?.let { Text(it, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            Text(video.metaLine(withChannel = false), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BoxWithConstraints(Modifier.weight(1f).padding(top = 2.dp)) {
+            // Room for it, the row reads as a search result there: the title larger, the views and age under it,
+            // then the channel with its picture.
+            val roomy = wide && maxWidth >= 360.dp
+            Column(verticalArrangement = Arrangement.spacedBy(if (roomy) 8.dp else 5.dp)) {
+                Text(
+                    shownTitle(video.id.value, video.title),
+                    style = Blazix.type.title.copy(fontSize = if (roomy) 18.sp else Blazix.type.body.fontSize, lineHeight = if (roomy) 26.sp else Blazix.type.title.lineHeight),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (roomy) {
+                    Text(video.metaLine(withChannel = false), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    video.channelName?.let { name ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Initial(name, Modifier.size(24.dp), picture = video.channelPicture)
+                            Text(name, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                } else {
+                    video.channelName?.let { Text(it, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    Text(video.metaLine(withChannel = false), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
         Column(Modifier.offset(x = 10.dp, y = (-10).dp)) {
             MenuDots(video)
@@ -249,7 +280,11 @@ fun PlaylistRow(playlist: Item.Playlist, onClick: () -> Unit, modifier: Modifier
             .clickable(interactionSource = press, indication = null, onClick = onClick),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        StackedThumbnail(playlist.thumbnails.firstOrNull()?.url, Modifier.listPicture(), count = playlist.sizeText)
+        StackedThumbnail(
+            playlist.thumbnails.firstOrNull()?.url,
+            if (LocalWide.current) Modifier.listPicture(share = 0.4f, narrowest = 120.dp, widest = 360.dp) else Modifier.listPicture(),
+            count = playlist.sizeText,
+        )
         Column(Modifier.padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(playlist.title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
             // Some lists name no channel but say "Playlist" in its place, which isn't said twice.
@@ -289,10 +324,17 @@ internal fun Item.Video.cornerLabel(): String? = when {
 fun VideoTile(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val press = rememberPress()
     FindOnPress(press, video)
+    val wide = LocalWide.current
+    val menu = LocalItemMenu.current
+    // On a computer, the pointer over a card lights it softly and a right click opens its menu, as on the service's site.
+    val hovered by press.collectIsHoveredAsState()
     Column(
         modifier
+            .then(if (wide) Modifier.hoverable(press).clip(HOVER_SHAPE).background(if (hovered) Blazix.colors.surface.copy(alpha = 0.6f) else Color.Transparent) else Modifier)
+            .then(if (wide && menu != null) Modifier.rightClick { menu(video) } else Modifier)
             .pressScale(press, 0.97f)
-            .combinedClickable(interactionSource = press, indication = null, onClick = onClick, onLongClick = LocalItemMenu.current?.let { menu -> { menu(video) } }),
+            .combinedClickable(interactionSource = press, indication = null, onClick = onClick, onLongClick = menu?.let { open -> { open(video) } })
+            .then(if (wide) Modifier.padding(bottom = 12.dp) else Modifier),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Thumbnail(shownPicture(video.id.value, video.picture), Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = BlazixShapes.small, corner = video.cornerLabel(), progress = watchedPart(video.id.value))
@@ -302,7 +344,7 @@ fun VideoTile(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Initial(video.channelName ?: video.title, Modifier.size(36.dp), picture = video.channelPicture)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(shownTitle(video.id.value, video.title), style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(shownTitle(video.id.value, video.title), style = Blazix.type.title.copy(fontSize = 16.sp, lineHeight = 22.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     video.channelName?.let { Text(it, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     Text(video.metaLine(withChannel = false), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -311,6 +353,21 @@ fun VideoTile(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
         } else {
             Text(shownTitle(video.id.value, video.title), style = Blazix.type.title.copy(fontSize = Blazix.type.label.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(video.metaLine(withChannel = false), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+private val HOVER_SHAPE = RoundedCornerShape(14.dp)
+
+/** Calls [onClick] on a right click, as a computer's mouse opens a menu. */
+fun Modifier.rightClick(onClick: () -> Unit): Modifier = pointerInput(onClick) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent()
+            if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                event.changes.forEach { it.consume() }
+                onClick()
+            }
         }
     }
 }

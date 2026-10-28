@@ -1,5 +1,7 @@
 package com.blazify.video.ui.blocks
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.BoxWithConstraints
 import com.blazify.video.ui.frame.LocalWide
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.height
@@ -139,7 +141,11 @@ fun FeedRowView(row: FeedRow, onOpen: (Item) -> Unit, modifier: Modifier = Modif
             row.videos.forEach { video -> VideoTile(video, { onOpen(video) }, Modifier.weight(1f)) }
             repeat(row.columns - row.videos.size) { Box(Modifier.weight(1f)) }
         }
-        is FeedRow.Shorts -> if (row.grid) ShortsGrid(row.videos, onOpen, modifier) else ShortsStrip(row.videos, onOpen, modifier)
+        is FeedRow.Shorts -> when {
+            LocalWide.current -> WideShortsShelf(row.videos, onOpen, modifier)
+            row.grid -> ShortsGrid(row.videos, onOpen, modifier)
+            else -> ShortsStrip(row.videos, onOpen, modifier)
+        }
     }
 }
 
@@ -194,6 +200,39 @@ fun ShortsGrid(videos: List<Item.Video>, onOpen: (Item) -> Unit, modifier: Modif
         }
     }
 }
+
+/**
+ * Short videos on a computer, as the service's site shows them in its feeds: "Shorts" over one row of upright
+ * cards, as many as the width holds, each with its title and views under it rather than over the picture.
+ */
+@Composable
+fun WideShortsShelf(videos: List<Item.Video>, onOpen: (Item) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(BlazixIcons.Shorts, null, tint = Blazix.colors.accent, modifier = Modifier.size(24.dp))
+            Text("Shorts", style = Blazix.type.heading)
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val count = (maxWidth / WIDE_SHORT_MIN).toInt().coerceIn(3, 8)
+            val menu = LocalItemMenu.current
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                videos.take(count).forEach { video ->
+                    Column(
+                        Modifier.weight(1f).then(if (menu != null) Modifier.rightClick { menu(video) } else Modifier).clickable { onOpen(video) },
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Thumbnail(video.picture, Modifier.fillMaxWidth().aspectRatio(9f / 16f), shape = BlazixShapes.small)
+                        Text(shownTitle(video.id.value, video.title), style = Blazix.type.title.copy(fontSize = 15.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        video.viewsText?.let { Text(it, style = Blazix.type.caption, maxLines = 1) }
+                    }
+                }
+                repeat(count - videos.take(count).size) { Box(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+private val WIDE_SHORT_MIN = 190.dp
 
 /** How many short videos a grid shows, and how many a shelf needs to be one. */
 private const val GRID_SHORTS = 6
