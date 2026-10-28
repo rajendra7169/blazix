@@ -86,43 +86,6 @@ enum HLSMaster {
         return pool.filter { !$0.isVP9 }.max { $0.bandwidth < $1.bandwidth } ?? pool.max { $0.bandwidth < $1.bandwidth }
     }
 
-    /// The master list without its HDR variants, every address made whole, for an iPhone whose screen shows
-    /// HDR when HDR video is turned off: left the whole list, the player picks HDR there itself. Nil when the
-    /// list has no HDR variant, or nothing but.
-    static func withoutHDR(_ text: String, base: URL) -> String? {
-        var lines: [String] = []
-        var dropping = false
-        var dropped = 0
-        var kept = 0
-        for raw in text.split(whereSeparator: \.isNewline) {
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("#EXT-X-STREAM-INF:") {
-                let range = attributes(String(line.dropFirst("#EXT-X-STREAM-INF:".count)))["VIDEO-RANGE"] ?? "SDR"
-                dropping = range == "PQ" || range == "HLG"
-                if dropping { dropped += 1 } else { kept += 1; lines.append(line) }
-                continue
-            }
-            if line.hasPrefix("#EXT-X-I-FRAME-STREAM-INF:") {
-                let range = attributes(String(line.dropFirst("#EXT-X-I-FRAME-STREAM-INF:".count)))["VIDEO-RANGE"] ?? "SDR"
-                if range == "SDR" { lines.append(wholeURIs(line, base: base)) }
-                continue
-            }
-            if line.hasPrefix("#EXT-X-MEDIA:") {
-                lines.append(wholeURIs(line, base: base))
-                continue
-            }
-            if !line.isEmpty, !line.hasPrefix("#") {
-                // A variant's address, the line after its tag: put whole, or left out with an HDR one.
-                if !dropping, let whole = URL(string: line, relativeTo: base)?.absoluteURL.absoluteString { lines.append(whole) }
-                dropping = false
-                continue
-            }
-            lines.append(line)
-        }
-        guard dropped > 0, kept > 0 else { return nil }
-        return lines.joined(separator: "\n") + "\n"
-    }
-
     /// Whether this iPhone may not keep up with `variant`: VP9 it has no hardware for, or more than 1080p at
     /// more than 30 frames a second on a chip older than the A14.
     static func mayStutter(_ variant: HLSVariant) -> Bool {
@@ -139,6 +102,60 @@ enum HLSMaster {
 
     /// The master list with only `variant` left, and the sound it goes with, every address made whole, so
     /// the player can't climb or drop to another.
+    /// The master list with the variant that best fits `height` first, every address made whole, and with
+    /// `dropHDR` its HDR variants left out. The player starts on the first variant a list names, and the
+    /// service's lists name a 240p one first, so every video and short video started blurred and took a
+    /// while to sharpen; from here it starts at the quality wanted and still steps down if the connection
+    /// can't keep up. What goes first is an ordinary H.264 picture, which every iPhone plays at once. Nil
+    /// when the list has no variant to put first.
+    static func startingAt(_ height: Int, _ text: String, base: URL, dropHDR: Bool) -> String? {
+        var head: [String] = []
+        var variants: [(info: String, uri: String, attributes: [String: String])] = []
+        var pending: String?
+        for raw in text.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("#EXT-X-STREAM-INF:") {
+                pending = line
+                continue
+            }
+            if let info = pending, !line.isEmpty, !line.hasPrefix("#") {
+                pending = nil
+                let found = attributes(String(info.dropFirst("#EXT-X-STREAM-INF:".count)))
+                let range = found["VIDEO-RANGE"] ?? "SDR"
+                if dropHDR && range != "SDR" { continue }
+                guard let whole = URL(string: line, relativeTo: base)?.absoluteURL.absoluteString else { continue }
+                variants.append((info, whole, found))
+                continue
+            }
+            if line.hasPrefix("#EXT-X-I-FRAME-STREAM-INF:") {
+                let range = attributes(String(line.dropFirst("#EXT-X-I-FRAME-STREAM-INF:".count)))["VIDEO-RANGE"] ?? "SDR"
+                if !dropHDR || range == "SDR" { head.append(wholeURIs(line, base: base)) }
+                continue
+            }
+            if line.hasPrefix("#EXT-X-MEDIA:") {
+                head.append(wholeURIs(line, base: base))
+                continue
+            }
+            if !line.isEmpty { head.append(line) }
+        }
+        func side(_ found: [String: String]) -> Int {
+            guard let size = found["RESOLUTION"], let x = size.firstIndex(of: "x"),
+                  let wide = Int(size[..<x]), let tall = Int(size[size.index(after: x)...]) else { return 0 }
+            return min(wide, tall)
+        }
+        func plain(_ found: [String: String]) -> Bool {
+            let codecs = found["CODECS"] ?? ""
+            return (found["VIDEO-RANGE"] ?? "SDR") == "SDR" && codecs.contains("avc1")
+        }
+        let fitting = variants.indices.filter { plain(variants[$0].attributes) && side(variants[$0].attributes) <= height }
+        guard let first = fitting.max(by: { a, b in
+            (side(variants[a].attributes), Int(variants[a].attributes["BANDWIDTH"] ?? "") ?? 0)
+                < (side(variants[b].attributes), Int(variants[b].attributes["BANDWIDTH"] ?? "") ?? 0)
+        }) else { return nil }
+        let ordered = [variants[first]] + variants.enumerated().filter { $0.offset != first }.map(\.element)
+        return (head + ordered.flatMap { [$0.info, $0.uri] }).joined(separator: "\n") + "\n"
+    }
+
     static func keeping(_ variant: HLSVariant, of text: String, base: URL) -> String {
         var lines: [String] = []
         for raw in text.split(whereSeparator: \.isNewline) {

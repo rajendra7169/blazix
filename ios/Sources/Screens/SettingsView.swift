@@ -95,7 +95,7 @@ struct SettingsView: View {
                         toggle(.globe, "Original audio", "Play videos in the language they were made in, not a dubbed version", current.originalAudio) { on in prefs.update { $0.with(originalAudio: on) } }
                         toggle(.volume, "Even volume", "Quieten videos mastered louder than the rest", current.evenVolume) { on in prefs.update { $0.with(evenVolume: on) } }
                         toggle(.skip, "Skip silence", "Silent stretches and long pauses go by quicker, as in podcast players", current.skipSilence) { on in prefs.update { $0.with(skipSilence: on) } }
-                        toggle(.bolt, "Save battery when low", "Below 20%, or with the battery saver on, and not charging: videos play at 480p at most", current.saveBattery) { on in prefs.update { $0.with(saveBattery: on) } }
+                        toggle(.bolt, "Save battery", "In Low Power Mode and not charging, videos play at 720p at most", current.saveBattery) { on in prefs.update { $0.with(saveBattery: on) } }
                         ValueRow(glyph: .bolt, title: "Hold to speed up", value: speedText(current.holdSpeed)) {
                             picking = Picking("Hold to speed up", [Float(1.5), 2, 2.5, 3, 4, 5, 6, 8, 10].map { Choice(value: $0, title: speedText($0), help: nil) }, current.holdSpeed) { s in prefs.update { $0.with(holdSpeed: s) } }
                         }
@@ -501,7 +501,7 @@ struct SettingsView: View {
             SettingEntry("playing", "Original audio", "Play videos in the language they were made in, not a dubbed version"),
             SettingEntry("playing", "Even volume", "Quieten videos mastered louder than the rest"),
             SettingEntry("playing", "Skip silence", "Silent stretches and long pauses go by quicker, as in podcast players", words: "pauses quiet podcast"),
-            SettingEntry("playing", "Save battery when low", "Below 20%, or with the battery saver on, and not charging: videos play at 480p at most", words: "power"),
+            SettingEntry("playing", "Save battery", "In Low Power Mode and not charging, videos play at 720p at most", words: "power"),
             SettingEntry("playing", "Hold to speed up"),
             SettingEntry("playing", "Double tap jumps"),
             SettingEntry("playing", "When you leave the app", words: "background picture in picture popup"),

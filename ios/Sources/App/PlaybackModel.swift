@@ -243,17 +243,16 @@ final class PlaybackModel: NSObject, ObservableObject {
         return baseWish.capped(height: cap).preferringOriginal(on: prefs.originalAudio)
     }
 
-    /// True while Low Power Mode is on, or the battery is low, and the phone isn't charging.
+    /// True while Low Power Mode is on and the phone isn't charging. A low battery alone doesn't count: the
+    /// picture dropping for it every day, on good Wi-Fi, read as Auto being stuck low.
     private static func savingBattery() -> Bool {
         let device = UIDevice.current
         guard device.batteryState != .charging, device.batteryState != .full else { return false }
-        if ProcessInfo.processInfo.isLowPowerModeEnabled { return true }
-        return device.batteryLevel >= 0 && device.batteryLevel <= lowBattery
+        return ProcessInfo.processInfo.isLowPowerModeEnabled
     }
 
-    /// Below this much battery, or in Low Power Mode, videos play at `batterySavingHeight` at most.
-    private static let lowBattery: Float = 0.2
-    private static let batterySavingHeight: Int32 = 480
+    /// In Low Power Mode, videos play at this at most.
+    private static let batterySavingHeight: Int32 = 720
 
     // MARK: Mobile data
 
@@ -1577,13 +1576,19 @@ final class PlaybackModel: NSObject, ObservableObject {
             // The stream the service's own iPhone app plays: one address, played as it arrives, picking its
             // sharpness as it goes, so it starts in a moment instead of after two files are opened and joined.
             var asset = AVURLAsset(url: url, options: [AVURLAssetHTTPUserAgentKey: userAgent])
-            // On a screen that shows HDR the player picks HDR variants itself; with HDR turned off, it is handed
-            // the list without them. Should that list not come, the stream plays as it is.
-            if sdrOnly, let found = await HLSMaster.load(url, userAgent: userAgent), let ordinary = HLSMaster.withoutHDR(found.text, base: url),
-               let held = HLSPick.heldAsset(master: ordinary, named: "sdr-\(UUID().uuidString)", userAgent: userAgent) {
+            // It starts at the quality wanted rather than the list's first, a 240p one; on a screen that shows HDR
+            // the player picks HDR variants itself, and with HDR turned off it is handed the list without them.
+            // Should the list not come, the stream plays as it is.
+            let wanted = size(of: choice).map { Int(min($0.width, $0.height)) } ?? Self.startHeight
+            var reordered = false
+            if let found = await HLSMaster.load(url, userAgent: userAgent),
+               let list = HLSMaster.startingAt(wanted, found.text, base: url, dropHDR: sdrOnly),
+               let held = HLSPick.heldAsset(master: list, named: "start-\(UUID().uuidString)", userAgent: userAgent) {
                 asset = held
+                reordered = true
             }
             let item = AVPlayerItem(asset: asset)
+            if reordered { item.startsOnFirstEligibleVariant = true }
             if let size = size(of: choice) { item.preferredMaximumResolution = size }
             made = item
         } else {
@@ -1611,6 +1616,8 @@ final class PlaybackModel: NSObject, ObservableObject {
 
     /// How much is fetched ahead before a video starts.
     private static let startBufferSeconds: TimeInterval = 2
+    /// The quality a stream starts at when what was chosen doesn't say its size.
+    private static let startHeight = 720
 
     private static func streamItem(for choice: FormatChoice, userAgent: String) async throws -> AVPlayerItem? {
         let options: [String: Any] = [AVURLAssetHTTPUserAgentKey: userAgent]
