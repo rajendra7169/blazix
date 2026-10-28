@@ -309,6 +309,12 @@ func songsText(_ count: Int) -> String { count == 1 ? "1 song" : "\(count) songs
 /// The tallest a sheet that fits its content rises: most of the screen, leaving the top in view.
 @MainActor var sheetCap: CGFloat { UIScreen.main.bounds.height * 0.9 }
 
+/// The strip at the screen's foot kept for the home bar, which a sheet's content stays above: a sheet that
+/// fits its content rises this much more, or its last row sits under the bar until scrolled to.
+@MainActor var homeBarRoom: CGFloat {
+    UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.bottom ?? 0
+}
+
 extension View {
     /// A bottom sheet that rises only as high as its content, as the item menu does, on `background`;
     /// content taller than most of the screen scrolls inside it, in a `FitScroll`.
@@ -332,7 +338,7 @@ private struct FitSheet: ViewModifier {
             })
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(background)
-            .presentationDetents(height.map { [.height(min(max($0, 120), sheetCap))] } ?? [.medium])
+            .presentationDetents(height.map { [.height(min(max($0 + homeBarRoom, 120), sheetCap))] } ?? [.medium])
             .presentationBackground(background)
             .presentationDragIndicator(.visible)
     }
@@ -357,7 +363,7 @@ struct FitScroll<Content: View>: View {
                         .onChange(of: box.size.height) { _, now in height = now }
                 })
         }
-        .frame(height: height > 0 ? min(height, sheetCap - fitScrollRoomAbove) : nil)
+        .frame(height: height > 0 ? min(height, sheetCap - fitScrollRoomAbove - homeBarRoom) : nil)
         .scrollBounceBehavior(.basedOnSize)
     }
 }
