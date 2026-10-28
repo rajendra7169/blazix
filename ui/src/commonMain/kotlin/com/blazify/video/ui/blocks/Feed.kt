@@ -1,5 +1,6 @@
 package com.blazify.video.ui.blocks
 
+import com.blazify.video.ui.frame.LocalWide
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.height
 import com.blazify.video.ui.frame.YOUTUBE_ICON
@@ -134,7 +135,7 @@ fun FeedRowView(row: FeedRow, onOpen: (Item) -> Unit, modifier: Modifier = Modif
             is Item.Playlist ->
                 if (layout == CardLayout.Large) PlaylistCard(item, { onOpen(item) }, modifier) else PlaylistRow(item, { onOpen(item) }, modifier)
         }
-        is FeedRow.Tiles -> Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (row.columns > 2) 8.dp else 12.dp)) {
+        is FeedRow.Tiles -> Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (LocalWide.current) 16.dp else if (row.columns > 2) 8.dp else 12.dp)) {
             row.videos.forEach { video -> VideoTile(video, { onOpen(video) }, Modifier.weight(1f)) }
             repeat(row.columns - row.videos.size) { Box(Modifier.weight(1f)) }
         }
@@ -293,5 +294,6 @@ fun Modifier.bleed(margin: Dp): Modifier = layout { measurable, constraints ->
 fun shelfPreviewSize(layout: CardLayout): Int = when (layout) {
     CardLayout.Large -> 2
     CardLayout.List -> 4
-    CardLayout.Grid -> 4
+    // Two whole rows, so a grid of three or more columns never leaves one card alone on a row.
+    CardLayout.Grid -> if (gridColumns.value > 2) gridColumns.value * 2 else 4
 }

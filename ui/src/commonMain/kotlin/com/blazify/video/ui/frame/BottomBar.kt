@@ -39,9 +39,10 @@ import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixMotion
 import com.blazify.video.ui.theme.BlazixShapes
 
-private data class TabItem(val tab: Tab, val label: String, val icon: ImageVector)
+internal data class TabItem(val tab: Tab, val label: String, val icon: ImageVector)
 
-private val ITEMS = listOf(
+/** The five tabs, as the bar and the wide window's guide both show them. */
+internal val TAB_ITEMS = listOf(
     TabItem(Tab.Home, "Home", BlazixIcons.Home),
     TabItem(Tab.Shorts, "Shorts", BlazixIcons.Shorts),
     TabItem(Tab.Explore, "Explore", BlazixIcons.Explore),
@@ -63,8 +64,8 @@ fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modif
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val hidden = Blazix.appearance.hiddenTabs
-            val order = Blazix.appearance.tabsInOrder(ITEMS.map { it.tab.name })
-            ITEMS.sortedBy { order.indexOf(it.tab.name) }.filter { it.tab.name !in hidden || it.tab in ALWAYS_SHOWN }.forEach { item ->
+            val order = Blazix.appearance.tabsInOrder(TAB_ITEMS.map { it.tab.name })
+            TAB_ITEMS.sortedBy { order.indexOf(it.tab.name) }.filter { it.tab.name !in hidden || it.tab in ALWAYS_SHOWN }.forEach { item ->
                 TabButton(item, item.tab == selected, Modifier.weight(1f)) { onSelect(item.tab) }
             }
         }

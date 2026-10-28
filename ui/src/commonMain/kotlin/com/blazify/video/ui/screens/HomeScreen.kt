@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.frame.LocalWide
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.graphics.graphicsLayer
@@ -330,7 +331,8 @@ fun HomeScreen(navigator: Navigator) {
                 .background(Blazix.colors.ground)
                 .padding(horizontal = 20.dp),
         ) {
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp).riseIn(0), verticalAlignment = Alignment.CenterVertically) {
+            // Wide, the window's own bar across the top has the name, the search and the account.
+            if (!LocalWide.current) Row(Modifier.fillMaxWidth().padding(top = 12.dp).riseIn(0), verticalAlignment = Alignment.CenterVertically) {
                 Wordmark()
                 // While incognito, Home says so, so it is never left on by mistake.
                 if (rememberPreferences().incognito) {

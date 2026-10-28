@@ -1,5 +1,16 @@
 package com.blazify.video.ui.frame
 
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.aspectRatio
+import com.blazify.video.ui.theme.LocalAppearance
+import com.blazify.video.core.look.CardLayout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxWithConstraints
 import com.blazify.video.ui.blocks.LocalOpenChannel
 import kotlin.time.TimeSource
 import androidx.compose.animation.AnimatedContent
@@ -119,8 +130,6 @@ fun BlazixApp(
         LaunchedEffect(prefs.hideWatched) { hideWatched.value = prefs.hideWatched }
         LaunchedEffect(prefs.hideCounts) { countsHidden.value = prefs.hideCounts }
         LaunchedEffect(prefs.thumbnails) { picturesBlurred.value = prefs.thumbnails == "blur" }
-        val columns = Blazix.appearance.gridColumns
-        LaunchedEffect(columns) { gridColumns.value = if (columns in 2..MAX_COLUMNS) columns else DEFAULT_COLUMNS }
         LaunchedEffect(library.history) {
             watchedProgress.value = library.history.mapNotNull { saved -> saved.progress?.let { saved.id to it.toFloat() } }.toMap()
         }
@@ -188,10 +197,17 @@ fun BlazixApp(
             LocalPictureInPicture provides pictureInPicture,
             LocalSignIn provides signIn,
         ) {
-        Box(Modifier.fillMaxSize().background(Blazix.colors.ground)) {
-            HiddenWhile(pictureInPicture && !shortInWindow) {
-            Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).then(if (shortInWindow) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars))) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(Blazix.colors.ground)) {
+            // With a computer's room, the app is laid out as the service's site: see [LocalWide].
+            val wide = maxWidth >= WIDE_MIN && !pictureInPicture
+            var guideOpen by remember { mutableStateOf(true) }
+            val fullGuide = wide && guideOpen && maxWidth >= GUIDE_FULL_MIN
+            val columns = Blazix.appearance.gridColumns
+            val wideGrid = if (wide) wideColumns(maxWidth - (if (fullGuide) GUIDE_FULL else GUIDE_MINI) - 40.dp) else null
+            LaunchedEffect(columns, wideGrid) { gridColumns.value = wideGrid ?: if (columns in 2..MAX_COLUMNS) columns else DEFAULT_COLUMNS }
+            val look = Blazix.appearance
+            val screens: @Composable (Modifier) -> Unit = { modifier ->
+                Box(modifier) {
                     AnimatedContent(
                         targetState = navigator.current,
                         transitionSpec = {
@@ -202,10 +218,26 @@ fun BlazixApp(
                         label = "screen",
                     ) { entry ->
                         CompositionLocalProvider(LocalEntry provides entry) {
-                            Route(entry.screen, navigator)
+                            if (wide) WideRoute(entry.screen) { Route(entry.screen, navigator) } else Route(entry.screen, navigator)
                         }
                     }
                 }
+            }
+            // Wide, feeds are a grid of cards whatever the phones' layout is set to.
+            CompositionLocalProvider(LocalWide provides wide, LocalAppearance provides if (wide) look.copy(cards = CardLayout.Grid) else look) {
+            HiddenWhile(pictureInPicture && !shortInWindow) {
+            if (wide) {
+                Column(Modifier.fillMaxSize()) {
+                    WideTopBar(navigator, onGuide = { guideOpen = !guideOpen })
+                    Row(Modifier.weight(1f)) {
+                        SideGuide(navigator, open = fullGuide)
+                        screens(Modifier.weight(1f).fillMaxHeight())
+                    }
+                    if (navigator.player.video != null && prefs.miniPlayer == MiniPlayer.Docked) Spacer(Modifier.height(MiniRoom))
+                }
+            } else {
+            Column(Modifier.fillMaxSize()) {
+                screens(Modifier.weight(1f).then(if (shortInWindow) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars)))
                 if (!shortInWindow) {
                     // Room for the mini player bar, so it never covers the end of a list. The floating one needs none.
                     if (navigator.player.video != null && prefs.miniPlayer == MiniPlayer.Docked) Spacer(Modifier.height(MiniRoom))
@@ -222,10 +254,12 @@ fun BlazixApp(
                 }
             }
             }
-            PlayerOverlay(navigator, barHeight, pictureInPicture = pictureInPicture)
+            }
+            PlayerOverlay(navigator, if (wide) 0.dp else barHeight, pictureInPicture = pictureInPicture)
             // Locked, the app is covered; the floating window of picture in picture never is.
             // With no lock left on the phone to ask for, the app can't be locked, so it never shuts its person out.
             if (AppLock.locked && !pictureInPicture) LockCover(services.unlock.takeIf { services.canLock() })
+            }
         }
         menu?.let { video -> ItemMenu(video, navigator, onClose = { menu = null }) }
         com.blazify.video.ui.play.CastChooserHost()
@@ -250,6 +284,28 @@ private fun HiddenWhile(hidden: Boolean, content: @Composable () -> Unit) {
         }
     }
 }
+
+/**
+ * A screen in a wide window, shaped as the service's site shapes it: short videos stand upright in the middle,
+ * the feeds and pages of cards use the whole width, and lists and settings keep to a column of a width that
+ * reads well, in the middle.
+ */
+@Composable
+private fun WideRoute(screen: Screen, content: @Composable () -> Unit) {
+    val shorts = (screen is Screen.Root && screen.tab == Tab.Shorts) || screen is Screen.Shorts
+    val whole = shorts || screen is Screen.Channel || screen is Screen.TopicPage || screen is Screen.Shelf ||
+        (screen is Screen.Root && screen.tab == Tab.Home) || screen is Screen.Music || screen is Screen.MusicMood || screen is Screen.MusicMore
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        when {
+            shorts -> Box(Modifier.fillMaxHeight().padding(vertical = 12.dp).aspectRatio(9f / 16f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(16.dp))) { content() }
+            whole -> content()
+            else -> Box(Modifier.widthIn(max = WIDE_READING).fillMaxSize()) { content() }
+        }
+    }
+}
+
+/** The widest a list or a page of settings runs in a wide window. */
+private val WIDE_READING = 960.dp
 
 /** How often, at most, the account's whole library is read again, and its history alone. */
 private const val ACCOUNT_SYNC_MS = 10 * 60_000L

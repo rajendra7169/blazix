@@ -1,5 +1,11 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.frame.LocalWide
+import com.blazify.video.core.look.CardLayout
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListScope
 import com.blazify.video.ui.blocks.FetchPicturesAhead
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.RowScope
@@ -123,7 +129,16 @@ import com.blazify.video.ui.play.SEGMENT
  * also go to the person's account.
  */
 @Composable
-fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modifier: Modifier = Modifier) {
+fun WatchPage(
+    video: Item.Video,
+    sheet: PlayerSheet,
+    navigator: Navigator,
+    modifier: Modifier = Modifier,
+    /** Room kept at the top of the page for the video, where it stands over the page rather than above it. */
+    videoRoom: Dp = 0.dp,
+    /** The videos to watch next go beside the page rather than under it, on a computer with the room. */
+    nextBeside: Boolean = false,
+) {
     val services = services
     val id = video.id.value
     val library = rememberLibrary()
@@ -259,13 +274,10 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
     // The comments open over the page, under the video, which goes on playing above them.
     val commentsShown = sheet.commentsOpen && comments != null
     val chatShown = sheet.chatOpen && chat != null
-    Box(modifier) {
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        state = list,
-        contentPadding = PaddingValues(start = PAGE_MARGIN, top = 12.dp, end = PAGE_MARGIN, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
+    // On a computer the videos to watch next are a list of rows, beside the page when there is room for them.
+    val nextLayout = if (LocalWide.current) CardLayout.List else layout
+    val beside = nextBeside
+    val infoItems: LazyListScope.() -> Unit = {
         // Compact, as the service's app is now: the title on one line, then one line of who and how many,
         // then the channel and every action on a single row of plain icons, the rest under the dots.
         // In a watch-together room, a pill says so, and opens the room.
@@ -357,6 +369,8 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
         if (sheet.list != null || sheet.queue.isNotEmpty()) {
             item("playlist") { PlaylistBar(sheet) }
         }
+    }
+    val nextItems: LazyListScope.() -> Unit = {
         // Focus in Settings can leave the list of videos to watch next out; autoplay still goes on to one.
         if (!prefs.hideUpNext) {
         item("next") {
@@ -371,15 +385,15 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
         // The chips stay under the video as the list scrolls, as in the service's app, across the page's whole width.
         stickyHeader("next-chips") {
             LazyRow(
-                Modifier
+                (if (beside) Modifier else Modifier
                     .layout { measurable, constraints ->
                         val margin = PAGE_MARGIN.roundToPx()
                         val wide = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + margin * 2, maxWidth = constraints.maxWidth + margin * 2))
                         layout(constraints.maxWidth, wide.height) { wide.place(-margin, 0) }
-                    }
+                    })
                     .background(Blazix.colors.ground)
                     .padding(vertical = 8.dp),
-                contentPadding = PaddingValues(horizontal = PAGE_MARGIN),
+                contentPadding = PaddingValues(horizontal = if (beside) 0.dp else PAGE_MARGIN),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(chips, key = { it.name }) { each ->
@@ -388,16 +402,46 @@ fun WatchPage(video: Item.Video, sheet: PlayerSheet, navigator: Navigator, modif
             }
         }
         if (chip == NextChip.All) {
-            pagedFeed(related, layout, navigator::open, keyPrefix = "related:", withShorts = prefs.shortsInFeeds)
+            pagedFeed(related, nextLayout, navigator::open, keyPrefix = "related:", withShorts = prefs.shortsInFeeds)
         } else {
             val shown = chosen
             when {
                 shown == null -> item("chip-loading") { Text("Finding videos…", style = Blazix.type.caption) }
                 shown.isEmpty() -> item("chip-empty") { Text("Nothing here for this video.", style = Blazix.type.caption) }
-                else -> feed(shown, layout, navigator::open, keyPrefix = "chip-${chip.name}:", withShorts = prefs.shortsInFeeds)
+                else -> feed(shown, nextLayout, navigator::open, keyPrefix = "chip-${chip.name}:", withShorts = prefs.shortsInFeeds)
             }
         }
         }
+    }
+    Box(modifier) {
+    if (beside) {
+        // The page under the video on the left, and the videos to watch next down the right, as the service's site has them.
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(WIDE_GAP)) {
+            LazyColumn(
+                Modifier.weight(1f).fillMaxHeight(),
+                state = list,
+                contentPadding = PaddingValues(top = videoRoom + 12.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                content = infoItems,
+            )
+            LazyColumn(
+                Modifier.width(WIDE_NEXT).fillMaxHeight(),
+                state = rememberLazyListState(),
+                contentPadding = PaddingValues(bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                content = nextItems,
+            )
+        }
+    } else {
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        state = list,
+        contentPadding = PaddingValues(start = PAGE_MARGIN, top = videoRoom + 12.dp, end = PAGE_MARGIN, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        infoItems()
+        nextItems()
+    }
     }
     if (sheet.queueOpen && !commentsShown && !chatShown) PlaylistPanel(sheet, onClose = { sheet.queueOpen = false })
     if (commentsShown && !chatShown) {
@@ -608,6 +652,10 @@ private fun isRecent(published: String): Boolean {
 
 /** The video page's side margin. */
 private val PAGE_MARGIN = 16.dp
+
+/** Between the page and the videos to watch next beside it, and how wide that list is, on a computer. */
+val WIDE_GAP = 24.dp
+val WIDE_NEXT = 402.dp
 
 /**
  * What viewers say the whole video [id] is, as the community project marks it: "Sponsored video",

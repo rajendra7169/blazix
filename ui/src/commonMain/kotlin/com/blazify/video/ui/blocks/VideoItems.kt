@@ -1,5 +1,6 @@
 package com.blazify.video.ui.blocks
 
+import com.blazify.video.ui.frame.LocalWide
 import androidx.compose.ui.unit.Dp
 import kotlin.math.roundToInt
 import androidx.compose.ui.layout.layout
@@ -295,8 +296,22 @@ fun VideoTile(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Thumbnail(shownPicture(video.id.value, video.picture), Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = BlazixShapes.small, corner = video.cornerLabel(), progress = watchedPart(video.id.value))
-        Text(shownTitle(video.id.value, video.title), style = Blazix.type.title.copy(fontSize = Blazix.type.label.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(video.metaLine(withChannel = false), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (LocalWide.current) {
+            // On a computer, as the service's site: the channel's picture beside the title, the channel and the
+            // views and age under it, and the menu at the end.
+            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Initial(video.channelName ?: video.title, Modifier.size(36.dp), picture = video.channelPicture)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(shownTitle(video.id.value, video.title), style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    video.channelName?.let { Text(it, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    Text(video.metaLine(withChannel = false), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                MenuDots(video, Modifier.offset(x = 10.dp, y = (-10).dp))
+            }
+        } else {
+            Text(shownTitle(video.id.value, video.title), style = Blazix.type.title.copy(fontSize = Blazix.type.label.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(video.metaLine(withChannel = false), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

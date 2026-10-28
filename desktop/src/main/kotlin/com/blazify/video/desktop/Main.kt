@@ -65,7 +65,8 @@ fun main() = application {
         )
     }
     val navigator = remember { Navigator() }
-    val window = rememberWindowState(width = 480.dp, height = 900.dp)
+    // A computer's window, laid out as the service's site; narrowed to a phone's width, it becomes the phone app.
+    val window = rememberWindowState(width = 1280.dp, height = 800.dp)
     // The player in full screen fills the whole screen, as a video player on a computer does; leaving it gives
     // the window back.
     val fullscreen = navigator.player.fullscreen

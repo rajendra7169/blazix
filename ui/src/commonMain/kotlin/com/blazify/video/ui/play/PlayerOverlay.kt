@@ -1,5 +1,8 @@
 package com.blazify.video.ui.play
 
+import com.blazify.video.ui.screens.WIDE_NEXT
+import com.blazify.video.ui.screens.WIDE_GAP
+import com.blazify.video.ui.frame.LocalWide
 import com.blazify.video.ui.blocks.LocalItemMenu
 import com.blazify.video.core.browse.VideoPage
 import com.blazify.video.ui.blocks.SaveSheet
@@ -449,12 +452,23 @@ private fun Stage(
         val whole = pictureInPicture || sheet.fullscreen
         val p = sheet.collapse.value.coerceIn(0f, 1f)
         val away = p > 0.98f
-        val open = Spot(0.dp, statusTop, width, width * 9f / 16f)
+        // On a computer the window's bar stays across the top, the video sits at the left under it, no taller
+        // than most of the window, and the videos to watch next go down the right when there is room.
+        val wide = LocalWide.current
+        val top = if (wide) WIDE_TOP else statusTop
+        val margin = if (wide) WIDE_MARGIN else 0.dp
+        val beside = wide && width - margin * 2 - WIDE_NEXT - WIDE_GAP >= WIDE_PAGE_MIN
+        val column = if (beside) width - margin * 2 - WIDE_NEXT - WIDE_GAP else width - margin * 2
+        val open = if (wide) {
+            Spot(margin, top + margin, column, minOf(column * 9f / 16f, (height - top) * 0.75f))
+        } else {
+            Spot(0.dp, statusTop, width, width * 9f / 16f)
+        }
         val floatWidth = (width * 0.46f).coerceIn(150.dp, 280.dp)
         val floatHeight = floatWidth * 9f / 16f
         val floatSpot = Spot(
             if (sheet.floatAtStart) FloatMargin else width - floatWidth - FloatMargin,
-            if (sheet.floatAtTop) statusTop + FloatMargin else height - bottomInset - floatHeight - FloatMargin,
+            if (sheet.floatAtTop) top + FloatMargin else height - bottomInset - floatHeight - FloatMargin,
             floatWidth,
             floatHeight,
         )
@@ -535,22 +549,28 @@ private fun Stage(
             Box(Modifier.fillMaxSize().background(Color.Black))
         } else if (p < 0.999f) {
             // Behind the open page, the app fades out of view, and the page sinks away as the player is put away.
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - p }.background(Blazix.colors.ground))
+            // On a computer the window's own bar stays in view above it.
+            Box(Modifier.fillMaxSize().padding(top = if (wide) top else 0.dp).graphicsLayer { alpha = 1f - p }.background(Blazix.colors.ground))
             if (Blazix.appearance.ambient && !video.isSong) {
                 val playing = services.playback.state
                 AmbientGlow(video.id.value, storyboard, { playing.value }, open.y, open.height, Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p * 2f).coerceIn(0f, 1f) })
             }
+            // On a phone the page goes under the video; on a computer it starts beside the video's top, keeping
+            // room for it, so the videos to watch next can run down the right from there.
+            val pageTop = if (wide) open.y else open.y + open.height
             Box(
                 Modifier
-                    .offset(y = open.y + open.height)
-                    .fillMaxWidth()
-                    .height(height - open.y - open.height)
+                    .offset(x = margin, y = pageTop)
+                    .width(width - margin * 2)
+                    .height(height - pageTop)
                     .graphicsLayer {
                         alpha = (1f - p * 2f).coerceIn(0f, 1f)
                         translationY = p * size.height * 0.3f
                     },
             ) {
-                if (sheet.entry != null && !video.isSong) WatchPage(video, sheet, navigator, Modifier.fillMaxSize())
+                if (sheet.entry != null && !video.isSong) {
+                    WatchPage(video, sheet, navigator, Modifier.fillMaxSize(), videoRoom = if (wide) open.height else 0.dp, nextBeside = beside)
+                }
             }
         }
         if (!whole && !floating && p > 0.5f) {
@@ -622,6 +642,11 @@ private fun Stage(
         }
     }
 }
+
+/** On a computer: the window's bar across the top, the margin around the page, and the narrowest the page beside the videos to watch next may be. */
+private val WIDE_TOP = 56.dp
+private val WIDE_MARGIN = 24.dp
+private val WIDE_PAGE_MIN = 480.dp
 
 /** Play and close on the floating window, and how far the video has got along its foot. */
 @Composable

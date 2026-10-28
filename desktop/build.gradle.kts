@@ -27,7 +27,7 @@ compose.desktop {
             // Built on the person's own machines (Linux here, Windows in a VM), never on GitHub.
             targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Blazix"
-            packageVersion = "1.0.0"
+            packageVersion = "1.0.1"
             description = "Videos with no ads, a popup player and offline watching"
             vendor = "Rajendra Pandey"
             linux {
