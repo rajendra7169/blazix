@@ -18,6 +18,11 @@ dependencies {
     implementation(libs.coroutines.swing)
     // Videos play through VLC, installed on the computer, drawn into the app's own screens.
     implementation(libs.vlcj)
+    // The sign-in window's cookies, read from the browser's own store, or asked of the browser itself.
+    implementation(libs.sqlite.jdbc)
+    implementation(libs.ktor.client.core)
+    implementation(libs.ktor.client.okhttp)
+    implementation(libs.ktor.serialization.json)
 }
 
 compose.desktop {
@@ -27,10 +32,10 @@ compose.desktop {
             // Built on the person's own machines (Linux here, Windows in a VM), never on GitHub.
             targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Blazix"
-            packageVersion = "1.0.4"
+            packageVersion = "1.0.5"
             // The Java parts the app needs past the bare runtime. VLC hands each picture over through
-            // jdk.unsupported, so without it only the sound plays.
-            modules("java.instrument", "java.management", "java.prefs", "jdk.unsupported")
+            // jdk.unsupported, so without it only the sound plays; java.sql reads the sign-in's cookies.
+            modules("java.instrument", "java.management", "java.prefs", "jdk.unsupported", "java.sql")
             description = "Videos with no ads, a popup player and offline watching"
             vendor = "Rajendra Pandey"
             linux {

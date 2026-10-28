@@ -1,5 +1,8 @@
 package com.blazify.video.desktop
 
+import com.blazify.video.desktop.signin.SignInWindow
+import com.blazify.video.desktop.signin.DesktopSignIn
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.flow.StateFlow
@@ -62,7 +65,14 @@ fun main() = application {
             playback ?: WithoutVlc,
             // Sharing on the desktop copies the link, ready to paste anywhere.
             share = { text -> Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) },
+            // Signing in goes through a browser on the computer, on a profile only the app uses.
+            signInPage = { onSignedIn, onCancel -> DesktopSignIn(onSignedIn, onCancel) },
         )
+    }
+    // Signed out, the sign-in window's profile goes too: it holds the Google session itself.
+    DisposableEffect(account) {
+        val watching = account.watch { now -> if (now == null) SignInWindow.forget() }
+        onDispose { watching.close() }
     }
     val navigator = remember { Navigator() }
     // A computer's window, laid out as the service's site; narrowed to a phone's width, it becomes the phone app.
