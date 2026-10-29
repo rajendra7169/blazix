@@ -28,6 +28,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.window.rememberWindowState
 import com.blazify.video.core.Engine
 import com.blazify.video.core.account.AccountStore
@@ -76,11 +78,20 @@ fun main() = application {
     }
     val navigator = remember { Navigator() }
     // A computer's window, laid out as the service's site; narrowed to a phone's width, it becomes the phone app.
-    val window = rememberWindowState(width = 1280.dp, height = 800.dp)
+    // It opens filling the screen, as a browser with the service's site would.
+    val window = rememberWindowState(placement = WindowPlacement.Maximized, width = 1280.dp, height = 800.dp)
     // The player in full screen fills the whole screen, as a video player on a computer does; leaving it gives
-    // the window back.
+    // the window back as it was, filling the screen still if it did, rather than shrinking it.
     val fullscreen = navigator.player.fullscreen
-    LaunchedEffect(fullscreen) { window.placement = if (fullscreen) WindowPlacement.Fullscreen else WindowPlacement.Floating }
+    var before by remember { mutableStateOf(WindowPlacement.Maximized) }
+    LaunchedEffect(fullscreen) {
+        if (fullscreen) {
+            if (window.placement != WindowPlacement.Fullscreen) before = window.placement
+            window.placement = WindowPlacement.Fullscreen
+        } else if (window.placement == WindowPlacement.Fullscreen) {
+            window.placement = before
+        }
+    }
     Window(
         onCloseRequest = {
             playback?.close()
