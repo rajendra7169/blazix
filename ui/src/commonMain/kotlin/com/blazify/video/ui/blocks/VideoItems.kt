@@ -219,6 +219,8 @@ fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifi
                             Text(name, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
+                    // The lines of its description a search shows, as the service's site has them under a result.
+                    video.snippet?.takeIf { it.isNotBlank() }?.let { Text(it, style = Blazix.type.caption, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 } else {
                     video.channelName?.let { Text(it, style = small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     Text(video.metaLine(withChannel = false), style = small, maxLines = 1, overflow = TextOverflow.Ellipsis)

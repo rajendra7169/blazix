@@ -330,7 +330,8 @@ private fun WideRoute(screen: Screen, content: @Composable () -> Unit) {
         (screen is Screen.Root && screen.tab == Tab.Home) || screen is Screen.Music || screen is Screen.MusicMood || screen is Screen.MusicMore ||
         screen == Screen.LookAndFeel
     // A playlist, the You page and history start where the guide ends, as on the service's site, as wide as it lets them.
-    val page = (screen is Screen.Root && screen.tab == Tab.Library) || screen == Screen.Saved(SavedList.History) || screen is Screen.Playlist
+    // Search's results too, left beside the guide as the service's site lists them.
+    val page = (screen is Screen.Root && (screen.tab == Tab.Library || screen.tab == Tab.Explore)) || screen == Screen.Saved(SavedList.History) || screen is Screen.Playlist
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         when {
             // Short videos lay themselves out on a computer: upright in the middle, their buttons beside them.

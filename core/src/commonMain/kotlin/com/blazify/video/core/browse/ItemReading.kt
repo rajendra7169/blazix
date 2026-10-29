@@ -62,6 +62,7 @@ private fun readVideo(node: JsonObject): Item.Video? {
                 ?: node.obj("avatar", "decoratedAvatarViewModel", "avatar", "avatarViewModel").arr("image", "sources"),
         ),
         upcomingSeconds = node.str("upcomingEventData", "startTime")?.toLongOrNull(),
+        snippet = node.arr("detailedMetadataSnippets")?.firstOrNull().obj("snippetText").text() ?: node.obj("descriptionSnippet").text(),
     )
 }
 

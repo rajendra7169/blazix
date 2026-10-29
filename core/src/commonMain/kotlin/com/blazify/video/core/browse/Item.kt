@@ -33,6 +33,8 @@ sealed interface Item {
         val channelPicture: String? = null,
         /** For a premiere or a live broadcast still to come, when it starts, in seconds since 1970, where the list says. */
         val upcomingSeconds: Long? = null,
+        /** The lines of its description a search shows under it, with the words searched for among them. */
+        val snippet: String? = null,
     ) : Item
 
     data class Channel(

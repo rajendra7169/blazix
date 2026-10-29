@@ -42,7 +42,8 @@ private func withoutSongBadge(_ video: ItemVideo) -> ItemVideo {
         isShort: video.isShort,
         badges: [],
         channelPicture: video.channelPicture,
-        upcomingSeconds: video.upcomingSeconds
+        upcomingSeconds: video.upcomingSeconds,
+        snippet: video.snippet
     )
 }
 

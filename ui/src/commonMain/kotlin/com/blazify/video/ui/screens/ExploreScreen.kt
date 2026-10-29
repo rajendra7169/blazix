@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.LocalRowPictureShare
 import com.blazify.video.core.look.CardLayout
 import com.blazify.video.ui.frame.LocalWide
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -303,6 +304,9 @@ private val FILTERS = listOf(
     SearchFilter.Playlists to "Playlists",
 )
 
+/** How much of a result's row its picture takes on a computer. */
+private const val RESULT_PICTURE_SHARE = 0.45f
+
 @Composable
 private fun Results(query: String, options: SearchOptions, onOptions: (SearchOptions) -> Unit, navigator: Navigator) {
     // On a computer, results are rows with a large picture, as the service's site lists them.
@@ -325,7 +329,8 @@ private fun Results(query: String, options: SearchOptions, onOptions: (SearchOpt
             navigator.open(video)
         }
     }
-    CompositionLocalProvider(LocalChapterPeek provides peek) {
+    // On a computer the pictures are as large as the service's site shows its results.
+    CompositionLocalProvider(LocalChapterPeek provides peek, LocalRowPictureShare provides RESULT_PICTURE_SHARE) {
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item("filters") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
