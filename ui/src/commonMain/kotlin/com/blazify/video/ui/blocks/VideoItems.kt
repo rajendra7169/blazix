@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -152,6 +153,12 @@ fun Modifier.intoMargin(by: Dp): Modifier = layout { measurable, constraints ->
 }
 
 /**
+ * On a computer, the share of a list's width its pictures take where a list asks for its own, as the videos to
+ * watch next beside a video do: the service's site gives them five eighths of the column.
+ */
+val LocalRowPictureShare = compositionLocalOf<Float?> { null }
+
+/**
  * A video in a list: picture on the left, words on the right. A list it can be taken out of, such as
  * History, has [onRemove], whose cross sits under the menu rather than beside it, to keep the words room.
  */
@@ -168,9 +175,10 @@ fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifi
     ) {
         // On a computer the picture may grow to the size the service's site lists results at, with the title larger.
         val wide = LocalWide.current
+        val share = LocalRowPictureShare.current
         Thumbnail(
             shownPicture(video.id.value, video.picture),
-            (if (wide) Modifier.listPicture(share = 0.4f, narrowest = 120.dp, widest = 360.dp) else Modifier.listPicture()).aspectRatio(16f / 9f),
+            (if (wide) Modifier.listPicture(share = share ?: 0.4f, narrowest = 120.dp, widest = if (share != null) 440.dp else 360.dp) else Modifier.listPicture()).aspectRatio(16f / 9f),
             shape = BlazixShapes.small,
             corner = video.cornerLabel(),
             progress = watchedPart(video.id.value),
@@ -363,6 +371,39 @@ fun VideoTile(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
         } else {
             Text(shownTitle(video.id.value, video.title), style = Blazix.type.title.copy(fontSize = Blazix.type.label.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(video.metaLine(withChannel = false), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/**
+ * A video in a shelf's row on a computer, as the service's site fills its You page: the picture, then the title,
+ * the channel, and the views and age, without the channel's picture, and its menu at the end.
+ */
+@Composable
+fun ShelfVideoCard(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val press = rememberPress()
+    FindOnPress(press, video)
+    val menu = LocalItemMenu.current
+    val hovered by press.collectIsHoveredAsState()
+    Column(
+        modifier
+            .hoverable(press)
+            .clip(HOVER_SHAPE)
+            .background(if (hovered) Blazix.colors.surface.copy(alpha = 0.6f) else Color.Transparent)
+            .then(if (menu != null) Modifier.rightClick { menu(video) } else Modifier)
+            .pressScale(press, 0.97f)
+            .combinedClickable(interactionSource = press, indication = null, onClick = onClick, onLongClick = menu?.let { open -> { open(video) } })
+            .padding(bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Thumbnail(shownPicture(video.id.value, video.picture), Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = BlazixShapes.small, corner = video.cornerLabel(), progress = watchedPart(video.id.value))
+        Row {
+            Column(Modifier.weight(1f).padding(start = 2.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(shownTitle(video.id.value, video.title), style = Blazix.type.title.copy(fontSize = 14.sp, lineHeight = 20.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                video.channelName?.let { Text(it, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                video.metaLine(withChannel = false).takeIf { it.isNotBlank() }?.let { Text(it, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+            MenuDots(video, Modifier.offset(x = 10.dp, y = (-10).dp))
         }
     }
 }

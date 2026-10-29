@@ -17,6 +17,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import kotlinx.coroutines.delay
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.window.Popup
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.LazyListState
@@ -67,8 +72,9 @@ import com.blazify.video.ui.theme.BlazixShapes
 
 /*
  * The page under the video on a computer, placed as the service's site places it: the title on its own, then the
- * channel with Subscribe on the left and the actions as labelled pills on the right, then the description in a
- * box that opens where it is. The actions move under the channel when the page is too narrow for both.
+ * channel with Subscribe on the left and the actions on the right, like and dislike as one pill and the rest as
+ * round icons named under the pointer, then the description in a box that opens where it is. The actions move
+ * under the channel when the page is too narrow for both.
  */
 
 /** The video's title, large, on up to two lines. */
@@ -118,7 +124,7 @@ private fun WideSubscribe(followed: Boolean, onClick: () -> Unit) {
     val ink by animateColorAsState(if (followed) colors.text else colors.ground, tween(200))
     Row(
         Modifier
-            .height(36.dp)
+            .height(PILL)
             .pressScale(press)
             .clip(BlazixShapes.pill)
             .background(fill)
@@ -147,13 +153,13 @@ internal fun LikePill(liked: Boolean, disliked: Boolean, likes: String?, dislike
         }
         seen = liked
     }
-    Row(Modifier.height(36.dp).clip(BlazixShapes.pill).background(colors.surface), verticalAlignment = Alignment.CenterVertically) {
-        PillPart(onLike, Modifier.padding(start = 12.dp, end = 14.dp)) {
+    Row(Modifier.height(PILL).clip(BlazixShapes.pill).background(colors.surface), verticalAlignment = Alignment.CenterVertically) {
+        PillPart(onLike, Modifier.padding(start = 14.dp, end = 14.dp)) {
             Icon(
                 if (liked) BlazixIcons.ThumbUpFilled else BlazixIcons.ThumbUp,
                 if (liked) "Liked" else "Like",
                 tint = if (liked) colors.accent else colors.text,
-                modifier = Modifier.size(20.dp).graphicsLayer { scaleX = bounce.value; scaleY = bounce.value },
+                modifier = Modifier.size(22.dp).graphicsLayer { scaleX = bounce.value; scaleY = bounce.value },
             )
             likes?.let {
                 Spacer(Modifier.width(8.dp))
@@ -161,12 +167,12 @@ internal fun LikePill(liked: Boolean, disliked: Boolean, likes: String?, dislike
             }
         }
         Box(Modifier.width(1.dp).height(20.dp).background(colors.line))
-        PillPart(onDislike, Modifier.padding(start = 12.dp, end = 14.dp)) {
+        PillPart(onDislike, Modifier.padding(start = 14.dp, end = 14.dp)) {
             Icon(
                 if (disliked) BlazixIcons.ThumbDownFilled else BlazixIcons.ThumbDown,
                 if (disliked) "Disliked" else "Dislike",
                 tint = if (disliked) colors.accent else colors.text,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(22.dp),
             )
             dislikes?.let {
                 Spacer(Modifier.width(8.dp))
@@ -176,15 +182,41 @@ internal fun LikePill(liked: Boolean, disliked: Boolean, likes: String?, dislike
     }
 }
 
-/** One action as a pill with its icon and name, lit when [on]. */
+/** One action as a round icon, lit when [on], its [label] shown under it while the pointer rests there. */
 @Composable
-internal fun ActionPill(icon: ImageVector, label: String, onClick: () -> Unit, on: Boolean = false) {
+internal fun RoundAction(icon: ImageVector, label: String, onClick: () -> Unit, on: Boolean = false) {
     val colors = Blazix.colors
-    Row(Modifier.height(36.dp).clip(BlazixShapes.pill).background(colors.surface), verticalAlignment = Alignment.CenterVertically) {
-        PillPart(onClick, Modifier.padding(start = 12.dp, end = 16.dp)) {
-            Icon(icon, null, tint = if (on) colors.accent else colors.text, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(label, style = Blazix.type.label.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
+    val press = rememberPress()
+    val hover = remember { MutableInteractionSource() }
+    val lit by hover.collectIsHoveredAsState()
+    val fill by animateColorAsState(if (lit) colors.raised else colors.surface, tween(120))
+    HoverTip(label, lit) {
+        Box(
+            Modifier.size(PILL).pressScale(press).clip(CircleShape).background(fill).hoverable(hover)
+                .clickable(interactionSource = press, indication = null, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, label, tint = if (on) colors.accent else colors.text, modifier = Modifier.size(22.dp)) }
+    }
+}
+
+/** [content] with [label] in a dark tag under it while [shown], after the pointer has rested a moment, as the site's tips. */
+@Composable
+internal fun HoverTip(label: String, shown: Boolean, content: @Composable () -> Unit) {
+    var showing by remember { mutableStateOf(false) }
+    LaunchedEffect(shown) {
+        if (shown) delay(TIP_DELAY_MS)
+        showing = shown
+    }
+    Box {
+        content()
+        if (showing) {
+            // Its top level with the button's, then moved down past it.
+            val below = with(LocalDensity.current) { (PILL + 8.dp).roundToPx() }
+            Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, below), properties = PopupProperties(focusable = false)) {
+                Box(Modifier.clip(BlazixShapes.small).background(Color(0xE6616161)).padding(horizontal = 8.dp, vertical = 6.dp)) {
+                    Text(label, style = Blazix.type.caption.copy(color = Color.White, fontSize = 12.sp), maxLines = 1)
+                }
+            }
         }
     }
 }
@@ -197,7 +229,7 @@ internal fun MorePill(onClick: () -> Unit) {
     val lit by hover.collectIsHoveredAsState()
     val fill by animateColorAsState(if (lit) Blazix.colors.raised else Blazix.colors.surface, tween(120))
     Box(
-        Modifier.size(36.dp).pressScale(press).clip(CircleShape).background(fill).hoverable(hover).clickable(interactionSource = press, indication = null, onClick = onClick),
+        Modifier.size(PILL).pressScale(press).clip(CircleShape).background(fill).hoverable(hover).clickable(interactionSource = press, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(BlazixIcons.Dots, "More", tint = Blazix.colors.text, modifier = Modifier.size(20.dp))
@@ -213,7 +245,7 @@ private fun PillPart(onClick: () -> Unit, modifier: Modifier, content: @Composab
     val fill by animateColorAsState(if (lit) Blazix.colors.raised else Blazix.colors.surface, tween(120))
     Row(
         Modifier
-            .height(36.dp)
+            .height(PILL)
             .background(fill)
             .hoverable(hover)
             .clickable(interactionSource = press, indication = null, onClick = onClick)
@@ -243,7 +275,7 @@ internal fun DescriptionBox(page: VideoPage, shortViews: String?, hideCounts: Bo
             .hoverable(hover)
             .clickable(enabled = !open, interactionSource = press, indication = null) { open = true }
             .animateContentSize(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         val stats = listOfNotNull(
@@ -308,3 +340,7 @@ private fun RowArrow(icon: ImageVector, label: String, onClick: () -> Unit) {
 }
 
 private val ARROW_FADE = 40.dp
+
+/** How tall the pills and round buttons under a video are, as on the service's site. */
+private val PILL = 40.dp
+private const val TIP_DELAY_MS = 500L

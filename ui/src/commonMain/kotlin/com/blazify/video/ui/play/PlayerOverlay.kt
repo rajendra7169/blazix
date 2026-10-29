@@ -1,6 +1,6 @@
 package com.blazify.video.ui.play
 
-import com.blazify.video.ui.screens.WIDE_NEXT
+import com.blazify.video.ui.screens.wideNextWidth
 import com.blazify.video.ui.screens.WIDE_GAP
 import com.blazify.video.ui.frame.LocalWide
 import com.blazify.video.ui.blocks.LocalItemMenu
@@ -467,19 +467,20 @@ private fun Stage(
         val floating = floatingAsked && !songBar
         val top = if (wide) WIDE_TOP else statusTop
         val margin = if (wide) WIDE_MARGIN else 0.dp
-        val beside = wide && width - margin * 2 - WIDE_NEXT - WIDE_GAP >= WIDE_PAGE_MIN
-        val column = if (beside) width - margin * 2 - WIDE_NEXT - WIDE_GAP else width - margin * 2
-        // As on the service's site the video keeps its shape, no taller than leaves room under it for its title and
-        // channel; where that makes it narrower than its column, the page and the list beside it close in around it,
-        // in the middle of the window, rather than leaving bars down its sides.
-        val shaped = if (wide) minOf(column, (height - top - margin - WIDE_BELOW).coerceAtLeast(WIDE_LOWEST) * 16f / 9f) else width
+        val nextWidth = wideNextWidth(width)
+        val beside = wide && width - margin * 2 - nextWidth - WIDE_GAP >= WIDE_PAGE_MIN
+        val column = if (beside) width - margin * 2 - nextWidth - WIDE_GAP else width - margin * 2
+        // As on the service's site the video keeps its shape and fills its column, no taller than leaves a strip
+        // under it for the title; where that makes it narrower than its column, the page and the list beside it
+        // close in around it, in the middle of the window, rather than leaving bars down its sides.
+        val shaped = if (wide) minOf(column, (height - top - WIDE_TOP_GAP - WIDE_BELOW).coerceAtLeast(WIDE_LOWEST) * 16f / 9f) else width
         // In theater mode the video runs the window's whole width on black, under the bar, and the page goes under it.
         val theater = wide && sheet.theater
         val inset = if (wide && !theater) (column - shaped) / 2 else 0.dp
         val open = if (theater) {
             Spot(0.dp, top, width, minOf(width * 9f / 16f, (height - top - WIDE_THEATER_BELOW).coerceAtLeast(WIDE_LOWEST)))
         } else if (wide) {
-            Spot(margin + inset, top + margin, shaped, shaped * 9f / 16f)
+            Spot(margin + inset, top + WIDE_TOP_GAP, shaped, shaped * 9f / 16f)
         } else {
             Spot(0.dp, statusTop, width, width * 9f / 16f)
         }
@@ -626,10 +627,11 @@ private fun Stage(
                         sheet,
                         navigator,
                         Modifier.fillMaxSize(),
-                        videoRoom = if (theater) open.height + margin else if (wide) open.y - top + open.height else 0.dp,
+                        videoRoom = if (theater) open.height + WIDE_TOP_GAP else if (wide) open.y - top + open.height else 0.dp,
                         nextBeside = beside,
-                        nextTop = if (theater) open.height + margin else if (wide) open.y - top else 0.dp,
+                        nextTop = if (theater) open.height + WIDE_TOP_GAP else if (wide) open.y - top else 0.dp,
                         nextUnder = theater,
+                        nextWidth = nextWidth,
                     )
                 }
             }
@@ -721,12 +723,15 @@ private fun Stage(
 
 /** On a computer: the window's bar across the top, the margin around the page, and the narrowest the page beside the videos to watch next may be. */
 private val WIDE_TOP = 56.dp
-private val WIDE_MARGIN = 24.dp
+private val WIDE_MARGIN = 16.dp
+
+/** On a computer, the gap between the window's bar and the video, as on the service's site. */
+private val WIDE_TOP_GAP = 12.dp
 private val WIDE_PAGE_MIN = 480.dp
 
-/** The room kept under the open video on a computer for its title and channel, and the least height it keeps. */
-private val WIDE_BELOW = 136.dp
-private val WIDE_LOWEST = 270.dp
+/** The strip kept under the open video on a computer, where the title shows, and the least height the video keeps. */
+private val WIDE_BELOW = 48.dp
+private val WIDE_LOWEST = 360.dp
 
 /** In theater mode, the room kept under the video for its title, as the service's site keeps it. */
 private val WIDE_THEATER_BELOW = 113.dp

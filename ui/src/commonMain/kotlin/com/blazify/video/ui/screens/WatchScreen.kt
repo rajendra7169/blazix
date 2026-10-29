@@ -41,6 +41,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import com.blazify.video.ui.blocks.LocalRowPictureShare
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
@@ -154,6 +156,8 @@ fun WatchPage(
     nextTop: Dp = 0.dp,
     /** The videos to watch next start under the video, in theater mode, moving up with it as the page scrolls. */
     nextUnder: Boolean = false,
+    /** How wide the videos to watch next beside the page are: see [wideNextWidth]. */
+    nextWidth: Dp = 402.dp,
 ) {
     val services = services
     val id = video.id.value
@@ -348,13 +352,13 @@ fun WatchPage(
                         // How many disliked comes from the open project that estimates it, as the service shows no count.
                         val dislikes = votes?.let { compactCount(it.dislikes) }
                         LikePill(liked, disliked, likes?.takeIf { !prefs.hideCounts }, dislikes?.takeIf { !prefs.hideCounts }, ::like, ::dislike)
-                        ActionPill(BlazixIcons.Share, "Share", ::share)
+                        RoundAction(BlazixIcons.Share, "Share", ::share)
                         if (canKeep) {
                             val (label, lit) = downloadLabel(id)
-                            ActionPill(if (lit) BlazixIcons.Check else BlazixIcons.Offline, label, { downloading = true }, on = lit)
+                            RoundAction(if (lit) BlazixIcons.Check else BlazixIcons.Offline, label, { downloading = true }, on = lit)
                         }
                         val kept = library.isInWatchLater(id) || library.myPlaylists.any { it.has(id) }
-                        ActionPill(if (kept) BlazixIcons.SaveFilled else BlazixIcons.Save, if (kept) "Saved" else "Save", { saving = true }, on = kept)
+                        RoundAction(if (kept) BlazixIcons.SaveFilled else BlazixIcons.Save, if (kept) "Saved" else "Save", { saving = true }, on = kept)
                         Box {
                             MorePill { more = true }
                             WideMoreMenu(
@@ -527,21 +531,23 @@ fun WatchPage(
                 Modifier.weight(1f).fillMaxHeight(),
                 state = list,
                 contentPadding = PaddingValues(top = if (videoRoom > 0.dp) 0.dp else 12.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 room()
                 infoItems()
             }
+            CompositionLocalProvider(LocalRowPictureShare provides NEXT_PICTURE_SHARE) {
             LazyColumn(
                 Modifier
-                    .width(WIDE_NEXT)
+                    .width(nextWidth)
                     .fillMaxHeight()
                     .then(if (nextUnder) Modifier.offset { IntOffset(0, (nextTop.toPx() - sheet.pageScroll).coerceAtLeast(0f).roundToInt()) } else Modifier),
                 state = rememberLazyListState(),
                 contentPadding = PaddingValues(top = if (nextUnder) 0.dp else nextTop, bottom = 32.dp + if (nextUnder) nextTop else 0.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 content = nextItems,
             )
+            }
         }
     } else {
     LazyColumn(
@@ -780,8 +786,16 @@ private fun isRecent(published: String): Boolean {
 private val PAGE_MARGIN = 16.dp
 
 /** Between the page and the videos to watch next beside it, and how wide that list is, on a computer. */
-val WIDE_GAP = 24.dp
-val WIDE_NEXT = 402.dp
+val WIDE_GAP = 16.dp
+
+/** The share of the list beside a video its pictures take, as on the service's site. */
+private const val NEXT_PICTURE_SHARE = 0.625f
+
+/**
+ * How wide the videos to watch next run beside the page in a window [width] wide, as the service's site sizes
+ * them: a little over a quarter of the window, no narrower than 320, so 392 at 1440 and 520 at 1920.
+ */
+fun wideNextWidth(width: Dp): Dp = (width * 0.2664f + 8.dp).coerceAtLeast(320.dp)
 
 /**
  * What viewers say the whole video [id] is, as the community project marks it: "Sponsored video",
