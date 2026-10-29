@@ -657,6 +657,34 @@ class VlcPlayback private constructor(
         }
     }
 
+    /**
+     * The computer's sound outputs, as id and name, for choosing speakers or headphones: as VLC lists them, or, where
+     * it lists none, as PulseAudio or PipeWire does, whose outputs VLC plays to by name.
+     */
+    fun outputs(): List<Pair<String, String>> {
+        val own = runCatching { player.audio().outputDevices().map { it.deviceId to it.longName } }.getOrDefault(emptyList())
+        if (own.isNotEmpty()) return own
+        return runCatching {
+            val process = ProcessBuilder("pactl", "list", "sinks").redirectErrorStream(true).start()
+            val text = process.inputStream.bufferedReader().readText()
+            process.waitFor()
+            val names = Regex("^\\s*Name: (.+)$", RegexOption.MULTILINE).findAll(text).map { it.groupValues[1].trim() }.toList()
+            val described = Regex("^\\s*Description: (.+)$", RegexOption.MULTILINE).findAll(text).map { it.groupValues[1].trim() }.toList()
+            names.mapIndexed { at, name -> name to (described.getOrNull(at) ?: name) }
+        }.getOrDefault(emptyList())
+    }
+
+    /** The output chosen in the app, or null for the computer's own choice. */
+    fun output(): String? = chosenOutput ?: runCatching { player.audio().outputDevice() }.getOrNull()
+    @Volatile private var chosenOutput: String? = null
+
+    /** Plays the sound through the output [id], the sound of a video on this computer too. */
+    fun useOutput(id: String) {
+        chosenOutput = id
+        runCatching { player.audio().setOutputDevice(null, id) }
+        alsoSound { it.audio().setOutputDevice(null, id) }
+    }
+
     /** Saves the picture showing now to [file] as a PNG, only the part that shows; false when there is none. */
     fun saveFrame(file: File): Boolean = runCatching {
         val shown = newest ?: return false
@@ -681,7 +709,13 @@ class VlcPlayback private constructor(
         /** A player when VLC is on the computer; null when it isn't, for the app to say how to get it. */
         fun createOrNull(engine: Engine, preferences: PreferencesStore): VlcPlayback? {
             if (!runCatching { NativeDiscovery().discover() }.getOrDefault(false)) return null
-            val factory = runCatching { MediaPlayerFactory("--quiet", "--no-video-title-show", "--avcodec-hw=none") }.getOrNull() ?: return null
+            // Through the computer's own proxy, when it has one, as the app's other requests go.
+            val proxy = runCatching {
+                java.net.ProxySelector.getDefault().select(java.net.URI("https://www.youtube.com/"))
+                    .firstOrNull { it.type() == java.net.Proxy.Type.HTTP }?.address() as? java.net.InetSocketAddress
+            }.getOrNull()
+            val options = listOf("--quiet", "--no-video-title-show", "--avcodec-hw=none") + listOfNotNull(proxy?.let { "--http-proxy=http://${it.hostString}:${it.port}" })
+            val factory = runCatching { MediaPlayerFactory(*options.toTypedArray()) }.getOrNull() ?: return null
             return VlcPlayback(engine, preferences, factory)
         }
 

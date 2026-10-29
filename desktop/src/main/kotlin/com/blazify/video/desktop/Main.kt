@@ -1,5 +1,9 @@
 package com.blazify.video.desktop
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.clickable
+import com.blazify.video.ui.icons.BlazixIcons
 import java.awt.datatransfer.DataFlavor
 import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.DragAndDropEvent
@@ -87,7 +91,14 @@ import org.jetbrains.skia.Image
  * engine, in a window. Escape steps back. Videos play through VLC.
  */
 @OptIn(ExperimentalComposeUiApi::class)
-fun main(args: Array<String>) = application {
+fun main(args: Array<String>) {
+    // The computer's own proxy settings, followed by every request the app makes, as a browser follows them.
+    System.setProperty("java.net.useSystemProxies", "true")
+    blazix(args)
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+private fun blazix(args: Array<String>) = application {
     val account = remember { AccountStore() }
     val engine = remember { Engine(account) }
     val appearance = remember { AppearanceStore() }
@@ -117,6 +128,8 @@ fun main(args: Array<String>) = application {
     val together = remember { WatchTogether() }
     // A line said for a moment over the window, as a phone's toast: a frame saved, a backup written.
     var said by remember { mutableStateOf<String?>(null) }
+    // The list of the computer's sound outputs showing, to choose speakers or headphones.
+    var pickingOutput by remember { mutableStateOf(false) }
     // Whether the window shows: closed while something plays, it goes to the tray and the sound plays on.
     var shown by remember { mutableStateOf(true) }
     // A link pasted, dropped on the window, or given when it starts, opens: a video plays, a playlist or channel shows.
@@ -159,6 +172,7 @@ fun main(args: Array<String>) = application {
             },
             openElsewhere = { url, title -> if (!OtherPlayers.open(url, title)) said = "No other video player is installed, such as mpv or VLC" },
             canPopOut = playback != null,
+            outputPicker = playback?.let { { pickingOutput = true } },
             openFile = DesktopFiles::open,
             saveFile = DesktopFiles::save,
             say = { words -> said = words },
@@ -314,6 +328,35 @@ fun main(args: Array<String>) = application {
             ) {
                 BlazixApp(services, navigator)
                 said?.let { words -> Said(words) { said = null } }
+                if (pickingOutput && playback != null) OutputDialog(playback) { pickingOutput = false }
+            }
+        }
+    }
+}
+
+/** The computer's sound outputs to choose from, the one in use ticked. */
+@Composable
+private fun OutputDialog(playback: VlcPlayback, onClose: () -> Unit) {
+    val outputs = remember { playback.outputs() }
+    var using by remember { mutableStateOf(playback.output()) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
+        androidx.compose.foundation.layout.Column(
+            Modifier.width(440.dp).clip(BlazixShapes.card).background(Blazix.colors.surface).padding(vertical = 16.dp),
+        ) {
+            Text("Sound output", style = Blazix.type.heading, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            if (outputs.isEmpty()) Text("VLC didn't list any outputs.", style = Blazix.type.caption, modifier = Modifier.padding(20.dp))
+            outputs.forEach { (id, name) ->
+                androidx.compose.foundation.layout.Row(
+                    Modifier.fillMaxWidth().clickable {
+                        playback.useOutput(id)
+                        using = id
+                        onClose()
+                    }.padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(name, style = Blazix.type.body.copy(color = Blazix.colors.text), modifier = Modifier.weight(1f))
+                    if (id == using) androidx.compose.material3.Icon(BlazixIcons.Check, "In use", tint = Blazix.colors.accent)
+                }
             }
         }
     }

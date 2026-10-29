@@ -453,6 +453,12 @@ private fun VideoContextMenu(video: Item.Video, sheet: PlayerSheet, state: Playe
                     onClose()
                 }
             }
+            services.outputPicker?.let { pick ->
+                MenuRow(BlazixIcons.Volume, "Sound output") {
+                    onClose()
+                    pick()
+                }
+            }
             if (services.canPopOut) {
                 MenuRow(BlazixIcons.PictureInPicture, "Picture in picture") {
                     sheet.poppedOut = true
