@@ -163,6 +163,13 @@ class VlcPlayback private constructor(
      */
     @Volatile private var jumpingTo: Long? = null
     private var jumpedAt = 0L
+
+    /**
+     * Where the video was when another quality was asked for. The new one starts at the nearest piece before it, as
+     * much as ten seconds back, and VLC tells no time until it plays, which reset the bar to the start: until it plays
+     * the bar keeps this place, showing it loading, and then the video is put here exactly.
+     */
+    @Volatile private var switchingTo: Long? = null
     private var lastTime = 0L
 
     init {
@@ -254,9 +261,18 @@ class VlcPlayback private constructor(
                 val time = status.time().coerceAtLeast(0)
                 val length = status.length()
                 val vlc = status.state()
+                switchingTo?.let { target ->
+                    if (nowPlaying && time > 0) {
+                        switchingTo = null
+                        if (kotlin.math.abs(time - target) > SWITCH_SLACK_MS) seekTo(target)
+                    } else if (System.currentTimeMillis() - jumpedAt > JUMP_PATIENCE_MS) {
+                        switchingTo = null
+                    }
+                }
                 jumpingTo?.let { target ->
-                    // Moving again from somewhere new, paused there, or given up on.
-                    val moved = time != target && time > lastTime
+                    // Moving again from where it was put, paused there, or given up on: moving on from somewhere else
+                    // first, as a new quality's stream does from the piece before, isn't there yet.
+                    val moved = time != target && time > lastTime && time >= target - SWITCH_SLACK_MS
                     if (moved || !nowPlaying || System.currentTimeMillis() - jumpedAt > JUMP_PATIENCE_MS) jumpingTo = null
                 }
                 lastTime = time
@@ -271,9 +287,9 @@ class VlcPlayback private constructor(
                     it.copy(
                         playing = nowPlaying,
                         // Still being found, or VLC opening it and waiting for its first pieces, or for its first picture.
-                        loading = loading?.isActive == true || vlc == State.OPENING || vlc == State.BUFFERING || jumpingTo != null ||
+                        loading = loading?.isActive == true || vlc == State.OPENING || vlc == State.BUFFERING || jumpingTo != null || switchingTo != null ||
                             (newest == null && !soundOnly && vlc != State.ERROR && vlc != State.ENDED && vlc != State.STOPPED),
-                        positionMs = if (it.loading && time == 0L) it.positionMs else time,
+                        positionMs = switchingTo ?: jumpingTo ?: if (it.loading && time == 0L) it.positionMs else time,
                         durationMs = if (length > 0) length else it.durationMs,
                     )
                 }
@@ -623,8 +639,13 @@ class VlcPlayback private constructor(
         val choice = chooseFormats(resolution.info.streams, wish) ?: return
         if (ask.id != resolution.info.id.value) return
         loading?.cancel()
+        switchingTo = at
+        jumpedAt = System.currentTimeMillis()
+        current.update { it.copy(qualityPicked = height != null, loading = true, positionMs = at) }
         start(resolution, choice, at)
-        current.update { it.copy(qualityPicked = height != null) }
+        // A new stream, with the sound server's last volume: the video's own sound is set on it again.
+        leveledFor = null
+        watchSoundStart()
     }
 
     override fun setSoundOnly(on: Boolean) {
@@ -817,6 +838,8 @@ class VlcPlayback private constructor(
         private const val IN_STEP_MS = 150L
         /** The pictures a second taken for stepping back when the video doesn't say. */
         private const val DEFAULT_FPS = 30
+        /** How far from the moment left a new quality may start before it is put back there. */
+        private const val SWITCH_SLACK_MS = 1_500L
         /** The longest a jump shows as loading, should VLC never say it has moved on. */
         private const val JUMP_PATIENCE_MS = 20_000L
         private const val KEPT_MS = 30 * 60 * 1000L
