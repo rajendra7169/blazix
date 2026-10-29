@@ -352,7 +352,7 @@ fun VideoTile(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
             .then(if (wide && menu != null) Modifier.rightClick { menu(video) } else Modifier)
             .pressScale(press, 0.97f)
             .combinedClickable(interactionSource = press, indication = null, onClick = onClick, onLongClick = menu?.let { open -> { open(video) } })
-            .then(if (wide) Modifier.padding(bottom = 12.dp) else Modifier),
+            .then(if (wide) Modifier.padding(bottom = 20.dp) else Modifier),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Thumbnail(shownPicture(video.id.value, video.picture), Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = BlazixShapes.small, corner = video.cornerLabel(), progress = watchedPart(video.id.value))
@@ -363,8 +363,9 @@ fun VideoTile(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
                 Initial(video.channelName ?: video.title, Modifier.size(36.dp), picture = video.channelPicture)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(shownTitle(video.id.value, video.title), style = Blazix.type.title.copy(fontSize = 16.sp, lineHeight = 22.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    video.channelName?.let { Text(it, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    Text(video.metaLine(withChannel = false), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val meta = Blazix.type.caption.copy(fontSize = 14.sp, lineHeight = 20.sp)
+                    video.channelName?.let { Text(it, style = meta, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    Text(video.metaLine(withChannel = false), style = meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 MenuDots(video, Modifier.offset(x = 10.dp, y = (-10).dp))
             }

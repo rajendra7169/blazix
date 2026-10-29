@@ -83,7 +83,7 @@ val GUIDE_FULL_MIN: Dp = 1200.dp
 
 /** The guide's width, folded to its icons and open with its words. */
 val GUIDE_MINI: Dp = 72.dp
-val GUIDE_FULL: Dp = 232.dp
+val GUIDE_FULL: Dp = 240.dp
 
 /** The narrowest a card in a wide feed's grid is, which decides how many columns fit. */
 val WIDE_CARD_MIN: Dp = 300.dp
@@ -156,7 +156,9 @@ fun WideTopBar(navigator: Navigator, onGuide: () -> Unit) {
         }
         IconButton(BlazixIcons.Bell, "Reminders", { navigator.leavePage(); navigator.open(Screen.Reminders) })
         Spacer(Modifier.width(8.dp))
-        AvatarButton { navigator.leavePage(); navigator.open(Screen.Account) }
+        // Signed out, a Sign in pill, as the service's site has; signed in, the account's picture.
+        if (rememberAccount() == null) SignInPill { navigator.leavePage(); navigator.open(Screen.Account) }
+        else AvatarButton { navigator.leavePage(); navigator.open(Screen.Account) }
     }
 }
 
@@ -296,6 +298,19 @@ private fun GuideLine(icon: ImageVector, label: String, chosen: Boolean = false,
     }
 }
 
+/** Sign in, bordered with the person's outline beside it, at the end of the bar while no one is signed in. */
+@Composable
+private fun SignInPill(onClick: () -> Unit) {
+    Row(
+        Modifier.height(36.dp).clip(BlazixShapes.pill).border(1.dp, Blazix.colors.line, BlazixShapes.pill).clickable(onClick = onClick).padding(start = 10.dp, end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(BlazixIcons.Person, null, tint = Blazix.colors.accent, modifier = Modifier.size(22.dp))
+        Text("Sign in", style = Blazix.type.label.copy(color = Blazix.colors.accent, fontWeight = FontWeight.SemiBold), maxLines = 1)
+    }
+}
+
 /** What a line of the guide does first, before going where it leads: put the open video away, close the guide over the page. */
 private val LocalGuideGo = staticCompositionLocalOf<() -> Unit> { {} }
 
@@ -346,7 +361,13 @@ fun GuideDrawer(navigator: Navigator, open: Boolean, onClose: () -> Unit) {
 }
 
 /** How many columns of cards a wide feed of [width] holds. */
-fun wideColumns(width: Dp): Int = (width / WIDE_CARD_MIN).toInt().coerceIn(2, WIDE_MAX_COLUMNS)
+fun wideColumns(width: Dp): Int = when {
+    // As the service's site counts them: three large cards to a row across the usual sizes of a computer's window.
+    width < 900.dp -> 2
+    width < 2000.dp -> 3
+    width < 2600.dp -> 4
+    else -> 5
+}
 
 private val TOP_BAR = 56.dp
 private val SEARCH_MAX = 640.dp
