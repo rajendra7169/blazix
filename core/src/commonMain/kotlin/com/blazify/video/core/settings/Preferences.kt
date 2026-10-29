@@ -182,7 +182,7 @@ data class Preferences(
 class PreferencesStore(settings: Settings) {
 
     /** A store in the platform's own settings storage. */
-    constructor() : this(Settings())
+    constructor() : this(appSettings())
 
     private val kept = Kept(settings, "preferences", Preferences.serializer()) { Preferences() }
 

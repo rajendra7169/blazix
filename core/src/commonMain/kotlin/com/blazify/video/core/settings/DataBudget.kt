@@ -15,7 +15,7 @@ data class MonthUsage(val month: String = "", val bytes: Long = 0)
 class DataUsageStore(settings: Settings, private val month: () -> String) {
 
     /** A store in the platform's own settings storage, with [month] naming the month it is now, such as "2026-10". */
-    constructor(month: () -> String) : this(Settings(), month)
+    constructor(month: () -> String) : this(appSettings(), month)
 
     private val kept = Kept(settings, KEY, MonthUsage.serializer()) { MonthUsage() }
 

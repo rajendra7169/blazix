@@ -1,6 +1,7 @@
 package com.blazify.video.core
 
 import com.blazify.video.core.account.AccountActions
+import com.blazify.video.core.settings.appSettings
 import com.blazify.video.core.account.AccountPlaylists
 import com.blazify.video.core.account.WatchReports
 import com.blazify.video.core.account.AccountInfo
@@ -77,7 +78,7 @@ class Engine internal constructor(private val http: Http, private val account: A
     private val web = WebApi(http, visitor, country = feedCountry, cookies = { account?.current?.cookies })
 
     /** Videos' titles as their makers wrote them, where the service shows them translated. */
-    val originalTitles = OriginalTitles(Settings())
+    val originalTitles = OriginalTitles(appSettings())
 
     val search = Search(web)
     val videos = VideoPages(web, ::nowMillis, heard = originalTitles::heardFromPage)
@@ -130,7 +131,7 @@ class Engine internal constructor(private val http: Http, private val account: A
      * says what this device plays, the same as for playing. Make one per app.
      */
     fun downloads(folder: String, wish: () -> PlaybackWish): Downloads =
-        Downloads(Settings(), folder, http, { id, asked, audioOnly -> resolve(id, asked, audioOnly) }, wish, ::nowMillis, captions)
+        Downloads(appSettings(), folder, http, { id, asked, audioOnly -> resolve(id, asked, audioOnly) }, wish, ::nowMillis, captions)
 
     /**
      * Videos picked for the person, best first, for Offline picks to download: the newest uploads
@@ -239,7 +240,7 @@ class Engine internal constructor(private val http: Http, private val account: A
      * devices where the platform can, and without it only TVs with YouTube are played to.
      */
     fun casting(remoteName: String, sockets: CastSockets?): Casting =
-        Casting(http, Settings(), sockets, remoteName, findAudio = ::castAudio, now = ::nowMillis)
+        Casting(http, appSettings(), sockets, remoteName, findAudio = ::castAudio, now = ::nowMillis)
 
     /** A link to [id]'s sound that a speaker can fetch by itself, in a format every speaker plays. */
     private suspend fun castAudio(id: String): CastAudio? {

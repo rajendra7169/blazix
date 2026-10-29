@@ -1,6 +1,7 @@
 package com.blazify.video.core.look
 
 import com.blazify.video.core.settings.Kept
+import com.blazify.video.core.settings.appSettings
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.flow.StateFlow
 
@@ -11,7 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 class AppearanceStore(settings: Settings) {
 
     /** A store in the platform's own settings storage. */
-    constructor() : this(Settings())
+    constructor() : this(appSettings())
 
     private val kept = Kept(settings, "appearance", Appearance.serializer()) { Appearance() }
 

@@ -1,6 +1,7 @@
 package com.blazify.video.core.library
 
 import com.blazify.video.core.browse.Upcoming
+import com.blazify.video.core.settings.appSettings
 import com.blazify.video.core.settings.Kept
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.flow.StateFlow
@@ -40,7 +41,7 @@ class ReminderStore(settings: Settings, private val now: () -> Long) {
 
     /** A store in the platform's own settings storage. */
     @OptIn(ExperimentalTime::class)
-    constructor() : this(Settings(), { Clock.System.now().toEpochMilliseconds() })
+    constructor() : this(appSettings(), { Clock.System.now().toEpochMilliseconds() })
 
     private val kept = Kept(settings, KEY, ListSerializer(Reminder.serializer())) { emptyList() }
 

@@ -1,6 +1,7 @@
 package com.blazify.video.core.account
 
 import com.blazify.video.core.browse.readImages
+import com.blazify.video.core.settings.appSettings
 import com.blazify.video.core.net.arr
 import com.blazify.video.core.net.find
 import com.blazify.video.core.net.obj
@@ -40,7 +41,7 @@ class AccountStore(settings: Settings) {
      * A store in the platform's secret storage: the Keychain on the iPhone, sealed with a key the Android
      * Keystore holds on Android. A sign-in kept in the ordinary settings by an older version moves there.
      */
-    constructor() : this(secretSettings().also { moveToSecret(Settings(), it, KEY) })
+    constructor() : this(secretSettings().also { moveToSecret(appSettings(), it, KEY) })
 
     private val kept = Kept<Account?>(settings, KEY, Account.serializer().nullable) { null }
 
