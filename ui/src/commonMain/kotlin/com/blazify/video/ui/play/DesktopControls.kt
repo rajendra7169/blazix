@@ -11,6 +11,9 @@ import com.blazify.video.ui.theme.BlazixMotion
 import com.blazify.video.ui.frame.rememberPreferences
 import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandHorizontally
@@ -124,6 +127,7 @@ internal fun DesktopControls(
         if (state.loading) {
             CircularProgressIndicator(Modifier.align(Alignment.Center).size(48.dp), color = WHITE, strokeWidth = 3.dp)
         }
+        PlayPauseBezel(state, Modifier.align(Alignment.Center))
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -216,6 +220,47 @@ private fun SoundControl(state: PlayerState, actions: PlayerActions) {
 
 /** How long the sound's level shows after the wheel turns it in full screen. */
 private const val LEVEL_SHOWN_MS = 900L
+
+/**
+ * Play or pause, shown a moment in the middle of the picture as it happens, growing as it fades, as on the service's
+ * site: for a click on the video, the button or a key alike. Only for the person's own play and pause, not a video
+ * starting by itself or catching up after a jump.
+ */
+@Composable
+private fun PlayPauseBezel(state: PlayerState, modifier: Modifier) {
+    var shown by remember { mutableStateOf<Pair<Boolean, Int>?>(null) }
+    val before = remember { mutableStateOf<PlayerState?>(null) }
+    LaunchedEffect(state.id, state.playing, state.loading) {
+        val was = before.value
+        before.value = state
+        if (was != null && was.id == state.id && !was.loading && !state.loading && was.playing != state.playing) {
+            shown = state.playing to ((shown?.second ?: 0) + 1)
+        }
+    }
+    val (playing, count) = shown ?: return
+    val gone = remember(count) { Animatable(0f) }
+    LaunchedEffect(count) { gone.animateTo(1f, tween(BEZEL_MS, easing = LinearOutSlowInEasing)) }
+    if (gone.value >= 1f) return
+    Box(
+        modifier
+            .size(BEZEL_SIZE)
+            .graphicsLayer {
+                val grow = 1f + gone.value * BEZEL_GROWTH
+                scaleX = grow
+                scaleY = grow
+                alpha = 1f - gone.value
+            }
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.5f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(if (playing) BlazixIcons.Play else BlazixIcons.Pause, null, tint = WHITE, modifier = Modifier.size(BEZEL_SIZE / 2))
+    }
+}
+
+private val BEZEL_SIZE = 64.dp
+private const val BEZEL_MS = 550
+private const val BEZEL_GROWTH = 0.5f
 
 /** How much one notch of the wheel over the sound turns it up or down. */
 private const val WHEEL_STEP = 0.05f
