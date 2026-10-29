@@ -130,7 +130,12 @@ class Services(
     val askToNotify: () -> Unit = {},
     /** Watching together with others in a room; kept with the app, so a room outlives the screens. Null where it can't. */
     val together: WatchTogether? = null,
+    /** Settings only a computer has, such as starting with it, shown together under This computer. */
+    val computerToggles: List<ComputerToggle> = emptyList(),
 )
+
+/** A setting only a computer has, turned on and off from Settings. */
+class ComputerToggle(val title: String, val help: String, val on: StateFlow<Boolean>, val set: (Boolean) -> Unit)
 
 /** Backing up everything by itself into a folder the person picked, every day or every week. */
 interface AutoBackup {

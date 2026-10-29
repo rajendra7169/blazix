@@ -168,6 +168,17 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                         }
                     }
                 }
+                if (services.computerToggles.isNotEmpty()) {
+                    item("computer") { SectionHeader("This computer", Modifier.padding(top = 8.dp)) }
+                    item("computer-rows") {
+                        Card {
+                            services.computerToggles.forEach { toggle ->
+                                val on by toggle.on.collectAsState()
+                                ToggleRow(toggle.title, toggle.help, on, toggle.set)
+                            }
+                        }
+                    }
+                }
                 item("developer") { SectionHeader("Know about the developer", Modifier.padding(top = 8.dp)) }
                 item("developer-card") { DeveloperCard() }
             }

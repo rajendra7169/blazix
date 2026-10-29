@@ -77,6 +77,7 @@ import com.blazify.video.core.library.LibraryStore
 import com.blazify.video.core.look.AppearanceStore
 import com.blazify.video.core.settings.PreferencesStore
 import com.blazify.video.ui.frame.BlazixApp
+import com.blazify.video.ui.frame.ComputerToggle
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Services
 import com.blazify.video.ui.play.NoPlayback
@@ -163,6 +164,13 @@ private fun blazix(args: Array<String>) = application {
             navigator.openLink("https://www.youtube.com/watch?v=$id")
         }).also { it.start() }
     }
+    // What plays, as the status friends see on Discord, while the person has it on.
+    val discord = remember { DiscordStatus(navigator, pagePlayback, preferences, scope).also { it.start() } }
+    val startsWithComputer = remember { MutableStateFlow(StartWithComputer.on) }
+    fun startWithComputer(on: Boolean) {
+        StartWithComputer.set(on)
+        startsWithComputer.value = StartWithComputer.on
+    }
     val services = remember {
         Services(
             engine,
@@ -198,6 +206,12 @@ private fun blazix(args: Array<String>) = application {
             together = together,
             downloads = downloads,
             uploadAlerts = alerts.takeIf { it.available }?.let { found -> { on: Boolean -> if (on) found.lookNow() } },
+            computerToggles = buildList {
+                if (StartWithComputer.supported) {
+                    add(ComputerToggle("Start with the computer", "Blazix waits in the tray from the moment you sign in, ready to play", startsWithComputer, ::startWithComputer))
+                }
+                add(ComputerToggle("Show what you watch on Discord", "Friends see the video's title, channel and picture under your name while Discord is open; never in incognito", discord.on, discord::set))
+            },
         )
     }
     // Signed out, the sign-in window's profile goes too: it holds the Google session itself.
@@ -252,7 +266,9 @@ private fun blazix(args: Array<String>) = application {
     lateinit var controls: MediaControls
     fun quit() {
         controls.stop()
-        playback?.close()
+        discord.stop()
+        // VLC is given two seconds to let go: one whose sound output stopped answering would hold quitting too.
+        playback?.let { vlc -> Thread(vlc::close, "vlc-close").apply { isDaemon = true; start() }.join(2_000) }
         engine.close()
         exitApplication()
     }
@@ -262,7 +278,7 @@ private fun blazix(args: Array<String>) = application {
     val now by services.playback.state.collectAsState()
     var toldTray by remember { mutableStateOf(false) }
     val trayIcon = remember { mark() }
-    var startsWithComputer by remember { mutableStateOf(StartWithComputer.on) }
+    val startsOn by startsWithComputer.collectAsState()
     if (tray && trayIcon != null) {
         Tray(
             icon = trayIcon,
@@ -276,10 +292,7 @@ private fun blazix(args: Array<String>) = application {
                 }
                 Separator()
                 if (StartWithComputer.supported) {
-                    CheckboxItem("Start with the computer", checked = startsWithComputer, onCheckedChange = { on ->
-                        StartWithComputer.set(on)
-                        startsWithComputer = StartWithComputer.on
-                    })
+                    CheckboxItem("Start with the computer", checked = startsOn, onCheckedChange = ::startWithComputer)
                 }
                 Item("Quit Blazix", onClick = ::quit)
             },
