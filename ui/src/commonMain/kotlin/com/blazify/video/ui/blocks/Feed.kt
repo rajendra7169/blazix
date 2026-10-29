@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.height
 import com.blazify.video.ui.frame.YOUTUBE_ICON
 import com.blazify.video.ui.frame.chosenAppIcon
 import com.blazify.video.ui.resources.Res
+import com.blazify.video.ui.resources.icon_glyph
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import com.blazify.video.ui.resources.yt_logo_dark
 import com.blazify.video.ui.resources.yt_logo_light
 import org.jetbrains.compose.resources.painterResource
@@ -298,7 +301,7 @@ fun ShelfHeader(reason: String?, title: String, modifier: Modifier = Modifier, o
     }
 }
 
-/** The name, with the accent dot that is the logo; with the YouTube icon chosen, the service's own logo and name. */
+/** The flame and play, then the name with its accent dot; with the YouTube icon chosen, the service's own logo and name. */
 @Composable
 fun Wordmark(modifier: Modifier = Modifier) {
     if (chosenAppIcon.value == YOUTUBE_ICON) {
@@ -309,14 +312,31 @@ fun Wordmark(modifier: Modifier = Modifier) {
         )
         return
     }
+    val style = Blazix.type.display
+    // Sized from the letters, so a bigger text size grows the flame too, and centred on their height.
+    val density = LocalDensity.current
+    val tall = with(density) { (style.fontSize * LOGO_TALL).toDp() }
+    val below = with(density) { ((style.fontSize * (LOGO_TALL - LETTERS_TALL)).toPx() / 2).toInt() }
     Row(modifier, verticalAlignment = Alignment.Bottom) {
-        Text("blazix", style = Blazix.type.display)
+        Image(
+            painterResource(Res.drawable.icon_glyph),
+            contentDescription = null,
+            // The picture's empty bands above and below the flame are cut away.
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.alignBy { it.measuredHeight - below }.padding(end = 6.dp).size(tall * LOGO_RATIO, tall),
+        )
+        Text("blazix", style = style, modifier = Modifier.alignByBaseline())
         Box(Modifier.padding(start = 2.dp, bottom = 9.dp).size(8.dp).clip(CircleShape).background(Blazix.colors.accent))
     }
 }
 
 /** How much wider than tall the service's logo with its name is. */
 private const val YOUTUBE_LOGO_RATIO = 4.895f
+
+/** How much wider than tall the flame is, how tall beside the name and how tall the name's letters, for each unit of its text size. */
+private const val LOGO_RATIO = 1.367f
+private const val LOGO_TALL = 1f
+private const val LETTERS_TALL = 0.72f
 
 /** The margin at each side of a page. */
 val Gutter = 20.dp

@@ -288,14 +288,6 @@ private fun blazix(args: Array<String>) = application {
     // the window back as it was, filling the screen still if it did, rather than shrinking it.
     val fullscreen = navigator.player.fullscreen
     var before by remember { mutableStateOf(WindowPlacement.Maximized) }
-    LaunchedEffect(fullscreen) {
-        if (fullscreen) {
-            if (window.placement != WindowPlacement.Fullscreen) before = window.placement
-            window.placement = WindowPlacement.Fullscreen
-        } else if (window.placement == WindowPlacement.Fullscreen) {
-            window.placement = before
-        }
-    }
     lateinit var controls: MediaControls
     fun quit() {
         controls.stop()
@@ -408,6 +400,18 @@ private fun blazix(args: Array<String>) = application {
                 // The window itself, not its state, which shares its name here.
                 this@Window.window.toFront()
                 this@Window.window.requestFocus()
+            }
+            LaunchedEffect(fullscreen) {
+                if (fullscreen) {
+                    if (window.placement != WindowPlacement.Fullscreen) before = window.placement
+                    window.placement = WindowPlacement.Fullscreen
+                } else if (window.placement == WindowPlacement.Fullscreen) {
+                    // Compose lets go of full screen only on its way to a floating window: going back to filling
+                    // the screen, it would stay over everything with its title bar gone, so it lets go here first.
+                    val device = this@Window.window.graphicsConfiguration?.device
+                    if (device?.fullScreenWindow == this@Window.window) device.fullScreenWindow = null
+                    window.placement = before
+                }
             }
             val dropped = remember {
                 object : DragAndDropTarget {
