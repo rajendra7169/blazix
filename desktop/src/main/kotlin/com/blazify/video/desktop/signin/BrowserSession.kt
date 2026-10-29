@@ -235,6 +235,26 @@ object BrowserSession {
      * isn't signed in — which is the ordinary case for a browser someone has
      * simply never used for this.
      */
+    /**
+     * Whether a Chromium cookie store holds a cookie called [name] for a site ending in [site], read from a copy as
+     * [sessionFrom] reads. Only the names are looked at, which no browser locks, so this needs no keyring.
+     */
+    fun hasCookie(store: File, name: String, site: String): Boolean = runCatching {
+        val copy = File.createTempFile("blazix-cookies", ".db")
+        try {
+            store.copyTo(copy, overwrite = true)
+            DriverManager.getConnection("jdbc:sqlite:${copy.absolutePath}").use { db ->
+                db.prepareStatement("SELECT 1 FROM cookies WHERE name = ? AND host_key LIKE ? LIMIT 1").use { ask ->
+                    ask.setString(1, name)
+                    ask.setString(2, "%$site")
+                    ask.executeQuery().use { it.next() }
+                }
+            }
+        } finally {
+            copy.delete()
+        }
+    }.getOrDefault(false)
+
     suspend fun sessionFrom(browser: Browser): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             // Copied first: a running browser holds a lock on its own store,

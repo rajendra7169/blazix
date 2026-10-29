@@ -81,7 +81,7 @@ fun DesktopSignIn(onSignedIn: (cookies: String) -> Unit, onCancel: () -> Unit) {
                 if (opener == null) {
                     "Blazix signs in through a browser on this computer, such as Firefox, Chrome or Brave, and none was found. Install one, then come back here."
                 } else {
-                    "A ${opener.label} window opens on a profile only Blazix uses, with Google's own sign-in page. Sign in there; your password never reaches Blazix, and the window closes by itself once you're in."
+                    "A ${opener.label} window opens on a profile only Blazix uses, with Google's own sign-in page. Sign in there; your password never reaches Blazix. Once YouTube shows you signed in, the window closes by itself within half a minute, or close it yourself."
                 },
                 style = Blazix.type.body.copy(color = Blazix.colors.muted),
                 textAlign = TextAlign.Center,

@@ -383,7 +383,7 @@ object SignInWindow {
                 }
             }
 
-            if (arrived == 0L && landed(opened)) {
+            if (arrived == 0L && signedIn(opener)) {
                 arrived = System.currentTimeMillis()
                 onStage(Stage.SignedIn)
             }
@@ -559,26 +559,22 @@ object SignInWindow {
 
 
     /**
-     * Whether the window has reached the site.
+     * Whether the window has been signed in: the site's own sign-in cookie is in
+     * its store.
      *
-     * A browser writes down which pages its tabs are on within a second or two
-     * of arriving — long before it writes down anything else — and the address
-     * it started on can't be mistaken for this one, because there the music
-     * site appears only as an escaped parameter and never as a place that has
-     * been visited.
+     * The pages the window has been on can't tell this. Google's sign-in page
+     * carries the site's address in its own, unescaped, and in a hidden field,
+     * from the moment it opens, so watching for that address closed the window
+     * while the email was still being typed. The cookie is set only once the
+     * sign-in page has let somebody through, and the browser writes it down
+     * within half a minute of getting it. Signing out throws the whole profile
+     * away, so one found here is from a sign-in that worked.
      */
-    private fun landed(since: Long): Boolean =
-        File(profile, "Default/Sessions").listFiles().orEmpty().any { file ->
-            runCatching {
-                // Written by this window, not a previous one. Belt as well as
-                // braces: the folder is cleared before the window opens, and a
-                // file that predates the opening is still not evidence about it.
-                if (file.lastModified() < since) return@runCatching false
-                // Read as bytes-as-characters: it's a binary record and the only
-                // thing being looked for in it is a plain run of ASCII.
-                file.readText(Charsets.ISO_8859_1).contains(LANDING)
-            }.getOrDefault(false)
-        }
+    private fun signedIn(opener: Opener): Boolean {
+        if (opener.kind != BrowserSession.Kind.Chromium) return false
+        val store = listOf(File(profile, "Default/Network/Cookies"), File(profile, "Default/Cookies")).firstOrNull { it.isFile } ?: return false
+        return BrowserSession.hasCookie(store, "LOGIN_INFO", "youtube.com")
+    }
 
     /** The cookies that window has written down so far, if it has written any. */
     private suspend fun read(opener: Opener): Result<String>? {
