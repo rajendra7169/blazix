@@ -1,8 +1,9 @@
 package com.blazify.video.ui.play
 
 import com.blazify.video.ui.theme.BlazixShapes
+import com.blazify.video.ui.blocks.pointingHand
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.clickable
+import com.blazify.video.ui.blocks.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -80,7 +81,7 @@ fun SpeedControl(speed: Float, onSpeed: (Float) -> Unit, modifier: Modifier = Mo
         Slider(
             value = sliderAt(speed),
             onValueChange = { onSpeed(roundSpeed(speedAt(it))) },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().pointingHand(),
             colors = SliderDefaults.colors(thumbColor = Blazix.colors.accent, activeTrackColor = Blazix.colors.accent, inactiveTrackColor = Blazix.colors.raised),
         )
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -113,7 +114,7 @@ fun PitchControl(semitones: Int, onChange: (Int) -> Unit, modifier: Modifier = M
             onValueChange = { onChange(kotlin.math.round(it).toInt()) },
             valueRange = -MAX_SEMITONES.toFloat()..MAX_SEMITONES.toFloat(),
             steps = MAX_SEMITONES * 2 - 1,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().pointingHand(),
             colors = SliderDefaults.colors(thumbColor = Blazix.colors.accent, activeTrackColor = Blazix.colors.accent, inactiveTrackColor = Blazix.colors.raised),
         )
     }

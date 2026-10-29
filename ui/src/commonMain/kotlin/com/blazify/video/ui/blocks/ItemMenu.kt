@@ -17,7 +17,7 @@ import com.blazify.video.ui.frame.rememberLibrary
 import com.blazify.video.ui.theme.BlazixShapes
 import com.blazify.video.ui.frame.Screen
 import com.blazify.video.ui.frame.rememberDownloads
-import androidx.compose.foundation.clickable
+import com.blazify.video.ui.blocks.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row

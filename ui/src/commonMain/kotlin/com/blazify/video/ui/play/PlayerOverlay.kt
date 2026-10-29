@@ -1,6 +1,7 @@
 package com.blazify.video.ui.play
 
 import androidx.compose.ui.window.Popup
+import com.blazify.video.ui.blocks.pointingHand
 import androidx.compose.ui.window.PopupProperties
 import com.blazify.video.ui.blocks.BesidePointer
 import com.blazify.video.ui.blocks.MenuRow
@@ -15,7 +16,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import com.blazify.video.ui.blocks.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -757,8 +758,9 @@ private fun Stage(
                                     onDragCancel = ::settle,
                                 )
                             }
+                            .pointingHand()
                             .pointerInput(Unit) { detectTapGestures(onTap = { sheet.expand() }) }
-                        p > 0.5f -> pullable.pointerInput(Unit) { detectTapGestures(onTap = { sheet.expand() }) }
+                        p > 0.5f -> pullable.pointingHand().pointerInput(Unit) { detectTapGestures(onTap = { sheet.expand() }) }
                         else -> pullable
                     },
                 ),

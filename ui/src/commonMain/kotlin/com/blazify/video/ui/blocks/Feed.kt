@@ -12,9 +12,9 @@ import com.blazify.video.ui.resources.Res
 import com.blazify.video.ui.resources.yt_logo_dark
 import com.blazify.video.ui.resources.yt_logo_light
 import org.jetbrains.compose.resources.painterResource
-import androidx.compose.foundation.combinedClickable
+import com.blazify.video.ui.blocks.combinedClickable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import com.blazify.video.ui.blocks.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column

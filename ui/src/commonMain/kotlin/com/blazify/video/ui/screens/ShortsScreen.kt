@@ -1,13 +1,14 @@
 package com.blazify.video.ui.screens
 
 import androidx.compose.animation.core.Animatable
+import com.blazify.video.ui.blocks.pointingHand
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import com.blazify.video.ui.blocks.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -930,6 +931,7 @@ private fun ShortSeekBar(positionMs: Long, durationMs: Long, modifier: Modifier 
             .fillMaxWidth()
             .height(28.dp)
             .onSizeChanged { width = it.width.coerceAtLeast(1) }
+            .pointingHand()
             .pointerInput(durationMs) {
                 detectTapGestures { at -> onSeek(((at.x / width).coerceIn(0f, 1f) * durationMs).toLong()) }
             }

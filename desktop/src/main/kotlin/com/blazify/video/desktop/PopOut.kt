@@ -2,7 +2,7 @@ package com.blazify.video.desktop
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import com.blazify.video.ui.blocks.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import com.blazify.video.ui.blocks.pointingHand
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.play.Playback
 import com.blazify.video.ui.theme.Blazix
@@ -51,7 +52,7 @@ internal fun PopOutPlayer(playback: Playback, onBack: () -> Unit, onClose: () ->
             if (state.durationMs > 0) {
                 val share = (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
                 Box(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(14.dp).pointerInput(state.durationMs) {
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(14.dp).pointingHand().pointerInput(state.durationMs) {
                         detectTapGestures { at -> playback.seekTo((at.x / size.width * state.durationMs).toLong()) }
                     },
                     contentAlignment = Alignment.BottomStart,

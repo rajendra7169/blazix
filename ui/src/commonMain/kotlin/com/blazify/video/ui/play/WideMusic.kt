@@ -1,6 +1,7 @@
 package com.blazify.video.ui.play
 
 import androidx.compose.animation.AnimatedContent
+import com.blazify.video.ui.blocks.pointingHand
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -14,7 +15,7 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import com.blazify.video.ui.blocks.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -397,6 +398,7 @@ private fun SlimSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifi
         modifier
             .height(28.dp)
             .hoverable(hover)
+            .pointingHand()
             .pointerInput(Unit) { detectTapGestures { at -> change((at.x / size.width).coerceIn(0f, 1f)) } }
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(

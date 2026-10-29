@@ -2,7 +2,7 @@ package com.blazify.video.desktop
 
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.clickable
+import com.blazify.video.ui.blocks.clickable
 import com.blazify.video.ui.icons.BlazixIcons
 import java.awt.datatransfer.DataFlavor
 import androidx.compose.ui.draganddrop.DragAndDropTarget

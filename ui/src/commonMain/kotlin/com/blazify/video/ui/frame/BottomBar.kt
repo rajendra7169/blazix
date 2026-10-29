@@ -1,6 +1,7 @@
 package com.blazify.video.ui.frame
 
 import androidx.compose.animation.animateColorAsState
+import com.blazify.video.ui.blocks.pointingHand
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -84,6 +85,7 @@ private fun TabButton(item: TabItem, chosen: Boolean, modifier: Modifier, onClic
     Column(
         modifier
             .height(68.dp)
+            .pointingHand()
             .selectable(
                 selected = chosen,
                 onClick = onClick,

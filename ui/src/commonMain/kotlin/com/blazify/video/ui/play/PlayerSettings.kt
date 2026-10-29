@@ -1,6 +1,7 @@
 package com.blazify.video.ui.play
 
-import androidx.compose.foundation.clickable
+import com.blazify.video.ui.blocks.clickable
+import com.blazify.video.ui.blocks.pointingHand
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -353,7 +354,7 @@ private fun ChoiceRow(icon: ImageVector, title: String, value: String = "", help
 /** A row of the sheet that switches something on or off, lined up with the others. */
 @Composable
 private fun SwitchRow(icon: ImageVector?, title: String, help: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    SheetRow(icon, title, help, Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onChange)) {
+    SheetRow(icon, title, help, Modifier.pointingHand().toggleable(value = checked, role = Role.Switch, onValueChange = onChange)) {
         Toggle(checked)
     }
 }

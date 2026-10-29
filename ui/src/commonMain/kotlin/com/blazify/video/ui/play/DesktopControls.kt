@@ -1,6 +1,7 @@
 package com.blazify.video.ui.play
 
 import kotlin.math.roundToInt
+import com.blazify.video.ui.blocks.pointingHand
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -17,7 +18,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import com.blazify.video.ui.blocks.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -203,7 +204,7 @@ private fun SoundControl(state: PlayerState, actions: PlayerActions) {
                     value = if (state.muted) 0f else level,
                     onValueChange = ::set,
                     valueRange = 0f..(if (actions.onVolume != null) PlayerSheet.LOUDEST else 1f),
-                    modifier = Modifier.width(96.dp).padding(end = 4.dp),
+                    modifier = Modifier.width(96.dp).padding(end = 4.dp).pointingHand(),
                     colors = SliderDefaults.colors(thumbColor = WHITE, activeTrackColor = if (level > 1f) Blazix.colors.accent else WHITE, inactiveTrackColor = WHITE.copy(alpha = 0.3f)),
                 )
                 Text("${((if (state.muted) 0f else level) * 100).roundToInt()}%", style = Blazix.type.caption.copy(color = WHITE), modifier = Modifier.padding(end = 6.dp))

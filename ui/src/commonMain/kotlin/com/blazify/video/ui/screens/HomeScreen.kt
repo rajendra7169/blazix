@@ -22,7 +22,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import com.blazify.video.ui.blocks.FetchPicturesAhead
-import androidx.compose.foundation.clickable
+import com.blazify.video.ui.blocks.clickable
 import kotlinx.coroutines.delay
 import com.blazify.video.ui.blocks.LocalChapterPeek
 import com.blazify.video.ui.blocks.ChapterPeek

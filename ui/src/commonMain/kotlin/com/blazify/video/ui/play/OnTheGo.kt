@@ -1,7 +1,8 @@
 package com.blazify.video.ui.play
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import com.blazify.video.ui.blocks.pointingHand
+import com.blazify.video.ui.blocks.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -89,6 +90,7 @@ fun OnTheGo(
                         dragged?.let { playback.seekTo((it * state.durationMs).toLong()) }
                         dragged = null
                     },
+                    modifier = Modifier.pointingHand(),
                     colors = SliderDefaults.colors(thumbColor = colors.accent, activeTrackColor = colors.accent, inactiveTrackColor = colors.raised),
                 )
                 Row {

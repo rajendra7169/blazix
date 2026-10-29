@@ -1,6 +1,7 @@
 package com.blazify.video.ui.play
 
 import androidx.compose.ui.input.pointer.PointerEventType
+import com.blazify.video.ui.blocks.pointingHand
 import com.blazify.video.ui.frame.LocalWide
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -25,7 +26,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import com.blazify.video.ui.blocks.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -740,6 +741,7 @@ fun SeekBar(
             .fillMaxWidth()
             .height(28.dp)
             .padding(horizontal = inset)
+            .pointingHand()
             .pointerInput(Unit) {
                 detectTapGestures { at -> seek((at.x / size.width * length).toLong().coerceIn(0, length)) }
             }

@@ -1,8 +1,9 @@
 package com.blazify.video.ui.play
 
 import androidx.compose.foundation.background
+import com.blazify.video.ui.blocks.pointingHand
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import com.blazify.video.ui.blocks.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -139,7 +140,7 @@ fun CastSheet(casting: Casting, onClose: () -> Unit) {
                         onValueChange = { level = it },
                         onValueChangeFinished = { casting.setVolume(level.toInt()) },
                         valueRange = 0f..100f,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).pointingHand(),
                         colors = SliderDefaults.colors(thumbColor = colors.accent, activeTrackColor = colors.accent, inactiveTrackColor = colors.raised),
                     )
                 }

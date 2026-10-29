@@ -1,7 +1,8 @@
 package com.blazify.video.ui.play
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import com.blazify.video.ui.blocks.pointingHand
+import com.blazify.video.ui.blocks.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -130,6 +131,7 @@ fun BoxScope.PreviewLayer(id: String) {
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
                 .height(SCRUB_TOUCH)
+                .pointingHand()
                 .pointerInput(length) { detectTapGestures { at -> playback.seekTo((at.x / size.width * length).toLong().coerceIn(0, length)) } }
                 .pointerInput(length) {
                     detectHorizontalDragGestures(

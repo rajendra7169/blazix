@@ -5,7 +5,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import com.blazify.video.core.net.Diagnostics
 import com.blazify.video.core.net.ReportAbout
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import com.blazify.video.ui.blocks.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column

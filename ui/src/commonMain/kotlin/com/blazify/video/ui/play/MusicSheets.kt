@@ -1,8 +1,9 @@
 package com.blazify.video.ui.play
 
 import androidx.compose.foundation.background
+import com.blazify.video.ui.blocks.pointingHand
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import com.blazify.video.ui.blocks.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -92,6 +93,7 @@ internal fun SleepTimerSheet(sheet: PlayerSheet, onClose: () -> Unit) {
                     },
                     valueRange = 5f..120f,
                     steps = (120 - 5) / 5 - 1,
+                    modifier = Modifier.pointingHand(),
                     colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent, inactiveTrackColor = colors.raised, activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
                 )
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

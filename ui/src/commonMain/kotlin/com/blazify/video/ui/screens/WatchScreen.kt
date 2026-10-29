@@ -24,7 +24,7 @@ import androidx.compose.ui.layout.layout
 import com.blazify.video.ui.blocks.feed
 import com.blazify.video.ui.blocks.Chip
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import com.blazify.video.ui.blocks.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
