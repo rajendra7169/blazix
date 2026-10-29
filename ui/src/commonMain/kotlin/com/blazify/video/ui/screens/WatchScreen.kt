@@ -1,5 +1,8 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.ProblemState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import com.blazify.video.ui.frame.LocalWide
 import com.blazify.video.core.look.CardLayout
 import androidx.compose.ui.unit.Dp
@@ -167,7 +170,16 @@ fun WatchPage(
     val prefs = rememberPreferences()
     val layout = Blazix.appearance.cards
     val scope = rememberCoroutineScope()
-    val page = rememberLoad("page", id) { services.engine.videoPage(id) }
+    // Given up on after a while rather than left loading, and asked for once more by itself a moment later: a page
+    // that never came showed shapes standing in for it forever, with no way to ask again.
+    val page = rememberLoad("page", id) { withTimeoutOrNull(PAGE_WAIT_MS) { services.engine.videoPage(id) } }
+    var askedAgain by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(page.state) {
+        if (page.state !is Load.Failed || askedAgain) return@LaunchedEffect
+        askedAgain = true
+        delay(ASK_AGAIN_MS)
+        page.retry()
+    }
     // Read through a derived value, so the page redraws when the video turns out to be live, not on every tick.
     val playing = services.playback.state.collectAsState()
     val liveNow by remember(id) { derivedStateOf { playing.value.id == id && playing.value.live } }
@@ -339,7 +351,9 @@ fun WatchPage(
             }
             item("channel") {
                 val owner = loaded?.channel
-                if (owner == null) {
+                if (owner == null && page.state is Load.Failed) {
+                    ProblemState(page::retry, message = "This video's details didn't load. Check the connection and try again.")
+                } else if (owner == null) {
                     Shimmer(Modifier.fillMaxWidth(0.5f).height(40.dp).clip(BlazixShapes.pill))
                 } else {
                     val followed = library.isSubscribed(owner.id)
@@ -528,6 +542,7 @@ fun WatchPage(
         if (chip == NextChip.All) {
             // The videos to watch next come with the page; until it does, rows shaped like them stand in.
             if (page.state is Load.Loading) item("related-loading") { RowsSkeleton(6) }
+            if (page.state is Load.Failed && !wide) item("related-failed") { ProblemState(page::retry, message = "The videos to watch next didn't load.") }
             pagedFeed(related, nextLayout, navigator::open, keyPrefix = "related:", withShorts = prefs.shortsInFeeds)
         } else {
             val shown = chosen
@@ -864,3 +879,7 @@ private fun WholeVideoLabels(id: String) {
         }
     }
 }
+
+/** How long a video's page is waited for before it counts as not having come, and the pause before asking again. */
+private const val PAGE_WAIT_MS = 25_000L
+private const val ASK_AGAIN_MS = 2_000L

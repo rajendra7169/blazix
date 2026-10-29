@@ -1,6 +1,8 @@
 package com.blazify.video.core.net
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -28,8 +30,10 @@ internal class Recent<K : Any, V : Any>(private val size: Int, private val keepM
         val value = try {
             fetch()
         } catch (e: Throwable) {
-            lock.withLock { asking.remove(key) }
+            // Those waiting are let go first and the slot cleared even when this one was cancelled, as the lock can
+            // refuse a cancelled caller, which left them waiting for good.
             asked.complete(null)
+            withContext(NonCancellable) { lock.withLock { asking.remove(key) } }
             throw e
         }
         lock.withLock {
