@@ -1,5 +1,8 @@
 package com.blazify.video.desktop
 
+import com.blazify.video.core.video.Stream
+import com.blazify.video.core.video.StreamKind
+import com.blazify.video.core.video.StreamLink
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.io.IOException
@@ -20,7 +23,9 @@ import java.util.concurrent.atomic.AtomicLong
  *
  * A video the service also hands out as a list of short pieces is played from that list instead, which this
  * serves cut down to the pictures VLC should choose from: VLC plays the picture and the sound of a list as one,
- * so a jump lands at once, where two separate streams lose the sound's place on every jump.
+ * so a jump lands at once, where two separate streams lose the sound's place on every jump. A video with no such
+ * list is described to VLC the same way from its two files, picture and sound, each with the index of where its
+ * stretches of time start, which the service gives with them.
  */
 object LocalStreams {
 
@@ -66,6 +71,46 @@ object LocalStreams {
         if (lists.size >= KEPT) lists.clear()
         lists[name] = cut
         return Listing("http://127.0.0.1:${server.address.port}/l/$name.m3u8", quality)
+    }
+
+    /**
+     * The address on this computer of a description of [video] and [audio] as one, the way the service's own site
+     * plays them: each file through the relay, with where its header and its index of times are, so VLC plays the
+     * two together and a jump lands in both. Null when either lacks those, or isn't the kind VLC reads this way.
+     */
+    fun together(video: Stream, audio: Stream, userAgent: String, durationMs: Long): String? {
+        val parts = listOf(video, audio).map { stream ->
+            val url = (stream.link as? StreamLink.Plain)?.url ?: return null
+            val size = stream.sizeBytes?.takeIf { it > 0 } ?: return null
+            val init = stream.initRange ?: return null
+            val index = stream.indexRange ?: return null
+            if (stream.container != "mp4") return null
+            Triple(stream, address(url, size, stream.mimeType.substringBefore(';'), userAgent), init to index)
+        }
+        val seconds = durationMs / 1000.0
+        val text = buildString {
+            append("""<?xml version="1.0" encoding="UTF-8"?>""").append('\n')
+            append("""<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" profiles="urn:mpeg:dash:profile:isoff-on-demand:2011" type="static" """)
+            append("""mediaPresentationDuration="PT${seconds}S" minBufferTime="PT1.5S">""").append('\n')
+            append("<Period>\n")
+            parts.forEach { (stream, address, ranges) ->
+                val (init, index) = ranges
+                val picture = stream.kind == StreamKind.VIDEO
+                append("""<AdaptationSet mimeType="${stream.mimeType.substringBefore(';').trim()}" subsegmentAlignment="true">""").append('\n')
+                append("""<Representation id="${stream.itag}" codecs="${stream.codecs.joinToString(",")}" bandwidth="${stream.bitrate ?: 1}"""")
+                if (picture) append(""" width="${stream.width ?: 0}" height="${stream.height ?: 0}"""")
+                if (!picture) stream.audioSampleRate?.let { append(""" audioSamplingRate="$it"""") }
+                append(">\n")
+                append("<BaseURL>").append(address).append("</BaseURL>\n")
+                append("""<SegmentBase indexRange="${index.first}-${index.last}"><Initialization range="${init.first}-${init.last}"/></SegmentBase>""").append('\n')
+                append("</Representation>\n</AdaptationSet>\n")
+            }
+            append("</Period>\n</MPD>\n")
+        }
+        val name = counter.incrementAndGet().toString()
+        if (lists.size >= KEPT) lists.clear()
+        lists[name] = text
+        return "http://127.0.0.1:${server.address.port}/l/$name.mpd"
     }
 
     /** Fetches the list at [url] ahead, as the pointer rests on a video, so it starts without waiting for it. */
@@ -122,9 +167,10 @@ object LocalStreams {
     }
 
     private fun serveList(exchange: HttpExchange) {
-        val text = lists[exchange.requestURI.path.removePrefix("/l/").removeSuffix(".m3u8")] ?: return exchange.sendResponseHeaders(404, -1)
+        val path = exchange.requestURI.path.removePrefix("/l/")
+        val text = lists[path.substringBeforeLast('.')] ?: return exchange.sendResponseHeaders(404, -1)
         val bytes = text.encodeToByteArray()
-        exchange.responseHeaders.add("Content-Type", "application/vnd.apple.mpegurl")
+        exchange.responseHeaders.add("Content-Type", if (path.endsWith(".mpd")) "application/dash+xml" else "application/vnd.apple.mpegurl")
         exchange.sendResponseHeaders(200, bytes.size.toLong())
         exchange.responseBody.use { it.write(bytes) }
     }

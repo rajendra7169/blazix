@@ -108,7 +108,13 @@ internal data class WireFormat(
     val isDrc: Boolean? = null,
     val audioTrack: AudioTrack? = null,
     val colorInfo: ColorInfo? = null,
+    val initRange: WireRange? = null,
+    val indexRange: WireRange? = null,
 )
+
+/** A span of a file's bytes, as the service writes it: first and last, as text. */
+@Serializable
+internal data class WireRange(val start: String? = null, val end: String? = null)
 
 @Serializable
 internal data class AudioTrack(

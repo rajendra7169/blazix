@@ -26,6 +26,7 @@ import com.blazify.video.core.service.streams
 import com.blazify.video.core.settings.PreferencesStore
 import com.blazify.video.core.video.FormatChoice
 import com.blazify.video.core.video.PlaybackWish
+import com.blazify.video.core.video.StreamKind
 import com.blazify.video.core.video.StreamLink
 import com.blazify.video.core.video.VideoCodec
 import com.blazify.video.core.video.allQualitiesFor
@@ -120,6 +121,21 @@ class VlcPlayback private constructor(
     private var scale = 1f
     @Volatile private var sized = false
 
+    /**
+     * Whether pictures VLC hands over are taken. Off from the moment another video is asked for until the new one's
+     * first picture is sized: VLC can still hand over a picture or two of the one before after it was told to stop,
+     * which showed the last video under the new one's title.
+     */
+    @Volatile private var taking = false
+
+    /**
+     * Where a jump was asked to, until the video moves on from there. VLC holds the last picture and the time it
+     * was asked for while it fetches from the new place, which looked stuck; meanwhile the player shows it loading.
+     */
+    @Volatile private var jumpingTo: Long? = null
+    private var jumpedAt = 0L
+    private var lastTime = 0L
+
     init {
         player.videoSurface().set(
             factory.videoSurfaces().newVideoSurface(
@@ -137,6 +153,7 @@ class VlcPlayback private constructor(
                         }
                         pixels = ByteArray(width * height * 4)
                         sized = false
+                        taking = true
                         return RV32BufferFormat(width, height)
                     }
 
@@ -148,6 +165,7 @@ class VlcPlayback private constructor(
                     override fun lock(mediaPlayer: MediaPlayer) = Unit
 
                     override fun display(mediaPlayer: MediaPlayer, nativeBuffers: Array<ByteBuffer>, bufferFormat: BufferFormat, displayWidth: Int, displayHeight: Int) {
+                        if (!taking) return
                         val target = frames.getOrNull(next) ?: return
                         // The size that shows, asked of VLC once for each new format, as the buffer's may be padded.
                         if (!sized) {
@@ -195,11 +213,17 @@ class VlcPlayback private constructor(
                 val time = status.time().coerceAtLeast(0)
                 val length = status.length()
                 val vlc = status.state()
+                jumpingTo?.let { target ->
+                    // Moving again from somewhere new, paused there, or given up on.
+                    val moved = time != target && time > lastTime
+                    if (moved || !nowPlaying || System.currentTimeMillis() - jumpedAt > JUMP_PATIENCE_MS) jumpingTo = null
+                }
+                lastTime = time
                 current.update {
                     it.copy(
                         playing = nowPlaying,
                         // Still being found, or VLC opening it and waiting for its first pieces, or for its first picture.
-                        loading = loading?.isActive == true || vlc == State.OPENING || vlc == State.BUFFERING ||
+                        loading = loading?.isActive == true || vlc == State.OPENING || vlc == State.BUFFERING || jumpingTo != null ||
                             (newest == null && !soundOnly && vlc != State.ERROR && vlc != State.ENDED && vlc != State.STOPPED),
                         positionMs = if (it.loading && time == 0L) it.positionMs else time,
                         durationMs = if (length > 0) length else it.durationMs,
@@ -225,6 +249,7 @@ class VlcPlayback private constructor(
     /** Finds [id]'s streams, the ones found lately if any, and plays them from [atMs]. */
     private fun find(id: String, atMs: Long, fresh: Boolean = false) {
         loading?.cancel()
+        taking = false
         player.controls().stop()
         playing = null
         newest = null
@@ -284,6 +309,20 @@ class VlcPlayback private constructor(
     /** The picture and the sound as files, each from its own address, for a video with no list of pieces. */
     private fun startFiles(resolution: Resolution.Playable, choice: FormatChoice, atMs: Long) {
         listed = false
+        // Described to VLC as one where the files allow it, so jumps land in the sound as well as the picture.
+        if (!soundOnly) together(resolution, choice)?.let { address ->
+            listed = true
+            val options = buildList {
+                add(":http-user-agent=${resolution.userAgent}")
+                add(":network-caching=$CACHING_MS")
+                if (atMs > 0) add(":start-time=${atMs / 1000.0}")
+            }
+            player.controls().setRepeat(looping)
+            player.media().play(address.first, *options.toTypedArray())
+            applyNow()
+            showing(resolution, address.second, atMs)
+            return
+        }
         // Through the relay on this computer, which fetches in pieces at full speed rather than as slowly as the
         // service sends one long request; a stream whose length isn't known goes to VLC as it is.
         val links = choice.streams().mapNotNull { stream ->
@@ -304,6 +343,25 @@ class VlcPlayback private constructor(
         player.media().play(main, *options.toTypedArray())
         applyNow()
         showing(resolution, choice.quality, atMs)
+    }
+
+    /**
+     * The video's picture and sound in the kind of file VLC can play as one, with the address of the description
+     * that joins them, and the picture's height; null when the files the service gave don't allow it. The files
+     * chosen are kept to where their links are plain, so a door whose links need solving keeps to its own choice.
+     */
+    private fun together(resolution: Resolution.Playable, choice: FormatChoice): Pair<String, Int?>? {
+        val streams = resolution.info.streams.filter { it.link is StreamLink.Plain && it.container == "mp4" && it.initRange != null && it.indexRange != null }
+        val most = (choice.quality ?: picked ?: wishNow().maxHeight ?: Int.MAX_VALUE)
+        val pictures = streams.filter { it.kind == StreamKind.VIDEO && !it.isHdr && (it.height ?: 0) > 0 }
+        val ofCodec = pictures.filter { stream -> stream.codecs.any { it.startsWith("avc1") } }.ifEmpty { pictures }
+        val video = ofCodec.filter { minOf(it.width ?: 0, it.height ?: 0) <= most }.maxByOrNull { (it.height ?: 0) * 1000 + (it.fps ?: 0) }
+            ?: ofCodec.minByOrNull { it.height ?: 0 } ?: return null
+        val sounds = streams.filter { it.kind == StreamKind.AUDIO && !it.isDrc }
+        val audio = (sounds.filter { it.audioTrack == null || it.audioTrack?.isDefault == true }.ifEmpty { sounds }).maxByOrNull { it.bitrate ?: 0 } ?: return null
+        val length = resolution.info.lengthSeconds * 1000
+        val address = LocalStreams.together(video, audio, resolution.userAgent, length) ?: return null
+        return address to minOf(video.width ?: 0, video.height ?: 0).takeIf { it > 0 }
     }
 
     private fun showing(resolution: Resolution.Playable, quality: Int?, atMs: Long) {
@@ -379,6 +437,8 @@ class VlcPlayback private constructor(
     override fun pause() = player.controls().setPause(true)
 
     override fun seekTo(positionMs: Long) {
+        jumpingTo = positionMs.coerceAtLeast(0)
+        jumpedAt = System.currentTimeMillis()
         player.controls().setTime(positionMs.coerceAtLeast(0))
         current.update { it.copy(positionMs = positionMs.coerceAtLeast(0), ended = false) }
     }
@@ -433,6 +493,7 @@ class VlcPlayback private constructor(
         loading = null
         asked = null
         playing = null
+        taking = false
         player.controls().stop()
         newest = null
         frame.value = null
@@ -539,6 +600,8 @@ class VlcPlayback private constructor(
         }
 
         private const val TICK_MS = 250L
+        /** The longest a jump shows as loading, should VLC never say it has moved on. */
+        private const val JUMP_PATIENCE_MS = 20_000L
         private const val KEPT_MS = 30 * 60 * 1000L
         private const val CACHING_MS = 800
         /** Less for a list: its pieces are fetched ahead anyway, and VLC starts sooner on it. */

@@ -6,6 +6,7 @@ import com.blazify.video.core.video.CaptionTrack
 import com.blazify.video.core.video.Image
 import com.blazify.video.core.video.Language
 import com.blazify.video.core.video.Playability
+import com.blazify.video.core.video.ByteRange
 import com.blazify.video.core.video.Stream
 import com.blazify.video.core.video.StreamKind
 import com.blazify.video.core.video.StreamLink
@@ -125,7 +126,15 @@ private fun WireFormat.toStream(): Stream? {
         isHdr = colorInfo?.primaries == "COLOR_PRIMARIES_BT2020",
         isDrc = isDrc == true,
         link = link(),
+        initRange = initRange?.toRange(),
+        indexRange = indexRange?.toRange(),
     )
+}
+
+private fun WireRange.toRange(): ByteRange? {
+    val first = start?.toLongOrNull() ?: return null
+    val last = end?.toLongOrNull() ?: return null
+    return ByteRange(first, last).takeIf { last >= first }
 }
 
 private fun WireFormat.link(): StreamLink {

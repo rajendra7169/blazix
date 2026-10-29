@@ -124,7 +124,13 @@ data class Stream(
     /** A version with a compressed loudness range, for quiet surroundings. */
     val isDrc: Boolean,
     val link: StreamLink,
+    /** Where the file's header is, and its index of where each stretch of time starts, when the service says. */
+    val initRange: ByteRange? = null,
+    val indexRange: ByteRange? = null,
 )
+
+/** A span of a file's bytes, [first] to [last] inclusive. */
+data class ByteRange(val first: Long, val last: Long)
 
 data class AudioTrackInfo(val id: String?, val name: String?, val isDefault: Boolean)
 
