@@ -124,30 +124,42 @@ fun WideTopBar(navigator: Navigator, onGuide: () -> Unit) {
         Box(Modifier.padding(start = 8.dp).clip(BlazixShapes.small).clickable { navigator.leavePage(); navigator.select(Tab.Home) }.padding(horizontal = 6.dp, vertical = 4.dp)) { Wordmark() }
         Row(Modifier.weight(1f).padding(horizontal = 40.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.widthIn(max = SEARCH_MAX).weight(1f, fill = false).fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
+                // The whole box is the field, so a click anywhere in it puts the cursor there: the line of text
+                // alone took clicks before, and one above or below it, or in the margin, did nothing.
+                BasicTextField(
+                    value = typed,
+                    onValueChange = { typed = it },
+                    singleLine = true,
+                    textStyle = Blazix.type.body.copy(color = Blazix.colors.text),
+                    cursorBrush = SolidColor(Blazix.colors.accent),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { go() }),
+                    modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
                         .clip(SEARCH_START)
                         .background(Blazix.colors.ground)
                         .border(1.dp, Blazix.colors.line, SEARCH_START)
-                        .padding(horizontal = 18.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (typed.isEmpty()) Text("Search", style = Blazix.type.body.copy(color = Blazix.colors.faint), maxLines = 1)
-                    BasicTextField(
-                        value = typed,
-                        onValueChange = { typed = it },
-                        singleLine = true,
-                        textStyle = Blazix.type.body.copy(color = Blazix.colors.text),
-                        cursorBrush = SolidColor(Blazix.colors.accent),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { go() }),
-                        modifier = Modifier.fillMaxWidth().focusRequester(searchFocus).onPreviewKeyEvent { event ->
+                        .focusRequester(searchFocus)
+                        .onPreviewKeyEvent { event ->
                             if (event.type == KeyEventType.KeyDown && event.key == Key.Enter) { go(); true } else false
                         },
-                    )
-                }
+                    decorationBox = { field ->
+                        Row(Modifier.fillMaxSize().padding(start = 18.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                if (typed.isEmpty()) Text("Search", style = Blazix.type.body.copy(color = Blazix.colors.faint), maxLines = 1)
+                                field()
+                            }
+                            // As on the service's site, a cross clears the words, keeping the cursor in the box.
+                            if (typed.isNotEmpty()) {
+                                IconButton(BlazixIcons.Close, "Clear search", {
+                                    typed = ""
+                                    runCatching { searchFocus.requestFocus() }
+                                }, Modifier.size(32.dp))
+                            }
+                        }
+                    },
+                )
                 Box(
                     Modifier
                         .width(64.dp)
