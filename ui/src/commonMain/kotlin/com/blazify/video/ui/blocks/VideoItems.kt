@@ -1,5 +1,6 @@
 package com.blazify.video.ui.blocks
 
+import androidx.compose.runtime.DisposableEffect
 import com.blazify.video.ui.play.HOVER_PREVIEW_MS
 import com.blazify.video.ui.play.hoverPreview
 import kotlinx.coroutines.delay
@@ -472,22 +473,22 @@ private val HOVER_SHAPE = RoundedCornerShape(14.dp)
 
 /**
  * On a computer, the pointer resting on a video: its streams are looked for a moment on, so a click starts at once,
- * and a moment later it previews in its picture. Leaving it puts the preview away.
+ * and a moment later it previews in its picture. The preview goes on after the pointer leaves, until another card
+ * takes over or this one goes off the screen.
  */
 @Composable
 private fun HoverToPreview(video: Item.Video, hovered: Boolean) {
     if (video.isShort || video.isLive || video.upcomingSeconds != null) return
     val services = services
+    val id = video.id.value
     LaunchedEffect(hovered) {
-        if (!hovered) {
-            if (hoverPreview.value == video.id.value) hoverPreview.value = null
-            return@LaunchedEffect
-        }
+        if (!hovered) return@LaunchedEffect
         delay(HOVER_FIND_MS)
-        services.playback.onThisDevice.prefetch(video.id.value)
+        services.playback.onThisDevice.prefetch(id)
         delay(HOVER_PREVIEW_MS - HOVER_FIND_MS)
-        hoverPreview.value = video.id.value
+        hoverPreview.value = id
     }
+    DisposableEffect(id) { onDispose { if (hoverPreview.value == id) hoverPreview.value = null } }
 }
 
 /** How long the pointer rests on a card before its streams are looked for. */

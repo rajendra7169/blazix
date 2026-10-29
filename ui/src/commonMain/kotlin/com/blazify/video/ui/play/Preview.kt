@@ -79,17 +79,20 @@ fun rememberPreview(list: LazyListState, navigator: Navigator): String? {
                 ?.let { previewId(it.key as String) }
         }
     }
+    var started by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(preview) {
         val id = preview
         val playback = services.playback.onThisDevice
         if (id == null) {
-            // A preview that ended without being opened lets go of the player.
-            val now = playback.state.value
-            if (navigator.player.video == null && now.muted && now.id != null) playback.stop()
+            // A preview that ended without being opened lets go of the player, its sound turned on or not.
+            if (navigator.player.video == null && started != null && playback.state.value.id == started) playback.stop()
+            started = null
             return@LaunchedEffect
         }
-        playback.load(id, 0, loop = false)
+        started = id
+        // Silent from its first moment: muted before it loads, not after it starts.
         playback.setMuted(true)
+        playback.load(id, 0, loop = false)
     }
     return preview
 }
@@ -98,9 +101,10 @@ fun rememberPreview(list: LazyListState, navigator: Navigator): String? {
 val hoverPreview = mutableStateOf<String?>(null)
 
 /**
- * Plays the card the pointer rests on on a computer, with no sound to begin with, in its own picture; put away as
- * the pointer leaves it, and never while a video is open or with previews turned off. Opening the card carries on
- * from there, with sound, as a phone's preview does. Placed once, in a computer's window.
+ * Plays the card the pointer rests on on a computer, with no sound to begin with, in its own picture. It goes on
+ * playing after the pointer leaves, until the pointer rests on another card, the card goes off the screen or the
+ * page changes; never while a video is open or with previews turned off. Opening the card carries on from there,
+ * with sound, as a phone's preview does. Placed once, in a computer's window.
  */
 @Composable
 fun HoverPreviews(navigator: Navigator) {
@@ -109,16 +113,19 @@ fun HoverPreviews(navigator: Navigator) {
     val allowed = prefs.previews && navigator.player.video == null
     val id = hoverPreview.value
     LaunchedEffect(allowed) { if (!allowed) hoverPreview.value = null }
+    var started by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(id) {
         val playback = services.playback.onThisDevice
         if (id == null || !allowed) {
-            // A preview left without being opened lets go of the player.
-            val now = playback.state.value
-            if (navigator.player.video == null && now.muted && now.id != null) playback.stop()
+            // A preview put away without being opened lets go of the player, its sound turned on or not.
+            if (navigator.player.video == null && started != null && playback.state.value.id == started) playback.stop()
+            started = null
             return@LaunchedEffect
         }
-        playback.load(id, 0, loop = false)
+        started = id
+        // Silent from its first moment: muted before it loads, not after it starts.
         playback.setMuted(true)
+        playback.load(id, 0, loop = false)
     }
 }
 
