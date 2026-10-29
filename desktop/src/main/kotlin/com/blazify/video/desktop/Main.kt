@@ -3,7 +3,6 @@ package com.blazify.video.desktop
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import com.blazify.video.ui.blocks.clickable
-import com.blazify.video.ui.blocks.picture
 import com.blazify.video.ui.icons.BlazixIcons
 import java.awt.datatransfer.DataFlavor
 import androidx.compose.ui.draganddrop.DragAndDropTarget
@@ -117,9 +116,15 @@ private fun blazix(args: Array<String>) = application {
     // VLC on the computer plays the videos; without it, the player says how to get it.
     val playback = remember { VlcPlayback.createOrNull(engine, preferences) }
     val navigator = remember { Navigator() }
-    // The picture of the video picked, for the player to show while it starts.
+    // The picture of the video picked, for the player to show while it starts: its card's when that is large enough
+    // to look sharp there. Its larger pictures are asked for at once, ahead of the page's small ones, which otherwise
+    // took their turns first and left the player blurry.
     LaunchedEffect(playback) {
-        snapshotFlow { navigator.player.video }.collect { video -> playback?.cover = video?.picture?.let { video.id.value to it } }
+        snapshotFlow { navigator.player.video }.collect { video ->
+            val vlc = playback ?: return@collect
+            vlc.cover = video?.thumbnails?.firstOrNull()?.takeIf { (it.width ?: 0) >= SHARP_COVER_WIDTH }?.let { video.id.value to it.url }
+            video?.let { VlcPlayback.covers(it.id.value).forEach(::fetchPicture) }
+        }
     }
     val library = remember { LibraryStore() }
     // What the phones do around the player, done here too: where each video was left and the account's history,
@@ -471,6 +476,15 @@ private fun blazix(args: Array<String>) = application {
         }
     }
 }
+
+/** Starts fetching the picture at [url] into the pictures kept, so it shows at once when it's asked for. */
+private fun fetchPicture(url: String) {
+    val context = coil3.PlatformContext.INSTANCE
+    coil3.SingletonImageLoader.get(context).enqueue(coil3.request.ImageRequest.Builder(context).data(url).build())
+}
+
+/** The card picture wide enough to stand in for the video in a big player without looking blurry. */
+private const val SHARP_COVER_WIDTH = 640
 
 /** Opens [url] in the computer's browser, through the desktop's own opener where Java can't. */
 private fun openInBrowser(url: String) {

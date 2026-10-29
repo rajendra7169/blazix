@@ -660,14 +660,14 @@ class VlcPlayback private constructor(
         }
         Box(modifier.background(Color.Black)) {
             // Until its first frame is drawn, the video's own picture stands in for it, rather than black: the card's
-            // or the small one at once, then 720p and the full size over it, each where the video has one.
+            // when it's sharp, else the 480 one, its bands above and below cut away; then 720p and the full size over
+            // it, each where the video has one.
             val id = state.collectAsState().value.id
             if (frame.value == null && id != null && !soundOnly) {
                 val crop = if (fill) ContentScale.Crop else ContentScale.Fit
-                val first = cover?.takeIf { it.first == id }?.second ?: "https://i.ytimg.com/vi/$id/mqdefault.jpg"
-                for (picture in listOf(first, "https://i.ytimg.com/vi/$id/hq720.jpg", "https://i.ytimg.com/vi/$id/maxresdefault.jpg")) {
-                    AsyncImage(picture, null, Modifier.fillMaxSize(), contentScale = crop)
-                }
+                val card = cover?.takeIf { it.first == id }?.second
+                AsyncImage(card ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg", null, Modifier.fillMaxSize(), contentScale = if (card != null) crop else ContentScale.Crop)
+                for (picture in covers(id)) AsyncImage(picture, null, Modifier.fillMaxSize(), contentScale = crop)
             }
             Canvas(Modifier.fillMaxSize()) {
                 // Read here, so each new picture redraws only this, not the screens around it.
@@ -749,6 +749,9 @@ class VlcPlayback private constructor(
     }
 
     companion object {
+        /** The video's larger pictures, 720p and its full size, for standing in for it in a big player. */
+        fun covers(id: String): List<String> = listOf("https://i.ytimg.com/vi/$id/hq720.jpg", "https://i.ytimg.com/vi/$id/maxresdefault.jpg")
+
         /** A player when VLC is on the computer; null when it isn't, for the app to say how to get it. */
         fun createOrNull(engine: Engine, preferences: PreferencesStore): VlcPlayback? {
             if (!runCatching { NativeDiscovery().discover() }.getOrDefault(false)) return null
