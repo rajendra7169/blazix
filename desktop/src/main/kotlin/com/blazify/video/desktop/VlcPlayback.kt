@@ -147,6 +147,7 @@ class VlcPlayback private constructor(
     private var fade = 1f
     private var gain = 1f
     private var leveledFor: String? = null
+    private var soundWatch: Job? = null
     @Volatile private var sized = false
 
     /**
@@ -231,6 +232,12 @@ class VlcPlayback private constructor(
             override fun error(mediaPlayer: MediaPlayer) {
                 scope.launch { failedWhilePlaying() }
             }
+
+            // The sound server gives each new stream the last volume and mute it had, so the video's own are set
+            // again the moment its sound starts: a muted preview otherwise began aloud for a moment.
+            override fun playing(mediaPlayer: MediaPlayer) {
+                mediaPlayer.submit { applySound() }
+            }
         })
         // Where it is, read four times a second while something is loaded.
         scope.launch {
@@ -258,7 +265,7 @@ class VlcPlayback private constructor(
                 val id = asked?.id
                 if (nowPlaying && time > 0 && id != leveledFor) {
                     leveledFor = id
-                    applyVolume()
+                    applySound()
                 }
                 current.update {
                     it.copy(
@@ -301,6 +308,7 @@ class VlcPlayback private constructor(
         val aspect = current.value.aspect.takeIf { current.value.id == id }
         current.value = PlayerState(id = id, loading = true, speed = current.value.speed, muted = current.value.muted, aspect = aspect)
         leveledFor = null
+        watchSoundStart()
         onDevice(id)?.let { local -> return playLocal(local, atMs) }
         loading = scope.launch {
             val wish = wishNow()
@@ -555,9 +563,8 @@ class VlcPlayback private constructor(
     }
 
     override fun setMuted(muted: Boolean) {
-        player.audio().setMute(muted)
-        alsoSound { it.audio().setMute(muted) }
         current.update { it.copy(muted = muted) }
+        applySound()
     }
 
     /** How loud, from 0 to past 1, as far as half again as loud: VLC turns the sound up past the video's own. */
@@ -573,9 +580,38 @@ class VlcPlayback private constructor(
     }
 
     private fun applyVolume() {
-        val volume = (fade * gain * 100).roundToInt()
+        // Muted, the volume is nothing too, so a mute the sound server undid still makes no sound.
+        val volume = if (current.value.muted) 0 else (fade * gain * 100).roundToInt()
         player.audio().setVolume(volume)
         alsoSound { it.audio().setVolume(volume) }
+    }
+
+    /**
+     * Puts the sound wanted on a video's stream the moment VLC has one, checking often through its first seconds:
+     * VLC drops a mute asked for before its sound output exists, and the sound server starts each new stream at its
+     * last volume and mute, so a muted preview began aloud for a second or more.
+     */
+    private fun watchSoundStart() {
+        soundWatch?.cancel()
+        soundWatch = scope.launch(Dispatchers.IO) {
+            val until = System.currentTimeMillis() + SOUND_WATCH_MS
+            while (isActive && System.currentTimeMillis() < until) {
+                val muted = current.value.muted
+                val wanted = if (muted) 0 else (fade * gain * 100).roundToInt()
+                val volume = player.audio().volume()
+                // Below nothing, there is no sound output yet to set.
+                if (volume >= 0 && (volume != wanted || player.audio().isMute != muted)) applySound()
+                delay(SOUND_CHECK_MS)
+            }
+        }
+    }
+
+    /** Whether there is sound, and how loud, set again on the stream playing now. */
+    private fun applySound() {
+        val muted = current.value.muted
+        player.audio().setMute(muted)
+        alsoSound { it.audio().setMute(muted) }
+        applyVolume()
     }
 
     override fun setQuality(height: Int?) {
@@ -774,6 +810,9 @@ class VlcPlayback private constructor(
         }
 
         private const val TICK_MS = 250L
+        /** How long a new video's sound is watched for, and how often, to set it before it is heard. */
+        private const val SOUND_WATCH_MS = 4_000L
+        private const val SOUND_CHECK_MS = 20L
         /** How far apart the picture and the sound of a video on this computer may drift before they are put in step. */
         private const val IN_STEP_MS = 150L
         /** The pictures a second taken for stepping back when the video doesn't say. */
