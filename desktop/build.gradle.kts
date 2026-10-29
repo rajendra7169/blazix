@@ -64,3 +64,32 @@ compose.desktop {
         }
     }
 }
+
+// The dock puts a launcher's icon on a running window by matching the window's class, which Java makes from the
+// class that starts the app with dashes for dots. The launcher the packager writes doesn't name it, so Blazix ran
+// in the dock without its icon, and a minimized window was hard to find. Written into the package once built.
+val nameWindowClass by tasks.registering {
+    val debs = layout.buildDirectory.dir("compose/binaries/main/deb")
+    val unpacked = layout.buildDirectory.dir("deb-window-class")
+    outputs.upToDateWhen { false }
+    doLast {
+        val deb = debs.get().asFile.listFiles()?.firstOrNull { it.extension == "deb" } ?: return@doLast
+        val work = unpacked.get().asFile.apply { deleteRecursively(); mkdirs() }
+        fun run(vararg command: String) {
+            val process = ProcessBuilder(*command).redirectErrorStream(true).start()
+            val said = process.inputStream.bufferedReader().readText()
+            check(process.waitFor() == 0) { "${command.first()} failed: $said" }
+        }
+        run("dpkg-deb", "-R", deb.path, work.path)
+        val windowClass = "com.blazify.video.desktop.MainKt".replace('.', '-')
+        File(work, "opt/blazix/lib").listFiles().orEmpty().filter { it.extension == "desktop" }.forEach { entry ->
+            val lines = entry.readLines().filterNot { it.startsWith("StartupWMClass=") }.joinToString("\n").trimEnd()
+            entry.writeText("$lines\nStartupWMClass=$windowClass\n")
+        }
+        run("dpkg-deb", "--root-owner-group", "-b", work.path, deb.path)
+        work.deleteRecursively()
+    }
+}
+
+// Matched rather than named: the packaging tasks are added after this file is read.
+tasks.matching { it.name == "packageDeb" }.configureEach { finalizedBy(nameWindowClass) }
