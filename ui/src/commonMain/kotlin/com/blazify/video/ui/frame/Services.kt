@@ -115,6 +115,8 @@ class Services(
     val canLock: () -> Boolean = { false },
     /** Hands [url], a video's picture and sound, to another player app the person picks, titled [title]; null where it can't. */
     val openElsewhere: ((url: String, title: String?) -> Unit)? = null,
+    /** On a computer: whether the video can go into a small window of its own, over every other window. */
+    val canPopOut: Boolean = false,
     /** Says a few words over the app for a moment, such as a playlist made, wherever the person is by then. */
     val say: (words: String) -> Unit = {},
     /** Backing up everything by itself, every day or every week, where the platform can; null where it can't. */

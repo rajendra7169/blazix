@@ -133,7 +133,7 @@ fun PlayerSettingsSheet(
                     services.openElsewhere?.let { open ->
                         // Offered only when there is an address with picture and sound together to hand over.
                         playback.linkForOtherApps()?.let { link ->
-                            ChoiceRow(BlazixIcons.ExportFile, "Open in another player", help = "Such as a media player on this phone") {
+                            ChoiceRow(BlazixIcons.ExportFile, "Open in another player", help = "Another media player on this device") {
                                 playback.pause()
                                 onClose()
                                 open(link, sheet.video?.title)

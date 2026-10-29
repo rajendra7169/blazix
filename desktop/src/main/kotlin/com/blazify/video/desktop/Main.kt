@@ -1,5 +1,10 @@
 package com.blazify.video.desktop
 
+import java.awt.datatransfer.DataFlavor
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.awtTransferable
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.window.WindowPosition
@@ -61,6 +66,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.window.rememberWindowState
 import com.blazify.video.core.Engine
+import com.blazify.video.core.video.VideoCodec
+import com.blazify.video.core.video.PlaybackWish
 import com.blazify.video.core.account.AccountStore
 import com.blazify.video.core.library.LibraryStore
 import com.blazify.video.core.look.AppearanceStore
@@ -80,7 +87,7 @@ import org.jetbrains.skia.Image
  * engine, in a window. Escape steps back. Videos play through VLC.
  */
 @OptIn(ExperimentalComposeUiApi::class)
-fun main() = application {
+fun main(args: Array<String>) = application {
     val account = remember { AccountStore() }
     val engine = remember { Engine(account) }
     val appearance = remember { AppearanceStore() }
@@ -101,11 +108,25 @@ fun main() = application {
     val notes = remember { PlayingNotes(engine, pagePlayback, library, preferences, scope) }
     val autoSpeed = remember { AutoSpeedRunner(engine.captions, pagePlayback, preferences, scope) }
     val reminders = remember { ReminderStore() }
+    // Videos and their sound kept on this computer, in the app's own folder, played from there by VLC.
+    val downloads = remember {
+        engine.downloads(java.io.File(com.blazify.video.desktop.signin.AppFolder.dir, "downloads").path) {
+            PlaybackWish(videoCodecs = listOf(VideoCodec.VP9, VideoCodec.H264, VideoCodec.AV1))
+        }.also { kept -> playback?.onDevice = kept::local }
+    }
     val together = remember { WatchTogether() }
     // A line said for a moment over the window, as a phone's toast: a frame saved, a backup written.
     var said by remember { mutableStateOf<String?>(null) }
     // Whether the window shows: closed while something plays, it goes to the tray and the sound plays on.
     var shown by remember { mutableStateOf(true) }
+    // A link pasted, dropped on the window, or given when it starts, opens: a video plays, a playlist or channel shows.
+    fun openGiven(text: String?): Boolean {
+        val link = text?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        val opened = navigator.openLink(link)
+        if (!opened) said = "That isn't a link to a video, playlist or channel"
+        return opened
+    }
+    LaunchedEffect(Unit) { args.firstOrNull { it.contains("youtu") }?.let(::openGiven) }
     val alerts = remember {
         DesktopAlerts(engine, library, reminders, preferences, scope, onOpen = { id ->
             shown = true
@@ -136,11 +157,14 @@ fun main() = application {
                     }
                 }
             },
+            openElsewhere = { url, title -> if (!OtherPlayers.open(url, title)) said = "No other video player is installed, such as mpv or VLC" },
+            canPopOut = playback != null,
             openFile = DesktopFiles::open,
             saveFile = DesktopFiles::save,
             say = { words -> said = words },
             reminders = reminders,
             together = together,
+            downloads = downloads,
             uploadAlerts = alerts.takeIf { it.available }?.let { found -> { on: Boolean -> if (on) found.lookNow() } },
         )
     }
@@ -222,6 +246,31 @@ fun main() = application {
             },
         )
     }
+    // Picture in picture: the video in a small window of its own, kept over every other, at the screen's corner.
+    if (navigator.player.poppedOut && navigator.player.video != null) {
+        val corner = rememberWindowState(placement = WindowPlacement.Floating, position = WindowPosition(Alignment.BottomEnd), width = 480.dp, height = 270.dp)
+        LaunchedEffect(Unit) { navigator.player.minimize() }
+        Window(
+            onCloseRequest = { navigator.player.poppedOut = false },
+            state = corner,
+            title = navigator.player.video?.title ?: "Blazix",
+            icon = trayIcon,
+            alwaysOnTop = true,
+            onKeyEvent = { event -> event.type == KeyEventType.KeyDown && keys(event, navigator, services.playback) },
+        ) {
+            BlazixTheme(appearance = appearance.appearance.collectAsState().value, systemIsDark = isSystemInDarkTheme()) {
+                PopOutPlayer(
+                    services.playback,
+                    onBack = {
+                        navigator.player.poppedOut = false
+                        shown = true
+                        navigator.player.expand()
+                    },
+                    onClose = { navigator.player.poppedOut = false },
+                )
+            }
+        }
+    }
     Window(
         onCloseRequest = {
             // Closed while something plays, the sound goes on from the tray, as a music app does; else it quits.
@@ -239,12 +288,30 @@ fun main() = application {
         title = "Blazix",
         icon = remember { mark() },
         state = window,
-        onKeyEvent = { event -> event.type == KeyEventType.KeyDown && keys(event, navigator, services.playback) },
+        onKeyEvent = { event ->
+            event.type == KeyEventType.KeyDown && when {
+                // Ctrl+V with no box to type in opens the link copied.
+                event.key == Key.V && event.isCtrlPressed -> openGiven(runCatching { Toolkit.getDefaultToolkit().systemClipboard.getData(DataFlavor.stringFlavor) as String }.getOrNull())
+                else -> keys(event, navigator, services.playback)
+            }
+        },
     ) {
         val look by appearance.appearance.collectAsState()
         BlazixTheme(appearance = look, systemIsDark = isSystemInDarkTheme()) {
             // The mouse's own back button steps back, as in a browser.
-            Box(Modifier.fillMaxSize().onPointerEvent(PointerEventType.Press) { event -> if (event.button == PointerButton.Back) navigator.back() }) {
+            val dropped = remember {
+                object : DragAndDropTarget {
+                    override fun onDrop(event: DragAndDropEvent): Boolean =
+                        openGiven(runCatching { event.awtTransferable.getTransferData(DataFlavor.stringFlavor) as String }.getOrNull())
+                }
+            }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .onPointerEvent(PointerEventType.Press) { event -> if (event.button == PointerButton.Back) navigator.back() }
+                    // A link dragged from a browser and let go over the window opens.
+                    .dragAndDropTarget(shouldStartDragAndDrop = { true }, target = dropped),
+            ) {
                 BlazixApp(services, navigator)
                 said?.let { words -> Said(words) { said = null } }
             }
@@ -318,6 +385,7 @@ private fun keys(event: KeyEvent, navigator: Navigator, playback: Playback): Boo
         key == Key.F -> sheet.fullscreen = !sheet.fullscreen
         key == Key.T -> if (!sheet.fullscreen) sheet.theater = !sheet.theater
         key == Key.I -> if (sheet.expanded) sheet.minimize() else sheet.expand()
+        key == Key.P && !event.isShiftPressed -> sheet.poppedOut = !sheet.poppedOut
         key == Key.C -> sheet.captions = !sheet.captions
         key == Key.M -> playback.setMuted(!now.muted)
         else -> return false

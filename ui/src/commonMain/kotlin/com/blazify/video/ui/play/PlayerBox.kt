@@ -122,6 +122,8 @@ class PlayerActions(
     /** On a computer: the video across the whole window and back. */
     val onTheater: (() -> Unit)? = null,
     val theaterOn: Boolean = false,
+    /** On a computer: the video into a small window kept over every other, when the computer can. */
+    val onPopOut: (() -> Unit)? = null,
     /** On a computer: the menu a right click on the video opens. */
     val onContext: (() -> Unit)? = null,
     /** On a computer: how loud, from 0 to 1, kept with the player so keys and the slider agree. */

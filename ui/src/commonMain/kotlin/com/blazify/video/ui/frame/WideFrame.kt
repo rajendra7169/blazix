@@ -406,6 +406,8 @@ private fun KeysDialog(onClose: () -> Unit) {
         "F" to "Full screen",
         "T" to "Theater mode",
         "I" to "Small player",
+        "P" to "Picture in picture",
+        "Ctrl + V" to "Open a link copied",
         "C" to "Captions",
         "M" to "Sound off and on",
         "/" to "Search",

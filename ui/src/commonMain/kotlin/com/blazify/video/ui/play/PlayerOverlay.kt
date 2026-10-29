@@ -302,6 +302,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         volume = sheet.volume,
         onVolume = { level -> sheet.setLoudness(level, playback) },
         onContext = if (LocalWide.current) { { contextMenu = true } } else null,
+        onPopOut = if (LocalWide.current && services.canPopOut) { { sheet.poppedOut = true } } else null,
         onStepFrame = if (playback.canStepFrames) { forward -> playback.stepFrame(forward) } else null,
     )
 
@@ -449,6 +450,12 @@ private fun VideoContextMenu(video: Item.Video, sheet: PlayerSheet, state: Playe
             services.saveFrame?.let { save ->
                 MenuRow(BlazixIcons.PictureInPicture, "Save this frame") {
                     save(video.title)
+                    onClose()
+                }
+            }
+            if (services.canPopOut) {
+                MenuRow(BlazixIcons.PictureInPicture, "Picture in picture") {
+                    sheet.poppedOut = true
                     onClose()
                 }
             }

@@ -117,7 +117,8 @@ internal fun DesktopControls(
                 AutoplaySwitch()
                 actions.onCaptions?.let { BarButton(BlazixIcons.Captions, if (actions.captionsOn) "Captions off (c)" else "Captions (c)", it, on = actions.captionsOn) }
                 actions.onSettings?.let { BarButton(BlazixIcons.Settings, "Settings", it) }
-                if (!fullscreen) actions.onMinimize?.let { BarButton(BlazixIcons.PictureInPicture, "Small player", it) }
+                if (!fullscreen) actions.onMinimize?.let { BarButton(BlazixIcons.Minimize, "Small player (i)", it) }
+                actions.onPopOut?.let { BarButton(BlazixIcons.PictureInPicture, "Picture in picture (p)", it) }
                 if (!fullscreen) actions.onTheater?.let {
                     BarButton(if (actions.theaterOn) BlazixIcons.TheaterOff else BlazixIcons.Theater, if (actions.theaterOn) "Default view (t)" else "Theater mode (t)", it)
                 }

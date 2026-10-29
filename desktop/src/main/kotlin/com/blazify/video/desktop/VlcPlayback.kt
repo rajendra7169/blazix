@@ -1,5 +1,6 @@
 package com.blazify.video.desktop
 
+import com.blazify.video.core.download.LocalMedia
 import org.jetbrains.skia.IRect
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.EncodedImageFormat
@@ -88,6 +89,16 @@ class VlcPlayback private constructor(
     override val state: StateFlow<PlayerState> = current.asStateFlow()
 
     private val player: EmbeddedMediaPlayer = factory.mediaPlayers().newEmbeddedMediaPlayer()
+
+    /**
+     * Where a video kept on this computer is, as downloads give it: picture and sound in files of their own. The
+     * picture plays in [player] and the sound in [sound], a second player kept in step with it, since VLC loses
+     * the place of a second stream played with the first on every jump.
+     */
+    var onDevice: (String) -> LocalMedia? = { null }
+    private val soundMade = lazy { factory.mediaPlayers().newMediaPlayer() }
+    private val sound: MediaPlayer by soundMade
+    @Volatile private var paired = false
 
     /** The video asked for: what plays, from where, and whether it repeats. */
     private data class Ask(val id: String, val startSeconds: Long, val loop: Boolean)
@@ -214,6 +225,11 @@ class VlcPlayback private constructor(
                 if (asked == null) continue
                 val status = player.status()
                 val nowPlaying = status.isPlaying
+                // The sound of a video on this computer, put back in step with its picture when it drifts.
+                if (paired && nowPlaying) {
+                    val apart = sound.status().time() - status.time()
+                    if (kotlin.math.abs(apart) > IN_STEP_MS) sound.controls().setTime(status.time())
+                }
                 val time = status.time().coerceAtLeast(0)
                 val length = status.length()
                 val vlc = status.state()
@@ -255,10 +271,13 @@ class VlcPlayback private constructor(
         loading?.cancel()
         taking = false
         player.controls().stop()
+        alsoSound { it.controls().stop() }
+        paired = false
         playing = null
         newest = null
         frame.value = null
         current.value = PlayerState(id = id, loading = true, speed = current.value.speed, muted = current.value.muted)
+        onDevice(id)?.let { local -> return playLocal(local, atMs) }
         loading = scope.launch {
             val wish = wishNow()
             val kept = found[id]?.takeIf { !fresh && System.currentTimeMillis() - it.second < KEPT_MS }?.first
@@ -280,6 +299,29 @@ class VlcPlayback private constructor(
                 else -> fail("This video can't be played right now.")
             }
         }
+    }
+
+    /** Plays a video kept on this computer: its picture here, its sound in the player kept in step beside it. */
+    private fun playLocal(local: LocalMedia, atMs: Long) {
+        listed = false
+        val from = if (atMs > 0) arrayOf(":start-time=${atMs / 1000.0}") else emptyArray()
+        player.controls().setRepeat(looping)
+        val video = local.videoFile
+        if (video == null || soundOnly) {
+            player.media().play(local.audioFile, *from)
+        } else {
+            paired = true
+            player.media().play(video, ":no-audio", *from)
+            sound.media().play(local.audioFile, ":no-video", *from)
+            sound.audio().setMute(current.value.muted)
+        }
+        applyNow()
+        current.update { it.copy(problem = null, ended = false, positionMs = atMs) }
+    }
+
+    /** [action] for the sound kept in step too, while a video on this computer plays in two. */
+    private inline fun alsoSound(action: (MediaPlayer) -> Unit) {
+        if (paired) runCatching { action(sound) }
     }
 
     private fun start(resolution: Resolution.Playable, choice: FormatChoice, atMs: Long) {
@@ -436,14 +478,19 @@ class VlcPlayback private constructor(
             current.update { it.copy(ended = false) }
         }
         player.controls().play()
+        alsoSound { it.controls().play() }
     }
 
-    override fun pause() = player.controls().setPause(true)
+    override fun pause() {
+        player.controls().setPause(true)
+        alsoSound { it.controls().setPause(true) }
+    }
 
     override fun seekTo(positionMs: Long) {
         jumpingTo = positionMs.coerceAtLeast(0)
         jumpedAt = System.currentTimeMillis()
         player.controls().setTime(positionMs.coerceAtLeast(0))
+        alsoSound { it.controls().setTime(positionMs.coerceAtLeast(0)) }
         current.update { it.copy(positionMs = positionMs.coerceAtLeast(0), ended = false) }
     }
 
@@ -452,6 +499,9 @@ class VlcPlayback private constructor(
         retried = null
         find(ask.id, ask.startSeconds * 1000, fresh = true)
     }
+
+    /** The video's list of pieces, picture and sound together, for a player such as mpv or VLC to play. */
+    override fun linkForOtherApps(): String? = playing?.info?.hlsManifestUrl
 
     override val canStepFrames: Boolean get() = true
 
@@ -468,16 +518,19 @@ class VlcPlayback private constructor(
 
     override fun setSpeed(speed: Float) {
         player.controls().setRate(speed)
+        alsoSound { it.controls().setRate(speed) }
         current.update { it.copy(speed = speed) }
     }
 
     override fun setMuted(muted: Boolean) {
         player.audio().setMute(muted)
+        alsoSound { it.audio().setMute(muted) }
         current.update { it.copy(muted = muted) }
     }
 
     override fun setFade(level: Float) {
         player.audio().setVolume((level.coerceIn(0f, 1f) * 100).roundToInt())
+        alsoSound { it.audio().setVolume((level.coerceIn(0f, 1f) * 100).roundToInt()) }
     }
 
     override fun setQuality(height: Int?) {
@@ -512,6 +565,8 @@ class VlcPlayback private constructor(
         playing = null
         taking = false
         player.controls().stop()
+        alsoSound { it.controls().stop() }
+        paired = false
         newest = null
         frame.value = null
         current.value = PlayerState(speed = current.value.speed, muted = current.value.muted)
@@ -532,6 +587,7 @@ class VlcPlayback private constructor(
     }
 
     override fun stats(): PlaybackStats? {
+        if (playing == null && current.value.id?.let(onDevice) != null) return PlaybackStats(listOf("Playing from" to "This computer", "Player" to "VLC ${factory.application().version()}"))
         val resolution = playing ?: return null
         val choice = resolution.choice
         val streams = choice.streams()
@@ -616,6 +672,7 @@ class VlcPlayback private constructor(
     /** Lets go of VLC, as the app closes. */
     fun close() {
         stop()
+        if (soundMade.isInitialized()) runCatching { sound.release() }
         player.release()
         factory.release()
     }
@@ -629,6 +686,8 @@ class VlcPlayback private constructor(
         }
 
         private const val TICK_MS = 250L
+        /** How far apart the picture and the sound of a video on this computer may drift before they are put in step. */
+        private const val IN_STEP_MS = 150L
         /** The pictures a second taken for stepping back when the video doesn't say. */
         private const val DEFAULT_FPS = 30
         /** The longest a jump shows as loading, should VLC never say it has moved on. */
