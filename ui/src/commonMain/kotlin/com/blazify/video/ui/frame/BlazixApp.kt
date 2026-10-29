@@ -39,6 +39,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -144,6 +148,7 @@ fun BlazixApp(
             }, code = navigator.togetherCode)
         }
         var menu by remember { mutableStateOf<Item.Video?>(null) }
+        var menuWide by remember { mutableStateOf(false) }
         // Signed in, the account's library joins the device's as the app opens, and again on moving
         // between tabs every few minutes, so what was watched on another device shows here too.
         // The whole library as the app opens and every few minutes; its history alone, one light request,
@@ -197,9 +202,23 @@ fun BlazixApp(
             LocalPictureInPicture provides pictureInPicture,
             LocalSignIn provides signIn,
         ) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(Blazix.colors.ground)) {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .background(Blazix.colors.ground)
+                // Where each press lands, before anything takes it, for a computer's menus to open beside.
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.type == PointerEventType.Press) event.changes.firstOrNull()?.let { com.blazify.video.ui.blocks.lastPress = it.position }
+                        }
+                    }
+                },
+        ) {
             // With a computer's room, the app is laid out as the service's site: see [LocalWide].
             val wide = maxWidth >= WIDE_MIN && !pictureInPicture
+            SideEffect { menuWide = wide }
             var guideOpen by remember { mutableStateOf(true) }
             // Over a video's page, or where the window is too narrow for it to stay open, the guide slides in over everything.
             var guideOver by remember { mutableStateOf(false) }
@@ -270,7 +289,8 @@ fun BlazixApp(
             if (AppLock.locked && !pictureInPicture) LockCover(services.unlock.takeIf { services.canLock() })
             }
         }
-        menu?.let { video -> ItemMenu(video, navigator, onClose = { menu = null }) }
+        // Outside the frame's own layout, so told whether the window is wide: a computer's menu opens beside the pointer.
+        menu?.let { video -> CompositionLocalProvider(LocalWide provides menuWide) { ItemMenu(video, navigator, onClose = { menu = null }) } }
         com.blazify.video.ui.play.CastChooserHost()
         com.blazify.video.ui.screens.ShortsAheadLoader(navigator)
         }

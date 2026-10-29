@@ -1,5 +1,20 @@
 package com.blazify.video.ui.blocks
 
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.width
+import com.blazify.video.ui.frame.LocalWide
+import com.blazify.video.ui.frame.rememberLibrary
+import com.blazify.video.ui.theme.BlazixShapes
 import com.blazify.video.ui.frame.Screen
 import com.blazify.video.ui.frame.rememberDownloads
 import androidx.compose.foundation.clickable
@@ -93,85 +108,127 @@ fun ItemMenu(video: Item.Video, navigator: Navigator, onClose: () -> Unit, onRem
     }
     if (saving) return SaveSheet(SavedVideo.from(video), onDismiss = onClose)
     if (downloading) return DownloadSheet(video, onClose = onClose)
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
-            Text(video.title, style = Blazix.type.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
-            MenuRow(BlazixIcons.Next, if (navigator.player.video != null) "Play next" else "Play") {
-                navigator.player.playNext(video)
+    val rows: @Composable () -> Unit = {
+        MenuRow(BlazixIcons.Next, if (navigator.player.video != null) "Play next" else "Play") {
+            navigator.player.playNext(video)
+            onClose()
+        }
+        if (navigator.player.video != null) {
+            MenuRow(BlazixIcons.Queue, "Add to queue") {
+                navigator.player.addToQueue(video)
                 onClose()
             }
-            if (navigator.player.video != null) {
-                MenuRow(BlazixIcons.Queue, "Add to queue") {
-                    navigator.player.addToQueue(video)
-                    onClose()
-                }
+        }
+        val later = rememberLibrary().isInWatchLater(video.id.value)
+        MenuRow(BlazixIcons.Later, if (later) "Remove from Watch later" else "Save to Watch later") {
+            services.library.toggleWatchLater(SavedVideo.from(video))
+            onClose()
+        }
+        MenuRow(BlazixIcons.Save, "Save to playlist") { saving = true }
+        onRemove?.let { remove ->
+            MenuRow(BlazixIcons.Trash, "Remove from playlist") {
+                remove()
+                onClose()
             }
-            MenuRow(BlazixIcons.Save, "Save") { saving = true }
-            onRemove?.let { remove ->
-                MenuRow(BlazixIcons.Trash, "Remove from playlist") {
-                    remove()
-                    onClose()
-                }
-            }
-            if (services.downloads != null) {
-                if (kept != null) {
-                    // A finished download can be kept as a copy outside the app too, to play or send anywhere.
-                    if (kept.isDone) {
-                        services.saveToPhone?.let { save ->
-                            MenuRow(BlazixIcons.ExportFile, "Save to phone") {
-                                save(kept.id)
-                                onClose()
-                            }
+        }
+        if (services.downloads != null) {
+            if (kept != null) {
+                // A finished download can be kept as a copy outside the app too, to play or send anywhere.
+                if (kept.isDone) {
+                    services.saveToPhone?.let { save ->
+                        MenuRow(BlazixIcons.ExportFile, "Save to phone") {
+                            save(kept.id)
+                            onClose()
                         }
                     }
-                    MenuRow(BlazixIcons.Trash, if (kept.isDone) "Delete from this device" else "Cancel download") { deleting = true }
-                } else {
-                    MenuRow(BlazixIcons.Offline, "Download") { downloading = true }
                 }
+                MenuRow(BlazixIcons.Trash, if (kept.isDone) "Delete from this device" else "Cancel download") { deleting = true }
+            } else {
+                MenuRow(BlazixIcons.Offline, "Download") { downloading = true }
             }
-            video.channelId?.let { channel ->
-                MenuRow(BlazixIcons.Person, "Go to ${video.channelName ?: "the channel"}") {
-                    navigator.open(Screen.Channel(channel, video.channelName))
+        }
+        video.channelId?.let { channel ->
+            MenuRow(BlazixIcons.Person, "Go to ${video.channelName ?: "the channel"}") {
+                navigator.open(Screen.Channel(channel, video.channelName))
+                onClose()
+            }
+        }
+        // Watched or not, by hand, for the bar under its picture, Continue watching and Hide watched.
+        video.lengthSeconds?.takeIf { it > 0 }?.let { length ->
+            if ((watchedPart(video.id.value) ?: 0f) >= WATCHED_SHARE) {
+                MenuRow(BlazixIcons.Refresh, "Mark as not watched") {
+                    services.library.progress(video.id.value, 0, length)
                     onClose()
                 }
-            }
-            // Watched or not, by hand, for the bar under its picture, Continue watching and Hide watched.
-            video.lengthSeconds?.takeIf { it > 0 }?.let { length ->
-                if ((watchedPart(video.id.value) ?: 0f) >= WATCHED_SHARE) {
-                    MenuRow(BlazixIcons.Refresh, "Mark as not watched") {
-                        services.library.progress(video.id.value, 0, length)
-                        onClose()
-                    }
-                } else {
-                    MenuRow(BlazixIcons.Check, "Mark as watched") {
-                        services.library.watched(SavedVideo.from(video), positionSeconds = length)
-                        services.library.progress(video.id.value, length, length)
-                        onClose()
-                    }
-                }
-            }
-            MenuRow(BlazixIcons.Share, "Share") {
-                services.share("https://youtu.be/${video.id.value}")
-                onClose()
-            }
-            MenuRow(BlazixIcons.Close, "Not interested") {
-                services.library.notInterested(video.id.value)
-                onClose()
-            }
-            video.channelId?.let { channel ->
-                MenuRow(BlazixIcons.Close, "Don't recommend ${video.channelName ?: "this channel"}") {
-                    services.library.dontRecommend(channel)
+            } else {
+                MenuRow(BlazixIcons.Check, "Mark as watched") {
+                    services.library.watched(SavedVideo.from(video), positionSeconds = length)
+                    services.library.progress(video.id.value, length, length)
                     onClose()
                 }
             }
         }
+        MenuRow(BlazixIcons.Share, "Share") {
+            services.share("https://youtu.be/${video.id.value}")
+            onClose()
+        }
+        MenuRow(BlazixIcons.Close, "Not interested") {
+            services.library.notInterested(video.id.value)
+            onClose()
+        }
+        video.channelId?.let { channel ->
+            MenuRow(BlazixIcons.Close, "Don't recommend ${video.channelName ?: "this channel"}") {
+                services.library.dontRecommend(channel)
+                onClose()
+            }
+        }
+    }
+    if (LocalWide.current) {
+        // On a computer, as the service's site has it: a small menu beside where it was asked for, not a sheet.
+        Popup(popupPositionProvider = remember { BesidePointer() }, onDismissRequest = onClose, properties = PopupProperties(focusable = true)) {
+            Column(
+                Modifier
+                    .width(WIDE_MENU)
+                    .shadow(12.dp, BlazixShapes.small)
+                    .clip(BlazixShapes.small)
+                    .background(Blazix.colors.surface)
+                    .padding(vertical = 8.dp),
+            ) { rows() }
+        }
+        return
+    }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
+            Text(video.title, style = Blazix.type.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+            rows()
+        }
     }
 }
 
+/**
+ * Where the pointer last went down in the window, for a computer's menus to open beside: the dots of a card, or
+ * wherever it was right-clicked. Written as it goes down, before anything acts on the press.
+ */
+internal var lastPress: Offset = Offset.Zero
+
+/** Places a menu below and to the left of [lastPress], turned up or in where the window's edge would cut it. */
+private class BesidePointer : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val edge = 8
+        val x = (lastPress.x.toInt() - popupContentSize.width).coerceIn(edge, (windowSize.width - popupContentSize.width - edge).coerceAtLeast(edge))
+        val below = lastPress.y.toInt() + edge
+        val y = if (below + popupContentSize.height <= windowSize.height - edge) below else (lastPress.y.toInt() - popupContentSize.height - edge).coerceAtLeast(edge)
+        return IntOffset(x, y)
+    }
+}
+
+private val WIDE_MENU = 280.dp
+
 @Composable
 internal fun MenuRow(icon: ImageVector, title: String, onClick: () -> Unit) {
+    val wide = LocalWide.current
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = if (wide) 16.dp else 20.dp, vertical = if (wide) 10.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {

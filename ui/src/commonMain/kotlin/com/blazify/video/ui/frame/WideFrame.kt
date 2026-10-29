@@ -1,5 +1,8 @@
 package com.blazify.video.ui.frame
 
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.ui.window.Dialog
+import com.blazify.video.ui.screens.Avatar
 import com.blazify.video.core.browse.Topic
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
@@ -158,9 +161,22 @@ fun WideTopBar(navigator: Navigator, onGuide: () -> Unit) {
         }
         IconButton(BlazixIcons.Bell, "Reminders", { navigator.leavePage(); navigator.open(Screen.Reminders) })
         Spacer(Modifier.width(8.dp))
-        // Signed out, a Sign in pill, as the service's site has; signed in, the account's picture.
-        if (rememberAccount() == null) SignInPill { navigator.leavePage(); navigator.open(Screen.Account) }
-        else AvatarButton { navigator.leavePage(); navigator.open(Screen.Account) }
+        // As the service's site has it: signed out, the dots for the menu and a Sign in pill; signed in, the
+        // account's picture, which opens the same menu with who is signed in at its top.
+        val account = rememberAccount()
+        var menuOpen by remember { mutableStateOf(false) }
+        Box {
+            if (account == null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(BlazixIcons.DotsUpright, "Settings and more", { menuOpen = true })
+                    Spacer(Modifier.width(8.dp))
+                    SignInPill { navigator.leavePage(); navigator.open(Screen.Account) }
+                }
+            } else {
+                AvatarButton { menuOpen = true }
+            }
+            AccountMenu(menuOpen, navigator, onClose = { menuOpen = false })
+        }
     }
 }
 
@@ -185,7 +201,7 @@ private fun GuideLines(navigator: Navigator, open: Boolean) {
             MiniLine(BlazixIcons.Shorts, "Shorts", atRoot && navigator.tab == Tab.Shorts) { navigator.select(Tab.Shorts) }
             MiniLine(BlazixIcons.Queue, "Subscriptions", false) { navigator.openSubscriptions() }
             MiniLine(BlazixIcons.Explore, "Explore", atRoot && navigator.tab == Tab.Explore) { navigator.select(Tab.Explore) }
-            MiniLine(BlazixIcons.Library, "You", atRoot && navigator.tab == Tab.Library) { navigator.select(Tab.Library) }
+            MiniLine(BlazixIcons.Person, "You", atRoot && navigator.tab == Tab.Library) { navigator.select(Tab.Library) }
         }
         return
     }
@@ -297,6 +313,100 @@ private fun GuideLine(icon: ImageVector, label: String, chosen: Boolean = false,
     ) {
         Icon(icon, null, tint = if (chosen) Blazix.colors.accent else Blazix.colors.text, modifier = Modifier.size(22.dp))
         Text(label, style = Blazix.type.body.copy(color = Blazix.colors.text, fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal), maxLines = 1)
+    }
+}
+
+/**
+ * The menu at the end of the bar, as the service's site has it: who is signed in and the way to their account,
+ * signing out, the look, private watching, the keys the player answers, settings, and help. Each place opens with
+ * the video's page put away, as going anywhere from it does.
+ */
+@Composable
+private fun AccountMenu(open: Boolean, navigator: Navigator, onClose: () -> Unit) {
+    val services = services
+    val account = rememberAccount()
+    val prefs = rememberPreferences()
+    var keysShown by remember { mutableStateOf(false) }
+    if (keysShown) KeysDialog { keysShown = false }
+    fun go(screen: Screen) {
+        onClose()
+        navigator.leavePage()
+        navigator.open(screen)
+    }
+    DropdownMenu(open, onDismissRequest = onClose, modifier = Modifier.width(300.dp).background(Blazix.colors.surface)) {
+        if (account != null) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Avatar(account, 40)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(account.name ?: "Signed in", style = Blazix.type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    account.handle?.let { Text(it, style = Blazix.type.body.copy(color = Blazix.colors.text), maxLines = 1) }
+                    Text("Your account", style = Blazix.type.label.copy(color = Blazix.colors.accent), modifier = Modifier.padding(top = 6.dp).clickable { go(Screen.Account) })
+                }
+            }
+            HorizontalDivider(color = Blazix.colors.line)
+            MenuLine(BlazixIcons.Person, "Account") { go(Screen.Account) }
+            MenuLine(BlazixIcons.Back, "Sign out") {
+                onClose()
+                services.account.signOut()
+            }
+        } else {
+            MenuLine(BlazixIcons.Person, "Sign in") { go(Screen.Account) }
+        }
+        HorizontalDivider(color = Blazix.colors.line)
+        MenuLine(BlazixIcons.Palette, "Look & feel", "Theme, colours, player and layout") { go(Screen.LookAndFeel) }
+        MenuLine(BlazixIcons.EyeOff, if (prefs.incognito) "Turn off Incognito" else "Turn on Incognito", "Nothing watched or searched is kept") {
+            onClose()
+            services.preferences.update { it.copy(incognito = !it.incognito) }
+        }
+        MenuLine(BlazixIcons.Later, "Time watched") { go(Screen.SettingsPage("wellbeing")) }
+        MenuLine(BlazixIcons.Rows, "Keyboard shortcuts") {
+            onClose()
+            keysShown = true
+        }
+        HorizontalDivider(color = Blazix.colors.line)
+        MenuLine(BlazixIcons.Settings, "Settings") { go(Screen.Settings) }
+        MenuLine(BlazixIcons.Info, "Help and report a problem") { go(Screen.Settings) }
+    }
+}
+
+@Composable
+private fun MenuLine(icon: ImageVector, label: String, detail: String? = null, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(icon, null, tint = Blazix.colors.text, modifier = Modifier.size(22.dp))
+        Column {
+            Text(label, style = Blazix.type.body.copy(color = Blazix.colors.text), maxLines = 1)
+            detail?.let { Text(it, style = Blazix.type.caption, maxLines = 1) }
+        }
+    }
+}
+
+/** The keys the player and the window answer, as the service's site lists its own. */
+@Composable
+private fun KeysDialog(onClose: () -> Unit) {
+    val keys = listOf(
+        "Space or K" to "Play and pause",
+        "J and L" to "Back and on 10 seconds",
+        "← and →" to "Back and on 5 seconds",
+        "F" to "Full screen",
+        "T" to "Theater mode",
+        "M" to "Sound off and on",
+        "Escape" to "Leave full screen, or go back",
+    )
+    Dialog(onDismissRequest = onClose) {
+        Column(Modifier.width(420.dp).clip(BlazixShapes.card).background(Blazix.colors.surface).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Keyboard shortcuts", style = Blazix.type.heading)
+            keys.forEach { (key, does) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(does, style = Blazix.type.body.copy(color = Blazix.colors.text), modifier = Modifier.weight(1f))
+                    Text(key, style = Blazix.type.label, modifier = Modifier.clip(BlazixShapes.small).background(Blazix.colors.raised).padding(horizontal = 10.dp, vertical = 4.dp))
+                }
+            }
+            Text("Close", style = Blazix.type.label.copy(color = Blazix.colors.accent), modifier = Modifier.align(Alignment.End).clip(BlazixShapes.pill).clickable(onClick = onClose).padding(horizontal = 12.dp, vertical = 8.dp))
+        }
     }
 }
 
