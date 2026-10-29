@@ -40,6 +40,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -110,7 +112,7 @@ internal fun DesktopControls(
             ) {
                 BarButton(if (state.playing) BlazixIcons.Pause else BlazixIcons.Play, if (state.playing) "Pause (k)" else "Play (k)", onToggle)
                 actions.onNext?.let { BarButton(BlazixIcons.Next, "Next", it) }
-                SoundControl(state)
+                SoundControl(state, actions)
                 TimeText(state, chapters, Modifier.weight(1f).padding(start = 8.dp), onLive)
                 AutoplaySwitch()
                 actions.onCaptions?.let { BarButton(BlazixIcons.Captions, if (actions.captionsOn) "Captions off (c)" else "Captions (c)", it, on = actions.captionsOn) }
@@ -127,29 +129,55 @@ internal fun DesktopControls(
     }
 }
 
-/** The sound: a click mutes and unmutes; the pointer over it opens a slider beside it, as on the service's site. */
+/**
+ * The sound: a click mutes and unmutes; the pointer over it opens a slider beside it, and the wheel over it turns
+ * it up and down, as on the service's site. How loud is the player's own, so the keys and this agree.
+ */
 @Composable
-private fun SoundControl(state: PlayerState) {
+private fun SoundControl(state: PlayerState, actions: PlayerActions) {
     val playback = services.playback
     val hover = remember { MutableInteractionSource() }
     val open by hover.collectIsHoveredAsState()
-    var level by remember { mutableFloatStateOf(1f) }
-    Row(Modifier.hoverable(hover), verticalAlignment = Alignment.CenterVertically) {
+    var own by remember { mutableFloatStateOf(1f) }
+    val level = if (actions.onVolume != null) actions.volume else own
+    fun set(value: Float) {
+        val onVolume = actions.onVolume
+        if (onVolume != null) {
+            onVolume(value)
+        } else {
+            own = value
+            if (state.muted && value > 0f) playback.setMuted(false)
+            playback.setFade(value)
+        }
+    }
+    Row(
+        Modifier.hoverable(hover).pointerInput(level) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    if (event.type != PointerEventType.Scroll) continue
+                    val turned = event.changes.firstOrNull()?.scrollDelta?.y ?: continue
+                    set((level - turned * WHEEL_STEP).coerceIn(0f, 1f))
+                    event.changes.forEach { it.consume() }
+                }
+            }
+        },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         BarButton(if (state.muted || level == 0f) BlazixIcons.VolumeOff else BlazixIcons.Volume, if (state.muted) "Unmute (m)" else "Mute (m)", { playback.setMuted(!state.muted) })
         AnimatedVisibility(open, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
             Slider(
                 value = if (state.muted) 0f else level,
-                onValueChange = { value ->
-                    level = value
-                    if (state.muted && value > 0f) playback.setMuted(false)
-                    playback.setFade(value)
-                },
+                onValueChange = ::set,
                 modifier = Modifier.width(72.dp).padding(end = 6.dp),
                 colors = SliderDefaults.colors(thumbColor = WHITE, activeTrackColor = WHITE, inactiveTrackColor = WHITE.copy(alpha = 0.3f)),
             )
         }
     }
 }
+
+/** How much one notch of the wheel over the sound turns it up or down. */
+private const val WHEEL_STEP = 0.05f
 
 /** Autoplay, as the service's site has it in the bar: a small switch whose knob shows play or pause. */
 @Composable

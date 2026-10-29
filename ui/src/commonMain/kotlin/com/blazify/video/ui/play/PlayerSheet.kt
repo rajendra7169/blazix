@@ -47,6 +47,13 @@ class PlayerSheet {
     /** On a computer, the video across the window's whole width with the page under it, as the service's site's theater mode. */
     var theater by mutableStateOf(false)
 
+    /** Sets how loud the player is, from 0 to 1, as the slider and the keys both do, unmuting it. */
+    fun setLoudness(level: Float, playback: Playback) {
+        volume = level.coerceIn(0f, 1f)
+        playback.setFade(volume)
+        if (playback.state.value.muted && volume > 0f) playback.setMuted(false)
+    }
+
     /** On a computer, the music player's panels beside it: the words of the song, and what plays next. */
     var lyricsShown by mutableStateOf(true)
     var songsShown by mutableStateOf(false)

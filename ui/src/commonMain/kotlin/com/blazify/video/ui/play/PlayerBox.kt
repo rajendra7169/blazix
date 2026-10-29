@@ -64,6 +64,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.blazify.video.ui.blocks.rightClick
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -121,6 +122,11 @@ class PlayerActions(
     /** On a computer: the video across the whole window and back. */
     val onTheater: (() -> Unit)? = null,
     val theaterOn: Boolean = false,
+    /** On a computer: the menu a right click on the video opens. */
+    val onContext: (() -> Unit)? = null,
+    /** On a computer: how loud, from 0 to 1, kept with the player so keys and the slider agree. */
+    val volume: Float = 1f,
+    val onVolume: ((Float) -> Unit)? = null,
     /** Moves one frame on (true) or back, where the player can; shown while paused. */
     val onStepFrame: ((forward: Boolean) -> Unit)? = null,
 )
@@ -243,6 +249,7 @@ fun PlayerBox(
                     }
                 }
             } else Modifier)
+            .then(if (wide && !bare && !locked) actions.onContext?.let { Modifier.rightClick(it) } ?: Modifier else Modifier)
             .then(if (wide && !bare && !locked) Modifier.pointerInput(Unit) {
                 detectTapGestures(
                     onTap = {

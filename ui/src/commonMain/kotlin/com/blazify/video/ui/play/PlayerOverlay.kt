@@ -1,5 +1,10 @@
 package com.blazify.video.ui.play
 
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import com.blazify.video.ui.blocks.BesidePointer
+import com.blazify.video.ui.blocks.MenuRow
+import com.blazify.video.ui.blocks.durationText
 import com.blazify.video.ui.screens.wideNextWidth
 import com.blazify.video.ui.screens.WIDE_GAP
 import com.blazify.video.ui.frame.LocalWide
@@ -123,6 +128,9 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
     val scope = rememberCoroutineScope()
     val id = video.id.value
     var settings by remember { mutableStateOf(false) }
+    // On a computer: the menu a right click on the video opens, and the settings opening on the stats from it.
+    var contextMenu by remember { mutableStateOf(false) }
+    var statsFirst by remember { mutableStateOf(false) }
     // Marked parts are skipped by the player itself, so it goes on with the screen off; here they show on
     // the seek bar, with a note as one goes by.
     val sponsors = services.sponsors
@@ -291,6 +299,9 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         captionsOn = sheet.captions,
         onTheater = if (LocalWide.current) { { sheet.theater = !sheet.theater } } else null,
         theaterOn = sheet.theater,
+        volume = sheet.volume,
+        onVolume = { level -> sheet.setLoudness(level, playback) },
+        onContext = if (LocalWide.current) { { contextMenu = true } } else null,
         onStepFrame = if (playback.canStepFrames) { forward -> playback.stepFrame(forward) } else null,
     )
 
@@ -397,13 +408,53 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
             if (sheet.onTheGo) {
                 OnTheGo(mine, video, playback, onPrevious = actions.onPrevious, onNext = actions.onNext, onClose = { sheet.onTheGo = false })
             }
+            if (contextMenu) VideoContextMenu(video, sheet, state, onStats = { statsFirst = true; settings = true }, onClose = { contextMenu = false })
             if (settings) {
                 PlayerSettingsSheet(
                     state, playback, sheet, prefs.autoplay, { on -> services.preferences.update { it.copy(autoplay = on) } }, onClose = { settings = false },
                     language = language,
                     onCaptionLanguage = { code -> services.preferences.update { it.copy(captionLanguage = code) } },
                     onTogether = services.together?.let { { navigator.togetherOpen = true } },
+                    statsFirst = statsFirst.also { statsFirst = false },
                 )
+            }
+        }
+    }
+}
+
+/**
+ * What a right click on the video offers on a computer, as the service's site does: repeating it, its link, its
+ * link from this moment, the picture showing now saved, and the stats for nerds.
+ */
+@Composable
+private fun VideoContextMenu(video: Item.Video, sheet: PlayerSheet, state: PlayerState, onStats: () -> Unit, onClose: () -> Unit) {
+    val services = services
+    val link = "https://youtu.be/${video.id.value}"
+    Popup(popupPositionProvider = remember { BesidePointer() }, onDismissRequest = onClose, properties = PopupProperties(focusable = true)) {
+        Column(Modifier.width(280.dp).shadow(12.dp, BlazixShapes.small).clip(BlazixShapes.small).background(Blazix.colors.surface).padding(vertical = 8.dp)) {
+            MenuRow(if (sheet.looping) BlazixIcons.Check else BlazixIcons.Refresh, if (sheet.looping) "Loop is on" else "Loop") {
+                sheet.looping = !sheet.looping
+                onClose()
+            }
+            MenuRow(BlazixIcons.Link, "Copy video link") {
+                services.share(link)
+                services.say("Link copied")
+                onClose()
+            }
+            MenuRow(BlazixIcons.Later, "Copy link at this time") {
+                services.share("$link?t=${state.positionMs / 1000}")
+                services.say("Link copied, from ${durationText(state.positionMs / 1000)}")
+                onClose()
+            }
+            services.saveFrame?.let { save ->
+                MenuRow(BlazixIcons.PictureInPicture, "Save this frame") {
+                    save(video.title)
+                    onClose()
+                }
+            }
+            MenuRow(BlazixIcons.Chart, "Stats for nerds") {
+                onClose()
+                onStats()
             }
         }
     }

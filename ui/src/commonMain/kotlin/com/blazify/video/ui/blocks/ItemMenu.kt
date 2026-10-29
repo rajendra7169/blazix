@@ -212,7 +212,7 @@ fun ItemMenu(video: Item.Video, navigator: Navigator, onClose: () -> Unit, onRem
 internal var lastPress: Offset = Offset.Zero
 
 /** Places a menu below and to the left of [lastPress], turned up or in where the window's edge would cut it. */
-private class BesidePointer : PopupPositionProvider {
+internal class BesidePointer : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val edge = 8
         val x = (lastPress.x.toInt() - popupContentSize.width).coerceIn(edge, (windowSize.width - popupContentSize.width - edge).coerceAtLeast(edge))

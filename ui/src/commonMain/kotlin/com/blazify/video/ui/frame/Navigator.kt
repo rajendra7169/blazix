@@ -161,6 +161,10 @@ class Navigator(start: Tab = Tab.Home) {
     var searchAsked by mutableStateOf(0)
     var searchHandled = 0
 
+    /** On a computer: the list of the keys showing, as ? asks; and asks for the search across the top, as / does, a count. */
+    var keysShown by mutableStateOf(false)
+    var searchFocusAsked by mutableStateOf(0)
+
     /** Words typed into the search across the top of a wide window, for Explore to search for when it opens. */
     var pendingSearch: String? by mutableStateOf(null)
 

@@ -1,5 +1,8 @@
 package com.blazify.video.ui.frame
 
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.ui.window.Dialog
 import com.blazify.video.ui.screens.Avatar
@@ -101,6 +104,9 @@ fun WideTopBar(navigator: Navigator, onGuide: () -> Unit) {
     val services = services
     val hidden = Blazix.appearance.hiddenTabs
     var typed by remember { mutableStateOf("") }
+    // / puts the typing into the search, as on the service's site.
+    val searchFocus = remember { FocusRequester() }
+    LaunchedEffect(navigator.searchFocusAsked) { if (navigator.searchFocusAsked > 0) runCatching { searchFocus.requestFocus() } }
     fun go() {
         navigator.leavePage()
         navigator.search(typed, Tab.Explore.name in hidden)
@@ -134,7 +140,7 @@ fun WideTopBar(navigator: Navigator, onGuide: () -> Unit) {
                         cursorBrush = SolidColor(Blazix.colors.accent),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { go() }),
-                        modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { event ->
+                        modifier = Modifier.fillMaxWidth().focusRequester(searchFocus).onPreviewKeyEvent { event ->
                             if (event.type == KeyEventType.KeyDown && event.key == Key.Enter) { go(); true } else false
                         },
                     )
@@ -326,8 +332,7 @@ private fun AccountMenu(open: Boolean, navigator: Navigator, onClose: () -> Unit
     val services = services
     val account = rememberAccount()
     val prefs = rememberPreferences()
-    var keysShown by remember { mutableStateOf(false) }
-    if (keysShown) KeysDialog { keysShown = false }
+    if (navigator.keysShown) KeysDialog { navigator.keysShown = false }
     fun go(screen: Screen) {
         onClose()
         navigator.leavePage()
@@ -361,7 +366,7 @@ private fun AccountMenu(open: Boolean, navigator: Navigator, onClose: () -> Unit
         MenuLine(BlazixIcons.Later, "Time watched") { go(Screen.SettingsPage("wellbeing")) }
         MenuLine(BlazixIcons.Rows, "Keyboard shortcuts") {
             onClose()
-            keysShown = true
+            navigator.keysShown = true
         }
         HorizontalDivider(color = Blazix.colors.line)
         MenuLine(BlazixIcons.Settings, "Settings") { go(Screen.Settings) }
@@ -391,10 +396,21 @@ private fun KeysDialog(onClose: () -> Unit) {
         "Space or K" to "Play and pause",
         "J and L" to "Back and on 10 seconds",
         "← and →" to "Back and on 5 seconds",
+        "Ctrl + ← →" to "The chapter before and the next",
+        ", and ." to "A frame back and on, while paused",
+        "< and >" to "Slower and faster",
+        "0 to 9" to "Jump to the start, or to 10% to 90%",
+        "Home and End" to "The start and the end",
+        "↑ and ↓" to "Louder and quieter",
+        "Shift + N, Shift + P" to "The next video and the one before",
         "F" to "Full screen",
         "T" to "Theater mode",
+        "I" to "Small player",
+        "C" to "Captions",
         "M" to "Sound off and on",
-        "Escape" to "Leave full screen, or go back",
+        "/" to "Search",
+        "?" to "This list",
+        "Escape or mouse back" to "Leave full screen, or go back",
     )
     Dialog(onDismissRequest = onClose) {
         Column(Modifier.width(420.dp).clip(BlazixShapes.card).background(Blazix.colors.surface).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

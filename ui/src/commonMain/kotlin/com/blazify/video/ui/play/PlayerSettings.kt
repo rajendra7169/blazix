@@ -82,8 +82,9 @@ fun PlayerSettingsSheet(
     language: String? = null,
     onCaptionLanguage: (String) -> Unit = {},
     onTogether: (() -> Unit)? = null,
+    statsFirst: Boolean = false,
 ) {
-    var page by remember { mutableStateOf(Page.Main) }
+    var page by remember { mutableStateOf(if (statsFirst) Page.Stats else Page.Main) }
     val services = services
     // The second being marked as a moment, while its note is written.
     var marking by remember { mutableStateOf<Long?>(null) }

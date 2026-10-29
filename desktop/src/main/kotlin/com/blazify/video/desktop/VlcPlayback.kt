@@ -453,6 +453,19 @@ class VlcPlayback private constructor(
         find(ask.id, ask.startSeconds * 1000, fresh = true)
     }
 
+    override val canStepFrames: Boolean get() = true
+
+    /** One picture on, as VLC steps; one back by the length of a picture, as VLC can't step backwards. */
+    override fun stepFrame(forward: Boolean) {
+        if (player.status().isPlaying) player.controls().setPause(true)
+        if (forward) {
+            player.controls().nextFrame()
+        } else {
+            val fps = (playing?.choice?.streams()?.firstOrNull()?.fps ?: DEFAULT_FPS).coerceAtLeast(1)
+            seekTo(player.status().time() - 1000L / fps)
+        }
+    }
+
     override fun setSpeed(speed: Float) {
         player.controls().setRate(speed)
         current.update { it.copy(speed = speed) }
@@ -616,6 +629,8 @@ class VlcPlayback private constructor(
         }
 
         private const val TICK_MS = 250L
+        /** The pictures a second taken for stepping back when the video doesn't say. */
+        private const val DEFAULT_FPS = 30
         /** The longest a jump shows as loading, should VLC never say it has moved on. */
         private const val JUMP_PATIENCE_MS = 20_000L
         private const val KEPT_MS = 30 * 60 * 1000L
