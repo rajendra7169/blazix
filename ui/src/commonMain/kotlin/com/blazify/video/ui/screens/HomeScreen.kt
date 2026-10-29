@@ -1,5 +1,12 @@
 package com.blazify.video.ui.screens
 
+import androidx.compose.runtime.mutableStateMapOf
+import com.blazify.video.core.browse.SearchFilter
+import com.blazify.video.ui.blocks.WideShortsShelf
+import androidx.compose.foundation.border
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import com.blazify.video.ui.blocks.gridColumns
 import com.blazify.video.ui.frame.LocalWide
 import androidx.compose.ui.draw.clipToBounds
@@ -137,6 +144,15 @@ fun HomeScreen(navigator: Navigator) {
     FetchPicturesAhead((shelves.state as? Load.Ready)?.value?.flatMap { it.items }.orEmpty())
     val layout = Blazix.appearance.cards
     val prefs = rememberPreferences()
+    // On a computer, as on the service's site: a row of short videos after the first shelf, found from what was
+    // watched last, and each shelf opening in place under Show more.
+    val wide = LocalWide.current
+    val seed = remember(snapshot) { snapshot.history.firstOrNull { !it.isShort }?.title?.split(' ')?.filter { it.length > 2 }?.take(SHORTS_SEED_WORDS)?.joinToString(" ") }
+    val homeShorts = rememberLoad("home-shorts", "$seed|${wide && prefs.shortsInFeeds && topic == null}") {
+        if (!wide || !prefs.shortsInFeeds || topic != null) return@rememberLoad emptyList()
+        services.engine.search.first(seed ?: "shorts", SearchFilter.Shorts)?.items?.filterIsInstance<Item.Video>()?.filter { it.isShort }.orEmpty()
+    }
+    val opened = remember { mutableStateMapOf<String, Boolean>() }
     // The first videos are looked up ahead, so tapping one starts at once; not while one
     // is already playing, as when the app was opened from a link, so it gets the network to itself.
     val watching = navigator.player.video != null
@@ -329,7 +345,15 @@ fun HomeScreen(navigator: Navigator) {
                 when (val state = shelves.state) {
                     Load.Loading -> item("loading") { FeedSkeleton() }
                     Load.Failed -> item("failed") { ProblemState(onRetry = shelves::retry) }
-                    is Load.Ready -> shelves(state.value, layout, navigator, prefs.shortsInFeeds)
+                    is Load.Ready -> if (wide) {
+                        val all = state.value
+                        val shorts = (homeShorts.state as? Load.Ready)?.value.orEmpty()
+                        shelves(all.take(1), layout, navigator, prefs.shortsInFeeds, opened = opened)
+                        if (shorts.size >= SHORTS_SHELF_MIN) item("home-shorts") { WideShortsShelf(shorts, navigator::open) }
+                        shelves(all.drop(1), layout, navigator, prefs.shortsInFeeds, from = 1, opened = opened)
+                    } else {
+                        shelves(state.value, layout, navigator, prefs.shortsInFeeds)
+                    }
                 }
             }
         }
@@ -383,16 +407,31 @@ fun HomeScreen(navigator: Navigator) {
 }
 
 /** Shelves on a feed: each one's header with "See all" when there is more, and its first items in the chosen layout. */
-fun LazyListScope.shelves(list: List<HomeShelf>, layout: CardLayout, navigator: Navigator, withShorts: Boolean = true) {
+/**
+ * Shelves on a feed: each one's header, and its first items in the chosen layout. With [opened], as on a computer,
+ * a shelf with more opens in place under Show more, and folds again under Show less; without it, the header's
+ * See all opens all of it as a page. [from] counts on from shelves shown before these.
+ */
+fun LazyListScope.shelves(
+    list: List<HomeShelf>,
+    layout: CardLayout,
+    navigator: Navigator,
+    withShorts: Boolean = true,
+    from: Int = 0,
+    opened: MutableMap<String, Boolean>? = null,
+) {
     val shown = shelfPreviewSize(layout)
     val kept = if (withShorts) list else list.map { it.copy(items = it.items.withoutShorts()) }.filter { it.items.isNotEmpty() }
-    kept.forEachIndexed { index, shelf ->
-        item("shelf$index") {
+    kept.forEachIndexed { at, shelf ->
+        val index = at + from
+        val key = "shelf$index"
+        val open = opened?.get(key) == true
+        item(key) {
             ShelfHeader(
                 shelf.reason,
                 shelf.title,
                 Modifier.padding(top = 8.dp),
-                onSeeAll = if (shelf.items.size > shown) {
+                onSeeAll = if (opened == null && shelf.items.size > shown) {
                     { navigator.open(Screen.Shelf(shelf.reason, shelf.title, shelf.items)) }
                 } else {
                     null
@@ -401,10 +440,35 @@ fun LazyListScope.shelves(list: List<HomeShelf>, layout: CardLayout, navigator: 
         }
         // In a grid, whole rows only, so a shelf never ends on a row with a gap in it.
         val columns = gridColumns.value
-        val taken = shelf.items.take(shown).let { first -> if (layout == CardLayout.Grid && first.size >= columns) first.take(first.size / columns * columns) else first }
-        feed(taken, layout, navigator::open, keyPrefix = "shelf$index:")
+        val taken = (if (open) shelf.items else shelf.items.take(shown)).let { first -> if (layout == CardLayout.Grid && first.size >= columns) first.take(first.size / columns * columns) else first }
+        feed(taken, layout, navigator::open, keyPrefix = "$key:")
+        if (opened != null && shelf.items.size > shown) {
+            item("$key-more") { ShowMore(open) { opened[key] = !open } }
+        }
     }
 }
+
+/** Show more, or Show less, as a pill on a line across the page, as the service's site has under its shelves. */
+@Composable
+private fun ShowMore(open: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).height(1.dp).background(Blazix.colors.line))
+        Row(
+            Modifier.width(360.dp).height(40.dp).clip(BlazixShapes.pill).border(1.dp, Blazix.colors.line, BlazixShapes.pill).clickable(onClick = onClick),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(if (open) "Show less" else "Show more", style = Blazix.type.label.copy(fontWeight = FontWeight.SemiBold))
+            Spacer(Modifier.width(8.dp))
+            Icon(if (open) BlazixIcons.Up else BlazixIcons.Down, null, tint = Blazix.colors.text, modifier = Modifier.size(20.dp))
+        }
+        Box(Modifier.weight(1f).height(1.dp).background(Blazix.colors.line))
+    }
+}
+
+/** How many words of the last video watched find the short videos on a computer's Home, and the fewest it shows. */
+private const val SHORTS_SEED_WORDS = 3
+private const val SHORTS_SHELF_MIN = 4
 
 /** How many of Home's first videos are looked up ahead. */
 private const val PREFETCH = 2
