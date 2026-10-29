@@ -1,5 +1,7 @@
 package com.blazify.video.ui.screens
 
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.mutableStateMapOf
 import com.blazify.video.core.browse.SearchFilter
 import com.blazify.video.ui.blocks.WideShortsShelf
@@ -165,6 +167,19 @@ fun HomeScreen(navigator: Navigator) {
             .forEach { lookAhead(services, it.id.value) }
     }
     val list = rememberKept("list", topic) { LazyListState() }
+    // Home opening keeps to its very top while its first rows arrive: rows landing above the one it showed as the
+    // feed came in left it opened partway down, its first pictures cut under the chips. A scroll of the person's
+    // own ends this at once, and a Home come back to keeps its place.
+    val settling = rememberKept("settling", topic) { booleanArrayOf(true) }
+    LaunchedEffect(list) {
+        if (!settling[0]) return@LaunchedEffect
+        withTimeoutOrNull(SETTLE_MS) {
+            snapshotFlow { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }.collect { (index, offset) ->
+                if (settling[0] && (index != 0 || offset != 0)) list.scrollToItem(0)
+            }
+        }
+        settling[0] = false
+    }
 
     val preview = rememberPreview(list, navigator)
     LaunchedEffect(shelves.state, feed.loading, latest.state) {
@@ -263,6 +278,7 @@ fun HomeScreen(navigator: Navigator) {
     val quickReturn = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput) settling[0] = false
                 topShift = (topShift + available.y).coerceIn(-topHeight.toFloat(), 0f)
                 if (available.y > 0f) chipsShown = true
                 return Offset.Zero
@@ -491,3 +507,6 @@ private var chipsFolded = false
 
 /** How long after the app opens the chips fold away. */
 private const val CHIPS_FOLD_MS = 1_000L
+
+/** How long Home keeps to its top as it first fills, unless the person scrolls first. */
+private const val SETTLE_MS = 8_000L
