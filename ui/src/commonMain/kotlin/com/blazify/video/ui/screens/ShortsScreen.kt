@@ -16,6 +16,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.hoverable
+import com.blazify.video.ui.frame.LocalWide
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -350,7 +355,19 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
     var commentsOpen by remember { mutableStateOf(false) }
     var clean by remember { mutableStateOf(shortsClean) }
     val topIcons by animateFloatAsState(if (commentsOpen) 0f else 1f, label = "top icons")
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    // On a computer, as on the service's site: the short upright in the middle with its buttons beside it, on the
+    // page's own ground, and arrows at the right to the one before and the next.
+    val wide = LocalWide.current && !inWindow
+    BoxWithConstraints(Modifier.fillMaxSize().background(if (wide) Blazix.colors.ground else Color.Black)) {
+    val tall = maxHeight - WIDE_SHORT_MARGIN * 2
+    val shape = if (wide) Modifier.align(Alignment.TopCenter).padding(top = WIDE_SHORT_MARGIN).height(tall).width(tall * 9f / 16f + SIDE_ROOM + 12.dp) else Modifier.fillMaxSize()
+    if (wide && queue.ids.isNotEmpty()) {
+        Column(Modifier.align(Alignment.CenterEnd).padding(end = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            PageArrow(BlazixIcons.Up, "Previous short", pager.currentPage > 0) { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
+            PageArrow(BlazixIcons.Down, "Next short", pager.currentPage + 1 < queue.ids.size) { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }
+        }
+    }
+    Box(shape) {
         when {
             queue.ids.isNotEmpty() -> VerticalPager(
                 pager,
@@ -375,7 +392,7 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
         }
         if (!inWindow) {
             // Back when opened from somewhere, and on the right sound, search and more, as in the service's app.
-            Row(Modifier.fillMaxWidth().graphicsLayer { alpha = topIcons }.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(end = if (wide) SIDE_ROOM + 12.dp else 0.dp).graphicsLayer { alpha = topIcons }.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (startId != null && !clean) TopIcon(BlazixIcons.Back, "Back") { navigator.back() }
                 Spacer(Modifier.weight(1f))
                 // A clean screen: everything over the shorts goes, until this is tapped again; it stays as
@@ -397,6 +414,7 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
                 if (active != null && !clean) TopIcon(BlazixIcons.DotsUpright, "More") { menuFor = active }
             }
         }
+    }
     }
     menuFor?.let { id ->
         ShortMenu(id, navigator, onFewer = {
@@ -468,178 +486,207 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
     val hearts = remember(id) { mutableStateListOf<HeartTap>() }
     // The tap watcher outlives this drawing, so it likes through the latest state, not the one it started with.
     val likeIt by rememberUpdatedState { setLiked(true) }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .onGloballyPositioned { pageTop = it.positionOnScreen().y }
-            .pointerInput(id, active) {
-                detectTapGestures(
-                    onPress = {
-                        tryAwaitRelease()
-                        if (hurried) {
-                            playback.setSpeed(1f)
-                            hurried = false
-                        }
-                    },
-                    onLongPress = {
-                        if (active && !open) {
-                            playback.setSpeed(services.preferences.current.holdSpeed)
-                            hurried = true
-                        }
-                    },
-                    onDoubleTap = { at ->
-                        if (active && !open) {
-                            likeIt()
-                            hearts += HeartTap(at, Random.nextInt(-HEART_TILT, HEART_TILT + 1).toFloat())
-                        }
-                    },
-                    onTap = { if (open) open = false else if (active) playback.toggle() },
-                )
-            },
-    ) {
-        // The video, already showing its first picture when it was got ready ahead; its own upright
-        // picture until then, so swiping never shows a black screen.
-        Box(
-            Modifier.fillMaxSize().layout { measurable, constraints ->
-                // The same shape, as tall as the room between the page's top and the comments' top edge.
-                val full = constraints.maxHeight
-                val height = commentsTop?.let { top -> (top - pageTop).roundToInt().coerceIn(0, full) } ?: full
-                val width = (constraints.maxWidth.toLong() * height / full.coerceAtLeast(1)).toInt()
-                val picture = measurable.measure(Constraints.fixed(width, height))
-                layout(constraints.maxWidth, full) { picture.place((constraints.maxWidth - width) / 2, 0) }
-            },
-        ) {
-            playback.PictureOf(id, Modifier.fillMaxSize(), fill = true) { Poster(id, Modifier.fillMaxSize()) }
+    // The buttons for the short: down its side over the picture on a phone; beside it on a computer, as the
+    // service's site has them.
+    val wide = LocalWide.current
+    val actions: @Composable () -> Unit = {
+        ShortAction(if (liked) BlazixIcons.HeartFilled else BlazixIcons.Heart, if (liked) "Liked" else "Like", page?.likesText ?: "Like", lit = liked) { setLiked(!liked) }
+        ShortAction(if (disliked) BlazixIcons.ThumbDownFilled else BlazixIcons.ThumbDown, if (disliked) "Disliked" else "Dislike", "Dislike") {
+            disliked = !disliked
+            if (disliked && liked) services.library.toggleLike(saved)
+            if (services.engine.signedIn) scope.launch { if (disliked) services.engine.actions.dislike(id) else services.engine.actions.unrate(id) }
         }
-        if (LocalPictureInPicture.current) return@Box
-        if (active && mine.problem != null) {
-            Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(mine.problem, style = Blazix.type.body.copy(color = WHITE))
-                PrimaryButton("Try again", onClick = playback::retry)
+        ShortAction(BlazixIcons.Comment, "Comments", page?.commentsText ?: "Comments") { showComments = true }
+        ShortAction(BlazixIcons.Share, "Share", "Share") { services.share("https://youtube.com/shorts/$id") }
+        services.downloads?.let { downloads ->
+            val (label, lit) = downloadLabel(id)
+            ShortAction(if (lit) BlazixIcons.Check else BlazixIcons.Offline, label, label) {
+                if (!lit) {
+                    val best = services.preferences.current.downloadQuality.maxHeight ?: 0
+                    downloads.add(id, saved.title, saved.channelName, picture(id), mine.durationMs / 1000, true, best, false)
+                }
             }
-        } else if (active && !mine.loading && !mine.playing && !open) {
-            RoundButton(BlazixIcons.Play, "Play", Modifier.align(Alignment.Center), 64) { playback.toggle() }
         }
-        hearts.forEach { heart -> key(heart) { HeartBurst(heart) { hearts.remove(heart) } } }
-        if (hurried) {
-            Text(
-                "${speedText(services.preferences.current.holdSpeed)}  ▸▸",
-                style = Blazix.type.label.copy(color = WHITE),
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp).clip(BlazixShapes.pill).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 16.dp, vertical = 8.dp),
+        // The sound's picture, as the service's app has it at the foot of the column, opening the sound.
+        sound?.let { heard ->
+            Thumbnail(
+                heard.picture ?: channelPicture,
+                Modifier
+                    .padding(top = 4.dp)
+                    .size(38.dp)
+                    .border(2.dp, WHITE, SOUND_SHAPE)
+                    .clickable { openSound() },
+                shape = SOUND_SHAPE,
             )
         }
-
-        // Faded out for a clean screen, the words and buttons go altogether, so no tap lands on them unseen.
-        if (chrome > 0f) {
-            // The words at the bottom, over a soft shade so they read on any picture; darker while the title is open.
-            Box(
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .graphicsLayer { alpha = chrome }
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = if (open) 0.85f else 0.6f))))
-                    .padding(start = 12.dp, top = 48.dp, end = SIDE_ROOM, bottom = 20.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val toChannel = Modifier.clickable(enabled = channelId != null, interactionSource = remember { MutableInteractionSource() }, indication = null) { openChannel() }
-                        Thumbnail(channelPicture, Modifier.size(32.dp).then(toChannel), shape = CircleShape)
-                        (details?.handle ?: channelName)?.let { name ->
-                            Text(name, style = Blazix.type.label.copy(color = WHITE, shadow = SHADE), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).then(toChannel))
-                        }
-                        channelId?.let { channel ->
-                            val following = library.isSubscribed(channel)
-                            Text(
-                                if (following) "Subscribed" else "Subscribe",
-                                style = Blazix.type.label.copy(color = if (following) WHITE else Color.Black, fontSize = 13.sp),
-                                maxLines = 1,
-                                modifier = Modifier
-                                    .clip(BlazixShapes.pill)
-                                    .background(if (following) WHITE.copy(alpha = 0.22f) else WHITE)
-                                    .clickable {
-                                        services.library.toggleSubscription(SavedChannel(channel, channelName ?: details?.handle.orEmpty(), channelPicture))
-                                        if (services.engine.signedIn) scope.launch { if (following) services.engine.actions.unsubscribe(channel) else services.engine.actions.subscribe(channel) }
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                            )
-                        }
-                    }
-                    title?.let { words ->
-                        val toggle = Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { open = !open }
-                        if (open) {
-                            Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()).then(toggle), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(words, style = Blazix.type.body.copy(color = WHITE, shadow = SHADE))
-                                listOfNotNull(page?.viewsText, page?.relativeDateText).joinToString(" · ").takeIf { it.isNotEmpty() }?.let {
-                                    Text(it, style = Blazix.type.caption.copy(color = WHITE.copy(alpha = 0.75f)))
-                                }
-                                page?.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = Blazix.type.caption.copy(color = WHITE.copy(alpha = 0.9f))) }
+    }
+    Row(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .then(if (wide) Modifier.clip(WIDE_SHORT_SHAPE).background(Color.Black) else Modifier)
+                .onGloballyPositioned { pageTop = it.positionOnScreen().y }
+                .pointerInput(id, active) {
+                    detectTapGestures(
+                        onPress = {
+                            tryAwaitRelease()
+                            if (hurried) {
+                                playback.setSpeed(1f)
+                                hurried = false
                             }
-                        } else {
-                            Text(words, style = Blazix.type.body.copy(color = WHITE, shadow = SHADE), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = toggle)
-                        }
-                    }
-                    sound?.let { heard ->
-                        Row(
-                            Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { openSound() },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(BlazixIcons.Music, null, tint = WHITE, modifier = Modifier.size(14.dp))
-                            Text(heard.title, style = Blazix.type.caption.copy(color = WHITE, shadow = SHADE), maxLines = 1, modifier = Modifier.basicMarquee())
-                        }
-                    }
-                }
-            }
-
-            Column(
-                Modifier.align(Alignment.BottomEnd).graphicsLayer { alpha = chrome }.padding(end = 4.dp, bottom = 22.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                ShortAction(if (liked) BlazixIcons.HeartFilled else BlazixIcons.Heart, if (liked) "Liked" else "Like", page?.likesText ?: "Like", lit = liked) { setLiked(!liked) }
-                ShortAction(if (disliked) BlazixIcons.ThumbDownFilled else BlazixIcons.ThumbDown, if (disliked) "Disliked" else "Dislike", "Dislike") {
-                    disliked = !disliked
-                    if (disliked && liked) services.library.toggleLike(saved)
-                    if (services.engine.signedIn) scope.launch { if (disliked) services.engine.actions.dislike(id) else services.engine.actions.unrate(id) }
-                }
-                ShortAction(BlazixIcons.Comment, "Comments", page?.commentsText ?: "Comments") { showComments = true }
-                ShortAction(BlazixIcons.Share, "Share", "Share") { services.share("https://youtube.com/shorts/$id") }
-                services.downloads?.let { downloads ->
-                    val (label, lit) = downloadLabel(id)
-                    ShortAction(if (lit) BlazixIcons.Check else BlazixIcons.Offline, label, label) {
-                        if (!lit) {
-                            val best = services.preferences.current.downloadQuality.maxHeight ?: 0
-                            downloads.add(id, saved.title, saved.channelName, picture(id), mine.durationMs / 1000, true, best, false)
-                        }
-                    }
-                }
-                // The sound's picture, as the service's app has it at the foot of the column, opening the sound.
-                sound?.let { heard ->
-                    Thumbnail(
-                        heard.picture ?: channelPicture,
-                        Modifier
-                            .padding(top = 4.dp)
-                            .size(38.dp)
-                            .border(2.dp, WHITE, SOUND_SHAPE)
-                            .clickable { openSound() },
-                        shape = SOUND_SHAPE,
+                        },
+                        onLongPress = {
+                            if (active && !open) {
+                                playback.setSpeed(services.preferences.current.holdSpeed)
+                                hurried = true
+                            }
+                        },
+                        onDoubleTap = { at ->
+                            if (active && !open) {
+                                likeIt()
+                                hearts += HeartTap(at, Random.nextInt(-HEART_TILT, HEART_TILT + 1).toFloat())
+                            }
+                        },
+                        onTap = { if (open) open = false else if (active) playback.toggle() },
                     )
+                },
+        ) {
+            // The video, already showing its first picture when it was got ready ahead; its own upright
+            // picture until then, so swiping never shows a black screen.
+            Box(
+                Modifier.fillMaxSize().layout { measurable, constraints ->
+                    // The same shape, as tall as the room between the page's top and the comments' top edge.
+                    val full = constraints.maxHeight
+                    val height = commentsTop?.let { top -> (top - pageTop).roundToInt().coerceIn(0, full) } ?: full
+                    val width = (constraints.maxWidth.toLong() * height / full.coerceAtLeast(1)).toInt()
+                    val picture = measurable.measure(Constraints.fixed(width, height))
+                    layout(constraints.maxWidth, full) { picture.place((constraints.maxWidth - width) / 2, 0) }
+                },
+            ) {
+                playback.PictureOf(id, Modifier.fillMaxSize(), fill = true) { Poster(id, Modifier.fillMaxSize()) }
+            }
+            if (LocalPictureInPicture.current) return@Box
+            if (active && mine.problem != null) {
+                Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(mine.problem, style = Blazix.type.body.copy(color = WHITE))
+                    PrimaryButton("Try again", onClick = playback::retry)
                 }
+            } else if (active && !mine.loading && !mine.playing && !open) {
+                RoundButton(BlazixIcons.Play, "Play", Modifier.align(Alignment.Center), 64) { playback.toggle() }
+            }
+            hearts.forEach { heart -> key(heart) { HeartBurst(heart) { hearts.remove(heart) } } }
+            if (hurried) {
+                Text(
+                    "${speedText(services.preferences.current.holdSpeed)}  ▸▸",
+                    style = Blazix.type.label.copy(color = WHITE),
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp).clip(BlazixShapes.pill).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
 
+            // Faded out for a clean screen, the words and buttons go altogether, so no tap lands on them unseen.
+            if (chrome > 0f) {
+                // The words at the bottom, over a soft shade so they read on any picture; darker while the title is open.
+                Box(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .graphicsLayer { alpha = chrome }
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = if (open) 0.85f else 0.6f))))
+                        .padding(start = 12.dp, top = 48.dp, end = SIDE_ROOM, bottom = 20.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val toChannel = Modifier.clickable(enabled = channelId != null, interactionSource = remember { MutableInteractionSource() }, indication = null) { openChannel() }
+                            Thumbnail(channelPicture, Modifier.size(32.dp).then(toChannel), shape = CircleShape)
+                            (details?.handle ?: channelName)?.let { name ->
+                                Text(name, style = Blazix.type.label.copy(color = WHITE, shadow = SHADE), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).then(toChannel))
+                            }
+                            channelId?.let { channel ->
+                                val following = library.isSubscribed(channel)
+                                Text(
+                                    if (following) "Subscribed" else "Subscribe",
+                                    style = Blazix.type.label.copy(color = if (following) WHITE else Color.Black, fontSize = 13.sp),
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .clip(BlazixShapes.pill)
+                                        .background(if (following) WHITE.copy(alpha = 0.22f) else WHITE)
+                                        .clickable {
+                                            services.library.toggleSubscription(SavedChannel(channel, channelName ?: details?.handle.orEmpty(), channelPicture))
+                                            if (services.engine.signedIn) scope.launch { if (following) services.engine.actions.unsubscribe(channel) else services.engine.actions.subscribe(channel) }
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                        title?.let { words ->
+                            val toggle = Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { open = !open }
+                            if (open) {
+                                Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()).then(toggle), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(words, style = Blazix.type.body.copy(color = WHITE, shadow = SHADE))
+                                    listOfNotNull(page?.viewsText, page?.relativeDateText).joinToString(" · ").takeIf { it.isNotEmpty() }?.let {
+                                        Text(it, style = Blazix.type.caption.copy(color = WHITE.copy(alpha = 0.75f)))
+                                    }
+                                    page?.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = Blazix.type.caption.copy(color = WHITE.copy(alpha = 0.9f))) }
+                                }
+                            } else {
+                                Text(words, style = Blazix.type.body.copy(color = WHITE, shadow = SHADE), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = toggle)
+                            }
+                        }
+                        sound?.let { heard ->
+                            Row(
+                                Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { openSound() },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(BlazixIcons.Music, null, tint = WHITE, modifier = Modifier.size(14.dp))
+                                Text(heard.title, style = Blazix.type.caption.copy(color = WHITE, shadow = SHADE), maxLines = 1, modifier = Modifier.basicMarquee())
+                            }
+                        }
+                    }
+                }
+
+                if (!wide) Column(
+                    Modifier.align(Alignment.BottomEnd).graphicsLayer { alpha = chrome }.padding(end = 4.dp, bottom = 22.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) { actions() }
+
+            }
+            // How far it has played, along the foot, staying where it is while the video catches up after a jump;
+            // loading shows as a small spinner in the middle instead, as in the service's app.
+            if (active && mine.durationMs > 0 && !clean) {
+                ShortSeekBar(mine.positionMs, mine.durationMs, Modifier.align(Alignment.BottomStart)) { ms -> services.playback.onThisDevice.seekTo(ms) }
+            }
+            if (active && mine.loading && mine.problem == null) LoadingSpinner(Modifier.align(Alignment.Center))
         }
-        // How far it has played, along the foot, staying where it is while the video catches up after a jump;
-        // loading shows as a small spinner in the middle instead, as in the service's app.
-        if (active && mine.durationMs > 0 && !clean) {
-            ShortSeekBar(mine.positionMs, mine.durationMs, Modifier.align(Alignment.BottomStart)) { ms -> services.playback.onThisDevice.seekTo(ms) }
+        if (wide) {
+            Column(
+                Modifier.width(SIDE_ROOM + 12.dp).fillMaxHeight().padding(start = 12.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) { actions() }
         }
-        if (active && mine.loading && mine.problem == null) LoadingSpinner(Modifier.align(Alignment.Center))
     }
 }
 
 /** One of the buttons down the side of a short video: a plain white icon with its count or name under it. */
 @Composable
 private fun ShortAction(icon: ImageVector, label: String, under: String, lit: Boolean = false, onClick: () -> Unit) {
+    if (LocalWide.current) {
+        // Beside the short on a computer: a round grey button with its count or name under it, as on the service's site.
+        val hover = remember { MutableInteractionSource() }
+        val hovered by hover.collectIsHoveredAsState()
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).background(if (hovered) Blazix.colors.raised else Blazix.colors.surface).hoverable(hover)
+                    .clickable(onClick = onClick),
+                contentAlignment = Alignment.Center,
+            ) { Icon(icon, label, tint = if (lit) LOVED else Blazix.colors.text, modifier = Modifier.size(24.dp)) }
+            Text(under, style = Blazix.type.label.copy(fontSize = 12.sp), maxLines = 1)
+        }
+        return
+    }
     Column(
         Modifier.width(SIDE_ROOM - 8.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -771,6 +818,23 @@ private val SHADE = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 6f)
 
 /** The room kept down the right for the column of buttons. */
 private val SIDE_ROOM = 72.dp
+
+/** A short's corners on a computer, and the room above and below it, as on the service's site. */
+private val WIDE_SHORT_SHAPE = RoundedCornerShape(12.dp)
+private val WIDE_SHORT_MARGIN = 16.dp
+
+/** A round grey arrow at the right of the shorts on a computer, to the one before or the next. */
+@Composable
+private fun PageArrow(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    val hover = remember { MutableInteractionSource() }
+    val hovered by hover.collectIsHoveredAsState()
+    Box(
+        Modifier.size(56.dp).graphicsLayer { alpha = if (enabled) 1f else 0.35f }.clip(CircleShape)
+            .background(if (hovered && enabled) Blazix.colors.raised else Blazix.colors.surface).hoverable(hover)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, label, tint = Blazix.colors.text, modifier = Modifier.size(26.dp)) }
+}
 
 /** A double tap on a short: where on it, and how far its heart leans. */
 private class HeartTap(val where: Offset, val tilt: Float)

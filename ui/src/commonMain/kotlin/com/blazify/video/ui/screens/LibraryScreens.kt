@@ -53,6 +53,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.blazify.video.core.browse.Item
+import com.blazify.video.core.account.Account
+import com.blazify.video.ui.frame.LocalWide
 import com.blazify.video.core.download.DownloadItem
 import com.blazify.video.core.download.DownloadState
 import com.blazify.video.core.library.LibraryState
@@ -125,6 +127,23 @@ fun LibraryScreen(navigator: Navigator) {
     if (linking) MakeFromLinksSheet(navigator, onClose = { linking = false })
     var filling by remember { mutableStateOf(false) }
     if (filling) FillTimeSheet(onPlay = { videos -> navigator.player.playList(PlayingList("Fill my time", videos)) }, onClose = { filling = false })
+    if (LocalWide.current) {
+        WideYou(
+            navigator,
+            account,
+            list,
+            following = { FollowingShelf(library, navigator) },
+            playlists = { PlaylistsShelf(shelfPlaylists(library), navigator, onNew = { naming = true }, onLinks = { linking = true }) },
+            places = {
+                Group {
+                    PlaceRow(icon(SavedList.Subscriptions), SavedList.Subscriptions.title, countOf(library, SavedList.Subscriptions), { navigator.open(Screen.Saved(SavedList.Subscriptions)) })
+                    OtherPlaces(library, navigator, onFill = { filling = true })
+                }
+            },
+            yours = { Group { MakeItYours(library, account, navigator) } },
+        )
+        return
+    }
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(18.dp)) {
         // Settings at the top right, as the service's app keeps it.
         item("title") {
@@ -137,59 +156,14 @@ fun LibraryScreen(navigator: Navigator) {
             item("continue") { ContinueRail(library.unfinished.take(12), { it.toItem()?.let(navigator::open) }, Modifier.riseIn(1)) }
         }
         if (library.subscriptions.isNotEmpty()) {
-            item("following") {
-                Column(Modifier.riseIn(2), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ShelfHeader(null, "Following", onSeeAll = { navigator.open(Screen.Saved(SavedList.Subscriptions)) })
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        items(library.subscriptions, key = { it.id }) { channel ->
-                            Column(
-                                Modifier.width(72.dp).clickable { navigator.open(Screen.Channel(channel.id, channel.name)) },
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Box(Modifier.size(64.dp)) {
-                                    Initial(channel.name, Modifier.size(64.dp))
-                                    AsyncImage(channel.picture, null, Modifier.size(64.dp).clip(CircleShape))
-                                }
-                                Text(channel.name, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                            }
-                        }
-                    }
-                }
-            }
+            item("following") { FollowingShelf(library, navigator, Modifier.riseIn(2)) }
         }
         item("lists") {
             Group(Modifier.riseIn(3)) {
                 SavedList.entries.forEach { each ->
                     PlaceRow(icon(each), each.title, countOf(library, each), { navigator.open(Screen.Saved(each)) })
                 }
-                PlaceRow(
-                    BlazixIcons.Music,
-                    "Saved sounds",
-                    library.sounds.size.let { if (it == 0) "Sounds from short videos" else if (it == 1) "1 sound" else "$it sounds" },
-                    { navigator.open(Screen.SavedSounds) },
-                )
-                PlaceRow(BlazixIcons.Timer, "Fill my time", "A queue that fits the minutes you have", { filling = true })
-                PlaceRow(
-                    BlazixIcons.Star,
-                    "Moments",
-                    if (library.moments.isEmpty()) "Seconds you mark in videos, with notes" else "${library.moments.size} marked",
-                    { navigator.open(Screen.Moments) },
-                )
-                // Premieres and live broadcasts the person asked to be told about, where the platform can tell them.
-                if (services.reminders != null) {
-                    val coming = rememberReminders().count { it.startsAtSeconds * 1000 > kotlin.time.Clock.System.now().toEpochMilliseconds() }
-                    PlaceRow(
-                        BlazixIcons.Bell,
-                        "Reminders",
-                        if (coming == 0) "Premieres and lives you asked to be told about" else if (coming == 1) "1 coming up" else "$coming coming up",
-                        { navigator.open(Screen.Reminders) },
-                    )
-                }
-                // With the Offline tab taken out of the bar, downloads open from here.
-                if (Tab.Offline.name in Blazix.appearance.hiddenTabs) {
-                    PlaceRow(BlazixIcons.Offline, "Downloads", "Videos kept to watch with no connection", { navigator.open(Screen.Root(Tab.Offline)) })
-                }
+                OtherPlaces(library, navigator, onFill = { filling = true })
             }
         }
         // The playlists, made or saved, as the service's app shows them: stacked cards in a row.
@@ -200,25 +174,84 @@ fun LibraryScreen(navigator: Navigator) {
             }
         }
         item("yours-title") { SectionHeader("Make it yours", Modifier.padding(top = 4.dp)) }
-        item("yours") {
-            Group {
-                PlaceRow(BlazixIcons.Music, "Music", "Songs, albums, artists and the words to songs", { navigator.open(Screen.Music) })
-                if (services.together != null) {
-                    PlaceRow(BlazixIcons.Person, "Watch together", "Watch with friends at the same moment, one choosing what plays", { navigator.togetherOpen = true })
+        item("yours") { Group { MakeItYours(library, account, navigator) } }
+    }
+}
+
+/** The channels followed, a row of round pictures with the way to all of them. */
+@Composable
+private fun FollowingShelf(library: LibraryState, navigator: Navigator, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ShelfHeader(null, "Following", onSeeAll = { navigator.open(Screen.Saved(SavedList.Subscriptions)) })
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            items(library.subscriptions, key = { it.id }) { channel ->
+                Column(
+                    Modifier.width(72.dp).clickable { navigator.open(Screen.Channel(channel.id, channel.name)) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(Modifier.size(64.dp)) {
+                        Initial(channel.name, Modifier.size(64.dp))
+                        AsyncImage(channel.picture, null, Modifier.size(64.dp).clip(CircleShape))
+                    }
+                    Text(channel.name, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                 }
-                PlaceRow(BlazixIcons.Person, "Account", account?.name ?: if (account != null) "Signed in" else "Not signed in", { navigator.open(Screen.Account) })
-                PlaceRow(BlazixIcons.Palette, "Look & feel", "Theme, colours, layout and motion", { navigator.open(Screen.LookAndFeel) })
-                PlaceRow(BlazixIcons.Settings, "Settings", "Playing, feeds, downloads and privacy", { navigator.open(Screen.Settings) })
-                val today = localDay()
-                PlaceRow(
-                    BlazixIcons.Later,
-                    "Time watched",
-                    "Today ${watchedText(library.watchedOn(today))} · this week ${watchedText(library.watchedInWeekTo(today))}",
-                    { navigator.open(Screen.SettingsPage("wellbeing")) },
-                )
             }
         }
     }
+}
+
+/** The library's other places: saved sounds, filling some minutes, moments, reminders, and downloads where their tab is hidden. */
+@Composable
+private fun OtherPlaces(library: LibraryState, navigator: Navigator, onFill: () -> Unit) {
+    val services = services
+    PlaceRow(
+        BlazixIcons.Music,
+        "Saved sounds",
+        library.sounds.size.let { if (it == 0) "Sounds from short videos" else if (it == 1) "1 sound" else "$it sounds" },
+        { navigator.open(Screen.SavedSounds) },
+    )
+    PlaceRow(BlazixIcons.Timer, "Fill my time", "A queue that fits the minutes you have", onFill)
+    PlaceRow(
+        BlazixIcons.Star,
+        "Moments",
+        if (library.moments.isEmpty()) "Seconds you mark in videos, with notes" else "${library.moments.size} marked",
+        { navigator.open(Screen.Moments) },
+    )
+    // Premieres and live broadcasts the person asked to be told about, where the platform can tell them.
+    if (services.reminders != null) {
+        val coming = rememberReminders().count { it.startsAtSeconds * 1000 > kotlin.time.Clock.System.now().toEpochMilliseconds() }
+        PlaceRow(
+            BlazixIcons.Bell,
+            "Reminders",
+            if (coming == 0) "Premieres and lives you asked to be told about" else if (coming == 1) "1 coming up" else "$coming coming up",
+            { navigator.open(Screen.Reminders) },
+        )
+    }
+    // With the Offline tab taken out of the bar, downloads open from here.
+    if (Tab.Offline.name in Blazix.appearance.hiddenTabs) {
+        PlaceRow(BlazixIcons.Offline, "Downloads", "Videos kept to watch with no connection", { navigator.open(Screen.Root(Tab.Offline)) })
+    }
+}
+
+/** The ways to make the app one's own: music, watching together, the account, the look, settings and time watched. */
+@Composable
+private fun MakeItYours(library: LibraryState, account: Account?, navigator: Navigator) {
+    val services = services
+    PlaceRow(BlazixIcons.Music, "Music", "Songs, albums, artists and the words to songs", { navigator.open(Screen.Music) })
+    if (services.together != null) {
+        PlaceRow(BlazixIcons.Person, "Watch together", "Watch with friends at the same moment, one choosing what plays", { navigator.togetherOpen = true })
+    }
+    PlaceRow(BlazixIcons.Person, "Account", account?.name ?: if (account != null) "Signed in" else "Not signed in", { navigator.open(Screen.Account) })
+    PlaceRow(BlazixIcons.Palette, "Look & feel", "Theme, colours, layout and motion", { navigator.open(Screen.LookAndFeel) })
+    PlaceRow(BlazixIcons.Settings, "Settings", "Playing, feeds, downloads and privacy", { navigator.open(Screen.Settings) })
+    val today = localDay()
+    PlaceRow(
+        BlazixIcons.Later,
+        "Time watched",
+        "Today ${watchedText(library.watchedOn(today))} · this week ${watchedText(library.watchedInWeekTo(today))}",
+        { navigator.open(Screen.SettingsPage("wellbeing")) },
+    )
 }
 
 /** A rounded card holding rows. */
@@ -256,6 +289,8 @@ private fun countOf(library: LibraryState, list: SavedList): String {
 /** One of the library's lists, newest first. History can be cleared from here. */
 @Composable
 fun SavedScreen(list: SavedList, navigator: Navigator) {
+    // On a computer, history is laid out as the service's site lays it out.
+    if (list == SavedList.History && LocalWide.current) return WideHistory(navigator)
     // Saved playlists are a list to look down, so they stay rows even when the feed shows large cards.
     val layout = if (list == SavedList.Playlists) CardLayout.List else Blazix.appearance.cards
     val services = services

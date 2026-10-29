@@ -295,19 +295,22 @@ private fun HiddenWhile(hidden: Boolean, content: @Composable () -> Unit) {
 }
 
 /**
- * A screen in a wide window, shaped as the service's site shapes it: short videos stand upright in the middle,
- * the feeds and pages of cards use the whole width, and lists and settings keep to a column of a width that
+ * A screen in a wide window, shaped as the service's site shapes it: the feeds, pages of cards and short videos
+ * use the whole width, and lists and settings keep to a column of a width that
  * reads well, in the middle.
  */
 @Composable
 private fun WideRoute(screen: Screen, content: @Composable () -> Unit) {
     val shorts = (screen is Screen.Root && screen.tab == Tab.Shorts) || screen is Screen.Shorts
-    val whole = shorts || screen is Screen.Channel || screen is Screen.TopicPage || screen is Screen.Shelf ||
+    val whole = shorts || screen is Screen.TopicPage || screen is Screen.Shelf ||
         (screen is Screen.Root && screen.tab == Tab.Home) || screen is Screen.Music || screen is Screen.MusicMood || screen is Screen.MusicMore
+    // A channel, the You page and history run as wide as the service's site lets them, in the middle of the room.
+    val page = screen is Screen.Channel || (screen is Screen.Root && screen.tab == Tab.Library) || screen == Screen.Saved(SavedList.History)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         when {
-            shorts -> Box(Modifier.fillMaxHeight().padding(vertical = 12.dp).aspectRatio(9f / 16f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(16.dp))) { content() }
-            whole -> content()
+            // Short videos lay themselves out on a computer: upright in the middle, their buttons beside them.
+            shorts || whole -> content()
+            page -> Box(Modifier.widthIn(max = WIDE_PAGE).fillMaxSize()) { content() }
             else -> Box(Modifier.widthIn(max = WIDE_READING).fillMaxSize()) { content() }
         }
     }
@@ -315,6 +318,9 @@ private fun WideRoute(screen: Screen, content: @Composable () -> Unit) {
 
 /** The widest a list or a page of settings runs in a wide window. */
 private val WIDE_READING = 960.dp
+
+/** The widest a channel or the You page runs, as on the service's site. */
+private val WIDE_PAGE = 1284.dp
 
 /** How often, at most, the account's whole library is read again, and its history alone. */
 private const val ACCOUNT_SYNC_MS = 10 * 60_000L

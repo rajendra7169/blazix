@@ -15,6 +15,9 @@ internal expect fun localDay(): Long
 /** The hour of the day where the person is, from 0 to 23. */
 internal expect fun localHour(): Int
 
+/** The day [millis] fell on, counted as [localDay] counts, in the person's own time. */
+internal expect fun localDayOf(millis: Long): Long
+
 /** Why watching was paused to ask the person something. */
 private enum class Pause { Break, Shorts, Bedtime }
 
