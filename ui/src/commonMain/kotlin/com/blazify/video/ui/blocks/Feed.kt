@@ -64,9 +64,9 @@ sealed interface FeedRow {
         override val key get() = item.key
     }
 
-    /** Videos side by side in the grid, as many as it has [columns], the last row filled out with room. */
-    data class Tiles(val videos: List<Item.Video>, val columns: Int) : FeedRow {
-        override val key get() = "tiles:" + videos.first().key
+    /** Videos and lists side by side in the grid, as many as it has [columns], the last row filled out with room. */
+    data class Tiles(val items: List<Item>, val columns: Int) : FeedRow {
+        override val key get() = "tiles:" + items.first().key
     }
 
     /** Short videos side by side: a strip to swipe through, or, with [grid], two to a row, three rows deep. */
@@ -84,43 +84,52 @@ val gridColumns = androidx.compose.runtime.mutableStateOf(DEFAULT_COLUMNS)
 /** The grid's columns when the person leaves it to the app. */
 const val DEFAULT_COLUMNS = 2
 
-/** [items] as rows for [layout]. Short videos next to each other share one strip. */
+/**
+ * [items] as rows for [layout]. Short videos next to each other share one strip. In the grid, playlists and mixes
+ * take a tile as videos do, and a shelf, a channel or anything else that takes a whole row waits for the row it
+ * came in to fill, as the service's site places its shelves only between full rows, so no row is left half empty.
+ */
 fun feedRows(items: List<Item>, layout: CardLayout, columns: Int = gridColumns.value): List<FeedRow> {
+    val across = columns.coerceAtLeast(1)
     val rows = mutableListOf<FeedRow>()
-    val grid = mutableListOf<Item.Video>()
+    val grid = mutableListOf<Item>()
     val shorts = mutableListOf<Item.Video>()
+    val waiting = mutableListOf<FeedRow>()
 
-    fun endGrid() {
-        grid.chunked(columns.coerceAtLeast(1)).forEach { rows += FeedRow.Tiles(it, columns) }
-        grid.clear()
+    fun place(row: FeedRow) {
+        if (grid.isEmpty()) rows += row else waiting += row
     }
 
     fun endShorts() {
         // Shelves of short videos take turns between a grid, as in the service's own app, and a strip,
         // chosen by the first video so a shelf keeps its look while the feed scrolls.
-        if (shorts.isNotEmpty()) rows += FeedRow.Shorts(shorts.toList(), grid = shorts.size >= GRID_SHORTS_MIN && shorts.first().id.value.hashCode() % 2 == 0)
+        if (shorts.isNotEmpty()) place(FeedRow.Shorts(shorts.toList(), grid = shorts.size >= GRID_SHORTS_MIN && shorts.first().id.value.hashCode() % 2 == 0))
         shorts.clear()
+    }
+
+    fun tile(item: Item) {
+        endShorts()
+        grid += item
+        if (grid.size < across) return
+        rows += FeedRow.Tiles(grid.toList(), across)
+        grid.clear()
+        rows += waiting
+        waiting.clear()
     }
 
     items.forEach { item ->
         when {
-            item is Item.Video && item.isShort -> {
-                endGrid()
-                shorts += item
-            }
-            item is Item.Video && layout == CardLayout.Grid -> {
-                endShorts()
-                grid += item
-            }
+            item is Item.Video && item.isShort -> shorts += item
+            layout == CardLayout.Grid && (item is Item.Video || item is Item.Playlist) -> tile(item)
             else -> {
-                endGrid()
                 endShorts()
-                rows += FeedRow.One(item)
+                place(FeedRow.One(item))
             }
         }
     }
-    endGrid()
     endShorts()
+    if (grid.isNotEmpty()) rows += FeedRow.Tiles(grid.toList(), across)
+    rows += waiting
     return rows
 }
 
@@ -142,8 +151,14 @@ fun FeedRowView(row: FeedRow, onOpen: (Item) -> Unit, modifier: Modifier = Modif
                 if (layout == CardLayout.Large) PlaylistCard(item, { onOpen(item) }, modifier) else PlaylistRow(item, { onOpen(item) }, modifier)
         }
         is FeedRow.Tiles -> Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (LocalWide.current) 16.dp else if (row.columns > 2) 8.dp else 12.dp)) {
-            row.videos.forEach { video -> VideoTile(video, { onOpen(video) }, Modifier.weight(1f)) }
-            repeat(row.columns - row.videos.size) { Box(Modifier.weight(1f)) }
+            row.items.forEach { item ->
+                when (item) {
+                    is Item.Playlist -> PlaylistTile(item, { onOpen(item) }, Modifier.weight(1f))
+                    is Item.Video -> VideoTile(item, { onOpen(item) }, Modifier.weight(1f))
+                    else -> Box(Modifier.weight(1f))
+                }
+            }
+            repeat(row.columns - row.items.size) { Box(Modifier.weight(1f)) }
         }
         is FeedRow.Shorts -> when {
             LocalWide.current -> WideShortsShelf(row.videos, onOpen, modifier)

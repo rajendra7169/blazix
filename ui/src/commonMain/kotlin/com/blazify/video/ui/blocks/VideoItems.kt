@@ -377,6 +377,49 @@ fun VideoTile(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
 }
 
 /**
+ * A playlist or mix in a grid, as the service's site places them among its videos: its picture with the pile peeking
+ * above it, as tall in all as a video's picture so the row lines up, then its name and whose it is.
+ */
+@Composable
+fun PlaylistTile(playlist: Item.Playlist, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val press = rememberPress()
+    val wide = LocalWide.current
+    val hovered by press.collectIsHoveredAsState()
+    Column(
+        modifier
+            .then(if (wide) Modifier.hoverable(press).clip(HOVER_SHAPE).background(if (hovered) Blazix.colors.surface.copy(alpha = 0.6f) else Color.Transparent) else Modifier)
+            .pressScale(press, 0.97f)
+            .clickable(interactionSource = press, indication = null, onClick = onClick)
+            .then(if (wide) Modifier.padding(bottom = 20.dp) else Modifier),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // The pile takes room above the picture, so the picture is a little wider for its height to end level.
+            val aspect = (maxWidth / (maxWidth * 9f / 16f - STACK_ROOM).coerceAtLeast(1.dp)).coerceAtLeast(1f)
+            StackedThumbnail(playlist.thumbnails.firstOrNull()?.url, Modifier.fillMaxWidth(), aspect = aspect, count = playlist.sizeText)
+        }
+        val kind = if (playlist.isMix) "Mix" else "Playlist"
+        Column(Modifier.padding(top = if (wide) 4.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                playlist.title,
+                style = if (wide) Blazix.type.title.copy(fontSize = 16.sp, lineHeight = 22.sp) else Blazix.type.title.copy(fontSize = Blazix.type.label.fontSize),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                listOfNotNull(playlist.channelName, kind).distinct().joinToString(" · "),
+                style = if (wide) Blazix.type.caption.copy(fontSize = 14.sp, lineHeight = 20.sp) else Blazix.type.caption,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** The room the pile behind a playlist's picture takes above it: two layers and the gaps after them. */
+private val STACK_ROOM = 12.dp
+
+/**
  * A video in a shelf's row on a computer, as the service's site fills its You page: the picture, then the title,
  * the channel, and the views and age, without the channel's picture, and its menu at the end.
  */
