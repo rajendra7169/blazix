@@ -1,5 +1,12 @@
 package com.blazify.video.ui.play
 
+import com.blazify.video.ui.frame.LocalWide
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.positionInParent
 import com.blazify.video.ui.blocks.shownTitle
 
 import androidx.compose.animation.animateContentSize
@@ -323,7 +330,7 @@ internal fun LazyListScope.commentsOnPage(list: CommentList, blocked: List<Strin
  * open in place. Times in the words jump the video there and links open.
  */
 @Composable
-fun CommentRow(comment: Comment, modifier: Modifier = Modifier, onTime: (Long) -> Unit = {}, onLink: (String) -> Unit = {}) {
+fun CommentRow(comment: Comment, modifier: Modifier = Modifier, onTime: (Long) -> Unit = {}, onLink: (String) -> Unit = {}, reply: Boolean = false) {
     val services = services
     var open by remember { mutableStateOf(false) }
     var replies by remember { mutableStateOf<CommentList?>(null) }
@@ -338,22 +345,59 @@ fun CommentRow(comment: Comment, modifier: Modifier = Modifier, onTime: (Long) -
             likeProblem = null
         }
     }
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(32.dp)) {
-            Initial(comment.author.removePrefix("@"), Modifier.size(32.dp))
-            AsyncImage(comment.authorPicture, null, Modifier.size(32.dp).clip(CircleShape))
+    // As the service's site has it: a larger picture, the handle in bold with the time beside it, and, where
+    // there are replies, a line from under the picture curving into the way to open them.
+    val wide = LocalWide.current
+    val picture = if (reply) 24.dp else if (wide) 40.dp else 32.dp
+    val gap = if (wide) 16.dp else 12.dp
+    var toggleY by remember { mutableFloatStateOf(-1f) }
+    val thread = Blazix.colors.muted.copy(alpha = 0.35f)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .drawBehind {
+                if (toggleY < 0f || comment.replies == null) return@drawBehind
+                val x = picture.toPx() / 2
+                val bend = 12.dp.toPx()
+                val path = Path().apply {
+                    moveTo(x, picture.toPx() + 6.dp.toPx())
+                    lineTo(x, toggleY - bend)
+                    quadraticTo(x, toggleY, x + bend, toggleY)
+                    lineTo(picture.toPx() + gap.toPx() - 4.dp.toPx(), toggleY)
+                }
+                drawPath(path, thread, style = Stroke(width = 1.5.dp.toPx()))
+            },
+        horizontalArrangement = Arrangement.spacedBy(gap),
+    ) {
+        Box(Modifier.size(picture)) {
+            Initial(comment.author.removePrefix("@"), Modifier.size(picture))
+            AsyncImage(comment.authorPicture, null, Modifier.size(picture).clip(CircleShape))
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            comment.pinned?.let { Text(it, style = Blazix.type.caption.copy(color = Blazix.colors.accent)) }
+        Column(Modifier.weight(1f).padding(bottom = if (reply) 0.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            comment.pinned?.let {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(BlazixIcons.Pin, null, tint = Blazix.colors.muted, modifier = Modifier.size(14.dp))
+                    Text(it, style = Blazix.type.caption)
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    comment.author,
-                    style = Blazix.type.caption.copy(color = if (comment.byCreator) Blazix.colors.accent else Blazix.colors.muted),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                comment.published?.let { Text("· $it", style = Blazix.type.caption.copy(color = Blazix.colors.faint), maxLines = 1) }
+                // The channel's own comments wear their handle on a grey pill, ticked when the channel is.
+                Row(
+                    Modifier.weight(1f, fill = false)
+                        .then(if (comment.byCreator) Modifier.clip(BlazixShapes.pill).background(Blazix.colors.raised).padding(horizontal = 8.dp, vertical = 2.dp) else Modifier),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        comment.author,
+                        style = Blazix.type.label.copy(fontSize = 13.sp, color = Blazix.colors.text, fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (comment.byCreator && comment.verified) Icon(BlazixIcons.Check, "Verified", tint = Blazix.colors.text, modifier = Modifier.size(12.dp))
+                }
+                comment.published?.let { Text(it, style = Blazix.type.caption.copy(fontSize = 12.sp), maxLines = 1) }
             }
             val accent = Blazix.colors.accent
             @Suppress("DEPRECATION")
@@ -380,22 +424,15 @@ fun CommentRow(comment: Comment, modifier: Modifier = Modifier, onTime: (Long) -
                 ),
             )
             if (copied) Text("Copied", style = Blazix.type.caption.copy(color = accent))
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 LikeButton(comment, onSignInAsked = { askingSignIn = !askingSignIn }, onFailed = { likeProblem = it })
                 // The channel's own heart.
                 if (comment.hearted) Icon(BlazixIcons.HeartFilled, "Hearted by the channel", tint = Blazix.colors.accent, modifier = Modifier.size(15.dp))
-                val replyKey = comment.replyKey
-                if (replyKey != null) {
-                    Text("Reply", style = Blazix.type.label.copy(color = Blazix.colors.muted), modifier = Modifier.clip(BlazixShapes.pill).clickable { replying = !replying }.padding(vertical = 4.dp))
-                }
-                if (comment.replies != null && comment.repliesKey != null) {
+                if (comment.replyKey != null) {
                     Text(
-                        if (open) "Hide replies" else "${comment.replies} replies",
-                        style = Blazix.type.label.copy(color = Blazix.colors.accent),
-                        modifier = Modifier.clip(BlazixShapes.pill).clickable {
-                            open = !open
-                            if (replies == null) replies = CommentList(services.engine.comments, comment.repliesKey!!)
-                        }.padding(vertical = 4.dp),
+                        "Reply",
+                        style = Blazix.type.label.copy(fontSize = 12.sp, color = Blazix.colors.text, fontWeight = FontWeight.SemiBold),
+                        modifier = Modifier.clip(BlazixShapes.pill).clickable { replying = !replying }.padding(horizontal = 12.dp, vertical = 6.dp),
                     )
                 }
             }
@@ -420,12 +457,30 @@ fun CommentRow(comment: Comment, modifier: Modifier = Modifier, onTime: (Long) -
                     }
                 }
             }
-            sentReplies.forEach { reply -> Box(Modifier.padding(top = 8.dp)) { CommentRow(reply, onTime = onTime, onLink = onLink) } }
+            sentReplies.forEach { mine -> Box(Modifier.padding(top = 8.dp)) { CommentRow(mine, onTime = onTime, onLink = onLink, reply = true) } }
+            // The way to the replies, in the accent, where the line from the picture ends.
+            if (comment.replies != null && comment.repliesKey != null) {
+                Row(
+                    Modifier
+                        .onGloballyPositioned { toggleY = it.positionInParent().y + it.size.height / 2f }
+                        .clip(BlazixShapes.pill)
+                        .clickable {
+                            open = !open
+                            if (replies == null) replies = CommentList(services.engine.comments, comment.repliesKey!!)
+                        }
+                        .padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(if (open) BlazixIcons.Up else BlazixIcons.Down, null, tint = Blazix.colors.accent, modifier = Modifier.size(18.dp))
+                    Text(if (open) "Hide replies" else if (comment.replies == "1") "1 reply" else "${comment.replies} replies", style = Blazix.type.label.copy(color = Blazix.colors.accent, fontWeight = FontWeight.SemiBold))
+                }
+            }
             val thread = replies
             if (open && thread != null) {
                 LaunchedEffect(thread) { thread.start() }
                 Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    thread.items.filterNot { it.hasBlockedWord(rememberPreferences().blockedWords) }.forEach { reply -> CommentRow(reply, onTime = onTime, onLink = onLink) }
+                    thread.items.filterNot { it.hasBlockedWord(rememberPreferences().blockedWords) }.forEach { answer -> CommentRow(answer, onTime = onTime, onLink = onLink, reply = true) }
                     if (thread.loading) CommentSkeleton()
                     if (thread.hasMore && !thread.loading) {
                         val scope = rememberCoroutineScope()

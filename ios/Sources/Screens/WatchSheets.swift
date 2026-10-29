@@ -183,10 +183,7 @@ struct CommentsBody: View {
             .filter { words.isEmpty || $0.text.localizedCaseInsensitiveContains(words) || $0.author.localizedCaseInsensitiveContains(words) }
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Text("Comments").font(TextStyle.heading).foregroundStyle(colors.text)
-                if let count = list.countText {
-                    Text(count.components(separatedBy: " ").first ?? count).font(TextStyle.caption).foregroundStyle(colors.muted)
-                }
+                Text(title).font(TextStyle.heading).foregroundStyle(colors.text)
                 Spacer(minLength: 0)
                 if let onClose { IconButton(.close, label: "Close the comments", action: onClose) }
             }
@@ -227,7 +224,7 @@ struct CommentsBody: View {
             // part way down; once they are in, and on a new order, it starts from the very top.
             ScrollViewReader { scroller in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 18) {
+                LazyVStack(alignment: .leading, spacing: 16) {
                     Color.clear.frame(height: 0).id(Self.top)
                     ForEach(shown, id: \.id) { comment in CommentRowView(comment: comment) }
                     Group {
@@ -258,15 +255,25 @@ struct CommentsBody: View {
         .task { await list.start() }
     }
 
+    /// "5,205 Comments" once the count is in, as the service's page heads them.
+    private var title: String {
+        guard let count = list.countText?.components(separatedBy: " ").first, !count.isEmpty else { return "Comments" }
+        return count == "1" ? "1 Comment" : "\(count) Comments"
+    }
+
     private static let top = "comments-top"
 }
 
-/// One comment: who wrote it and when, the words, its likes, its replies, which open in place, and,
-/// signed in, Reply to answer it.
+/// One comment, laid out as on the service's own page: the round picture on the left and, beside it, who
+/// pinned it, who wrote it and when, the words, and a row of its thumbs and, signed in, Reply to answer
+/// it. Under that, a toggle for its replies, joined to the picture by a thread line, and the replies
+/// themselves, which open in place.
 struct CommentRowView: View {
     @EnvironmentObject private var account: AccountModel
     @Environment(\.colors) private var colors
     let comment: Comment
+    /// A reply in a thread, with a smaller picture.
+    var isReply = false
     @State private var open = false
     @State private var replying = false
     /// Replies the person posted here, shown under the comment before the service lists them.
@@ -280,21 +287,26 @@ struct CommentRowView: View {
     /// Why a like didn't go through, said under the comment for a moment.
     @State private var likeProblem: String?
 
+    /// The picture's size: smaller for a reply, as in the service's threads.
+    private var pictureSize: CGFloat { isReply ? 24 : 32 }
+
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Avatarish(name: comment.author, picture: comment.authorPicture, size: 32)
-            VStack(alignment: .leading, spacing: 4) {
+            Avatarish(name: comment.author, picture: comment.authorPicture, size: pictureSize)
+            VStack(alignment: .leading, spacing: 8) {
                 // The channel pinned it to the top, as the service says so.
                 if let pinned = comment.pinned {
-                    Text(pinned).font(TextStyle.caption).foregroundStyle(colors.accent)
+                    HStack(spacing: 4) {
+                        LineIcon(.pin, size: 12)
+                        Text(pinned).font(TextStyle.caption).lineLimit(1)
+                    }
+                    .foregroundStyle(colors.muted)
                 }
-                HStack(spacing: 6) {
-                    Text(comment.author).font(TextStyle.caption).foregroundStyle(comment.byCreator ? colors.accent : colors.muted).lineLimit(1)
-                    if let published = comment.published { Text("· \(published)").font(TextStyle.caption).foregroundStyle(colors.faint).lineLimit(1) }
-                }
+                byline
                 // A tap shows all of it; holding it copies its words.
                 Text(linked(comment.text, accent: colors.accent))
                     .font(TextStyle.body)
+                    .lineSpacing(2)
                     .foregroundStyle(colors.text)
                     .lineLimit(whole ? nil : 5)
                     .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { whole.toggle() } }
@@ -307,24 +319,16 @@ struct CommentRowView: View {
                 }
                 HStack(spacing: 16) {
                     CommentLikeButton(comment: comment, onSignInAsked: { askingSignIn.toggle() }, onFailed: { likeProblem = $0 })
+                    if comment.replyKey != nil {
+                        Button("Reply") { replying.toggle() }
+                            .font(Typeface.sans(12, weight: 600))
+                            .foregroundStyle(colors.text)
+                    }
                     // The channel's own heart.
                     if comment.hearted {
                         LineIcon(.heartFilled, size: 15)
                             .foregroundStyle(colors.accent)
                             .accessibilityLabel("Hearted by the channel")
-                    }
-                    if comment.replyKey != nil {
-                        Button("Reply") { replying.toggle() }
-                            .font(TextStyle.label)
-                            .foregroundStyle(colors.muted)
-                    }
-                    if let count = comment.replies, let key = comment.repliesKey {
-                        Button(open ? "Hide replies" : "\(count) replies") {
-                            open.toggle()
-                            if replies == nil { replies = CommentListModel(first: key) }
-                        }
-                        .font(TextStyle.label)
-                        .foregroundStyle(colors.accent)
                     }
                 }
                 if let likeProblem {
@@ -341,14 +345,30 @@ struct CommentRowView: View {
                         }
                         return posted
                     }
-                    .padding(.top, 8)
                 }
-                ForEach(sentReplies, id: \.id) { reply in CommentRowView(comment: reply).padding(.top, 8) }
+                ForEach(sentReplies, id: \.id) { reply in CommentRowView(comment: reply, isReply: true) }
+                if let count = comment.replies, let key = comment.repliesKey {
+                    repliesToggle(count: count, key: key)
+                }
                 if open, let thread = replies {
-                    RepliesView(list: thread).padding(.top, 8)
+                    RepliesView(list: thread)
                 }
             }
         }
+        // The thread line, from under the picture down and round into the replies toggle.
+        .backgroundPreferenceValue(RepliesToggleKey.self) { toggle in
+            GeometryReader { box in
+                if let toggle {
+                    let bounds = box[toggle]
+                    ThreadLine(start: CGPoint(x: pictureSize / 2, y: pictureSize + 4), end: CGPoint(x: bounds.minX, y: bounds.midY))
+                        .stroke(colors.muted.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        // Each row's line goes to its own toggle, never to a reply's.
+        .transformPreference(RepliesToggleKey.self) { $0 = nil }
         .task(id: copied) {
             guard copied else { return }
             try? await Task.sleep(for: .seconds(1.5))
@@ -359,6 +379,69 @@ struct CommentRowView: View {
             try? await Task.sleep(for: .seconds(3))
             if !Task.isCancelled { likeProblem = nil }
         }
+    }
+
+    /// Who wrote it, on a grey capsule when it is the video's own channel and ticked when verified, then when.
+    private var byline: some View {
+        HStack(spacing: 6) {
+            HStack(spacing: 3) {
+                Text(comment.author).font(TextStyle.label).lineLimit(1)
+                if comment.verified { LineIcon(.check, size: 11) }
+            }
+            .foregroundStyle(colors.text)
+            .padding(.horizontal, comment.byCreator ? 6 : 0)
+            .padding(.vertical, comment.byCreator ? 2 : 0)
+            .background(comment.byCreator ? colors.raised : Color.clear, in: Capsule())
+            if let published = comment.published {
+                Text(published).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1).layoutPriority(1)
+            }
+        }
+    }
+
+    /// "14 replies" with a chevron down, or "Hide replies" with one up while they show; the thread line ends at
+    /// its chevron.
+    private func repliesToggle(count: String, key: String) -> some View {
+        Button {
+            open.toggle()
+            if replies == nil { replies = CommentListModel(first: key) }
+        } label: {
+            HStack(spacing: 6) {
+                LineIcon(open ? .up : .down, size: 16)
+                Text(open ? "Hide replies" : count == "1" ? "1 reply" : "\(count) replies").font(TextStyle.label)
+            }
+            .foregroundStyle(colors.accent)
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .anchorPreference(key: RepliesToggleKey.self, value: .bounds) { $0 }
+    }
+}
+
+/// Where a comment's replies toggle is, for the thread line drawn to it.
+private struct RepliesToggleKey: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
+    }
+}
+
+/// The service's thread line: straight down from under a comment's picture, then round to the right
+/// into its replies toggle.
+private struct ThreadLine: Shape {
+    let start: CGPoint
+    let end: CGPoint
+    /// How round the turn into the toggle is.
+    static let radius: CGFloat = 12
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        guard end.y > start.y, end.x > start.x else { return path }
+        path.move(to: start)
+        path.addArc(tangent1End: CGPoint(x: start.x, y: end.y), tangent2End: end, radius: min(Self.radius, end.y - start.y, end.x - start.x))
+        path.addLine(to: end)
+        return path
     }
 }
 
@@ -545,8 +628,8 @@ struct RepliesView: View {
     @ObservedObject var list: CommentListModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            ForEach(list.items.filter { !$0.hasBlockedWord(prefs.current.blockedWords) }, id: \.id) { reply in CommentRowView(comment: reply) }
+        VStack(alignment: .leading, spacing: 16) {
+            ForEach(list.items.filter { !$0.hasBlockedWord(prefs.current.blockedWords) }, id: \.id) { reply in CommentRowView(comment: reply, isReply: true) }
             if list.loading { CommentSkeleton() }
             if list.hasMore && !list.loading {
                 Button("More replies") { Task { await list.more() } }

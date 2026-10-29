@@ -68,6 +68,7 @@ struct Glyph: Hashable {
     static let wifi = Glyph(stroke: "M2.5 9.5a14 14 0 0 1 19 0M5.5 13a9.5 9.5 0 0 1 13 0M8.5 16.5a5 5 0 0 1 7 0M12 20h.01", fill: nil)
     static let skip = Glyph(stroke: "M4 6.5l7.5 5.5-7.5 5.5zM12.5 6.5l7.5 5.5-7.5 5.5z", fill: nil)
     static let quality = Glyph(stroke: "M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM7 9.5v5M10.5 9.5v5M7 12h3.5M13.5 9.5v5H15a2.5 2.5 0 0 0 0-5z", fill: nil)
+    static let pin = Glyph(stroke: "M9 3h6M10 3v6l-3 4h10l-3-4V3M12 13v8", fill: nil)
     static let pictureInPicture = Glyph(stroke: "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM12.5 12h5v4h-5z", fill: nil)
     static let moon = Glyph(stroke: "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z", fill: nil)
     static let music = Glyph(stroke: "M9 18V5.5l10-2V16M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z", fill: nil)
