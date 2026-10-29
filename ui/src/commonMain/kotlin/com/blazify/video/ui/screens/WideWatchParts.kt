@@ -103,8 +103,9 @@ internal fun WideChannelRow(owner: ChannelSummary, followed: Boolean, hideCounts
                 Initial(owner.name, Modifier.size(40.dp))
                 AsyncImage(owner.thumbnails.lastOrNull()?.url, owner.name, Modifier.size(40.dp).clip(CircleShape))
             }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.clip(BlazixShapes.small).clickable(onClick = onChannel).padding(end = 4.dp)) {
+            Spacer(Modifier.width(6.dp))
+            // Room inside the rounded edge it lights with, which otherwise cut into the first letters.
+            Column(Modifier.clip(BlazixShapes.small).clickable(onClick = onChannel).padding(horizontal = 6.dp, vertical = 2.dp)) {
                 Text(owner.name, style = Blazix.type.title.copy(fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 owner.subscribersText?.takeIf { !hideCounts }?.let { Text(it, style = Blazix.type.caption, maxLines = 1) }
             }
