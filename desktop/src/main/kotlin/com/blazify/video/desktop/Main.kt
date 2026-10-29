@@ -3,6 +3,7 @@ package com.blazify.video.desktop
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import com.blazify.video.ui.blocks.clickable
+import com.blazify.video.ui.blocks.picture
 import com.blazify.video.ui.icons.BlazixIcons
 import java.awt.datatransfer.DataFlavor
 import androidx.compose.ui.draganddrop.DragAndDropTarget
@@ -99,6 +100,7 @@ import org.jetbrains.skia.Image
 fun main(args: Array<String>) {
     // A Blazix already running takes what this one was given, a link from another app, and this one goes.
     if (SingleInstance.handOver(args)) return
+    Computer.drawWithoutWaiting()
     SingleInstance.listen()
     Thread({ LinkHandler.register() }, "links").apply { isDaemon = true }.start()
     // The proxy named in Settings, or the computer's own, followed by every request the app makes.
@@ -115,6 +117,10 @@ private fun blazix(args: Array<String>) = application {
     // VLC on the computer plays the videos; without it, the player says how to get it.
     val playback = remember { VlcPlayback.createOrNull(engine, preferences) }
     val navigator = remember { Navigator() }
+    // The picture of the video picked, for the player to show while it starts.
+    LaunchedEffect(playback) {
+        snapshotFlow { navigator.player.video }.collect { video -> playback?.cover = video?.picture?.let { video.id.value to it } }
+    }
     val library = remember { LibraryStore() }
     // What the phones do around the player, done here too: where each video was left and the account's history,
     // skipping sponsors, the speed that follows speech, reminders and watching together.
@@ -340,12 +346,19 @@ private fun blazix(args: Array<String>) = application {
             },
         )
     }
+    // Closing the small window puts the video back in the main one, brought out even if it was minimized, so the
+    // video is never left playing somewhere that can't be seen.
+    fun popBackIn() {
+        navigator.player.poppedOut = false
+        shown = true
+        raised++
+    }
     // Picture in picture: the video in a small window of its own, kept over every other, at the screen's corner.
     if (navigator.player.poppedOut && navigator.player.video != null) {
         val corner = rememberWindowState(placement = WindowPlacement.Floating, position = WindowPosition(Alignment.BottomEnd), width = 480.dp, height = 270.dp)
         LaunchedEffect(Unit) { navigator.player.minimize() }
         Window(
-            onCloseRequest = { navigator.player.poppedOut = false },
+            onCloseRequest = ::popBackIn,
             state = corner,
             title = navigator.player.video?.title ?: "Blazix",
             icon = trayIcon,
@@ -358,9 +371,10 @@ private fun blazix(args: Array<String>) = application {
                     onBack = {
                         navigator.player.poppedOut = false
                         shown = true
+                        raised++
                         navigator.player.expand()
                     },
-                    onClose = { navigator.player.poppedOut = false },
+                    onClose = ::popBackIn,
                 )
             }
         }

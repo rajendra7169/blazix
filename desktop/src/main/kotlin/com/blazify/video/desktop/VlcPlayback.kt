@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.LaunchedEffect
@@ -124,6 +125,12 @@ class VlcPlayback private constructor(
     @Volatile private var newest: Frame? = null
     @Volatile private var count = 0
     private val frame = mutableStateOf<Frame?>(null)
+
+    /**
+     * The video's id and the picture it was picked by, already fetched for its card: shown at once while the video
+     * starts, rather than the small one, with the larger ones laid over it as they come.
+     */
+    var cover by mutableStateOf<Pair<String, String>?>(null)
     private val drawn = mutableIntStateOf(0)
     private var frames: Array<Frame> = emptyArray()
     private var next = 0
@@ -652,12 +659,15 @@ class VlcPlayback private constructor(
             }
         }
         Box(modifier.background(Color.Black)) {
-            // Until its first frame is drawn, the video's own picture stands in for it, rather than black.
+            // Until its first frame is drawn, the video's own picture stands in for it, rather than black: the card's
+            // or the small one at once, then 720p and the full size over it, each where the video has one.
             val id = state.collectAsState().value.id
             if (frame.value == null && id != null && !soundOnly) {
                 val crop = if (fill) ContentScale.Crop else ContentScale.Fit
-                AsyncImage("https://i.ytimg.com/vi/$id/mqdefault.jpg", null, Modifier.fillMaxSize(), contentScale = crop)
-                AsyncImage("https://i.ytimg.com/vi/$id/maxresdefault.jpg", null, Modifier.fillMaxSize(), contentScale = crop)
+                val first = cover?.takeIf { it.first == id }?.second ?: "https://i.ytimg.com/vi/$id/mqdefault.jpg"
+                for (picture in listOf(first, "https://i.ytimg.com/vi/$id/hq720.jpg", "https://i.ytimg.com/vi/$id/maxresdefault.jpg")) {
+                    AsyncImage(picture, null, Modifier.fillMaxSize(), contentScale = crop)
+                }
             }
             Canvas(Modifier.fillMaxSize()) {
                 // Read here, so each new picture redraws only this, not the screens around it.

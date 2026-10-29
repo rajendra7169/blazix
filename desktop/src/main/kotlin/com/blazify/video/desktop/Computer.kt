@@ -23,6 +23,22 @@ internal object Computer {
         }
     }
 
+    /**
+     * Lets each window show its picture without waiting for the screen to be ready for it, set before the first
+     * window opens. Every window is drawn in one go, then waited for; the desktop answers a minimized window only
+     * once a second, so with the main window minimized the picture-in-picture window moved a frame a second. The
+     * drawing keeps its own pace of one picture each time the screen refreshes, so nothing runs faster than before.
+     */
+    fun drawWithoutWaiting() {
+        if (!linux) return
+        runCatching {
+            val setenv = com.sun.jna.NativeLibrary.getInstance("c").getFunction("setenv")
+            // Mesa's drivers read the first, NVIDIA's the second; whatever the person set themselves stays.
+            setenv.invokeInt(arrayOf<Any>("vblank_mode", "0", 0))
+            setenv.invokeInt(arrayOf<Any>("__GL_SYNC_TO_VBLANK", "0", 0))
+        }
+    }
+
     /** Runs [command] and says whether it ended well, with what it printed. */
     fun run(vararg command: String): Pair<Boolean, String> = runCatching {
         val process = ProcessBuilder(*command).redirectErrorStream(true).start()
