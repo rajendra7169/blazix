@@ -5,6 +5,8 @@ import org.jetbrains.skia.IRect
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.Executors
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -314,8 +316,7 @@ class VlcPlayback private constructor(
     private fun find(id: String, atMs: Long, fresh: Boolean = false) {
         loading?.cancel()
         taking = false
-        player.controls().stop()
-        alsoSound { it.controls().stop() }
+        stopVlc()
         paired = false
         playing = null
         newest = null
@@ -353,20 +354,41 @@ class VlcPlayback private constructor(
     private fun playLocal(local: LocalMedia, atMs: Long) {
         listed = false
         val from = if (atMs > 0) arrayOf(":start-time=${atMs / 1000.0}") else emptyArray()
-        player.controls().setRepeat(looping)
         // How loud a download was mastered isn't kept with it.
         level(null)
         val video = local.videoFile
-        if (video == null || soundOnly) {
-            player.media().play(local.audioFile, *from)
-        } else {
-            paired = true
-            player.media().play(video, ":no-audio", *from)
-            sound.media().play(local.audioFile, ":no-video", *from)
-            sound.audio().setMute(current.value.muted)
+        if (video != null && !soundOnly) paired = true
+        onVlc {
+            player.controls().setRepeat(looping)
+            if (video == null || soundOnly) {
+                player.media().play(local.audioFile, *from)
+            } else {
+                player.media().play(video, ":no-audio", *from)
+                sound.media().play(local.audioFile, ":no-video", *from)
+                sound.audio().setMute(current.value.muted)
+            }
+            applyNow()
         }
-        applyNow()
         current.update { it.copy(problem = null, ended = false, positionMs = atMs) }
+    }
+
+    /**
+     * VLC's starts and stops, one after another on a thread of their own. Stopping a video VLC is still opening
+     * took over a second, and done on the window's thread it froze the window: a scroll stalled, then jumped.
+     */
+    private val control = Executors.newSingleThreadExecutor { work -> Thread(work, "vlc-control").apply { isDaemon = true } }
+
+    private fun onVlc(action: () -> Unit) {
+        runCatching { control.execute { runCatching(action) } }
+    }
+
+    /** Stops what VLC plays, the sound kept beside it too, in turn with its other starts and stops. */
+    private fun stopVlc() {
+        val both = paired
+        onVlc {
+            player.controls().stop()
+            if (both) sound.controls().stop()
+        }
     }
 
     /** [action] for the sound kept in step too, while a video on this computer plays in two. */
@@ -395,9 +417,11 @@ class VlcPlayback private constructor(
                 add(":adaptive-logic=highest")
                 if (atMs > 0) add(":start-time=${atMs / 1000.0}")
             }
-            player.controls().setRepeat(looping)
-            player.media().play(listing.address, *options.toTypedArray())
-            applyNow()
+            onVlc {
+                player.controls().setRepeat(looping)
+                player.media().play(listing.address, *options.toTypedArray())
+                applyNow()
+            }
             showing(resolution, listing.quality, atMs)
         }
     }
@@ -413,9 +437,11 @@ class VlcPlayback private constructor(
                 add(":network-caching=$CACHING_MS")
                 if (atMs > 0) add(":start-time=${atMs / 1000.0}")
             }
-            player.controls().setRepeat(looping)
-            player.media().play(address.first, *options.toTypedArray())
-            applyNow()
+            onVlc {
+                player.controls().setRepeat(looping)
+                player.media().play(address.first, *options.toTypedArray())
+                applyNow()
+            }
             showing(resolution, address.second, atMs)
             return
         }
@@ -435,9 +461,11 @@ class VlcPlayback private constructor(
             if (choice is FormatChoice.Separate) links.getOrNull(1)?.let { add(":input-slave=$it") }
             if (soundOnly) add(":no-video")
         }
-        player.controls().setRepeat(looping)
-        player.media().play(main, *options.toTypedArray())
-        applyNow()
+        onVlc {
+            player.controls().setRepeat(looping)
+            player.media().play(main, *options.toTypedArray())
+            applyNow()
+        }
         showing(resolution, choice.quality, atMs)
     }
 
@@ -482,9 +510,11 @@ class VlcPlayback private constructor(
     }
 
     private fun startLive(live: Resolution.Live) {
-        player.controls().setRepeat(false)
-        player.media().play(LocalStreams.playable(live.manifest, live.userAgent), ":http-user-agent=${live.userAgent}", ":network-caching=$CACHING_MS")
-        applyNow()
+        onVlc {
+            player.controls().setRepeat(false)
+            player.media().play(LocalStreams.playable(live.manifest, live.userAgent), ":http-user-agent=${live.userAgent}", ":network-caching=$CACHING_MS")
+            applyNow()
+        }
         level(live.info.loudnessDb)
         current.update { it.copy(title = live.info.title, channelName = live.info.channelName, live = true, problem = null) }
     }
@@ -666,8 +696,7 @@ class VlcPlayback private constructor(
         asked = null
         playing = null
         taking = false
-        player.controls().stop()
-        alsoSound { it.controls().stop() }
+        stopVlc()
         paired = false
         newest = null
         frame.value = null
@@ -805,6 +834,9 @@ class VlcPlayback private constructor(
     /** Lets go of VLC, as the app closes. */
     fun close() {
         stop()
+        // Let go once the stops queued before have run.
+        runCatching { control.submit {}.get(CLOSE_WAIT_MS, TimeUnit.MILLISECONDS) }
+        control.shutdown()
         if (soundMade.isInitialized()) runCatching { sound.release() }
         player.release()
         factory.release()
@@ -831,6 +863,8 @@ class VlcPlayback private constructor(
         }
 
         private const val TICK_MS = 250L
+        /** How long quitting waits for VLC's queued stops before letting go of it. */
+        private const val CLOSE_WAIT_MS = 1_500L
         /** How long a new video's sound is watched for, and how often, to set it before it is heard. */
         private const val SOUND_WATCH_MS = 4_000L
         private const val SOUND_CHECK_MS = 20L
