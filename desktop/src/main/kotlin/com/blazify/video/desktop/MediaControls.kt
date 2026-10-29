@@ -62,12 +62,9 @@ internal class MediaControls(
 
     private fun tell() {
         val connection = bus ?: return
-        val changed = mapOf(
-            "PlaybackStatus" to player.status(),
-            "Metadata" to player.metadata(),
-            "CanGoNext" to Variant(navigator.player.next != null),
-            "CanGoPrevious" to Variant(navigator.player.video != null),
-        )
+        // Everything but the time, which is asked for: the desktop reads whether there is something to play from
+        // here, and shows the player only once it can, so leaving that out kept the player hidden.
+        val changed = player.all(PLAYER) - "Position"
         runCatching { connection.sendMessage(Properties.PropertiesChanged(PATH, PLAYER, changed, emptyList())) }
     }
 
@@ -138,7 +135,7 @@ internal class MediaControls(
             return Variant(values, "a{sv}")
         }
 
-        private fun all(name: String): Map<String, Variant<*>> = when (name) {
+        fun all(name: String): Map<String, Variant<*>> = when (name) {
             ROOT -> mapOf(
                 "Identity" to Variant("Blazix"),
                 "DesktopEntry" to Variant("blazix-Blazix"),
