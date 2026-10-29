@@ -131,7 +131,8 @@ private fun blazix(args: Array<String>) = application {
     // The list of the computer's sound outputs showing, to choose speakers or headphones.
     var pickingOutput by remember { mutableStateOf(false) }
     // Whether the window shows: closed while something plays, it goes to the tray and the sound plays on.
-    var shown by remember { mutableStateOf(true) }
+    // Started with the computer, it waits in the tray rather than opening a window, where there is a tray to wait in.
+    var shown by remember { mutableStateOf("--tray" !in args || !runCatching { java.awt.SystemTray.isSupported() }.getOrDefault(false)) }
     // A link pasted, dropped on the window, or given when it starts, opens: a video plays, a playlist or channel shows.
     fun openGiven(text: String?): Boolean {
         val link = text?.trim()?.takeIf { it.isNotEmpty() } ?: return false
@@ -244,6 +245,7 @@ private fun blazix(args: Array<String>) = application {
     val now by services.playback.state.collectAsState()
     var toldTray by remember { mutableStateOf(false) }
     val trayIcon = remember { mark() }
+    var startsWithComputer by remember { mutableStateOf(StartWithComputer.on) }
     if (tray && trayIcon != null) {
         Tray(
             icon = trayIcon,
@@ -256,6 +258,12 @@ private fun blazix(args: Array<String>) = application {
                     if (navigator.player.next != null) Item("Next", onClick = { navigator.player.advance() })
                 }
                 Separator()
+                if (StartWithComputer.supported) {
+                    CheckboxItem("Start with the computer", checked = startsWithComputer, onCheckedChange = { on ->
+                        StartWithComputer.set(on)
+                        startsWithComputer = StartWithComputer.on
+                    })
+                }
                 Item("Quit Blazix", onClick = ::quit)
             },
         )
