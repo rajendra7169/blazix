@@ -187,11 +187,18 @@ fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifi
             // Room for it, the row reads as a search result there: the title larger, the views and age under it,
             // then the channel with its picture.
             val roomy = wide && maxWidth >= 360.dp
-            Column(verticalArrangement = Arrangement.spacedBy(if (roomy) 8.dp else 5.dp)) {
+            // Narrower, as beside a video's page, the words stay the size the service's site gives them there and
+            // the title takes three lines, rather than shrinking to fit.
+            val beside = wide && !roomy
+            val small = if (wide) Blazix.type.caption.copy(fontSize = 14.sp, lineHeight = 20.sp) else Blazix.type.caption
+            Column(verticalArrangement = Arrangement.spacedBy(if (roomy) 8.dp else if (beside) 4.dp else 5.dp)) {
                 Text(
                     shownTitle(video.id.value, video.title),
-                    style = Blazix.type.title.copy(fontSize = if (roomy) 18.sp else Blazix.type.body.fontSize, lineHeight = if (roomy) 26.sp else Blazix.type.title.lineHeight),
-                    maxLines = 2,
+                    style = Blazix.type.title.copy(
+                        fontSize = if (roomy) 18.sp else if (beside) 16.sp else Blazix.type.body.fontSize,
+                        lineHeight = if (roomy) 26.sp else if (beside) 22.sp else Blazix.type.title.lineHeight,
+                    ),
+                    maxLines = if (beside) 3 else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (roomy) {
@@ -203,8 +210,8 @@ fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifi
                         }
                     }
                 } else {
-                    video.channelName?.let { Text(it, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    Text(video.metaLine(withChannel = false), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    video.channelName?.let { Text(it, style = small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    Text(video.metaLine(withChannel = false), style = small, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
