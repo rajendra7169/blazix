@@ -37,7 +37,7 @@ compose.desktop {
             // Built on the person's own machines (Linux here, Windows in a VM), never on GitHub.
             targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Blazix"
-            packageVersion = "1.0.15"
+            packageVersion = "1.0.16"
             // The Java parts the app needs past the bare runtime. VLC hands each picture over through
             // jdk.unsupported, so without it only the sound plays; java.sql reads the sign-in's cookies; the relay
             // that serves VLC the video's list and fetches files at full speed is a jdk.httpserver.
