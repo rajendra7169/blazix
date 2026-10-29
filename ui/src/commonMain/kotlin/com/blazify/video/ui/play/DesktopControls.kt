@@ -141,8 +141,9 @@ internal fun DesktopControls(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                actions.onPrevious?.let { BarButton(BlazixIcons.Previous, "Previous (shift+p)", it) }
                 BarButton(if (state.playing) BlazixIcons.Pause else BlazixIcons.Play, if (state.playing) "Pause (k)" else "Play (k)", onToggle)
-                actions.onNext?.let { BarButton(BlazixIcons.Next, "Next", it) }
+                actions.onNext?.let { BarButton(BlazixIcons.Next, "Next (shift+n)", it) }
                 SoundControl(state, actions)
                 TimeText(state, chapters, Modifier.weight(1f).padding(start = 8.dp), onLive)
                 AutoplaySwitch()
