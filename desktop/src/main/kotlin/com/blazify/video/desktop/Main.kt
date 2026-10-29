@@ -261,11 +261,15 @@ private fun blazix(args: Array<String>) = application {
     // A computer's window, laid out as the service's site; narrowed to a phone's width, it becomes the phone app.
     // It opens filling the screen, as a browser with the service's site would, or as it was last left.
     val memory = remember { WindowMemory() }
+    // A size too small to use isn't brought back: one was left a pixel wide, so Blazix opened with nothing to see.
+    // The window then fills the screen, as it does the first time.
+    val keptSize = memory.int("width")?.let { width -> memory.int("height")?.let { height -> width to height } }
+        ?.takeIf { (width, height) -> usable(width, height) }
     val window = rememberWindowState(
-        placement = if (memory.flag("maximized") == false) WindowPlacement.Floating else WindowPlacement.Maximized,
-        position = memory.int("x")?.let { x -> memory.int("y")?.let { y -> WindowPosition(x.dp, y.dp) } } ?: WindowPosition.PlatformDefault,
-        width = (memory.int("width") ?: 1280).dp,
-        height = (memory.int("height") ?: 800).dp,
+        placement = if (memory.flag("maximized") == false && keptSize != null) WindowPlacement.Floating else WindowPlacement.Maximized,
+        position = memory.int("x")?.takeIf { keptSize != null }?.let { x -> memory.int("y")?.let { y -> WindowPosition(x.dp, y.dp) } } ?: WindowPosition.PlatformDefault,
+        width = (keptSize?.first ?: 1280).dp,
+        height = (keptSize?.second ?: 800).dp,
     )
     LaunchedEffect(Unit) {
         memory.flag("theater")?.let { navigator.player.theater = it }
@@ -273,7 +277,7 @@ private fun blazix(args: Array<String>) = application {
         memory.float("volume")?.let { navigator.player.setLoudness(it, services.playback) }
         // Kept as it changes, a little after, so dragging the window writes once rather than all the way.
         snapshotFlow {
-            val floating = window.placement == WindowPlacement.Floating
+            val floating = window.placement == WindowPlacement.Floating && usable(window.size.width.value.toInt(), window.size.height.value.toInt())
             listOfNotNull(
                 "maximized" to (window.placement == WindowPlacement.Maximized),
                 ("width" to window.size.width.value.toInt()).takeIf { floating },
@@ -415,6 +419,8 @@ private fun blazix(args: Array<String>) = application {
                 this@Window.window.toFront()
                 this@Window.window.requestFocus()
             }
+            // Never drawn smaller than can be used, however the desktop sizes it.
+            LaunchedEffect(Unit) { this@Window.window.minimumSize = java.awt.Dimension(SMALLEST_WIDTH, SMALLEST_HEIGHT) }
             LaunchedEffect(fullscreen) {
                 if (fullscreen) {
                     if (window.placement != WindowPlacement.Fullscreen) before = window.placement
@@ -547,6 +553,12 @@ private const val SAID_MS = 3000L
 
 /** How long after the window or the player last changed it is kept. */
 private const val KEEP_AFTER_MS = 800L
+
+/** The smallest window, a phone's width across, that is kept and that the window can be made: less shows nothing useful. */
+private const val SMALLEST_WIDTH = 360
+private const val SMALLEST_HEIGHT = 320
+
+private fun usable(width: Int, height: Int) = width >= SMALLEST_WIDTH && height >= SMALLEST_HEIGHT
 
 /**
  * The keys a video player answers on a computer, as the service's site has them: Space or K plays and pauses,
