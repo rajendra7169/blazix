@@ -3,6 +3,8 @@ package com.blazify.video.ui.frame
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import com.blazify.video.core.look.ThemeMode
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.ui.window.Dialog
 import com.blazify.video.ui.screens.Avatar
@@ -332,6 +334,10 @@ private fun AccountMenu(open: Boolean, navigator: Navigator, onClose: () -> Unit
     val services = services
     val account = rememberAccount()
     val prefs = rememberPreferences()
+    val look by services.appearance.appearance.collectAsState()
+    // The theme's own page inside the menu, as the service's site opens Appearance in place.
+    var themes by remember { mutableStateOf(false) }
+    LaunchedEffect(open) { if (!open) themes = false }
     if (navigator.keysShown) KeysDialog { navigator.keysShown = false }
     fun go(screen: Screen) {
         onClose()
@@ -339,6 +345,21 @@ private fun AccountMenu(open: Boolean, navigator: Navigator, onClose: () -> Unit
         navigator.open(screen)
     }
     DropdownMenu(open, onDismissRequest = onClose, modifier = Modifier.width(300.dp).background(Blazix.colors.surface)) {
+        if (themes) {
+            MenuLine(BlazixIcons.Back, "Appearance") { themes = false }
+            HorizontalDivider(color = Blazix.colors.line)
+            Text(
+                "Setting applies to this computer only",
+                style = Blazix.type.caption,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+            for (mode in listOf(ThemeMode.System, ThemeMode.Dark, ThemeMode.Light)) {
+                MenuLine(if (look.mode == mode) BlazixIcons.Check else null, themeName(mode)) {
+                    services.appearance.update { it.copy(mode = mode) }
+                }
+            }
+            return@DropdownMenu
+        }
         if (account != null) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Avatar(account, 40)
@@ -358,6 +379,7 @@ private fun AccountMenu(open: Boolean, navigator: Navigator, onClose: () -> Unit
             MenuLine(BlazixIcons.Person, "Sign in") { go(Screen.Account) }
         }
         HorizontalDivider(color = Blazix.colors.line)
+        MenuLine(if (look.mode == ThemeMode.Light) BlazixIcons.Sun else BlazixIcons.Moon, "Appearance: ${themeName(look.mode)}", more = true) { themes = true }
         MenuLine(BlazixIcons.Palette, "Look & feel", "Theme, colours, player and layout") { go(Screen.LookAndFeel) }
         MenuLine(BlazixIcons.EyeOff, if (prefs.incognito) "Turn off Incognito" else "Turn on Incognito", "Nothing watched or searched is kept") {
             onClose()
@@ -374,18 +396,27 @@ private fun AccountMenu(open: Boolean, navigator: Navigator, onClose: () -> Unit
     }
 }
 
+/** The theme's name as the menu says it. */
+private fun themeName(mode: ThemeMode): String = when (mode) {
+    ThemeMode.System -> "Device theme"
+    ThemeMode.Dark -> "Dark theme"
+    ThemeMode.Light -> "Light theme"
+}
+
+/** A line of the menu: its icon, or room for one, its words, and an arrow when it opens more. */
 @Composable
-private fun MenuLine(icon: ImageVector, label: String, detail: String? = null, onClick: () -> Unit) {
+private fun MenuLine(icon: ImageVector?, label: String, detail: String? = null, more: Boolean = false, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Icon(icon, null, tint = Blazix.colors.text, modifier = Modifier.size(22.dp))
-        Column {
+        if (icon != null) Icon(icon, null, tint = Blazix.colors.text, modifier = Modifier.size(22.dp)) else Spacer(Modifier.size(22.dp))
+        Column(Modifier.weight(1f)) {
             Text(label, style = Blazix.type.body.copy(color = Blazix.colors.text), maxLines = 1)
             detail?.let { Text(it, style = Blazix.type.caption, maxLines = 1) }
         }
+        if (more) Icon(BlazixIcons.Forward, null, tint = Blazix.colors.muted, modifier = Modifier.size(18.dp))
     }
 }
 
