@@ -297,7 +297,9 @@ class VlcPlayback private constructor(
         playing = null
         newest = null
         frame.value = null
-        current.value = PlayerState(id = id, loading = true, speed = current.value.speed, muted = current.value.muted)
+        // The same video found again, at another quality, keeps its shape, so the player doesn't jump.
+        val aspect = current.value.aspect.takeIf { current.value.id == id }
+        current.value = PlayerState(id = id, loading = true, speed = current.value.speed, muted = current.value.muted, aspect = aspect)
         leveledFor = null
         onDevice(id)?.let { local -> return playLocal(local, atMs) }
         loading = scope.launch {
@@ -437,8 +439,11 @@ class VlcPlayback private constructor(
     private fun showing(resolution: Resolution.Playable, quality: Int?, atMs: Long) {
         // The service's measure, or the one in the video's list of pieces when the door gave none.
         level(resolution.info.loudnessDb ?: resolution.info.hlsManifestUrl?.let(LocalStreams::loudness))
+        // The picture's shape, as the streams give it, known before its first picture so the player takes it at once.
+        val shape = resolution.info.streams.firstOrNull { (it.width ?: 0) > 0 && (it.height ?: 0) > 0 }?.let { it.width!!.toFloat() / it.height!! }
         current.update {
             it.copy(
+                aspect = shape ?: it.aspect,
                 title = resolution.info.title,
                 channelName = resolution.info.channelName,
                 durationMs = resolution.info.lengthSeconds * 1000,

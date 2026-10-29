@@ -59,6 +59,8 @@ data class PlayerState(
     val qualityLabels: Map<Int, String> = emptyMap(),
     /** True while the picture playing is an HDR one. */
     val hdr: Boolean = false,
+    /** The picture's width for its height, once the player knows it; a video wider than 16:9 makes a computer's player lower. */
+    val aspect: Float? = null,
 ) {
     /** True while a broadcast live now plays behind its live edge, rewound. */
     val behindLive: Boolean get() = live && behindLiveMs > LIVE_EDGE_SLACK_MS

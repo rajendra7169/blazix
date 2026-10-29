@@ -487,6 +487,14 @@ private data class Spot(val x: Dp, val y: Dp, val width: Dp, val height: Dp) {
         Spot(lerp(x, other.x, fraction), lerp(y, other.y, fraction), lerp(width, other.width, fraction), lerp(height, other.height, fraction))
 }
 
+/** How wide the small player is on a computer, as a share of the window, and its least and most. */
+private const val WIDE_FLOAT_SHARE = 0.22f
+private val WIDE_FLOAT_LEAST = 360.dp
+private val WIDE_FLOAT_MOST = 480.dp
+
+/** The player's usual shape, 16:9, the most a video's own shape makes it narrower. */
+private const val WIDE_SHAPE = 16f / 9f
+
 /** The gap between the floating mini player and the edges it rests against. */
 private val FloatMargin = 12.dp
 
@@ -538,18 +546,22 @@ private fun Stage(
         // As on the service's site the video keeps its shape and fills its column, no taller than leaves a strip
         // under it for the title; where that makes it narrower than its column, the page and the list beside it
         // close in around it, in the middle of the window, rather than leaving bars down its sides.
-        val shaped = if (wide) minOf(column, (height - top - WIDE_TOP_GAP - WIDE_BELOW).coerceAtLeast(WIDE_LOWEST) * 16f / 9f) else width
+        // A video wider than 16:9 takes a lower player, as on the service's site, rather than bars above and below it;
+        // a narrower one keeps the 16:9 player, with bars at its sides.
+        val ratio = if (wide) maxOf(state.aspect ?: WIDE_SHAPE, WIDE_SHAPE) else WIDE_SHAPE
+        val shaped = if (wide) minOf(column, (height - top - WIDE_TOP_GAP - WIDE_BELOW).coerceAtLeast(WIDE_LOWEST) * ratio) else width
         // In theater mode the video runs the window's whole width on black, under the bar, and the page goes under it.
         val theater = wide && sheet.theater
         val inset = if (wide && !theater) (column - shaped) / 2 else 0.dp
         val open = if (theater) {
             Spot(0.dp, top, width, minOf(width * 9f / 16f, (height - top - WIDE_THEATER_BELOW).coerceAtLeast(WIDE_LOWEST)))
         } else if (wide) {
-            Spot(margin + inset, top + WIDE_TOP_GAP, shaped, shaped * 9f / 16f)
+            Spot(margin + inset, top + WIDE_TOP_GAP, shaped, shaped / ratio)
         } else {
             Spot(0.dp, statusTop, width, width * 9f / 16f)
         }
-        val floatWidth = (width * 0.46f).coerceIn(150.dp, 280.dp)
+        // On a computer the small player is the size the service's site gives its own, larger than a phone's.
+        val floatWidth = if (wide) (width * WIDE_FLOAT_SHARE).coerceIn(WIDE_FLOAT_LEAST, WIDE_FLOAT_MOST) else (width * 0.46f).coerceIn(150.dp, 280.dp)
         val floatHeight = floatWidth * 9f / 16f
         val floatSpot = Spot(
             if (sheet.floatAtStart) FloatMargin else width - floatWidth - FloatMargin,
