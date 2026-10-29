@@ -158,8 +158,9 @@ class VlcPlayback private constructor(
                 object : BufferFormatCallback {
                     override fun getBufferFormat(sourceWidth: Int, sourceHeight: Int): BufferFormat {
                         // A picture taller than 1080p is drawn at 1080p: copying each one costs less, and a
-                        // window seldom shows more.
-                        scale = minOf(1f, MAX_DRAWN_HEIGHT.toFloat() / minOf(sourceWidth, sourceHeight).coerceAtLeast(1))
+                        // window seldom shows more. The scale is the shown picture's, so a 1080p one is copied as
+                        // it is and a 4K one at exactly half.
+                        scale = minOf(1f, MAX_DRAWN_HEIGHT.toFloat() / shownSide(minOf(sourceWidth, sourceHeight)).coerceAtLeast(1))
                         val width = (sourceWidth * scale).roundToInt().coerceAtLeast(2) and 1.inv()
                         val height = (sourceHeight * scale).roundToInt().coerceAtLeast(2) and 1.inv()
                         val info = ImageInfo.makeN32(width, height, ColorAlphaType.OPAQUE)
@@ -717,7 +718,10 @@ class VlcPlayback private constructor(
                 java.net.ProxySelector.getDefault().select(java.net.URI("https://www.youtube.com/"))
                     .firstOrNull { it.type() == java.net.Proxy.Type.HTTP }?.address() as? java.net.InetSocketAddress
             }.getOrNull()
-            val options = listOf("--quiet", "--no-video-title-show", "--avcodec-hw=none") + listOfNotNull(proxy?.let { "--http-proxy=http://${it.hostString}:${it.port}" })
+            // Pictures are made smaller with a plain bilinear filter: the finer one VLC uses by default can't keep
+            // up with 4K at 60 pictures a second, and showed about 37 of them.
+            val options = listOf("--quiet", "--no-video-title-show", "--avcodec-hw=none", "--swscale-mode=1") +
+                listOfNotNull(proxy?.let { "--http-proxy=http://${it.hostString}:${it.port}" })
             val factory = runCatching { MediaPlayerFactory(*options.toTypedArray()) }.getOrNull() ?: return null
             return VlcPlayback(engine, preferences, factory)
         }
@@ -736,5 +740,15 @@ class VlcPlayback private constructor(
         /** How a list of pieces names each codec. */
         private val HLS_CODECS = mapOf(VideoCodec.VP9 to "vp09", VideoCodec.H264 to "avc1", VideoCodec.AV1 to "av01")
         private const val MAX_DRAWN_HEIGHT = 1080
+        private val STANDARD_SIDES = listOf(4320, 2880, 2160, 1440, 1080)
+        /** How many rows a decoder may add to a picture, to a multiple of 64 at most. */
+        private const val PADDING_MOST = 63
+
+        /**
+         * The shorter side of the picture that shows, from its size as VLC gives it: with the rows the decoder pads
+         * it with, such as 1088 for 1080 or 2176 for 2160. Scaling by the padded size squeezed a 1080p picture to
+         * 1906 wide, a resize of every picture for nothing.
+         */
+        internal fun shownSide(padded: Int): Int = STANDARD_SIDES.firstOrNull { it <= padded && padded - it <= PADDING_MOST } ?: padded
     }
 }
