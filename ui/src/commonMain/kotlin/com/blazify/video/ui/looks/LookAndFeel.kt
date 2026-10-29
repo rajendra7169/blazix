@@ -148,6 +148,7 @@ import com.blazify.video.ui.blocks.IconButton
 import com.blazify.video.ui.blocks.Initial
 import com.blazify.video.ui.blocks.Toggle
 import com.blazify.video.ui.frame.rememberAccount
+import com.blazify.video.ui.frame.LocalWide
 import com.blazify.video.ui.play.AmbientGlow
 import com.blazify.video.ui.play.MiniHeight
 import com.blazify.video.ui.screens.Avatar
@@ -185,6 +186,11 @@ fun LookAndFeel(store: AppearanceStore, wallpaperAvailable: Boolean, onBack: () 
         else -> PreviewScreen.App
     }
 
+    // On a computer the preview is a laptop, and the choices only for phones are left out: the bottom bar, the
+    // player's phone layouts and where the small player docks.
+    val wide = LocalWide.current
+    val sections = if (wide) Section.entries.filter { it != Section.MiniPlayer } else Section.entries
+
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Look & feel", onBack)
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -194,7 +200,7 @@ fun LookAndFeel(store: AppearanceStore, wallpaperAvailable: Boolean, onBack: () 
             }
             val tabsAndChoices: @Composable () -> Unit = {
                 Segments(
-                    Section.entries, section, { it.title }, { section = it },
+                    sections, section, { it.title }, { section = it },
                     Modifier.riseIn(2).horizontalScroll(rememberScrollState()),
                 )
                 AnimatedContent(
@@ -214,7 +220,18 @@ fun LookAndFeel(store: AppearanceStore, wallpaperAvailable: Boolean, onBack: () 
                     }
                 }
             }
-            if (phone.beside) {
+            if (wide) {
+                Row(Modifier.fillMaxSize()) {
+                    LaptopPreview(screen, Modifier.weight(1.35f).fillMaxHeight().padding(start = 40.dp, end = 24.dp, top = 8.dp, bottom = 40.dp).riseIn(1))
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 40.dp, bottom = 32.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                    ) {
+                        words()
+                        tabsAndChoices()
+                    }
+                }
+            } else if (phone.beside) {
                 Row(Modifier.fillMaxSize()) {
                     Box(Modifier.fillMaxHeight().padding(start = PAGE_EDGE).width(phone.outerWidth.dp), contentAlignment = Alignment.Center) {
                         PhonePreview(phone, screen, Modifier.riseIn(1))
@@ -353,9 +370,14 @@ private fun PlayerChoices(store: AppearanceStore) {
         Choice(PlayerStyle.Minimal, "Minimal", "Only play and the bar, so the picture stays clear"),
     )
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Heading("Controls over the video")
-        Text("Tap the preview's picture to see the controls the way they appear.", style = Blazix.type.caption)
-        ChoiceCards(options, appearance.player, { style -> store.update { it.copy(player = style) } })
+        // A computer's player has one layout, the service's own, so only the glow is chosen there.
+        if (!LocalWide.current) {
+            Heading("Controls over the video")
+            Text("Tap the preview's picture to see the controls the way they appear.", style = Blazix.type.caption)
+            ChoiceCards(options, appearance.player, { style -> store.update { it.copy(player = style) } })
+        } else {
+            Heading("Around the video")
+        }
         Box(Modifier.fillMaxWidth().clip(BlazixShapes.card).background(Blazix.colors.surface)) {
             ToggleRow(
                 "Ambient mode",
@@ -457,17 +479,20 @@ private fun LayoutChoices(store: AppearanceStore) {
                 store.update { it.copy(gridColumns = n) }
             })
         }
-        Heading("Names in the bottom bar")
-        ChoiceCards(labels, appearance.tabLabels, { shown -> store.update { it.copy(tabLabels = shown) } })
-        Heading("Tabs in the bottom bar")
-        Text("Drag the handles to change their order. Home and the Library always stay.", style = Blazix.type.caption)
-        TabOrder(store)
-        if (appearance.tabOrder.isNotEmpty()) {
-            Text(
-                "Reset order",
-                style = Blazix.type.label.copy(color = Blazix.colors.accent),
-                modifier = Modifier.clip(BlazixShapes.pill).clickable { store.update { it.copy(tabOrder = emptyList()) } }.padding(horizontal = 4.dp, vertical = 6.dp),
-            )
+        // A computer has the guide down the side rather than a bar of tabs.
+        if (!LocalWide.current) {
+            Heading("Names in the bottom bar")
+            ChoiceCards(labels, appearance.tabLabels, { shown -> store.update { it.copy(tabLabels = shown) } })
+            Heading("Tabs in the bottom bar")
+            Text("Drag the handles to change their order. Home and the Library always stay.", style = Blazix.type.caption)
+            TabOrder(store)
+            if (appearance.tabOrder.isNotEmpty()) {
+                Text(
+                    "Reset order",
+                    style = Blazix.type.label.copy(color = Blazix.colors.accent),
+                    modifier = Modifier.clip(BlazixShapes.pill).clickable { store.update { it.copy(tabOrder = emptyList()) } }.padding(horizontal = 4.dp, vertical = 6.dp),
+                )
+            }
         }
         // The tab the app opens on, of those in the bar.
         Heading("Opens on")
@@ -696,7 +721,7 @@ private fun MotionChoices(store: AppearanceStore) {
 private fun Heading(text: String) = Text(text, style = Blazix.type.heading)
 
 /** What the phone's screen shows: the app, the app with its mini player, or a video's page with its controls or a caption. */
-private enum class PreviewScreen { App, Mini, Player, Captions }
+internal enum class PreviewScreen { App, Mini, Player, Captions }
 
 /**
  * The phone at the top of the page, drawn to [phone]'s measure, with the app on its screen as the
@@ -1038,7 +1063,7 @@ private fun WatchMock(canvasWidth: Dp, controls: Boolean, onTap: (() -> Unit)?, 
 
 /** A sample video a third of the way in and moving, so the bar shows how it plays. */
 @Composable
-private fun sampleState(): PlayerState {
+internal fun sampleState(): PlayerState {
     val moving = rememberInfiniteTransition(label = "sample")
     val at by moving.animateFloat(0.28f, 0.48f, infiniteRepeatable(tween(12_000, easing = LinearEasing)), label = "at")
     return PlayerState(id = "sample", playing = true, positionMs = (SAMPLE_LENGTH_MS * at).toLong(), durationMs = SAMPLE_LENGTH_MS, bufferedMs = (SAMPLE_LENGTH_MS * 0.66f).toLong())
@@ -1046,11 +1071,11 @@ private fun sampleState(): PlayerState {
 
 private const val SAMPLE_LENGTH_MS = 635_000L
 
-private val SAMPLE_CHAPTERS = listOf(
+internal val SAMPLE_CHAPTERS = listOf(
     Chapter("Opening", 0, null),
     Chapter("The meadow", 150_000, null),
     Chapter("Troublemakers", 330_000, null),
     Chapter("The plan", 480_000, null),
 )
 
-private val SAMPLE_REPLAYS = listOf(0.2f, 0.35f, 0.3f, 0.5f, 0.9f, 0.6f, 0.4f, 0.3f, 0.7f, 0.45f, 0.3f, 0.2f)
+internal val SAMPLE_REPLAYS = listOf(0.2f, 0.35f, 0.3f, 0.5f, 0.9f, 0.6f, 0.4f, 0.3f, 0.7f, 0.45f, 0.3f, 0.2f)
