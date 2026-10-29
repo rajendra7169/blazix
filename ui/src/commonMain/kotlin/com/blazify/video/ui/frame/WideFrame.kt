@@ -117,8 +117,9 @@ fun WideTopBar(navigator: Navigator, onGuide: () -> Unit) {
         Modifier.fillMaxWidth().height(TOP_BAR).background(Blazix.colors.ground).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // A window has no back button of its own, as a browser does, so the bar has one while there is somewhere to go back to.
-        if (navigator.hasEarlierScreen) IconButton(BlazixIcons.Back, "Back", { navigator.leavePage(); navigator.back() })
+        // A window has no back button of its own, as a browser does, so the bar has one while there is somewhere to go
+        // back to, a video's page too: one step at a time, the page down to the small player first.
+        if (navigator.canGoBack) IconButton(BlazixIcons.Back, "Back", { navigator.back() })
         IconButton(BlazixIcons.Rows, "Guide", onGuide)
         Box(Modifier.padding(start = 8.dp).clip(BlazixShapes.small).clickable { navigator.leavePage(); navigator.select(Tab.Home) }.padding(horizontal = 6.dp, vertical = 4.dp)) { Wordmark() }
         Row(Modifier.weight(1f).padding(horizontal = 40.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {

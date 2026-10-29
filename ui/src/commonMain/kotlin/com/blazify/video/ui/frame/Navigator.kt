@@ -203,9 +203,6 @@ class Navigator(start: Tab = Tab.Home) {
         this.tab = tab
     }
 
-    /** Whether there is a screen before this one in the tab open, to step back to. */
-    val hasEarlierScreen: Boolean get() = stacks.getValue(tab).size > 1
-
     fun open(screen: Screen) {
         Diagnostics.info("screen", "opened ${screen::class.simpleName?.substringAfterLast('$')}")
         stacks = stacks + (tab to stacks.getValue(tab) + Entry(screen))
