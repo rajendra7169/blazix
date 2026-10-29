@@ -58,7 +58,9 @@ fun rememberPreview(list: LazyListState, navigator: Navigator): String? {
     val services = services
     val prefs = rememberPreferences()
     var preview by remember { mutableStateOf<String?>(null) }
-    val allowed = prefs.previews && (prefs.previewsOnMobile || !services.meteredNetwork()) && navigator.player.video == null
+    // Not on a computer, which previews the card the pointer rests on instead: there the rows of the grid passed for
+    // large cards, and a video started unseen each time a scroll stopped, then was stopped as the next one began.
+    val allowed = prefs.previews && (prefs.previewsOnMobile || !services.meteredNetwork()) && navigator.player.video == null && !LocalWide.current
     LaunchedEffect(list, allowed) {
         if (!allowed) {
             preview = null
