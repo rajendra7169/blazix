@@ -763,7 +763,12 @@ class VlcPlayback private constructor(
             // Pictures are made smaller with a plain bilinear filter: the finer one VLC uses by default can't keep
             // up with 4K at 60 pictures a second, and showed about 37 of them. No proxy is given to VLC, which goes
             // around one for the service's lists anyway: while one is in use, VLC fetches through the relay here.
-            val options = listOf("--quiet", "--no-video-title-show", "--avcodec-hw=none", "--swscale-mode=1")
+            // The decoder keeps its pictures in its own memory rather than the screen's: at the start and after a
+            // jump the screen holds them all while the clock gets going, the decoder found none free, lost a picture
+            // the next ones are built on, and the video broke into grey blocks for seconds. A picture that is still
+            // broken isn't shown. BLAZIX_VLC_LOG=1 (or 2, for everything) shows VLC's own messages, to look into one.
+            val log = System.getenv("BLAZIX_VLC_LOG")?.let { "--verbose=$it" } ?: "--quiet"
+            val options = listOf(log, "--no-video-title-show", "--avcodec-hw=none", "--no-avcodec-dr", "--no-avcodec-corrupted", "--swscale-mode=1")
             val factory = runCatching { MediaPlayerFactory(*options.toTypedArray()) }.getOrNull() ?: return null
             return VlcPlayback(engine, preferences, factory)
         }
