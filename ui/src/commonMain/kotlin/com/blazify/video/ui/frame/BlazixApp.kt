@@ -286,6 +286,7 @@ fun BlazixApp(
             }
             PlayerOverlay(navigator, if (wide) 0.dp else barHeight, pictureInPicture = pictureInPicture)
             if (wide) GuideDrawer(navigator, guideOver, onClose = { guideOver = false })
+            if (wide) com.blazify.video.ui.play.HoverPreviews(navigator)
             // Locked, the app is covered; the floating window of picture in picture never is.
             // With no lock left on the phone to ask for, the app can't be locked, so it never shuts its person out.
             if (AppLock.locked && !pictureInPicture) LockCover(services.unlock.takeIf { services.canLock() })

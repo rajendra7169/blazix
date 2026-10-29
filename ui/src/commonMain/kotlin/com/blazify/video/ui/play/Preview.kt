@@ -1,5 +1,8 @@
 package com.blazify.video.ui.play
 
+import androidx.compose.material3.Icon
+import com.blazify.video.ui.icons.BlazixIcons
+import com.blazify.video.ui.frame.LocalWide
 import androidx.compose.foundation.background
 import com.blazify.video.ui.blocks.pointingHand
 import com.blazify.video.ui.blocks.clickable
@@ -91,6 +94,37 @@ fun rememberPreview(list: LazyListState, navigator: Navigator): String? {
     return preview
 }
 
+/** On a computer, the video whose card the pointer rests on, previewing in its picture, as on the service's site. */
+val hoverPreview = mutableStateOf<String?>(null)
+
+/**
+ * Plays the card the pointer rests on on a computer, with no sound to begin with, in its own picture; put away as
+ * the pointer leaves it, and never while a video is open or with previews turned off. Opening the card carries on
+ * from there, with sound, as a phone's preview does. Placed once, in a computer's window.
+ */
+@Composable
+fun HoverPreviews(navigator: Navigator) {
+    val services = services
+    val prefs = rememberPreferences()
+    val allowed = prefs.previews && navigator.player.video == null
+    val id = hoverPreview.value
+    LaunchedEffect(allowed) { if (!allowed) hoverPreview.value = null }
+    LaunchedEffect(id) {
+        val playback = services.playback.onThisDevice
+        if (id == null || !allowed) {
+            // A preview left without being opened lets go of the player.
+            val now = playback.state.value
+            if (navigator.player.video == null && now.muted && now.id != null) playback.stop()
+            return@LaunchedEffect
+        }
+        playback.load(id, 0, loop = false)
+        playback.setMuted(true)
+    }
+}
+
+/** How long the pointer rests on a card before its preview starts, as on the service's site. */
+const val HOVER_PREVIEW_MS = 1_000L
+
 /** The id in a feed row's key, when the row is a single video drawn as a large card. */
 private fun previewId(key: String): String? = key.substringAfterLast("v:", "").takeIf { it.length == 11 && !key.contains("two:") && !key.contains("shorts:") }
 
@@ -101,17 +135,33 @@ fun BoxScope.PreviewLayer(id: String) {
     val state by playback.state.collectAsState()
     if (state.id != id || !(state.playing || state.positionMs > 0)) return
     playback.Picture(Modifier.fillMaxSize(), fill = true)
-    Text(
-        if (state.muted) "Sound off" else "Sound on",
-        style = Blazix.type.label.copy(color = Color.White),
-        modifier = Modifier
-            .align(Alignment.TopEnd)
-            .padding(10.dp)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.55f))
-            .clickable { playback.setMuted(!state.muted) }
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    )
+    if (LocalWide.current) {
+        // On a computer, the site's round speaker button in the corner.
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(8.dp)
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.55f))
+                .clickable { playback.setMuted(!state.muted) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(if (state.muted) BlazixIcons.VolumeOff else BlazixIcons.Volume, if (state.muted) "Sound on" else "Sound off", tint = Color.White, modifier = Modifier.size(20.dp))
+        }
+    } else {
+        Text(
+            if (state.muted) "Sound off" else "Sound on",
+            style = Blazix.type.label.copy(color = Color.White),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(10.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.55f))
+                .clickable { playback.setMuted(!state.muted) }
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+        )
+    }
     if (state.durationMs > 0) {
         // The line along the foot can be dragged or tapped to move through the preview, as in the service's
         // app; its touch strip is taller than the line, and a sideways drag on it neither opens the video

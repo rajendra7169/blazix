@@ -1,5 +1,7 @@
 package com.blazify.video.ui.blocks
 
+import com.blazify.video.ui.play.HOVER_PREVIEW_MS
+import com.blazify.video.ui.play.hoverPreview
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.getValue
@@ -166,23 +168,30 @@ val LocalRowPictureShare = compositionLocalOf<Float?> { null }
 fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifier, onRemove: (() -> Unit)? = null, removeLabel: String = "Take out") {
     val press = rememberPress()
     FindOnPress(press, video)
+    val wide = LocalWide.current
+    val hovered by press.collectIsHoveredAsState()
+    if (wide) HoverToPreview(video, hovered)
+    val previewing = wide && hoverPreview.value == video.id.value
     Row(
         modifier
             .fillMaxWidth()
+            .then(if (wide) Modifier.hoverable(press) else Modifier)
             .pressScale(press, 0.98f)
             .combinedClickable(interactionSource = press, indication = null, onClick = picking(video, onClick), onLongClick = holding(video)),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // On a computer the picture may grow to the size the service's site lists results at, with the title larger.
-        val wide = LocalWide.current
         val share = LocalRowPictureShare.current
         Thumbnail(
             shownPicture(video.id.value, video.picture),
             (if (wide) Modifier.listPicture(share = share ?: 0.4f, narrowest = 120.dp, widest = if (share != null) 440.dp else 360.dp) else Modifier.listPicture()).aspectRatio(16f / 9f),
             shape = BlazixShapes.small,
-            corner = video.cornerLabel(),
-            progress = watchedPart(video.id.value),
-        ) { PickedMark(video.id.value) }
+            corner = video.cornerLabel().takeIf { !previewing },
+            progress = watchedPart(video.id.value).takeIf { !previewing },
+        ) {
+            if (previewing) PreviewLayer(video.id.value)
+            PickedMark(video.id.value)
+        }
         BoxWithConstraints(Modifier.weight(1f).padding(top = 2.dp)) {
             // Room for it, the row reads as a search result there: the title larger, the views and age under it,
             // then the channel with its picture.
@@ -344,15 +353,9 @@ fun VideoTile(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
     val menu = LocalItemMenu.current
     // On a computer, the pointer over a card lights it softly and a right click opens its menu, as on the service's site.
     val hovered by press.collectIsHoveredAsState()
-    // Resting on a card, its streams start being found, so a click on it starts at once.
-    if (wide && !video.isShort && !video.isLive) {
-        val services = services
-        LaunchedEffect(hovered) {
-            if (!hovered) return@LaunchedEffect
-            delay(HOVER_FIND_MS)
-            services.playback.onThisDevice.prefetch(video.id.value)
-        }
-    }
+    // Resting on a card, its streams start being found, so a click on it starts at once, then it previews.
+    if (wide) HoverToPreview(video, hovered)
+    val previewing = wide && hoverPreview.value == video.id.value
     Column(
         modifier
             .then(if (wide) Modifier.hoverable(press).clip(HOVER_SHAPE).background(if (hovered) Blazix.colors.surface.copy(alpha = 0.6f) else Color.Transparent) else Modifier)
@@ -362,7 +365,13 @@ fun VideoTile(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
             .then(if (wide) Modifier.padding(bottom = 20.dp) else Modifier),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Thumbnail(shownPicture(video.id.value, video.picture), Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = BlazixShapes.small, corner = video.cornerLabel(), progress = watchedPart(video.id.value))
+        Thumbnail(
+            shownPicture(video.id.value, video.picture),
+            Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+            shape = BlazixShapes.small,
+            corner = video.cornerLabel().takeIf { !previewing },
+            progress = watchedPart(video.id.value).takeIf { !previewing },
+        ) { if (previewing) PreviewLayer(video.id.value) }
         if (LocalWide.current) {
             // On a computer, as the service's site: the channel's picture beside the title, the channel and the
             // views and age under it, and the menu at the end.
@@ -460,6 +469,26 @@ fun ShelfVideoCard(video: Item.Video, onClick: () -> Unit, modifier: Modifier = 
 }
 
 private val HOVER_SHAPE = RoundedCornerShape(14.dp)
+
+/**
+ * On a computer, the pointer resting on a video: its streams are looked for a moment on, so a click starts at once,
+ * and a moment later it previews in its picture. Leaving it puts the preview away.
+ */
+@Composable
+private fun HoverToPreview(video: Item.Video, hovered: Boolean) {
+    if (video.isShort || video.isLive || video.upcomingSeconds != null) return
+    val services = services
+    LaunchedEffect(hovered) {
+        if (!hovered) {
+            if (hoverPreview.value == video.id.value) hoverPreview.value = null
+            return@LaunchedEffect
+        }
+        delay(HOVER_FIND_MS)
+        services.playback.onThisDevice.prefetch(video.id.value)
+        delay(HOVER_PREVIEW_MS - HOVER_FIND_MS)
+        hoverPreview.value = video.id.value
+    }
+}
 
 /** How long the pointer rests on a card before its streams are looked for. */
 private const val HOVER_FIND_MS = 300L
