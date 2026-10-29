@@ -1,5 +1,10 @@
 package com.blazify.video.ui.play
 
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import com.blazify.video.ui.theme.BlazixShapes
 import androidx.compose.animation.AnimatedVisibility
 import com.blazify.video.ui.theme.BlazixMotion
 import com.blazify.video.ui.frame.rememberPreferences
@@ -78,7 +83,32 @@ internal fun DesktopControls(
     extras: FullscreenExtras?,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.fillMaxSize()) {
+    // In full screen, with no page to scroll, the wheel over the video turns the sound, the level showing a moment.
+    var levelShown by remember { mutableStateOf(0) }
+    LaunchedEffect(levelShown) { if (levelShown > 0) { delay(LEVEL_SHOWN_MS); levelShown = 0 } }
+    Box(
+        modifier.fillMaxSize().then(
+            if (fullscreen && actions.onVolume != null) Modifier.pointerInput(actions.volume) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (event.type != PointerEventType.Scroll) continue
+                        val turned = event.changes.firstOrNull()?.scrollDelta?.y ?: continue
+                        actions.onVolume.invoke((actions.volume - turned * WHEEL_STEP).coerceIn(0f, PlayerSheet.LOUDEST))
+                        levelShown++
+                        event.changes.forEach { it.consume() }
+                    }
+                }
+            } else Modifier,
+        ),
+    ) {
+        if (levelShown > 0) {
+            Text(
+                "Volume ${(actions.volume * 100).roundToInt()}%",
+                style = Blazix.type.label.copy(color = WHITE),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 48.dp).clip(BlazixShapes.pill).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
         if (fullscreen && extras != null) {
             Box(
                 Modifier
@@ -158,7 +188,7 @@ private fun SoundControl(state: PlayerState, actions: PlayerActions) {
                     val event = awaitPointerEvent()
                     if (event.type != PointerEventType.Scroll) continue
                     val turned = event.changes.firstOrNull()?.scrollDelta?.y ?: continue
-                    set((level - turned * WHEEL_STEP).coerceIn(0f, 1f))
+                    set((level - turned * WHEEL_STEP).coerceIn(0f, PlayerSheet.LOUDEST))
                     event.changes.forEach { it.consume() }
                 }
             }
@@ -167,15 +197,23 @@ private fun SoundControl(state: PlayerState, actions: PlayerActions) {
     ) {
         BarButton(if (state.muted || level == 0f) BlazixIcons.VolumeOff else BlazixIcons.Volume, if (state.muted) "Unmute (m)" else "Mute (m)", { playback.setMuted(!state.muted) })
         AnimatedVisibility(open, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
-            Slider(
-                value = if (state.muted) 0f else level,
-                onValueChange = ::set,
-                modifier = Modifier.width(72.dp).padding(end = 6.dp),
-                colors = SliderDefaults.colors(thumbColor = WHITE, activeTrackColor = WHITE, inactiveTrackColor = WHITE.copy(alpha = 0.3f)),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Up to half again as loud as the video, for a quiet one; the share shows beside it.
+                Slider(
+                    value = if (state.muted) 0f else level,
+                    onValueChange = ::set,
+                    valueRange = 0f..(if (actions.onVolume != null) PlayerSheet.LOUDEST else 1f),
+                    modifier = Modifier.width(96.dp).padding(end = 4.dp),
+                    colors = SliderDefaults.colors(thumbColor = WHITE, activeTrackColor = if (level > 1f) Blazix.colors.accent else WHITE, inactiveTrackColor = WHITE.copy(alpha = 0.3f)),
+                )
+                Text("${((if (state.muted) 0f else level) * 100).roundToInt()}%", style = Blazix.type.caption.copy(color = WHITE), modifier = Modifier.padding(end = 6.dp))
+            }
         }
     }
 }
+
+/** How long the sound's level shows after the wheel turns it in full screen. */
+private const val LEVEL_SHOWN_MS = 900L
 
 /** How much one notch of the wheel over the sound turns it up or down. */
 private const val WHEEL_STEP = 0.05f

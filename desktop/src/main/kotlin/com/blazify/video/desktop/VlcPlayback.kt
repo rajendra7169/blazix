@@ -40,6 +40,7 @@ import com.blazify.video.core.video.chooseFormats
 import com.blazify.video.core.video.quality
 import com.blazify.video.core.video.qualityForScreen
 import com.blazify.video.ui.play.Playback
+import com.blazify.video.ui.play.PlayerSheet
 import com.blazify.video.ui.play.PlaybackStats
 import com.blazify.video.ui.play.PlayerState
 import java.awt.GraphicsEnvironment
@@ -528,9 +529,11 @@ class VlcPlayback private constructor(
         current.update { it.copy(muted = muted) }
     }
 
+    /** How loud, from 0 to past 1, as far as half again as loud: VLC turns the sound up past the video's own. */
     override fun setFade(level: Float) {
-        player.audio().setVolume((level.coerceIn(0f, 1f) * 100).roundToInt())
-        alsoSound { it.audio().setVolume((level.coerceIn(0f, 1f) * 100).roundToInt()) }
+        val volume = (level.coerceIn(0f, PlayerSheet.LOUDEST) * 100).roundToInt()
+        player.audio().setVolume(volume)
+        alsoSound { it.audio().setVolume(volume) }
     }
 
     override fun setQuality(height: Int?) {

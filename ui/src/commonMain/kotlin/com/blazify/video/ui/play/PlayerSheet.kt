@@ -47,12 +47,20 @@ class PlayerSheet {
     /** On a computer, the video across the window's whole width with the page under it, as the service's site's theater mode. */
     var theater by mutableStateOf(false)
 
+    companion object {
+        /** The loudest the player goes, half again as loud as the video itself. */
+        const val LOUDEST = 1.5f
+    }
+
     /** On a computer, the video in a small window of its own, kept over every other window. */
     var poppedOut by mutableStateOf(false)
 
-    /** Sets how loud the player is, from 0 to 1, as the slider and the keys both do, unmuting it. */
+    /**
+     * Sets how loud the player is, from 0 to [LOUDEST], as the slider and the keys both do, unmuting it: past 1 is
+     * louder than the video itself, where the player can, as for a quiet video.
+     */
     fun setLoudness(level: Float, playback: Playback) {
-        volume = level.coerceIn(0f, 1f)
+        volume = level.coerceIn(0f, LOUDEST)
         playback.setFade(volume)
         if (playback.state.value.muted && volume > 0f) playback.setMuted(false)
     }
