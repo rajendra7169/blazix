@@ -45,6 +45,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -174,15 +176,20 @@ fun HomeScreen(navigator: Navigator) {
         }
     }
     CompositionLocalProvider(LocalPreview provides preview) {
-    // Pulling Home down builds it again, from what the person did since.
+    // Pulling Home down builds it again, from what the person did since. On a computer nothing is pulled, as on
+    // the service's site: Home or the name at the top builds it again, and the feed shows its shapes while it comes.
+    val pull = rememberPullToRefreshState()
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = {
+            if (wide) return@PullToRefreshBox
             refreshing = true
             snapshot = services.library.current
             if (own || local) round++ else shelves.retry()
         },
         modifier = Modifier.fillMaxSize(),
+        state = pull,
+        indicator = { if (!wide) PullToRefreshDefaults.Indicator(state = pull, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter)) },
     ) {
     val hiddenTabs = Blazix.appearance.hiddenTabs
     val online = rememberConnected()

@@ -202,7 +202,14 @@ fun LazyListScope.pagedFeed(
             paged.failed -> ProblemState(onRetry = { scope.launch { paged.retry() } })
             // Shaped as the list itself will be, rows beside a video even where the feeds are cards.
             paged.loading && paged.items.isEmpty() -> FeedSkeleton(layout = layout)
-            paged.loading || paged.hasMore -> Shimmer(Modifier.fillMaxWidth().height(6.dp).clip(BlazixShapes.pill))
+            // On a computer, as the service's site shows more coming: a spinner at the foot of the list.
+            paged.loading || paged.hasMore -> if (LocalWide.current) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(36.dp), color = Blazix.colors.accent, strokeWidth = 3.dp)
+                }
+            } else {
+                Shimmer(Modifier.fillMaxWidth().height(6.dp).clip(BlazixShapes.pill))
+            }
             paged.items.isEmpty() -> empty()
         }
     }
