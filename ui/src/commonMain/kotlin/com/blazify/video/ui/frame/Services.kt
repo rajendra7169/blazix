@@ -1,5 +1,6 @@
 package com.blazify.video.ui.frame
 
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.blazify.video.core.together.WatchTogether
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -131,11 +132,28 @@ class Services(
     /** Watching together with others in a room; kept with the app, so a room outlives the screens. Null where it can't. */
     val together: WatchTogether? = null,
     /** Settings only a computer has, such as starting with it, shown together under This computer. */
-    val computerToggles: List<ComputerToggle> = emptyList(),
+    val computerSettings: List<ComputerSetting> = emptyList(),
 )
 
-/** A setting only a computer has, turned on and off from Settings. */
-class ComputerToggle(val title: String, val help: String, val on: StateFlow<Boolean>, val set: (Boolean) -> Unit)
+/** A setting only a computer has, shown under This computer in Settings. */
+sealed interface ComputerSetting
+
+/** Turned on and off. */
+class ComputerToggle(val title: String, val help: String, val icon: ImageVector, val on: StateFlow<Boolean>, val set: (Boolean) -> Unit) : ComputerSetting
+
+/**
+ * Typed, such as an address: [empty] shows while it is blank, [hint] in the empty field, and [set] says what's
+ * wrong with what was typed, or null once it's kept.
+ */
+class ComputerText(
+    val title: String,
+    val help: String,
+    val icon: ImageVector,
+    val hint: String,
+    val empty: String,
+    val value: StateFlow<String>,
+    val set: (String) -> String?,
+) : ComputerSetting
 
 /** Backing up everything by itself into a folder the person picked, every day or every week. */
 interface AutoBackup {

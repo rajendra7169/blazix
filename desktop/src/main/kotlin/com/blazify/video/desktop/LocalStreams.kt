@@ -7,13 +7,16 @@ import com.blazify.video.core.video.loudnessFromList
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.io.IOException
-import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
 
 /**
  * A relay on this computer between VLC and the service's servers. VLC asks for a stream in one request from
@@ -32,7 +35,11 @@ object LocalStreams {
 
     private class Source(val url: String, val size: Long, val type: String, val userAgent: String)
 
+    /** A list or a piece of one, fetched from the service through the proxy in use. */
+    private class Relayed(val url: String, val userAgent: String)
+
     private val sources = ConcurrentHashMap<String, Source>()
+    private val relayed = ConcurrentHashMap<Long, Relayed>()
     private val lists = ConcurrentHashMap<String, String>()
     private val fetched = ConcurrentHashMap<String, String>()
     private val counter = AtomicLong()
@@ -40,10 +47,19 @@ object LocalStreams {
     /** A list served here: its [address], and the tallest picture it holds by its shorter side. */
     class Listing(val address: String, val quality: Int)
 
+    private val http: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+            .readTimeout(TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+            .build()
+    }
+
     private val server: HttpServer by lazy {
         HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
             createContext("/s/") { exchange -> runCatching { serve(exchange) }; exchange.close() }
             createContext("/l/") { exchange -> runCatching { serveList(exchange) }; exchange.close() }
+            createContext("/v/") { exchange -> runCatching { serveRelayedList(exchange) }; exchange.close() }
+            createContext("/p/") { exchange -> runCatching { serveRelayedPiece(exchange) }; exchange.close() }
             executor = Executors.newCachedThreadPool { work -> Thread(work, "local-streams").apply { isDaemon = true } }
             start()
         }
@@ -70,7 +86,7 @@ object LocalStreams {
         val (cut, quality) = cutList(text, maxQuality, codecs) ?: return null
         val name = counter.incrementAndGet().toString()
         if (lists.size >= KEPT) lists.clear()
-        lists[name] = cut
+        lists[name] = if (AppProxy.inUse) throughHere(cut, url, userAgent) else cut
         return Listing("http://127.0.0.1:${server.address.port}/l/$name.m3u8", quality)
     }
 
@@ -114,6 +130,69 @@ object LocalStreams {
         return "http://127.0.0.1:${server.address.port}/l/$name.mpd"
     }
 
+    /**
+     * The address VLC plays the list at [url] from: the list itself while no proxy is in use, else the list
+     * through here, as VLC would go around the proxy.
+     */
+    fun playable(url: String, userAgent: String): String = if (AppProxy.inUse) relay(url, userAgent, list = true) else url
+
+    /** The address VLC fetches the file at [url] from, as [playable] does for a list. */
+    fun direct(url: String, userAgent: String): String = if (AppProxy.inUse) relay(url, userAgent, list = false) else url
+
+    private fun relay(url: String, userAgent: String, list: Boolean): String {
+        val name = counter.incrementAndGet()
+        relayed[name] = Relayed(url, userAgent)
+        // A long live broadcast names new pieces for hours; the oldest, long played, are let go.
+        if (relayed.size > RELAYED_KEPT) relayed.keys.sorted().take(relayed.size - RELAYED_KEPT).forEach(relayed::remove)
+        return "http://127.0.0.1:${server.address.port}/${if (list) "v" else "p"}/$name"
+    }
+
+    /**
+     * [text], a list from [base], with every address in it pointing through here: the lists a list of qualities
+     * names, and the pieces, with their headers, a quality's list names.
+     */
+    private fun throughHere(text: String, base: String, userAgent: String): String {
+        val ofLists = "#EXT-X-STREAM-INF" in text
+        fun through(address: String, list: Boolean) = relay(URI(base).resolve(address.trim()).toString(), userAgent, list)
+        return text.lines().joinToString("\n") { line ->
+            when {
+                line.isBlank() -> line
+                !line.startsWith("#") -> through(line, ofLists)
+                "URI=\"" in line -> URI_ATTRIBUTE.replace(line) { found ->
+                    val list = line.startsWith("#EXT-X-MEDIA") || line.startsWith("#EXT-X-I-FRAME-STREAM-INF")
+                    "URI=\"" + through(found.groupValues[1], list) + "\""
+                }
+                else -> line
+            }
+        }
+    }
+
+    private fun serveRelayedList(exchange: HttpExchange) {
+        val source = relayed[exchange.requestURI.path.removePrefix("/v/").toLongOrNull()] ?: return exchange.sendResponseHeaders(404, -1)
+        // Fetched afresh each time, as VLC asks again for a live broadcast's list to find its newest pieces.
+        val text = fetch(source.url, source.userAgent) ?: return exchange.sendResponseHeaders(502, -1)
+        val bytes = throughHere(text, source.url, source.userAgent).encodeToByteArray()
+        exchange.responseHeaders.add("Content-Type", "application/vnd.apple.mpegurl")
+        exchange.sendResponseHeaders(200, bytes.size.toLong())
+        exchange.responseBody.use { it.write(bytes) }
+    }
+
+    private fun serveRelayedPiece(exchange: HttpExchange) {
+        val source = relayed[exchange.requestURI.path.removePrefix("/p/").toLongOrNull()] ?: return exchange.sendResponseHeaders(404, -1)
+        try {
+            open(source.url, source.userAgent, exchange.requestHeaders.getFirst("Range")).use { response ->
+                listOf("Content-Type", "Content-Range", "Accept-Ranges").forEach { header -> response.header(header)?.let { exchange.responseHeaders.add(header, it) } }
+                val body = response.body
+                val length = body?.contentLength() ?: -1
+                exchange.sendResponseHeaders(response.code, if (length >= 0) length else 0)
+                if (!response.isSuccessful || body == null) return
+                exchange.responseBody.use { out -> body.byteStream().use { it.copyTo(out, BUFFER) } }
+            }
+        } catch (_: IOException) {
+            // VLC let go of the piece, as after a jump.
+        }
+    }
+
     /** How much louder than the target the video of the list at [url] is, when that list was fetched and says. */
     fun loudness(url: String): Double? = fetched[url]?.let(::loudnessFromList)
 
@@ -126,16 +205,16 @@ object LocalStreams {
         }
     }
 
-    private fun fetch(url: String, userAgent: String): String? {
-        val connection = URI(url).toURL().openConnection() as HttpURLConnection
-        connection.setRequestProperty("User-Agent", userAgent)
-        connection.connectTimeout = TIMEOUT_MS
-        connection.readTimeout = TIMEOUT_MS
-        return try {
-            if (connection.responseCode == 200) connection.inputStream.use { it.readBytes().decodeToString() } else null
-        } finally {
-            connection.disconnect()
-        }
+    private fun fetch(url: String, userAgent: String): String? =
+        open(url, userAgent).use { response -> if (response.code == 200) response.body?.string() else null }
+
+    /**
+     * A request to the service, through the proxy in use if any. OkHttp names the site to a SOCKS proxy rather
+     * than looking it up here first, so behind Tor even the lookups stay inside it.
+     */
+    private fun open(url: String, userAgent: String, range: String? = null): Response {
+        val request = Request.Builder().url(url).header("User-Agent", userAgent).apply { range?.let { header("Range", it) } }.build()
+        return http.newCall(request).execute()
     }
 
     private class Variant(val info: String, val uri: String, val quality: Int, val codecs: String, val standard: Boolean)
@@ -197,20 +276,17 @@ object LocalStreams {
         try {
             while (at <= to) {
                 val end = minOf(at + PIECE - 1, to)
-                val piece = URI(source.url).toURL().openConnection() as HttpURLConnection
-                piece.setRequestProperty("Range", "bytes=$at-$end")
-                piece.setRequestProperty("User-Agent", source.userAgent)
-                piece.connectTimeout = TIMEOUT_MS
-                piece.readTimeout = TIMEOUT_MS
-                piece.inputStream.use { input ->
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        out.write(buffer, 0, read)
-                        at += read
+                open(source.url, source.userAgent, "bytes=$at-$end").use { piece ->
+                    if (!piece.isSuccessful) throw IOException("The service answered ${piece.code}")
+                    piece.body?.byteStream()?.use { input ->
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            out.write(buffer, 0, read)
+                            at += read
+                        }
                     }
                 }
-                piece.disconnect()
                 if (at <= end) break
             }
         } catch (_: IOException) {
@@ -239,4 +315,6 @@ object LocalStreams {
     private const val BUFFER = 64 * 1024
     private const val TIMEOUT_MS = 15_000
     private const val KEPT = 8
+    private const val RELAYED_KEPT = 20_000
+    private val URI_ATTRIBUTE = Regex("URI=\"([^\"]*)\"")
 }

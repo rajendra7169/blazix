@@ -5,14 +5,16 @@ import java.io.File
 /**
  * Links from other apps. Browsers keep the service's own links to themselves, so a button kept in the browser's
  * bookmarks sends the video showing there, from the moment it was at, as a blazix:// link, which the desktop hands
- * to Blazix once it is registered for them; on Linux, an entry in the person's applications says so.
+ * to Blazix once it is registered for them: on Linux, an entry in the person's applications says so, on Windows a
+ * key in their own part of the registry.
  */
 internal object LinkHandler {
 
     /** Registers blazix:// links for this installed copy; done once, again only should the program move. */
     fun register() {
-        if (!System.getProperty("os.name").orEmpty().startsWith("Linux")) return
-        val program = StartWithComputer.program ?: return
+        val program = Computer.program ?: return
+        if (Computer.windows) return registerOnWindows(program)
+        if (!Computer.linux) return
         val data = System.getenv("XDG_DATA_HOME") ?: "${System.getProperty("user.home")}/.local/share"
         val apps = File(data, "applications")
         val entry = File(apps, ENTRY)
@@ -31,13 +33,18 @@ internal object LinkHandler {
         runCatching {
             apps.mkdirs()
             entry.writeText(text)
-            run("xdg-mime", "default", ENTRY, "x-scheme-handler/blazix")
-            run("update-desktop-database", apps.path)
+            Computer.run("xdg-mime", "default", ENTRY, "x-scheme-handler/blazix")
+            Computer.run("update-desktop-database", apps.path)
         }
     }
 
-    private fun run(vararg command: String) {
-        runCatching { ProcessBuilder(*command).redirectErrorStream(true).start().waitFor() }
+    private fun registerOnWindows(program: String) {
+        val open = "\"$program\" \"%1\""
+        if (Computer.registryRead("$KEY\\shell\\open\\command", null) == open) return
+        Computer.setRegistry(KEY, null, "URL:Blazix link")
+        Computer.setRegistry(KEY, "URL Protocol", "")
+        Computer.setRegistry("$KEY\\DefaultIcon", null, "\"$program\",0")
+        Computer.setRegistry("$KEY\\shell\\open\\command", null, open)
     }
 
     /**
@@ -51,4 +58,5 @@ internal object LinkHandler {
         "location.href='blazix://watch?v='+v+'&t='+Math.floor(p?p.currentTime:0);})()"
 
     private const val ENTRY = "blazix-links.desktop"
+    private const val KEY = "Software\\Classes\\blazix"
 }

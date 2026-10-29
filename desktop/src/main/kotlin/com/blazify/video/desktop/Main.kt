@@ -9,7 +9,9 @@ import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.awtTransferable
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.ui.window.Notification
 import androidx.compose.ui.window.Tray
+import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.runtime.snapshotFlow
@@ -76,7 +78,9 @@ import com.blazify.video.core.account.AccountStore
 import com.blazify.video.core.library.LibraryStore
 import com.blazify.video.core.look.AppearanceStore
 import com.blazify.video.core.settings.PreferencesStore
+import com.blazify.video.ui.blocks.ConfirmDialog
 import com.blazify.video.ui.frame.BlazixApp
+import com.blazify.video.ui.frame.ComputerText
 import com.blazify.video.ui.frame.ComputerToggle
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Services
@@ -97,8 +101,8 @@ fun main(args: Array<String>) {
     if (SingleInstance.handOver(args)) return
     SingleInstance.listen()
     Thread({ LinkHandler.register() }, "links").apply { isDaemon = true }.start()
-    // The computer's own proxy settings, followed by every request the app makes, as a browser follows them.
-    System.setProperty("java.net.useSystemProxies", "true")
+    // The proxy named in Settings, or the computer's own, followed by every request the app makes.
+    AppProxy.install()
     blazix(args)
 }
 
@@ -158,14 +162,31 @@ private fun blazix(args: Array<String>) = application {
     }
     // The way to send videos from the browser, shown from Settings' Open video links here.
     var linksShown by remember { mutableStateOf(false) }
+    // The tray icon, where the computer has a tray: notifications go through it where notify-send can't be had.
+    val tray = remember { runCatching { java.awt.SystemTray.isSupported() }.getOrDefault(false) }
+    val trayIcon = remember { mark() }
+    val trayState = rememberTrayState()
+    // The video a notification said, opened when it is clicked, as the tray icon tells only of the click.
+    var toldOf by remember { mutableStateOf<String?>(null) }
+    fun openVideo(id: String) {
+        shown = true
+        navigator.openLink("https://www.youtube.com/watch?v=$id")
+    }
     val alerts = remember {
-        DesktopAlerts(engine, library, reminders, preferences, scope, onOpen = { id ->
-            shown = true
-            navigator.openLink("https://www.youtube.com/watch?v=$id")
-        }).also { it.start() }
+        DesktopAlerts(engine, library, reminders, preferences, scope, onOpen = ::openVideo).also { found ->
+            if (found.needsTray && tray && trayIcon != null) {
+                found.trayTell = { title, body, id ->
+                    toldOf = id
+                    trayState.sendNotification(Notification(title, body))
+                }
+            }
+            found.start()
+        }
     }
     // What plays, as the status friends see on Discord, while the person has it on.
     val discord = remember { DiscordStatus(navigator, pagePlayback, preferences, scope).also { it.start() } }
+    // A new version, as the website says, offered to download.
+    val updates = remember { UpdateCheck(scope).also { it.start() } }
     val startsWithComputer = remember { MutableStateFlow(StartWithComputer.on) }
     fun startWithComputer(on: Boolean) {
         StartWithComputer.set(on)
@@ -206,11 +227,23 @@ private fun blazix(args: Array<String>) = application {
             together = together,
             downloads = downloads,
             uploadAlerts = alerts.takeIf { it.available }?.let { found -> { on: Boolean -> if (on) found.lookNow() } },
-            computerToggles = buildList {
+            computerSettings = buildList {
                 if (StartWithComputer.supported) {
-                    add(ComputerToggle("Start with the computer", "Blazix waits in the tray from the moment you sign in, ready to play", startsWithComputer, ::startWithComputer))
+                    add(ComputerToggle("Start with the computer", "Blazix waits in the tray from the moment you sign in, ready to play", BlazixIcons.Bolt, startsWithComputer, ::startWithComputer))
                 }
-                add(ComputerToggle("Show what you watch on Discord", "Friends see the video's title, channel and picture under your name while Discord is open; never in incognito", discord.on, discord::set))
+                add(ComputerToggle("Show what you watch on Discord", "Friends see the video's title, channel and picture under your name while Discord is open; never in incognito", BlazixIcons.Share, discord.on, discord::set))
+                add(ComputerToggle("Look for updates", "Says when a new Blazix is out, from the website, and opens its download", BlazixIcons.Refresh, updates.on, updates::set))
+                add(
+                    ComputerText(
+                        "Proxy",
+                        "Everything goes through it, videos too, such as Tor at socks5://127.0.0.1:9050. Empty follows the computer's own settings",
+                        BlazixIcons.Globe,
+                        hint = "socks5://127.0.0.1:9050",
+                        empty = "The computer's own",
+                        value = AppProxy.address,
+                        set = AppProxy::set,
+                    ),
+                )
             },
         )
     }
@@ -273,17 +306,34 @@ private fun blazix(args: Array<String>) = application {
         exitApplication()
     }
     controls = remember { MediaControls(navigator, services.playback, scope, onRaise = { shown = true }, onQuit = ::quit).also { it.start() } }
+    // The keyboard's media keys on Windows, heard behind other windows, as MPRIS hears them on Linux.
+    remember {
+        WindowsMediaKeys { key ->
+            scope.launch(Dispatchers.Main) {
+                when (key) {
+                    WindowsMediaKeys.Key.PlayPause -> if (navigator.player.video != null) services.playback.toggle()
+                    WindowsMediaKeys.Key.Next -> if (navigator.player.next != null) navigator.player.advance()
+                    WindowsMediaKeys.Key.Previous -> if (navigator.player.hasPrevious) navigator.player.previous() else services.playback.seekTo(0)
+                    WindowsMediaKeys.Key.Stop -> services.playback.pause()
+                }
+            }
+        }.also { it.start() }
+    }
     // In the tray: back to the window, play and pause, the next video, and quitting for good.
-    val tray = remember { runCatching { java.awt.SystemTray.isSupported() }.getOrDefault(false) }
     val now by services.playback.state.collectAsState()
     var toldTray by remember { mutableStateOf(false) }
-    val trayIcon = remember { mark() }
     val startsOn by startsWithComputer.collectAsState()
     if (tray && trayIcon != null) {
         Tray(
             icon = trayIcon,
+            state = trayState,
             tooltip = navigator.player.video?.title?.let { "Blazix · $it" } ?: "Blazix",
-            onAction = { shown = true },
+            // A click on the icon, or on a notification it showed, which opens the video it told of.
+            onAction = {
+                shown = true
+                toldOf?.let(::openVideo)
+                toldOf = null
+            },
             menu = {
                 Item("Show Blazix", onClick = { shown = true })
                 if (navigator.player.video != null) {
@@ -329,7 +379,7 @@ private fun blazix(args: Array<String>) = application {
             if (tray && trayIcon != null && now.playing) {
                 shown = false
                 if (!toldTray) {
-                    alerts.tell("Blazix is still playing", "It's in the tray at the top of the screen. Quit from there.")
+                    alerts.tell("Blazix is still playing", if (Computer.windows) "It's in the tray by the clock. Quit from there." else "It's in the tray at the top of the screen. Quit from there.")
                     toldTray = true
                 }
             } else {
@@ -379,9 +429,29 @@ private fun blazix(args: Array<String>) = application {
                     Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(LinkHandler.BOOKMARK), null)
                     said = "Copied: make a bookmark with it as the address"
                 }) { linksShown = false }
+                val update by updates.found.collectAsState()
+                update?.let { found ->
+                    ConfirmDialog(
+                        "Blazix ${found.version} is out",
+                        found.notes.ifBlank { "A new version is ready to download." },
+                        "Download",
+                        onConfirm = {
+                            openInBrowser(found.download)
+                            updates.later()
+                        },
+                        onDismiss = updates::later,
+                        dismiss = "Later",
+                    )
+                }
             }
         }
     }
+}
+
+/** Opens [url] in the computer's browser, through the desktop's own opener where Java can't. */
+private fun openInBrowser(url: String) {
+    val opened = runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(url)) }.isSuccess
+    if (!opened && Computer.linux) Computer.run("xdg-open", url)
 }
 
 /** How to send videos from the browser to Blazix: a bookmark to make, and its address to copy. */

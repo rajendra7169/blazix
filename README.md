@@ -22,7 +22,8 @@ There are no CI workflows in this repository. Each package is built where it
 belongs:
 
 - Android APK and Linux packages: on the development machine.
-- Windows installer: in a Windows VM, and never uploaded to GitHub.
+- Windows installer: in a Windows VM with Java 21, by `tools\windows\build.ps1`,
+  and never uploaded to GitHub. No Android SDK is needed for it.
 - iPhone: on Codemagic.
 
 ## Licence

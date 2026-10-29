@@ -17,7 +17,7 @@ import kotlinx.coroutines.withContext
 /**
  * The computer's own notifications, as the phones send theirs: a video new from a channel followed here, and a
  * premiere or broadcast asked to be told about as it starts. A click on one opens the video in the window. On
- * Linux they go through notify-send, which every desktop answers; with none, nothing is said.
+ * Linux they go through notify-send, which every desktop answers; on Windows through the tray icon.
  */
 internal class DesktopAlerts(
     private val engine: Engine,
@@ -37,8 +37,14 @@ internal class DesktopAlerts(
     }
     private val sender: String? by lazy { listOf("/usr/bin/notify-send", "/bin/notify-send").firstOrNull { File(it).canExecute() } }
 
+    /** Whether notify-send can't be had, as on Windows, so they go through the tray icon instead. */
+    val needsTray: Boolean get() = sender == null
+
+    /** Says them through the tray icon where there is no notify-send; a click on one opens the video. */
+    var trayTell: ((title: String, body: String, videoId: String?) -> Unit)? = null
+
     /** Whether the computer can show them at all. */
-    val available: Boolean get() = sender != null
+    val available: Boolean get() = sender != null || trayTell != null
 
     fun start() {
         scope.launch {
@@ -63,7 +69,7 @@ internal class DesktopAlerts(
 
     /** Says [title] with [body] once; a click on it opens [videoId] when there is one. */
     fun tell(title: String, body: String, videoId: String? = null) {
-        val program = sender ?: return
+        val program = sender ?: return run { trayTell?.let { say -> scope.launch(Dispatchers.Main) { say(title, body, videoId) } } }
         scope.launch(Dispatchers.IO) {
             val command = buildList {
                 add(program)

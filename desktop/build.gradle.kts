@@ -56,6 +56,10 @@ compose.desktop {
                 menuGroup = "Blazix"
                 shortcut = true
                 dirChooser = true
+                // Into the person's own folders, so installing asks for no administrator; and the same for every
+                // version, so a new one takes the old one's place rather than going in beside it.
+                perUserInstall = true
+                upgradeUuid = "86f9fd52-d664-4298-b071-0804b9937824"
             }
         }
     }

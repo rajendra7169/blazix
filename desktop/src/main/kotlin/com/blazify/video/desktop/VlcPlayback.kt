@@ -391,7 +391,7 @@ class VlcPlayback private constructor(
         val links = choice.streams().mapNotNull { stream ->
             val url = (stream.link as? StreamLink.Plain)?.url ?: return@mapNotNull null
             val size = stream.sizeBytes
-            if (size != null && size > 0) LocalStreams.address(url, size, stream.mimeType.substringBefore(';'), resolution.userAgent) else url
+            if (size != null && size > 0) LocalStreams.address(url, size, stream.mimeType.substringBefore(';'), resolution.userAgent) else LocalStreams.direct(url, resolution.userAgent)
         }
         val main = links.firstOrNull() ?: return fail("This video can't be played right now.")
         val options = buildList {
@@ -447,7 +447,7 @@ class VlcPlayback private constructor(
 
     private fun startLive(live: Resolution.Live) {
         player.controls().setRepeat(false)
-        player.media().play(live.manifest, ":http-user-agent=${live.userAgent}", ":network-caching=$CACHING_MS")
+        player.media().play(LocalStreams.playable(live.manifest, live.userAgent), ":http-user-agent=${live.userAgent}", ":network-caching=$CACHING_MS")
         applyNow()
         level(live.info.loudnessDb)
         current.update { it.copy(title = live.info.title, channelName = live.info.channelName, live = true, problem = null) }
@@ -742,15 +742,10 @@ class VlcPlayback private constructor(
         /** A player when VLC is on the computer; null when it isn't, for the app to say how to get it. */
         fun createOrNull(engine: Engine, preferences: PreferencesStore): VlcPlayback? {
             if (!runCatching { NativeDiscovery().discover() }.getOrDefault(false)) return null
-            // Through the computer's own proxy, when it has one, as the app's other requests go.
-            val proxy = runCatching {
-                java.net.ProxySelector.getDefault().select(java.net.URI("https://www.youtube.com/"))
-                    .firstOrNull { it.type() == java.net.Proxy.Type.HTTP }?.address() as? java.net.InetSocketAddress
-            }.getOrNull()
             // Pictures are made smaller with a plain bilinear filter: the finer one VLC uses by default can't keep
-            // up with 4K at 60 pictures a second, and showed about 37 of them.
-            val options = listOf("--quiet", "--no-video-title-show", "--avcodec-hw=none", "--swscale-mode=1") +
-                listOfNotNull(proxy?.let { "--http-proxy=http://${it.hostString}:${it.port}" })
+            // up with 4K at 60 pictures a second, and showed about 37 of them. No proxy is given to VLC, which goes
+            // around one for the service's lists anyway: while one is in use, VLC fetches through the relay here.
+            val options = listOf("--quiet", "--no-video-title-show", "--avcodec-hw=none", "--swscale-mode=1")
             val factory = runCatching { MediaPlayerFactory(*options.toTypedArray()) }.getOrNull() ?: return null
             return VlcPlayback(engine, preferences, factory)
         }

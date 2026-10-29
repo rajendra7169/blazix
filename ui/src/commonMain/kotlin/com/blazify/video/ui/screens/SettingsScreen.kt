@@ -76,6 +76,8 @@ import com.blazify.video.ui.blocks.SectionHeader
 import com.blazify.video.ui.blocks.SettingIcon
 import com.blazify.video.ui.blocks.ToggleRow
 import com.blazify.video.ui.blocks.offScreen
+import com.blazify.video.ui.frame.ComputerText
+import com.blazify.video.ui.frame.ComputerToggle
 import com.blazify.video.ui.frame.hourText
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Screen
@@ -119,6 +121,7 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
     // What happened to the last backup, restore or import, said under Your data.
     var note by remember { mutableStateOf<String?>(null) }
     var pasting by remember { mutableStateOf(false) }
+    var typing by remember { mutableStateOf<ComputerText?>(null) }
     var skipping by remember { mutableStateOf(false) }
     var unhiding by remember { mutableStateOf(false) }
     var quieting by remember { mutableStateOf(false) }
@@ -168,13 +171,21 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                         }
                     }
                 }
-                if (services.computerToggles.isNotEmpty()) {
+                if (services.computerSettings.isNotEmpty()) {
                     item("computer") { SectionHeader("This computer", Modifier.padding(top = 8.dp)) }
                     item("computer-rows") {
                         Card {
-                            services.computerToggles.forEach { toggle ->
-                                val on by toggle.on.collectAsState()
-                                ToggleRow(toggle.title, toggle.help, on, toggle.set)
+                            services.computerSettings.forEach { setting ->
+                                when (setting) {
+                                    is ComputerToggle -> {
+                                        val on by setting.on.collectAsState()
+                                        ToggleRow(setting.title, setting.help, on, setting.set, icon = setting.icon)
+                                    }
+                                    is ComputerText -> {
+                                        val value by setting.value.collectAsState()
+                                        ValueRow(setting.icon, setting.title, value.ifBlank { setting.empty }, help = setting.help) { typing = setting }
+                                    }
+                                }
                             }
                         }
                     }
@@ -488,6 +499,12 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
     if (quieting) QuietHoursSheet(prefs, ::update, onClose = { quieting = false })
     if (skipping) {
         SkipSheet(prefs.sponsorCategories, prefs.sponsorAsk, { kinds, asking -> update { it.copy(sponsorCategories = kinds, sponsorAsk = asking) } }, onClose = { skipping = false })
+    }
+    typing?.let { setting ->
+        NameDialog(setting.title, setting.value.value, "Save", onDone = { text ->
+            val problem = setting.set(text)
+            if (problem == null) typing = null else services.say(problem)
+        }, onDismiss = { typing = null }, hint = setting.hint)
     }
     if (pasting) {
         NameDialog("Follow channels", "", "Follow", onDone = { text ->
