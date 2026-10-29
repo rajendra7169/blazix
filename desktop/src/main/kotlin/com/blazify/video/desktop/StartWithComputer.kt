@@ -14,7 +14,7 @@ internal object StartWithComputer {
     }
 
     /** The program that started this app, as installed; null when it wasn't started from an installed copy. */
-    private val program: String? get() = ProcessHandle.current().info().command().orElse(null)
+    val program: String? get() = ProcessHandle.current().info().command().orElse(null)
         ?.let { File(it).parentFile?.parentFile?.let { home -> File(home, "bin/Blazix") } }
         ?.takeIf { it.canExecute() }?.path
 

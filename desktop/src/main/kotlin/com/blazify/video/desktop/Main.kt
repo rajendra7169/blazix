@@ -92,6 +92,10 @@ import org.jetbrains.skia.Image
  */
 @OptIn(ExperimentalComposeUiApi::class)
 fun main(args: Array<String>) {
+    // A Blazix already running takes what this one was given, a link from another app, and this one goes.
+    if (SingleInstance.handOver(args)) return
+    SingleInstance.listen()
+    Thread({ LinkHandler.register() }, "links").apply { isDaemon = true }.start()
     // The computer's own proxy settings, followed by every request the app makes, as a browser follows them.
     System.setProperty("java.net.useSystemProxies", "true")
     blazix(args)
@@ -136,11 +140,23 @@ private fun blazix(args: Array<String>) = application {
     // A link pasted, dropped on the window, or given when it starts, opens: a video plays, a playlist or channel shows.
     fun openGiven(text: String?): Boolean {
         val link = text?.trim()?.takeIf { it.isNotEmpty() } ?: return false
-        val opened = navigator.openLink(link)
+        val opened = if (link.startsWith("blazix://")) navigator.openPlace(link, appearance.appearance.value.hiddenTabs) else navigator.openLink(link)
         if (!opened) said = "That isn't a link to a video, playlist or channel"
         return opened
     }
-    LaunchedEffect(Unit) { args.firstOrNull { it.contains("youtu") }?.let(::openGiven) }
+    // Asks the window to come to the front, a count, as a later start handing over does.
+    var raised by remember { mutableStateOf(0) }
+    fun isLink(text: String) = text.startsWith("blazix://") || text.contains("youtu")
+    LaunchedEffect(Unit) {
+        args.firstOrNull(::isLink)?.let(::openGiven)
+        for (given in SingleInstance.handed) {
+            shown = true
+            raised++
+            given.firstOrNull(::isLink)?.let(::openGiven)
+        }
+    }
+    // The way to send videos from the browser, shown from Settings' Open video links here.
+    var linksShown by remember { mutableStateOf(false) }
     val alerts = remember {
         DesktopAlerts(engine, library, reminders, preferences, scope, onOpen = { id ->
             shown = true
@@ -173,6 +189,7 @@ private fun blazix(args: Array<String>) = application {
             },
             openElsewhere = { url, title -> if (!OtherPlayers.open(url, title)) said = "No other video player is installed, such as mpv or VLC" },
             canPopOut = playback != null,
+            linkSettings = { linksShown = true },
             outputPicker = playback?.let { { pickingOutput = true } },
             openFile = DesktopFiles::open,
             saveFile = DesktopFiles::save,
@@ -321,6 +338,14 @@ private fun blazix(args: Array<String>) = application {
         val look by appearance.appearance.collectAsState()
         BlazixTheme(appearance = look, systemIsDark = isSystemInDarkTheme()) {
             // The mouse's own back button steps back, as in a browser.
+            // Brought to the front when a later start hands over a link.
+            LaunchedEffect(raised) {
+                if (raised == 0) return@LaunchedEffect
+                if (window.isMinimized) window.isMinimized = false
+                // The window itself, not its state, which shares its name here.
+                this@Window.window.toFront()
+                this@Window.window.requestFocus()
+            }
             val dropped = remember {
                 object : DragAndDropTarget {
                     override fun onDrop(event: DragAndDropEvent): Boolean =
@@ -337,6 +362,38 @@ private fun blazix(args: Array<String>) = application {
                 BlazixApp(services, navigator)
                 said?.let { words -> Said(words) { said = null } }
                 if (pickingOutput && playback != null) OutputDialog(playback) { pickingOutput = false }
+                if (linksShown) LinksDialog(onCopy = {
+                    Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(LinkHandler.BOOKMARK), null)
+                    said = "Copied: make a bookmark with it as the address"
+                }) { linksShown = false }
+            }
+        }
+    }
+}
+
+/** How to send videos from the browser to Blazix: a bookmark to make, and its address to copy. */
+@Composable
+private fun LinksDialog(onCopy: () -> Unit, onClose: () -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
+        androidx.compose.foundation.layout.Column(
+            Modifier.width(520.dp).clip(BlazixShapes.card).background(Blazix.colors.surface).padding(24.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Open videos from your browser", style = Blazix.type.heading)
+            Text(
+                "Browsers keep YouTube's links to themselves, so add a button to your browser instead. Copy it below, " +
+                    "make a new bookmark in your browser's bookmarks bar, and paste it as the bookmark's address. Name it Open in Blazix.",
+                style = Blazix.type.body.copy(color = Blazix.colors.muted),
+            )
+            Text(
+                "Then, on any video or short on youtube.com, click it: the video pauses there and opens in Blazix from the same moment. " +
+                    "The first time, the browser asks whether to open Blazix; tick Always.",
+                style = Blazix.type.body.copy(color = Blazix.colors.muted),
+            )
+            Text("You can also paste a link with Ctrl+V, or drag one onto Blazix.", style = Blazix.type.caption)
+            androidx.compose.foundation.layout.Row(Modifier.align(Alignment.End), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                Text("Close", style = Blazix.type.label.copy(color = Blazix.colors.muted), modifier = Modifier.clip(BlazixShapes.pill).clickable(onClick = onClose).padding(horizontal = 14.dp, vertical = 10.dp))
+                Text("Copy the button", style = Blazix.type.label.copy(color = Blazix.colors.ground), modifier = Modifier.clip(BlazixShapes.pill).background(Blazix.colors.accent).clickable(onClick = onCopy).padding(horizontal = 16.dp, vertical = 10.dp))
             }
         }
     }
