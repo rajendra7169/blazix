@@ -200,7 +200,8 @@ fun LazyListScope.pagedFeed(
         }
         when {
             paged.failed -> ProblemState(onRetry = { scope.launch { paged.retry() } })
-            paged.loading && paged.items.isEmpty() -> FeedSkeleton()
+            // Shaped as the list itself will be, rows beside a video even where the feeds are cards.
+            paged.loading && paged.items.isEmpty() -> FeedSkeleton(layout = layout)
             paged.loading || paged.hasMore -> Shimmer(Modifier.fillMaxWidth().height(6.dp).clip(BlazixShapes.pill))
             paged.items.isEmpty() -> empty()
         }
@@ -212,8 +213,8 @@ fun LazyListScope.pagedFeed(
  * arrive in the chosen layout: large pictures from edge to edge, list rows, or a grid.
  */
 @Composable
-fun FeedSkeleton(modifier: Modifier = Modifier, count: Int = 3) {
-    when (Blazix.appearance.cards) {
+fun FeedSkeleton(modifier: Modifier = Modifier, count: Int = 3, layout: CardLayout = Blazix.appearance.cards) {
+    when (layout) {
         CardLayout.Large -> Column(modifier, verticalArrangement = Arrangement.spacedBy(22.dp)) {
             repeat(count) {
                 // As wide as the screen, like the cards themselves, with the words kept in from the edges.

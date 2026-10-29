@@ -41,6 +41,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.border
 import com.blazify.video.ui.blocks.LocalRowPictureShare
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.offset
@@ -440,11 +442,11 @@ fun WatchPage(
         (loaded?.chapters?.takeIf { it.isNotEmpty() }?.let { it to null } ?: written)?.let { (chapters, from) ->
             item("chapters") { ChaptersRow(chapters, from, video.picture) { services.playback.seekTo(it.startMs) } }
         }
-        if (chat != null) {
+        if (chat != null && !beside) {
             item("chat") { ChatTeaser(chat.replay) { sheet.chatOpen = true } }
         }
         // The playlist or queue playing, folded to its name and what plays next; it opens over the page.
-        if (wide && (sheet.list != null || sheet.queue.isNotEmpty())) {
+        if (wide && !beside && (sheet.list != null || sheet.queue.isNotEmpty())) {
             item("playlist") { PlaylistBar(sheet) }
         }
         if (comments != null && !prefs.hideComments) {
@@ -461,6 +463,30 @@ fun WatchPage(
         }
     }
     val nextItems: LazyListScope.() -> Unit = {
+        // Beside the page on a computer, as on the service's site, the chat and the playlist playing lead the column
+        // in boxes of their own, rather than opening over the whole page.
+        if (beside && chat != null) {
+            item("chat-beside") {
+                if (sheet.chatOpen) {
+                    Box(Modifier.fillMaxWidth().height(SIDE_BOX).clip(BlazixShapes.card).border(1.dp, Blazix.colors.line, BlazixShapes.card)) {
+                        LiveChatPanel(chat, onClose = { sheet.chatOpen = false })
+                    }
+                } else {
+                    ShowChat(chat.replay) { sheet.chatOpen = true }
+                }
+            }
+        }
+        if (beside && (sheet.list != null || sheet.queue.isNotEmpty())) {
+            item("playlist-beside") {
+                if (sheet.queueOpen) {
+                    Box(Modifier.fillMaxWidth().height(SIDE_BOX).clip(BlazixShapes.card).border(1.dp, Blazix.colors.line, BlazixShapes.card)) {
+                        PlaylistPanel(sheet, onClose = { sheet.queueOpen = false })
+                    }
+                } else {
+                    PlaylistBar(sheet)
+                }
+            }
+        }
         // Focus in Settings can leave the list of videos to watch next out; autoplay still goes on to one.
         if (!prefs.hideUpNext) {
         // On a computer the chips lead the column, and autoplay is a switch in the player's bar, as on the service's site.
@@ -561,13 +587,16 @@ fun WatchPage(
         nextItems()
     }
     }
-    if (sheet.queueOpen && !commentsShown && !chatShown) PlaylistPanel(sheet, onClose = { sheet.queueOpen = false })
-    if (commentsShown && !chatShown) {
-        CommentsPanel(comments!!, onClose = { sheet.commentsOpen = false }, onTime = { ms -> services.playback.seekTo(ms) }, onLink = { link ->
+    // Beside the page on a computer these are boxes in the column, not panels over the page. Where the page runs
+    // under the video on a computer, they open under the video rather than behind it.
+    val underVideo = Modifier.padding(top = videoRoom)
+    if (sheet.queueOpen && !commentsShown && !chatShown && !beside) PlaylistPanel(sheet, onClose = { sheet.queueOpen = false }, underVideo)
+    if (commentsShown && !chatShown && !beside) {
+        CommentsPanel(comments!!, onClose = { sheet.commentsOpen = false }, underVideo, onTime = { ms -> services.playback.seekTo(ms) }, onLink = { link ->
             if (!navigator.openLink(link)) runCatching { uriHandler.openUri(link) }
         })
     }
-    if (chatShown) LiveChatPanel(chat!!, onClose = { sheet.chatOpen = false })
+    if (chatShown && !beside) LiveChatPanel(chat!!, onClose = { sheet.chatOpen = false }, underVideo)
     }
 
     if (saving) SaveSheet(saved, onDismiss = { saving = false })
@@ -787,6 +816,20 @@ private val PAGE_MARGIN = 16.dp
 
 /** Between the page and the videos to watch next beside it, and how wide that list is, on a computer. */
 val WIDE_GAP = 16.dp
+
+/** How tall the chat and the playlist stand at the head of the column beside the page. */
+private val SIDE_BOX = 560.dp
+
+/** The chat folded away at the head of the column beside the page: a bordered box with one wide button, as on the service's site. */
+@Composable
+private fun ShowChat(replay: Boolean, onOpen: () -> Unit) {
+    Box(Modifier.fillMaxWidth().clip(BlazixShapes.card).border(1.dp, Blazix.colors.line, BlazixShapes.card).padding(12.dp)) {
+        Box(
+            Modifier.fillMaxWidth().height(36.dp).clip(BlazixShapes.pill).background(Blazix.colors.surface).clickable(onClick = onOpen),
+            contentAlignment = Alignment.Center,
+        ) { Text(if (replay) "Show chat replay" else "Show chat", style = Blazix.type.label.copy(fontWeight = FontWeight.SemiBold)) }
+    }
+}
 
 /** The share of the list beside a video its pictures take, as on the service's site. */
 private const val NEXT_PICTURE_SHARE = 0.625f
