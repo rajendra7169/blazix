@@ -87,6 +87,7 @@ import com.blazify.video.ui.blocks.Initial
 import com.blazify.video.ui.blocks.Load
 import com.blazify.video.ui.blocks.ProblemState
 import com.blazify.video.ui.blocks.ScreenHeader
+import androidx.compose.foundation.layout.IntrinsicSize
 import com.blazify.video.ui.blocks.ShelfHeader
 import com.blazify.video.ui.blocks.ShortTile
 import com.blazify.video.ui.blocks.Shimmer
@@ -198,7 +199,7 @@ fun ChannelScreen(id: String, name: String?, navigator: Navigator, startTab: Cha
                     query = null
                 },
             )
-        } else {
+        } else if (!wide) {
             ScreenHeader(loaded?.name ?: name.orEmpty(), { navigator.back() }) {
                 IconButton(BlazixIcons.Search, "Search this channel", { searching = true })
                 IconButton(BlazixIcons.Share, "Share", { services.share(channelAddress(loaded, id)) })
@@ -207,7 +208,8 @@ fun ChannelScreen(id: String, name: String?, navigator: Navigator, startTab: Cha
         androidx.compose.foundation.lazy.LazyColumn(
             Modifier.weight(1f),
             state = list,
-            contentPadding = PagePadding,
+            // On a computer, as on the service's site: no bar of its own, the page running the window's width.
+            contentPadding = if (wide) PaddingValues(start = 32.dp, top = 16.dp, end = 32.dp, bottom = 32.dp) else PagePadding,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // The list reads where the load is itself: it can be laid out again before this screen is.
@@ -219,7 +221,11 @@ fun ChannelScreen(id: String, name: String?, navigator: Navigator, startTab: Cha
                     if (words == null) {
                         channelHead(channel, navigator, onAbout = { about = true }, wide = wide)
                         stickyHeader("tabs") {
-                            ChannelTabs(channel.tabs.filter { it.kind in SHOWN_TABS }, tab, onPick = { tab = it })
+                            ChannelTabs(channel.tabs.filter { it.kind in SHOWN_TABS }, tab, onPick = { tab = it }, wide = wide) {
+                                // On a computer the search sits at the end of the tabs, as on the service's site, with sharing beside it.
+                                IconButton(BlazixIcons.Search, "Search this channel", { searching = true })
+                                IconButton(BlazixIcons.Share, "Share", { services.share(channelAddress(loaded, id)) })
+                            }
                         }
                         if (kind in SORTED_TABS && sorts.size > 1) {
                             item("sorts") {
@@ -452,10 +458,41 @@ private fun SubscribeButton(channel: ChannelPage, compact: Boolean = false) {
     }
 }
 
-/** The tabs as words in a row, the open one underlined, kept at the top while the page scrolls. */
+/**
+ * The tabs as words in a row, the open one underlined, kept at the top while the page scrolls. On a computer they
+ * are larger, [end] follows them, and a line runs under the whole row, as on the service's site.
+ */
 @Composable
-private fun ChannelTabs(tabs: List<ChannelTab>, open: ChannelTab?, onPick: (ChannelTab?) -> Unit) {
+private fun ChannelTabs(tabs: List<ChannelTab>, open: ChannelTab?, onPick: (ChannelTab?) -> Unit, wide: Boolean = false, end: @Composable () -> Unit = {}) {
     val colors = Blazix.colors
+    if (wide) {
+        Column(Modifier.fillMaxWidth().background(colors.ground)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                tabs.forEach { each ->
+                    val selected = if (open == null) each.kind == ChannelTabKind.Home else open.title == each.title
+                    Column(
+                        Modifier
+                            .width(IntrinsicSize.Max)
+                            .clip(BlazixShapes.small)
+                            .clickable { onPick(if (each.kind == ChannelTabKind.Home) null else each) }
+                            .padding(horizontal = 14.dp),
+                    ) {
+                        Text(
+                            each.title,
+                            style = Blazix.type.title.copy(fontSize = 16.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = if (selected) colors.text else colors.muted),
+                            maxLines = 1,
+                            modifier = Modifier.padding(vertical = 14.dp),
+                        )
+                        Box(Modifier.fillMaxWidth().height(3.dp).clip(BlazixShapes.pill).background(if (selected) colors.accent else colors.ground))
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                end()
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.line))
+        }
+        return
+    }
     LazyRow(
         Modifier.bleed(Gutter).fillMaxWidth().background(colors.ground),
         contentPadding = PaddingValues(horizontal = Gutter - 8.dp),

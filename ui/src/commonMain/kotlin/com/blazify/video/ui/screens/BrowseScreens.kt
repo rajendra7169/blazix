@@ -1,5 +1,30 @@
 package com.blazify.video.ui.screens
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import com.blazify.video.core.browse.PlaylistPage
+import com.blazify.video.core.look.CardLayout
+import com.blazify.video.ui.blocks.LocalRowPictureShare
+import com.blazify.video.ui.blocks.pressScale
+import com.blazify.video.ui.blocks.rememberPress
+import com.blazify.video.ui.frame.LocalWide
 import androidx.compose.runtime.LaunchedEffect
 import com.blazify.video.ui.play.PlayingList
 import androidx.compose.foundation.layout.Arrangement
@@ -84,6 +109,7 @@ private const val MANY_AT_MOST = 300
  * own playlist on their account can be renamed, made public, unlisted or private, and deleted here, and a
  * video's menu takes it out of the playlist.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlaylistScreen(id: String, title: String?, navigator: Navigator) {
     val layout = Blazix.appearance.cards
@@ -199,6 +225,70 @@ fun PlaylistScreen(id: String, title: String?, navigator: Navigator) {
         playing()
     }
 
+    // What the playlist is, and what can be done with it: the same on a phone's page and in a computer's panel.
+    val about: @Composable (PlaylistPage) -> Unit = { playlist ->
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(renamed ?: playlist.title, style = Blazix.type.heading)
+            // The person's own says who can see it where the owner would be.
+            val about = if (own) listOfNotNull(shownPrivacy?.title ?: "Your playlist", playlist.sizeText) else listOfNotNull(playlist.ownerName, playlist.viewsText)
+            Text(about.joinToString(" · "), style = Blazix.type.caption)
+            playlist.description?.takeIf { it.isNotBlank() }?.let {
+                Text(it, style = Blazix.type.caption, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+            problem?.let { Text(it, style = Blazix.type.caption.copy(color = Blazix.colors.accent)) }
+        }
+    }
+    val actions: @Composable (PlaylistPage) -> Unit = { playlist ->
+        if (videos.items.any { it is Item.Video }) {
+            // On a computer Play all is the light pill that leads, as on the service's site.
+            if (LocalWide.current) PlayAllPill { playing() } else ActionPill(BlazixIcons.Play, "Play all", { playing() })
+            ActionPill(BlazixIcons.Shuffle, "Shuffle", { playing(shuffle = true) })
+            if (services.downloads != null) ActionPill(BlazixIcons.Offline, "Download", { downloadingAll = true })
+        }
+        if (own) {
+            // The account keeps it already; these change it there.
+            ActionPill(BlazixIcons.Edit, "Rename", { renaming = true })
+            ActionPill(shownPrivacy?.icon ?: BlazixIcons.Lock, shownPrivacy?.title ?: "Who can see it", { choosingPrivacy = true })
+            ActionPill(BlazixIcons.Trash, "Delete", { deleting = true })
+        } else {
+            val saved = library.isSaved(playlist.id)
+            ActionPill(
+                if (saved) BlazixIcons.SaveFilled else BlazixIcons.Save,
+                if (saved) "Saved" else "Save",
+                { services.library.togglePlaylist(SavedPlaylist.from(playlist)) },
+                on = saved,
+            )
+        }
+    }
+    // A video tapped plays from there in the list, with the list after it.
+    val open: (Item) -> Unit = { item -> if (item is Item.Video && !item.isShort) playing(from = item) else navigator.open(item) }
+
+    if (LocalWide.current) {
+        // On a computer, as the service's site lays it out: the playlist in a panel of its own colours down the
+        // left, and its videos down the right.
+        val appMenu = LocalItemMenu.current
+        Row(Modifier.fillMaxSize().padding(start = 24.dp, top = 16.dp, end = 24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            when (val state = page.state) {
+                Load.Loading -> Box(Modifier.weight(1f)) { FeedSkeleton() }
+                Load.Failed -> Box(Modifier.weight(1f)) { ProblemState(onRetry = page::retry) }
+                is Load.Ready -> {
+                    val playlist = state.value
+                    PlaylistSide(playlist.cover.firstOrNull()?.url, playlist.sizeText, Modifier.width(PLAYLIST_SIDE).fillMaxHeight().padding(bottom = 16.dp)) {
+                        about(playlist)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { actions(playlist) }
+                    }
+                    CompositionLocalProvider(LocalItemMenu provides if (own) openOwnMenu else appMenu, LocalRowPictureShare provides PLAYLIST_PICTURE_SHARE) {
+                        LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = list, contentPadding = PaddingValues(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            pagedFeed(videos, CardLayout.List, open, keyPrefix = "videos:", empty = {
+                                if (own) EmptyState(BlazixIcons.Save, "Nothing here yet", "Tap Save under any video and pick this playlist.")
+                            })
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(renamed ?: loaded?.title ?: title.orEmpty(), { navigator.back() })
         val appMenu = LocalItemMenu.current
@@ -212,45 +302,11 @@ fun PlaylistScreen(id: String, title: String?, navigator: Navigator) {
                     item("cover") {
                         Thumbnail(playlist.cover.firstOrNull()?.url, Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = BlazixShapes.card, corner = playlist.sizeText)
                     }
-                    item("about") {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(renamed ?: playlist.title, style = Blazix.type.heading)
-                            // The person's own says who can see it where the owner would be.
-                            val about = if (own) listOfNotNull(shownPrivacy?.title ?: "Your playlist", playlist.sizeText) else listOfNotNull(playlist.ownerName, playlist.viewsText)
-                            Text(about.joinToString(" · "), style = Blazix.type.caption)
-                            playlist.description?.takeIf { it.isNotBlank() }?.let {
-                                Text(it, style = Blazix.type.caption, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                            }
-                            problem?.let { Text(it, style = Blazix.type.caption.copy(color = Blazix.colors.accent)) }
-                        }
-                    }
+                    item("about") { about(playlist) }
                     item("actions") {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (videos.items.any { it is Item.Video }) {
-                                item { ActionPill(BlazixIcons.Play, "Play all", { playing() }) }
-                                item { ActionPill(BlazixIcons.Shuffle, "Shuffle", { playing(shuffle = true) }) }
-                                if (services.downloads != null) item { ActionPill(BlazixIcons.Offline, "Download", { downloadingAll = true }) }
-                            }
-                            if (own) {
-                                // The account keeps it already; these change it there.
-                                item { ActionPill(BlazixIcons.Edit, "Rename", { renaming = true }) }
-                                item { ActionPill(shownPrivacy?.icon ?: BlazixIcons.Lock, shownPrivacy?.title ?: "Who can see it", { choosingPrivacy = true }) }
-                                item { ActionPill(BlazixIcons.Trash, "Delete", { deleting = true }) }
-                            } else {
-                                item {
-                                    val saved = library.isSaved(playlist.id)
-                                    ActionPill(
-                                        if (saved) BlazixIcons.SaveFilled else BlazixIcons.Save,
-                                        if (saved) "Saved" else "Save",
-                                        { services.library.togglePlaylist(SavedPlaylist.from(playlist)) },
-                                        on = saved,
-                                    )
-                                }
-                            }
-                        }
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { actions(playlist) }
                     }
-                    // A video tapped plays from there in the list, with the list after it.
-                    pagedFeed(videos, layout, { item -> if (item is Item.Video && !item.isShort) playing(from = item) else navigator.open(item) }, keyPrefix = "videos:", empty = {
+                    pagedFeed(videos, layout, open, keyPrefix = "videos:", empty = {
                         if (own) EmptyState(BlazixIcons.Save, "Nothing here yet", "Tap Save under any video and pick this playlist.")
                     })
                 }
@@ -259,6 +315,42 @@ fun PlaylistScreen(id: String, title: String?, navigator: Navigator) {
         }
     }
 }
+
+/**
+ * The playlist's panel on a computer, as the service's site has it: its cover over a wash of the cover's own
+ * colours, rounded, standing still while the videos beside it scroll, with [content] under the cover.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlaylistSide(cover: String?, size: String?, modifier: Modifier, content: @Composable () -> Unit) {
+    Box(modifier.clip(RoundedCornerShape(16.dp))) {
+        AsyncImage(cover, null, Modifier.matchParentSize().blur(90.dp).graphicsLayer { alpha = 0.7f }, contentScale = ContentScale.Crop)
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Blazix.colors.ground.copy(alpha = 0.85f)))))
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Thumbnail(cover, Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = BlazixShapes.small, corner = size)
+            content()
+        }
+    }
+}
+
+/** Play all, light on dark, leading the playlist's buttons on a computer. */
+@Composable
+private fun PlayAllPill(onClick: () -> Unit) {
+    val press = rememberPress()
+    Row(
+        Modifier.height(36.dp).pressScale(press).clip(BlazixShapes.pill).background(Blazix.colors.text)
+            .clickable(interactionSource = press, indication = null, onClick = onClick).padding(start = 12.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(BlazixIcons.Play, null, tint = Blazix.colors.ground, modifier = Modifier.size(18.dp))
+        Text("Play all", style = Blazix.type.label.copy(color = Blazix.colors.ground, fontWeight = FontWeight.SemiBold))
+    }
+}
+
+/** How wide a playlist's panel is on a computer, and the share of the list beside it its pictures take. */
+private val PLAYLIST_SIDE = 360.dp
+private const val PLAYLIST_PICTURE_SHARE = 0.19f
 
 /** How long a change the account didn't take is said on the playlist's page. */
 private const val OWN_PROBLEM_MS = 3500L
