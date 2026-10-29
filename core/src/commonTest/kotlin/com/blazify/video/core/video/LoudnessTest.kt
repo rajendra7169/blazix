@@ -23,4 +23,11 @@ class LoudnessTest {
     fun nothingPlaysAlmostSilently() {
         assertEquals(0.25f, levelledVolume(40.0))
     }
+
+    @Test
+    fun aListGivesTheLoudnessAgainstTheTarget() {
+        val list = "#EXT-X-STREAM-INF:BANDWIDTH=144752,CODECS=\"vp09.00.10.08,mp4a.40.5\",YT-EXT-ABSOLUTE-LOUDNESS=-8.290,AUDIO=\"233\""
+        assertEquals(5.71, loudnessFromList(list)!!, 0.001)
+        assertEquals(null, loudnessFromList("#EXTM3U"))
+    }
 }

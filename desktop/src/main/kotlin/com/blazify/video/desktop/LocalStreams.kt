@@ -3,6 +3,7 @@ package com.blazify.video.desktop
 import com.blazify.video.core.video.Stream
 import com.blazify.video.core.video.StreamKind
 import com.blazify.video.core.video.StreamLink
+import com.blazify.video.core.video.loudnessFromList
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.io.IOException
@@ -112,6 +113,9 @@ object LocalStreams {
         lists[name] = text
         return "http://127.0.0.1:${server.address.port}/l/$name.mpd"
     }
+
+    /** How much louder than the target the video of the list at [url] is, when that list was fetched and says. */
+    fun loudness(url: String): Double? = fetched[url]?.let(::loudnessFromList)
 
     /** Fetches the list at [url] ahead, as the pointer rests on a video, so it starts without waiting for it. */
     fun fetchAhead(url: String, userAgent: String) {

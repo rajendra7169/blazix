@@ -34,6 +34,7 @@ import com.blazify.video.core.video.PlaybackWish
 import com.blazify.video.core.video.StreamKind
 import com.blazify.video.core.video.StreamLink
 import com.blazify.video.core.video.VideoCodec
+import com.blazify.video.core.video.levelledVolume
 import com.blazify.video.core.video.allQualitiesFor
 import com.blazify.video.core.video.anySize
 import com.blazify.video.core.video.chooseFormats
@@ -135,6 +136,10 @@ class VlcPlayback private constructor(
     }
 
     private var scale = 1f
+    /** The volume asked for, and this video's own share of it, as Even volume sets it. */
+    private var fade = 1f
+    private var gain = 1f
+    private var leveledFor: String? = null
     @Volatile private var sized = false
 
     /**
@@ -241,6 +246,13 @@ class VlcPlayback private constructor(
                     if (moved || !nowPlaying || System.currentTimeMillis() - jumpedAt > JUMP_PATIENCE_MS) jumpingTo = null
                 }
                 lastTime = time
+                // The volume once more as each video's sound gets going: the sound server gives a new stream the
+                // app's last volume, which undid this video's own share of it.
+                val id = asked?.id
+                if (nowPlaying && time > 0 && id != leveledFor) {
+                    leveledFor = id
+                    applyVolume()
+                }
                 current.update {
                     it.copy(
                         playing = nowPlaying,
@@ -279,6 +291,7 @@ class VlcPlayback private constructor(
         newest = null
         frame.value = null
         current.value = PlayerState(id = id, loading = true, speed = current.value.speed, muted = current.value.muted)
+        leveledFor = null
         onDevice(id)?.let { local -> return playLocal(local, atMs) }
         loading = scope.launch {
             val wish = wishNow()
@@ -308,6 +321,8 @@ class VlcPlayback private constructor(
         listed = false
         val from = if (atMs > 0) arrayOf(":start-time=${atMs / 1000.0}") else emptyArray()
         player.controls().setRepeat(looping)
+        // How loud a download was mastered isn't kept with it.
+        level(null)
         val video = local.videoFile
         if (video == null || soundOnly) {
             player.media().play(local.audioFile, *from)
@@ -413,6 +428,8 @@ class VlcPlayback private constructor(
     }
 
     private fun showing(resolution: Resolution.Playable, quality: Int?, atMs: Long) {
+        // The service's measure, or the one in the video's list of pieces when the door gave none.
+        level(resolution.info.loudnessDb ?: resolution.info.hlsManifestUrl?.let(LocalStreams::loudness))
         current.update {
             it.copy(
                 title = resolution.info.title,
@@ -432,6 +449,7 @@ class VlcPlayback private constructor(
         player.controls().setRepeat(false)
         player.media().play(live.manifest, ":http-user-agent=${live.userAgent}", ":network-caching=$CACHING_MS")
         applyNow()
+        level(live.info.loudnessDb)
         current.update { it.copy(title = live.info.title, channelName = live.info.channelName, live = true, problem = null) }
     }
 
@@ -532,7 +550,18 @@ class VlcPlayback private constructor(
 
     /** How loud, from 0 to past 1, as far as half again as loud: VLC turns the sound up past the video's own. */
     override fun setFade(level: Float) {
-        val volume = (level.coerceIn(0f, PlayerSheet.LOUDEST) * 100).roundToInt()
+        fade = level.coerceIn(0f, PlayerSheet.LOUDEST)
+        applyVolume()
+    }
+
+    /** This video's own share of the volume, from how loud it was mastered, while Even volume is on. */
+    private fun level(loudnessDb: Double?) {
+        gain = if (preferences.current.evenVolume) levelledVolume(loudnessDb) else 1f
+        applyVolume()
+    }
+
+    private fun applyVolume() {
+        val volume = (fade * gain * 100).roundToInt()
         player.audio().setVolume(volume)
         alsoSound { it.audio().setVolume(volume) }
     }
