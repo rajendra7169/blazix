@@ -22,6 +22,9 @@ dependencies {
     implementation(libs.coil.compose)
     // The sign-in window's cookies, read from the browser's own store, or asked of the browser itself.
     implementation(libs.sqlite.jdbc)
+    // The computer's media keys and the player in its top bar, through MPRIS on Linux.
+    implementation(libs.dbus.core)
+    implementation(libs.dbus.unixsocket)
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.okhttp)
     implementation(libs.ktor.serialization.json)

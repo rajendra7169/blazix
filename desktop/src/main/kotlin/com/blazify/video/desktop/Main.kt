@@ -1,5 +1,16 @@
 package com.blazify.video.desktop
 
+import androidx.compose.ui.window.Tray
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.isCtrlPressed
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -68,6 +79,7 @@ import org.jetbrains.skia.Image
  * Blazix for Windows and Linux: the same screens as the phones, on the same
  * engine, in a window. Escape steps back. Videos play through VLC.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 fun main() = application {
     val account = remember { AccountStore() }
     val engine = remember { Engine(account) }
@@ -92,6 +104,14 @@ fun main() = application {
     val together = remember { WatchTogether() }
     // A line said for a moment over the window, as a phone's toast: a frame saved, a backup written.
     var said by remember { mutableStateOf<String?>(null) }
+    // Whether the window shows: closed while something plays, it goes to the tray and the sound plays on.
+    var shown by remember { mutableStateOf(true) }
+    val alerts = remember {
+        DesktopAlerts(engine, library, reminders, preferences, scope, onOpen = { id ->
+            shown = true
+            navigator.openLink("https://www.youtube.com/watch?v=$id")
+        }).also { it.start() }
+    }
     val services = remember {
         Services(
             engine,
@@ -121,6 +141,7 @@ fun main() = application {
             say = { words -> said = words },
             reminders = reminders,
             together = together,
+            uploadAlerts = alerts.takeIf { it.available }?.let { found -> { on: Boolean -> if (on) found.lookNow() } },
         )
     }
     // Signed out, the sign-in window's profile goes too: it holds the Google session itself.
@@ -129,8 +150,37 @@ fun main() = application {
         onDispose { watching.close() }
     }
     // A computer's window, laid out as the service's site; narrowed to a phone's width, it becomes the phone app.
-    // It opens filling the screen, as a browser with the service's site would.
-    val window = rememberWindowState(placement = WindowPlacement.Maximized, width = 1280.dp, height = 800.dp)
+    // It opens filling the screen, as a browser with the service's site would, or as it was last left.
+    val memory = remember { WindowMemory() }
+    val window = rememberWindowState(
+        placement = if (memory.flag("maximized") == false) WindowPlacement.Floating else WindowPlacement.Maximized,
+        position = memory.int("x")?.let { x -> memory.int("y")?.let { y -> WindowPosition(x.dp, y.dp) } } ?: WindowPosition.PlatformDefault,
+        width = (memory.int("width") ?: 1280).dp,
+        height = (memory.int("height") ?: 800).dp,
+    )
+    LaunchedEffect(Unit) {
+        memory.flag("theater")?.let { navigator.player.theater = it }
+        memory.flag("record")?.let { navigator.player.record = it }
+        memory.float("volume")?.let { navigator.player.setLoudness(it, services.playback) }
+        // Kept as it changes, a little after, so dragging the window writes once rather than all the way.
+        snapshotFlow {
+            val floating = window.placement == WindowPlacement.Floating
+            listOfNotNull(
+                "maximized" to (window.placement == WindowPlacement.Maximized),
+                ("width" to window.size.width.value.toInt()).takeIf { floating },
+                ("height" to window.size.height.value.toInt()).takeIf { floating },
+                (window.position as? WindowPosition.Absolute)?.let { "x" to it.x.value.toInt() }?.takeIf { floating },
+                (window.position as? WindowPosition.Absolute)?.let { "y" to it.y.value.toInt() }?.takeIf { floating },
+                "theater" to navigator.player.theater,
+                "record" to navigator.player.record,
+                "volume" to navigator.player.volume,
+            ).toMap()
+        }.collectLatest { values ->
+            if (window.placement == WindowPlacement.Fullscreen) return@collectLatest
+            delay(KEEP_AFTER_MS)
+            withContext(Dispatchers.IO) { memory.keep(values) }
+        }
+    }
     // The player in full screen fills the whole screen, as a video player on a computer does; leaving it gives
     // the window back as it was, filling the screen still if it did, rather than shrinking it.
     val fullscreen = navigator.player.fullscreen
@@ -143,20 +193,58 @@ fun main() = application {
             window.placement = before
         }
     }
+    lateinit var controls: MediaControls
+    fun quit() {
+        controls.stop()
+        playback?.close()
+        engine.close()
+        exitApplication()
+    }
+    controls = remember { MediaControls(navigator, services.playback, scope, onRaise = { shown = true }, onQuit = ::quit).also { it.start() } }
+    // In the tray: back to the window, play and pause, the next video, and quitting for good.
+    val tray = remember { runCatching { java.awt.SystemTray.isSupported() }.getOrDefault(false) }
+    val now by services.playback.state.collectAsState()
+    var toldTray by remember { mutableStateOf(false) }
+    val trayIcon = remember { mark() }
+    if (tray && trayIcon != null) {
+        Tray(
+            icon = trayIcon,
+            tooltip = navigator.player.video?.title?.let { "Blazix · $it" } ?: "Blazix",
+            onAction = { shown = true },
+            menu = {
+                Item("Show Blazix", onClick = { shown = true })
+                if (navigator.player.video != null) {
+                    Item(if (now.playing) "Pause" else "Play", onClick = { services.playback.toggle() })
+                    if (navigator.player.next != null) Item("Next", onClick = { navigator.player.advance() })
+                }
+                Separator()
+                Item("Quit Blazix", onClick = ::quit)
+            },
+        )
+    }
     Window(
         onCloseRequest = {
-            playback?.close()
-            engine.close()
-            exitApplication()
+            // Closed while something plays, the sound goes on from the tray, as a music app does; else it quits.
+            if (tray && trayIcon != null && now.playing) {
+                shown = false
+                if (!toldTray) {
+                    alerts.tell("Blazix is still playing", "It's in the tray at the top of the screen. Quit from there.")
+                    toldTray = true
+                }
+            } else {
+                quit()
+            }
         },
+        visible = shown,
         title = "Blazix",
         icon = remember { mark() },
         state = window,
-        onKeyEvent = { event -> event.type == KeyEventType.KeyDown && keys(event.key, navigator, services.playback) },
+        onKeyEvent = { event -> event.type == KeyEventType.KeyDown && keys(event, navigator, services.playback) },
     ) {
         val look by appearance.appearance.collectAsState()
         BlazixTheme(appearance = look, systemIsDark = isSystemInDarkTheme()) {
-            Box(Modifier.fillMaxSize()) {
+            // The mouse's own back button steps back, as in a browser.
+            Box(Modifier.fillMaxSize().onPointerEvent(PointerEventType.Press) { event -> if (event.button == PointerButton.Back) navigator.back() }) {
                 BlazixApp(services, navigator)
                 said?.let { words -> Said(words) { said = null } }
             }
@@ -181,32 +269,70 @@ private fun BoxScope.Said(words: String, onGone: () -> Unit) {
 
 private const val SAID_MS = 3000L
 
+/** How long after the window or the player last changed it is kept. */
+private const val KEEP_AFTER_MS = 800L
+
 /**
  * The keys a video player answers on a computer, as the service's site has them: Space or K plays and pauses,
- * the arrows jump five seconds and J and L ten, F goes full screen, T to theater mode and back, M mutes; Escape
- * leaves full screen, or steps back. A key typed into a search box never reaches here.
+ * the arrows jump five seconds and J and L ten, Ctrl with the arrows to the chapter before or after, , and . a
+ * picture at a time, < and > the speed, 0 to 9 a share of the way through, Home and End, ↑ and ↓ the sound, F full
+ * screen, T theater mode, I the small player, C captions, M sound off, Shift with N or P the next or the one before,
+ * and the keyboard's own media keys. / goes to the search and ? lists the keys; Escape leaves full screen, or
+ * steps back. A key typed into a search box never reaches here.
  */
-private fun keys(key: Key, navigator: Navigator, playback: Playback): Boolean {
+private fun keys(event: KeyEvent, navigator: Navigator, playback: Playback): Boolean {
     val sheet = navigator.player
-    if (key == Key.Escape) {
-        if (sheet.fullscreen) sheet.fullscreen = false else navigator.back()
-        return true
-    }
+    val key = event.key
+    when {
+        key == Key.Slash && event.isShiftPressed -> navigator.keysShown = true
+        key == Key.Slash -> navigator.searchFocusAsked++
+        key == Key.Escape -> if (sheet.fullscreen) sheet.fullscreen = false else navigator.back()
+        else -> null
+    }?.let { return true }
     if (sheet.video == null) return false
     val now = playback.state.value
-    when (key) {
-        Key.Spacebar, Key.K -> playback.toggle()
-        Key.DirectionLeft -> playback.seekTo(now.positionMs - SMALL_JUMP_MS)
-        Key.DirectionRight -> playback.seekTo(now.positionMs + SMALL_JUMP_MS)
-        Key.J -> playback.seekTo(now.positionMs - BIG_JUMP_MS)
-        Key.L -> playback.seekTo(now.positionMs + BIG_JUMP_MS)
-        Key.F -> sheet.fullscreen = !sheet.fullscreen
-        Key.T -> if (!sheet.fullscreen) sheet.theater = !sheet.theater
-        Key.M -> playback.setMuted(!now.muted)
+    val length = now.durationMs
+    // Keys that would mean something else elsewhere act on the video only while it is open.
+    val open = sheet.expanded || sheet.fullscreen
+    when {
+        key == Key.Spacebar || key == Key.K || key == Key.MediaPlayPause -> playback.toggle()
+        key == Key.MediaPlay -> playback.play()
+        key == Key.MediaPause || key == Key.MediaStop -> playback.pause()
+        key == Key.MediaNext || (key == Key.N && event.isShiftPressed) -> if (sheet.next != null) sheet.advance() else return false
+        key == Key.MediaPrevious || (key == Key.P && event.isShiftPressed) -> if (sheet.hasPrevious) sheet.previous() else playback.seekTo(0)
+        key == Key.DirectionLeft && event.isCtrlPressed -> sheet.chapters.lastOrNull { it.startMs < now.positionMs - CHAPTER_GRACE_MS }?.let { playback.seekTo(it.startMs) } ?: playback.seekTo(0)
+        key == Key.DirectionRight && event.isCtrlPressed -> sheet.chapters.firstOrNull { it.startMs > now.positionMs }?.let { playback.seekTo(it.startMs) } ?: return false
+        key == Key.DirectionLeft -> playback.seekTo(now.positionMs - SMALL_JUMP_MS)
+        key == Key.DirectionRight -> playback.seekTo(now.positionMs + SMALL_JUMP_MS)
+        key == Key.J -> playback.seekTo(now.positionMs - BIG_JUMP_MS)
+        key == Key.L -> playback.seekTo(now.positionMs + BIG_JUMP_MS)
+        key == Key.Comma && event.isShiftPressed -> playback.setSpeed((now.speed - SPEED_STEP).coerceAtLeast(SLOWEST))
+        key == Key.Period && event.isShiftPressed -> playback.setSpeed((now.speed + SPEED_STEP).coerceAtMost(FASTEST))
+        key == Key.Comma && !now.playing -> playback.stepFrame(forward = false)
+        key == Key.Period && !now.playing -> playback.stepFrame(forward = true)
+        open && key in TENTHS && length > 0 -> playback.seekTo(length * TENTHS.indexOf(key) / 10)
+        open && key == Key.MoveHome -> playback.seekTo(0)
+        open && key == Key.MoveEnd && length > 0 -> playback.seekTo(length - END_MS)
+        open && key == Key.DirectionUp -> sheet.setLoudness(sheet.volume + VOLUME_STEP, playback)
+        open && key == Key.DirectionDown -> sheet.setLoudness(sheet.volume - VOLUME_STEP, playback)
+        key == Key.F -> sheet.fullscreen = !sheet.fullscreen
+        key == Key.T -> if (!sheet.fullscreen) sheet.theater = !sheet.theater
+        key == Key.I -> if (sheet.expanded) sheet.minimize() else sheet.expand()
+        key == Key.C -> sheet.captions = !sheet.captions
+        key == Key.M -> playback.setMuted(!now.muted)
         else -> return false
     }
     return true
 }
+
+/** The digit keys, 0 to 9, each the share of the way through it jumps to. */
+private val TENTHS = listOf(Key.Zero, Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine)
+private const val CHAPTER_GRACE_MS = 2_000L
+private const val SPEED_STEP = 0.25f
+private const val SLOWEST = 0.25f
+private const val FASTEST = 2f
+private const val END_MS = 5_000L
+private const val VOLUME_STEP = 0.05f
 
 private const val SMALL_JUMP_MS = 5_000L
 private const val BIG_JUMP_MS = 10_000L

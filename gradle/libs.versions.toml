@@ -50,6 +50,8 @@ material-color = { module = "com.materialkolor:material-color-utilities", versio
 settings = { module = "com.russhwolf:multiplatform-settings", version.ref = "settings" }
 settings-no-arg = { module = "com.russhwolf:multiplatform-settings-no-arg", version.ref = "settings" }
 settings-test = { module = "com.russhwolf:multiplatform-settings-test", version.ref = "settings" }
+dbus-core = { module = "com.github.hypfvieh:dbus-java-core", version = "5.1.0" }
+dbus-unixsocket = { module = "com.github.hypfvieh:dbus-java-transport-native-unixsocket", version = "5.1.0" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 
 [plugins]
