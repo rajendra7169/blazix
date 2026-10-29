@@ -1,5 +1,9 @@
 package com.blazify.video.desktop
 
+import org.jetbrains.skia.IRect
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.EncodedImageFormat
+import java.io.File
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -583,6 +587,18 @@ class VlcPlayback private constructor(
             if (frame.value == null) cover()
         }
     }
+
+    /** Saves the picture showing now to [file] as a PNG, only the part that shows; false when there is none. */
+    fun saveFrame(file: File): Boolean = runCatching {
+        val shown = newest ?: return false
+        val part = Bitmap()
+        if (!shown.bitmap.extractSubset(part, IRect.makeWH(shown.shownWidth, shown.shownHeight))) return false
+        // Copied at once, before VLC draws into the same bitmap again two pictures on.
+        val data = Image.makeFromBitmap(part).encodeToData(EncodedImageFormat.PNG) ?: return false
+        file.parentFile?.mkdirs()
+        file.writeBytes(data.bytes)
+        true
+    }.getOrDefault(false)
 
     /** Lets go of VLC, as the app closes. */
     fun close() {

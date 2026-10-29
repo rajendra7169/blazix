@@ -1,5 +1,23 @@
 package com.blazify.video.desktop
 
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import com.blazify.video.ui.play.SponsorSkip
+import com.blazify.video.ui.play.PlayingNotes
+import com.blazify.video.ui.play.AutoSpeedRunner
+import com.blazify.video.core.library.ReminderStore
+import com.blazify.video.core.together.WatchTogether
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import com.blazify.video.ui.theme.Blazix
+import com.blazify.video.ui.theme.BlazixShapes
 import com.blazify.video.desktop.signin.SignInWindow
 import com.blazify.video.desktop.signin.DesktopSignIn
 import androidx.compose.runtime.DisposableEffect
@@ -57,18 +75,52 @@ fun main() = application {
     val preferences = remember { PreferencesStore() }
     // VLC on the computer plays the videos; without it, the player says how to get it.
     val playback = remember { VlcPlayback.createOrNull(engine, preferences) }
+    val navigator = remember { Navigator() }
+    val library = remember { LibraryStore() }
+    // What the phones do around the player, done here too: where each video was left and the account's history,
+    // skipping sponsors, the speed that follows speech, reminders and watching together.
+    val scope = remember { MainScope() }
+    val pagePlayback: Playback = playback ?: WithoutVlc
+    val sponsors = remember {
+        SponsorSkip(engine.community, pagePlayback, preferences.preferences, scope).also { skip ->
+            skip.skipsIn = { id -> id != navigator.shortPlaying && navigator.player.video?.channelId !in preferences.current.sponsorOffChannels }
+        }
+    }
+    val notes = remember { PlayingNotes(engine, pagePlayback, library, preferences, scope) }
+    val autoSpeed = remember { AutoSpeedRunner(engine.captions, pagePlayback, preferences, scope) }
+    val reminders = remember { ReminderStore() }
+    val together = remember { WatchTogether() }
+    // A line said for a moment over the window, as a phone's toast: a frame saved, a backup written.
+    var said by remember { mutableStateOf<String?>(null) }
     val services = remember {
         Services(
             engine,
             appearance,
-            LibraryStore(),
+            library,
             account,
             preferences,
-            playback ?: WithoutVlc,
+            pagePlayback,
+            sponsors = sponsors,
+            notes = notes,
+            autoSpeed = autoSpeed,
             // Sharing on the desktop copies the link, ready to paste anywhere.
             share = { text -> Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) },
             // Signing in goes through a browser on the computer, on a profile only the app uses.
             signInPage = { onSignedIn, onCancel -> DesktopSignIn(onSignedIn, onCancel) },
+            saveFrame = playback?.let { vlc ->
+                { title ->
+                    scope.launch {
+                        val file = DesktopFiles.frameFile(title)
+                        val saved = withContext(Dispatchers.IO) { vlc.saveFrame(file) }
+                        said = if (saved) "Frame saved to Pictures › Blazix" else "Couldn't save the frame"
+                    }
+                }
+            },
+            openFile = DesktopFiles::open,
+            saveFile = DesktopFiles::save,
+            say = { words -> said = words },
+            reminders = reminders,
+            together = together,
         )
     }
     // Signed out, the sign-in window's profile goes too: it holds the Google session itself.
@@ -76,7 +128,6 @@ fun main() = application {
         val watching = account.watch { now -> if (now == null) SignInWindow.forget() }
         onDispose { watching.close() }
     }
-    val navigator = remember { Navigator() }
     // A computer's window, laid out as the service's site; narrowed to a phone's width, it becomes the phone app.
     // It opens filling the screen, as a browser with the service's site would.
     val window = rememberWindowState(placement = WindowPlacement.Maximized, width = 1280.dp, height = 800.dp)
@@ -105,10 +156,30 @@ fun main() = application {
     ) {
         val look by appearance.appearance.collectAsState()
         BlazixTheme(appearance = look, systemIsDark = isSystemInDarkTheme()) {
-            BlazixApp(services, navigator)
+            Box(Modifier.fillMaxSize()) {
+                BlazixApp(services, navigator)
+                said?.let { words -> Said(words) { said = null } }
+            }
         }
     }
 }
+
+/** [words] in a dark pill at the foot of the window for a few seconds, then gone. */
+@Composable
+private fun BoxScope.Said(words: String, onGone: () -> Unit) {
+    LaunchedEffect(words) {
+        delay(SAID_MS)
+        onGone()
+    }
+    Text(
+        words,
+        style = Blazix.type.label.copy(color = Color.White),
+        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp).clip(BlazixShapes.pill)
+            .background(Color(0xE6202020)).padding(horizontal = 18.dp, vertical = 10.dp),
+    )
+}
+
+private const val SAID_MS = 3000L
 
 /**
  * The keys a video player answers on a computer, as the service's site has them: Space or K plays and pauses,
