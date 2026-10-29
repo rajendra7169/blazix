@@ -133,6 +133,9 @@ class Navigator(start: Tab = Tab.Home) {
     /** The short video playing on the screen of short videos while that screen shows, for picture in picture. */
     var shortPlaying: String? by mutableStateOf(null)
 
+    /** On a computer, the short videos across the whole screen, the window's bar and guide put away, as full screen does for a video. */
+    var shortsFullscreen by mutableStateOf(false)
+
     /** The short being watched when the Shorts tab was left, and how far into it, so coming back resumes it. */
     var lastShort: Pair<String, Long>? = null
 

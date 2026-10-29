@@ -251,9 +251,11 @@ fun BlazixApp(
             HiddenWhile(pictureInPicture && !shortInWindow) {
             if (wide) {
                 Column(Modifier.fillMaxSize()) {
-                    WideTopBar(navigator, onGuide = { if (pageShowing || !guideFits) guideOver = !guideOver else guideOpen = !guideOpen })
+                    // Short videos in full screen have the window to themselves.
+                    val bare = navigator.shortsFullscreen
+                    if (!bare) WideTopBar(navigator, onGuide = { if (pageShowing || !guideFits) guideOver = !guideOver else guideOpen = !guideOpen })
                     Row(Modifier.weight(1f)) {
-                        SideGuide(navigator, open = fullGuide)
+                        if (!bare) SideGuide(navigator, open = fullGuide)
                         screens(Modifier.weight(1f).fillMaxHeight())
                     }
                     // Room for the music bar across the foot while a song plays, or for the docked mini player.

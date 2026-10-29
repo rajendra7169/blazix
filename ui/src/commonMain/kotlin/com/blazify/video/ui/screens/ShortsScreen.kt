@@ -1,5 +1,11 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.play.ShortCommentsPanel
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.Animatable
 import com.blazify.video.ui.blocks.pointingHand
 import androidx.compose.animation.core.LinearEasing
@@ -359,9 +365,15 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
     // On a computer, as on the service's site: the short upright in the middle with its buttons beside it, on the
     // page's own ground, and arrows at the right to the one before and the next.
     val wide = LocalWide.current && !inWindow
-    BoxWithConstraints(Modifier.fillMaxSize().background(if (wide) Blazix.colors.ground else Color.Black)) {
-    val tall = maxHeight - WIDE_SHORT_MARGIN * 2
-    val shape = if (wide) Modifier.align(Alignment.TopCenter).padding(top = WIDE_SHORT_MARGIN).height(tall).width(tall * 9f / 16f + SIDE_ROOM + 12.dp) else Modifier.fillMaxSize()
+    // Full screen on a computer: the short alone on black, as tall as the screen; leaving the shorts leaves it.
+    val full = wide && navigator.shortsFullscreen
+    DisposableEffect(Unit) { onDispose { navigator.shortsFullscreen = false } }
+    // On a computer a short's comments open beside it, as on the service's site, the short moving aside for them.
+    val panel by animateDpAsState(if (wide && commentsOpen) COMMENTS_WIDTH + COMMENTS_GAP else 0.dp, label = "comments room")
+    BoxWithConstraints(Modifier.fillMaxSize().background(if (wide && !full) Blazix.colors.ground else Color.Black)) {
+    val margin = if (full) 0.dp else WIDE_SHORT_MARGIN
+    val tall = maxHeight - margin * 2
+    val shape = if (wide) Modifier.align(Alignment.TopCenter).padding(top = margin).height(tall).width(tall * 9f / 16f + SIDE_ROOM + 12.dp + panel) else Modifier.fillMaxSize()
     if (wide && queue.ids.isNotEmpty()) {
         Column(Modifier.align(Alignment.CenterEnd).padding(end = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             PageArrow(BlazixIcons.Up, "Previous short", pager.currentPage > 0) { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
@@ -377,7 +389,7 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
                 beyondViewportPageCount = 1,
                 userScrollEnabled = !inWindow,
             ) { index ->
-                ShortPage(queue.ids[index], index == showing, playback, navigator, clean = clean, onComments = { open -> if (index == showing) commentsOpen = open })
+                ShortPage(queue.ids[index], index == showing, playback, navigator, clean = clean, panel = panel, onComments = { open -> if (index == showing) commentsOpen = open })
             }
             queue.failed && offline -> Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(BlazixIcons.Offline, null, tint = Blazix.colors.accent, modifier = Modifier.size(32.dp))
@@ -393,7 +405,7 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
         }
         if (!inWindow) {
             // Back when opened from somewhere, and on the right sound, search and more, as in the service's app.
-            Row(Modifier.fillMaxWidth().padding(end = if (wide) SIDE_ROOM + 12.dp else 0.dp).graphicsLayer { alpha = topIcons }.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(end = if (wide) SIDE_ROOM + 12.dp + panel else 0.dp).graphicsLayer { alpha = topIcons }.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (startId != null && !clean) TopIcon(BlazixIcons.Back, "Back") { navigator.back() }
                 Spacer(Modifier.weight(1f))
                 // A clean screen: everything over the shorts goes, until this is tapped again; it stays as
@@ -412,6 +424,12 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
                 }
                 val hiddenTabs = Blazix.appearance.hiddenTabs
                 if (!clean) TopIcon(BlazixIcons.Search, "Search") { navigator.openSearch(Tab.Explore.name in hiddenTabs) }
+                // Only on a computer: the shorts filling the screen, and back.
+                if (wide && !clean) {
+                    TopIcon(if (full) BlazixIcons.ExitFullscreen else BlazixIcons.Fullscreen, if (full) "Leave full screen (f)" else "Full screen (f)") {
+                        navigator.shortsFullscreen = !full
+                    }
+                }
                 if (active != null && !clean) TopIcon(BlazixIcons.DotsUpright, "More") { menuFor = active }
             }
         }
@@ -426,7 +444,7 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
 }
 
 @Composable
-private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator: Navigator, clean: Boolean = false, onComments: (Boolean) -> Unit = {}) {
+private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator: Navigator, clean: Boolean = false, panel: Dp = 0.dp, onComments: (Boolean) -> Unit = {}) {
     val services = services
     val library = rememberLibrary()
     val scope = rememberCoroutineScope()
@@ -449,7 +467,7 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
     var pageTop by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(showComments) { onComments(showComments) }
     val chrome by animateFloatAsState(if (showComments || clean) 0f else 1f, label = "short words")
-    if (showComments) comments?.let { list -> ShortCommentsSheet(list, onClose = { showComments = false }, onTop = { commentsTop = it }) }
+    if (showComments && !LocalWide.current) comments?.let { list -> ShortCommentsSheet(list, onClose = { showComments = false }, onTop = { commentsTop = it }) }
     LaunchedEffect(active, mine.title) {
         val title = mine.title
         if (active && title != null && !noted) {
@@ -524,8 +542,8 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
     Row(Modifier.fillMaxSize()) {
         Box(
             Modifier
-                .weight(1f)
-                .fillMaxHeight()
+                // On a computer the short keeps its upright shape, whatever room the comments beside it take.
+                .then(if (wide) Modifier.fillMaxHeight().aspectRatio(9f / 16f) else Modifier.weight(1f).fillMaxHeight())
                 .then(if (wide) Modifier.clip(WIDE_SHORT_SHAPE).background(Color.Black) else Modifier)
                 .onGloballyPositioned { pageTop = it.positionOnScreen().y }
                 .pointerInput(id, active) {
@@ -667,6 +685,16 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
                 verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) { actions() }
+            // The comments, beside the short and as tall, coming in as the room for them opens.
+            Box(Modifier.width(panel).fillMaxHeight().clipToBounds()) {
+                if (showComments) comments?.let { list ->
+                    ShortCommentsPanel(
+                        list,
+                        onClose = { showComments = false },
+                        Modifier.wrapContentWidth(Alignment.Start, unbounded = true).padding(start = COMMENTS_GAP).width(COMMENTS_WIDTH).fillMaxHeight(),
+                    )
+                }
+            }
         }
     }
 }
@@ -823,6 +851,10 @@ private val SIDE_ROOM = 72.dp
 /** A short's corners on a computer, and the room above and below it, as on the service's site. */
 private val WIDE_SHORT_SHAPE = RoundedCornerShape(12.dp)
 private val WIDE_SHORT_MARGIN = 16.dp
+
+/** How wide a short's comments are beside it on a computer, and the gap between them and its buttons. */
+private val COMMENTS_WIDTH = 480.dp
+private val COMMENTS_GAP = 16.dp
 
 /** A round grey arrow at the right of the shorts on a computer, to the one before or the next. */
 @Composable

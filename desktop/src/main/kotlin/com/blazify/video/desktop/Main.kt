@@ -301,7 +301,7 @@ private fun blazix(args: Array<String>) = application {
     }
     // The player in full screen fills the whole screen, as a video player on a computer does; leaving it gives
     // the window back as it was, filling the screen still if it did, rather than shrinking it.
-    val fullscreen = navigator.player.fullscreen
+    val fullscreen = navigator.player.fullscreen || navigator.shortsFullscreen
     var before by remember { mutableStateOf(WindowPlacement.Maximized) }
     lateinit var controls: MediaControls
     fun quit() {
@@ -588,7 +588,10 @@ private fun keys(event: KeyEvent, navigator: Navigator, playback: Playback): Boo
     when {
         key == Key.Slash && event.isShiftPressed -> navigator.keysShown = true
         key == Key.Slash -> navigator.searchFocusAsked++
+        key == Key.Escape && navigator.shortsFullscreen -> navigator.shortsFullscreen = false
         key == Key.Escape -> if (sheet.fullscreen) sheet.fullscreen = false else navigator.back()
+        // F over the short videos fills the screen with them, as it does with a video.
+        key == Key.F && navigator.shortPlaying != null && !sheet.expanded -> navigator.shortsFullscreen = !navigator.shortsFullscreen
         else -> null
     }?.let { return true }
     if (sheet.video == null) return false

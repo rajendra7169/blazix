@@ -1,5 +1,6 @@
 package com.blazify.video.ui.play
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.blazify.video.ui.frame.LocalWide
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.draw.drawBehind
@@ -196,6 +197,12 @@ fun ShortCommentsSheet(list: CommentList, onClose: () -> Unit, onTop: (Float?) -
             CommentsBody(list, Modifier.fillMaxWidth().weight(1f), onClose = { scope.launch { state.hide() }.invokeOnCompletion { onClose() } }, onTime = {}, onLink = {})
         }
     }
+}
+
+/** A short's comments on a computer, as the service's site has them: a panel as tall as the short, beside it. */
+@Composable
+fun ShortCommentsPanel(list: CommentList, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    CommentsBody(list, modifier.clip(RoundedCornerShape(12.dp)).background(Blazix.colors.surface).padding(top = 12.dp), onClose = onClose, onTime = {}, onLink = {})
 }
 
 /** How much of the screen a short's comments take, as in the service's app. */
