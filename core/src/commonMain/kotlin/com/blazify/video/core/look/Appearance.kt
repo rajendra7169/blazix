@@ -108,8 +108,11 @@ data class Appearance(
     val captionLook: CaptionLook = CaptionLook.Box,
     /** The tabs taken out of the bottom bar, by name, such as "Shorts"; Home and the Library always stay. */
     val hiddenTabs: List<String> = emptyList(),
-    /** The video's colours glow softly around it on the watch page, as light from a screen would. */
-    val ambient: Boolean = true,
+    /**
+     * The video's colours glow softly around it on the watch page, as light from a screen would. Off until chosen:
+     * the plain page, as on the service's own site, is what most people expect.
+     */
+    val ambient: Boolean = false,
     /** How many columns the Grid layout has; 0 picks by the screen's width. */
     val gridColumns: Int = 0,
     /** The bottom bar's tabs in the person's order, by name; empty keeps the standard order, and tabs left out come after. */
