@@ -389,7 +389,11 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
                 beyondViewportPageCount = 1,
                 userScrollEnabled = !inWindow,
             ) { index ->
-                ShortPage(queue.ids[index], index == showing, playback, navigator, clean = clean, panel = panel, onComments = { open -> if (index == showing) commentsOpen = open })
+                ShortPage(
+                    queue.ids[index], index == showing, playback, navigator, clean = clean, panel = panel,
+                    commentsWanted = commentsOpen,
+                    onComments = { open -> if (index == showing) commentsOpen = open },
+                )
             }
             queue.failed && offline -> Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(BlazixIcons.Offline, null, tint = Blazix.colors.accent, modifier = Modifier.size(32.dp))
@@ -444,7 +448,16 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
 }
 
 @Composable
-private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator: Navigator, clean: Boolean = false, panel: Dp = 0.dp, onComments: (Boolean) -> Unit = {}) {
+private fun ShortPage(
+    id: String,
+    active: Boolean,
+    playback: Playback,
+    navigator: Navigator,
+    clean: Boolean = false,
+    panel: Dp = 0.dp,
+    commentsWanted: Boolean = false,
+    onComments: (Boolean) -> Unit = {},
+) {
     val services = services
     val library = rememberLibrary()
     val scope = rememberCoroutineScope()
@@ -466,6 +479,12 @@ private fun ShortPage(id: String, active: Boolean, playback: Playback, navigator
     var commentsTop by remember(id) { mutableStateOf<Float?>(null) }
     var pageTop by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(showComments) { onComments(showComments) }
+    // Comments left open go on to the next short as it comes in, its own comments showing, as in the service's
+    // app; the short scrolled away from puts its own away.
+    LaunchedEffect(active) {
+        if (active && commentsWanted) showComments = true
+        if (!active) showComments = false
+    }
     val chrome by animateFloatAsState(if (showComments || clean) 0f else 1f, label = "short words")
     if (showComments && !LocalWide.current) comments?.let { list -> ShortCommentsSheet(list, onClose = { showComments = false }, onTop = { commentsTop = it }) }
     LaunchedEffect(active, mine.title) {
