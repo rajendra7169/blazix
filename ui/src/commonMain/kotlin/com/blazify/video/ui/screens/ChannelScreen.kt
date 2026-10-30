@@ -186,6 +186,8 @@ fun ChannelScreen(id: String, name: String?, navigator: Navigator, startTab: Cha
         null
     }
     val list = rememberKept("list") { LazyListState() }
+    // Who the videos played from here are by, for the player's list.
+    val channelName = loaded?.name ?: name.orEmpty()
     // New results start from the top, once they have come.
     LaunchedEffect(words, content.items.firstOrNull()?.key) { if (words != null) list.scrollToItem(0) }
 
@@ -244,8 +246,9 @@ fun ChannelScreen(id: String, name: String?, navigator: Navigator, startTab: Cha
                         }
                         kind == ChannelTabKind.Home -> channelHome(channel, navigator, wide = wide)
                         kind == ChannelTabKind.Posts -> posts?.let { postList(it, navigator) }
-                        kind == ChannelTabKind.Shorts -> shortsGrid(content, navigator)
-                        else -> pagedFeed(content, layout, navigator::open, keyPrefix = "tab:") {
+                        kind == ChannelTabKind.Shorts -> shortsGrid(content, navigator, channelName)
+                        // A video tapped plays with the tab's videos after it, as the service's app plays a channel's.
+                        else -> pagedFeed(content, layout, { item -> navigator.openFrom(item, content.items, "Videos from $channelName", owner = channelName) }, keyPrefix = "tab:") {
                             EmptyState(BlazixIcons.Library, "Nothing here yet", "This tab of the channel is empty.")
                         }
                     }
@@ -542,10 +545,11 @@ private fun ChannelShelf(shelf: Shelf, navigator: Navigator) {
         )
         val videos = shelf.items.filterIsInstance<Item.Video>()
         LazyRow(Modifier.bleed(Gutter), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = Gutter)) {
+            // What is tapped on a shelf plays with the shelf's own videos, or short videos, after it.
             if (videos.isNotEmpty() && videos.size == shelf.items.size && videos.all { it.isShort }) {
-                items(videos, key = { it.key }) { video -> ShortTile(video, { navigator.open(video) }) }
+                items(videos, key = { it.key }) { video -> ShortTile(video, { navigator.openFrom(video, videos, shelf.title) }) }
             } else {
-                items(shelf.items, key = { it.key }) { item -> ShelfCard(item, { navigator.open(item) }) }
+                items(shelf.items, key = { it.key }) { item -> ShelfCard(item, { navigator.openFrom(item, shelf.items, shelf.title, id = shelf.playlistId) }) }
             }
         }
     }
@@ -580,12 +584,13 @@ private fun ShelfCard(item: Item, onClick: () -> Unit) {
 private val SHELF_CARD = 240.dp
 
 /** The Shorts tab: upright pictures three to a row, more as the page nears its end. */
-private fun LazyListScope.shortsGrid(content: com.blazify.video.ui.blocks.Paged, navigator: Navigator) {
+private fun LazyListScope.shortsGrid(content: com.blazify.video.ui.blocks.Paged, navigator: Navigator, name: String) {
     val shorts = content.items.filterIsInstance<Item.Video>()
     shorts.chunked(3).forEachIndexed { row, three ->
         item("shorts$row") {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                three.forEach { video -> ShortTile(video, { navigator.open(video) }, Modifier.weight(1f)) }
+                // A short tapped plays among the channel's own short videos, from that one on.
+                three.forEach { video -> ShortTile(video, { navigator.openFrom(video, content.items, "Shorts from $name", owner = name) }, Modifier.weight(1f)) }
                 repeat(3 - three.size) { Box(Modifier.weight(1f)) }
             }
         }

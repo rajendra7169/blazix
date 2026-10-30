@@ -17,6 +17,7 @@ import com.blazify.video.core.music.MusicKind
 import com.blazify.video.core.music.asSong
 import com.blazify.video.core.net.Diagnostics
 import com.blazify.video.ui.play.PlayerSheet
+import com.blazify.video.ui.play.PlayingList
 
 /** The five places the bottom bar leads to. */
 enum class Tab { Home, Shorts, Explore, Offline, Library }
@@ -281,6 +282,24 @@ class Navigator(start: Tab = Tab.Home) {
             is Item.Channel -> open(Screen.Channel(item.id, item.name))
             is Item.Playlist -> open(Screen.Playlist(item.id, item.title))
         }
+    }
+
+    /**
+     * Opens [item] as one of [list], as the service's app does from a channel or a playlist: a video plays with the
+     * list's videos after it, and a short opens among the list's short videos, from that one on, rather than with
+     * whatever the service would pick next. [title] names the list in the player; [owner] says whose it is.
+     */
+    fun openFrom(item: Item, list: List<Item>, title: String, owner: String? = null, id: String? = null) {
+        if (item !is Item.Video) return open(item)
+        if (item.isShort) {
+            val shorts = list.filterIsInstance<Item.Video>().filter { it.isShort }.map { it.id.value }.distinct()
+            val from = shorts.indexOf(item.id.value)
+            return open(Screen.Shorts(item.id.value, fixed = if (from >= 0) shorts.drop(from) else null))
+        }
+        val videos = list.filterIsInstance<Item.Video>().filterNot { it.isShort }.distinctBy { it.id }
+        val from = videos.indexOfFirst { it.id == item.id }
+        if (from < 0) return player.open(item)
+        player.playList(PlayingList(title, videos, id = id, owner = owner), from = from)
     }
 
     /** One step back: out of the player, then the previous screen in this tab, else Home. False when there is nowhere to go. */

@@ -343,6 +343,11 @@ fun SavedScreen(list: SavedList, navigator: Navigator) {
         var shortsShown by rememberKept("shorts") { mutableStateOf(false) }
         val part = if (!split) items else items.filter { (it is Item.Video && it.isShort) == shortsShown }
         val shown = if (typed.isBlank()) part else part.filter { item -> words(item).any { it.contains(typed.trim(), ignoreCase = true) } }
+        // Liked videos and Watch later play on through the list from the video tapped, as the service's own lists do;
+        // History is a record, not a list to play, so a video from it plays on its own.
+        val playFromList: (Item) -> Unit = { item ->
+            if (list == SavedList.Liked || list == SavedList.WatchLater) navigator.openFrom(item, shown, list.title) else navigator.open(item)
+        }
         CompositionLocalProvider(LocalSelection provides selection.takeIf { pickable }) {
         LazyColumn(Modifier.weight(1f), state = state, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (split) {
@@ -372,11 +377,11 @@ fun SavedScreen(list: SavedList, navigator: Navigator) {
                 }
             } else if (videos && wide) {
                 // On a computer, Home's grid across the window; each video's menu takes it out of the list.
-                feed(shown, CardLayout.Grid, navigator::open, keyPrefix = "saved:")
+                feed(shown, CardLayout.Grid, playFromList, keyPrefix = "saved:")
             } else if (videos) {
                 // Each video can be taken out of the list on its own.
                 items(shown.filterIsInstance<Item.Video>(), key = { it.id.value }) { video ->
-                    VideoRow(video, { navigator.open(video) }, Modifier.animateItem(), removeLabel = "Take out of ${list.title}", onRemove = {
+                    VideoRow(video, { playFromList(video) }, Modifier.animateItem(), removeLabel = "Take out of ${list.title}", onRemove = {
                         when (list) {
                             SavedList.History -> services.library.removeFromHistory(video.id.value)
                             SavedList.Liked -> services.library.removeLike(video.id.value)
@@ -805,7 +810,11 @@ fun MyPlaylistScreen(id: String, navigator: Navigator) {
                         IconButton(BlazixIcons.Close, "Take out of this playlist", { services.library.removeFromPlaylist(id, saved.id) }, tint = Blazix.colors.muted)
                     }
                 }
-                else -> feed(playlist.videos.mapNotNull { it.toItem() }, layout, navigator::open)
+                else -> {
+                    // A video tapped plays with the playlist after it, a short among the playlist's short videos.
+                    val all = playlist.videos.mapNotNull { it.toItem() }
+                    feed(all, layout, { item -> navigator.openFrom(item, all, playlist.name) })
+                }
             }
         }
         }

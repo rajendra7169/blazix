@@ -260,8 +260,10 @@ fun PlaylistScreen(id: String, title: String?, navigator: Navigator) {
             )
         }
     }
-    // A video tapped plays from there in the list, with the list after it.
-    val open: (Item) -> Unit = { item -> if (item is Item.Video && !item.isShort) playing(from = item) else navigator.open(item) }
+    // A video tapped plays from there in the list, with the list after it; a short among the list's short videos.
+    val open: (Item) -> Unit = { item ->
+        if (item is Item.Video && !item.isShort) playing(from = item) else navigator.openFrom(item, videos.items, loaded?.title ?: title.orEmpty())
+    }
 
     if (LocalWide.current) {
         // On a computer, as the service's site lays it out: the playlist in a panel of its own colours down the
