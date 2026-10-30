@@ -326,9 +326,11 @@ private fun HiddenWhile(hidden: Boolean, content: @Composable () -> Unit) {
 private fun WideRoute(screen: Screen, content: @Composable () -> Unit) {
     val shorts = (screen is Screen.Root && screen.tab == Tab.Shorts) || screen is Screen.Shorts
     // Look & feel too: its laptop beside the choices needs the room.
+    // The saved lists, playlists and downloads too, laid out as Home is, in a grid across the window.
     val whole = shorts || screen is Screen.Channel || screen is Screen.TopicPage || screen is Screen.Shelf ||
         (screen is Screen.Root && screen.tab == Tab.Home) || screen is Screen.Music || screen is Screen.MusicMood || screen is Screen.MusicMore ||
-        screen == Screen.LookAndFeel
+        screen == Screen.LookAndFeel || screen == Screen.Playlists || (screen is Screen.Root && screen.tab == Tab.Offline) ||
+        (screen is Screen.Saved && screen.list != SavedList.History)
     // A playlist, the You page and history start where the guide ends, as on the service's site, as wide as it lets them.
     // Search's results too, left beside the guide as the service's site lists them.
     val page = (screen is Screen.Root && (screen.tab == Tab.Library || screen.tab == Tab.Explore)) || screen == Screen.Saved(SavedList.History) || screen is Screen.Playlist

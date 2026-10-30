@@ -222,10 +222,11 @@ fun ShortsGrid(videos: List<Item.Video>, onOpen: (Item) -> Unit, modifier: Modif
 
 /**
  * Short videos on a computer, as the service's site shows them in its feeds: "Shorts" over one row of upright
- * cards, as many as the width holds, each with its title and views under it rather than over the picture.
+ * cards, as many as the width holds, each with its title and views under it rather than over the picture. With
+ * [every], all of them, row after row, for a page that is a list of them rather than a glimpse, as Offline is.
  */
 @Composable
-fun WideShortsShelf(videos: List<Item.Video>, onOpen: (Item) -> Unit, modifier: Modifier = Modifier, least: Int = 3) {
+fun WideShortsShelf(videos: List<Item.Video>, onOpen: (Item) -> Unit, modifier: Modifier = Modifier, least: Int = 3, every: Boolean = false) {
     Column(modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(BlazixIcons.Shorts, null, tint = Blazix.colors.accent, modifier = Modifier.size(26.dp))
@@ -234,23 +235,28 @@ fun WideShortsShelf(videos: List<Item.Video>, onOpen: (Item) -> Unit, modifier: 
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val count = (maxWidth / WIDE_SHORT_MIN).toInt().coerceIn(least, 6)
             val menu = LocalItemMenu.current
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                videos.take(count).forEach { video ->
-                    Column(
-                        Modifier.weight(1f).then(if (menu != null) Modifier.rightClick { menu(video) } else Modifier).clickable { onOpen(video) },
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Thumbnail(video.picture, Modifier.fillMaxWidth().aspectRatio(9f / 16f), shape = BlazixShapes.small)
-                        Row {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(shownTitle(video.id.value, video.title), style = Blazix.type.title.copy(fontSize = 16.sp, lineHeight = 22.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                video.viewsText?.let { Text(it, style = Blazix.type.caption.copy(fontSize = 14.sp), maxLines = 1) }
+            val rows = if (every) videos.chunked(count) else listOf(videos.take(count))
+            Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                rows.forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        row.forEach { video ->
+                            Column(
+                                Modifier.weight(1f).then(if (menu != null) Modifier.rightClick { menu(video) } else Modifier).clickable { onOpen(video) },
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Thumbnail(video.picture, Modifier.fillMaxWidth().aspectRatio(9f / 16f), shape = BlazixShapes.small)
+                                Row {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(shownTitle(video.id.value, video.title), style = Blazix.type.title.copy(fontSize = 16.sp, lineHeight = 22.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        video.viewsText?.let { Text(it, style = Blazix.type.caption.copy(fontSize = 14.sp), maxLines = 1) }
+                                    }
+                                    menu?.let { open -> IconButton(BlazixIcons.DotsUpright, "More for this short", { open(video) }, Modifier.size(32.dp), tint = Blazix.colors.text) }
+                                }
                             }
-                            menu?.let { open -> IconButton(BlazixIcons.DotsUpright, "More for this short", { open(video) }, Modifier.size(32.dp), tint = Blazix.colors.text) }
                         }
+                        repeat(count - row.size) { Box(Modifier.weight(1f)) }
                     }
                 }
-                repeat(count - videos.take(count).size) { Box(Modifier.weight(1f)) }
             }
         }
     }

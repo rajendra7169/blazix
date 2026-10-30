@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import com.blazify.video.ui.frame.LocalWide
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -150,6 +151,10 @@ private fun ListRow(playlist: ShelfPlaylist, navigator: Navigator) {
 }
 
 /** The orders and kinds the Playlists page shows. */
+/** The narrowest a playlist's stack or row gets on a computer before the grid takes a column away. */
+private val WIDE_STACK = 300.dp
+private val WIDE_ROW = 520.dp
+
 private enum class PlaylistOrder(val title: String) { Recent("Recent"), AtoZ("A–Z"), ZtoA("Z–A") }
 private enum class PlaylistKind(val title: String) { All("All"), Yours("Yours"), Saved("Saved"), Music("Music") }
 
@@ -202,8 +207,15 @@ fun PlaylistsScreen(navigator: Navigator) {
             IconButton(BlazixIcons.Link, "Make from links", { linking = true })
             IconButton(if (stacks) BlazixIcons.Rows else BlazixIcons.Grid, if (stacks) "Show as a list" else "Show as stacks", { stacks = !stacks })
         }
+        // On a computer the page runs the window's width, and the stacks take as many columns as it holds.
+        val wide = LocalWide.current
         LazyVerticalGrid(
-            GridCells.Fixed(if (stacks) 2 else 1),
+            when {
+                wide && stacks -> GridCells.Adaptive(WIDE_STACK)
+                wide -> GridCells.Adaptive(WIDE_ROW)
+                stacks -> GridCells.Fixed(2)
+                else -> GridCells.Fixed(1)
+            },
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),

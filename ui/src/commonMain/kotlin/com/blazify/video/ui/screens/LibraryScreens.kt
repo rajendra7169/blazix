@@ -79,6 +79,7 @@ import com.blazify.video.ui.blocks.Thumbnail
 import com.blazify.video.ui.blocks.VideoRow
 import com.blazify.video.ui.blocks.durationText
 import com.blazify.video.ui.blocks.feed
+import com.blazify.video.ui.blocks.WideShortsShelf
 import com.blazify.video.ui.blocks.pressScale
 import com.blazify.video.ui.blocks.rememberPress
 import com.blazify.video.ui.blocks.riseIn
@@ -300,6 +301,7 @@ fun SavedScreen(list: SavedList, navigator: Navigator) {
     // Videos in History, Liked and Watch later can be picked together with a hold, to act on at once.
     val selection = remember(list) { Selection() }
     val pickable = list == SavedList.History || list == SavedList.Liked || list == SavedList.WatchLater
+    val wide = LocalWide.current
     Column(Modifier.fillMaxSize()) {
         var grouping by remember { mutableStateOf(false) }
         if (grouping) ChannelGroupsSheet(onClose = { grouping = false })
@@ -368,6 +370,9 @@ fun SavedScreen(list: SavedList, navigator: Navigator) {
                         repeat(3 - row.size) { Box(Modifier.weight(1f)) }
                     }
                 }
+            } else if (videos && wide) {
+                // On a computer, Home's grid across the window; each video's menu takes it out of the list.
+                feed(shown, CardLayout.Grid, navigator::open, keyPrefix = "saved:")
             } else if (videos) {
                 // Each video can be taken out of the list on its own.
                 items(shown.filterIsInstance<Item.Video>(), key = { it.id.value }) { video ->
@@ -449,6 +454,7 @@ fun OfflineScreen(navigator: Navigator) {
     val prefs = rememberPreferences()
     // Home's cards, or a list as the service's app keeps its downloads, as picked in Offline's settings.
     val layout = if (prefs.offlineList) CardLayout.List else Blazix.appearance.cards
+    val wide = LocalWide.current
     // Everything ready, found by its words and in the order picked, newest first unless asked otherwise.
     var finding by rememberKept("finding") { mutableStateOf("") }
     var order by rememberKept("order") { mutableStateOf(OfflineOrder.Newest) }
@@ -536,10 +542,15 @@ fun OfflineScreen(navigator: Navigator) {
             // The same cards as Home's feed, so what is saved feels like the rest of the app; each has
             // its three dots, where it can be deleted.
             val saved = ready.mapNotNull { it.toItem() }
-            // Short videos stand two in a row, as Home shows them; the rest in Home's cards.
+            // Short videos stand two in a row, as Home shows them; the rest in Home's cards. On a computer, Home's
+            // grid across the window, and the short videos in rows of upright cards, as many to a row as it holds.
             val shorts = saved.filter { it.isShort }
-            feed(saved.filterNot { it.isShort }, layout, navigator::open, keyPrefix = "ready:", withShorts = false)
-            if (shorts.isNotEmpty()) item("ready-shorts") { ShortsGrid(shorts, navigator::open, limit = Int.MAX_VALUE) }
+            feed(saved.filterNot { it.isShort }, if (wide) CardLayout.Grid else layout, navigator::open, keyPrefix = "ready:", withShorts = false)
+            if (shorts.isNotEmpty()) {
+                item("ready-shorts") {
+                    if (wide) WideShortsShelf(shorts, navigator::open, every = true) else ShortsGrid(shorts, navigator::open, limit = Int.MAX_VALUE)
+                }
+            }
         }
     }
     }
