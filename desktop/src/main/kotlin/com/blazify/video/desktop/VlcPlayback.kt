@@ -24,6 +24,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import coil3.size.Size
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -753,12 +757,25 @@ class VlcPlayback private constructor(
             // Until its first frame is drawn, the video's own picture stands in for it, rather than black: the card's
             // when it's sharp, else the 480 one, its bands above and below cut away; then 720p and the full size over
             // it, each where the video has one.
+            //
+            // Each is read at its own full size and scaled smoothly. Sized to the player as it first appeared, a
+            // picture first shown in the small floating player stayed that small when the player grew, stretched
+            // into blocks with dotted edges.
             val id = state.collectAsState().value.id
             if (frame.value == null && id != null && !soundOnly) {
+                val context = LocalPlatformContext.current
                 val crop = if (fill) ContentScale.Crop else ContentScale.Fit
                 val card = cover?.takeIf { it.first == id }?.second
-                AsyncImage(card ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg", null, Modifier.fillMaxSize(), contentScale = if (card != null) crop else ContentScale.Crop)
-                for (picture in covers(id)) AsyncImage(picture, null, Modifier.fillMaxSize(), contentScale = crop)
+                val whole = { url: String -> ImageRequest.Builder(context).data(url).size(Size.ORIGINAL).build() }
+                AsyncImage(
+                    whole(card ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg"), null, Modifier.fillMaxSize(),
+                    contentScale = if (card != null) crop else ContentScale.Crop, filterQuality = FilterQuality.Medium,
+                )
+                for (picture in covers(id)) {
+                    // The 640 one is 4:3 with bands above and below, cut away as the 480 one's are.
+                    val scale = if (picture.endsWith("/sddefault.jpg")) ContentScale.Crop else crop
+                    AsyncImage(whole(picture), null, Modifier.fillMaxSize(), contentScale = scale, filterQuality = FilterQuality.Medium)
+                }
             }
             Canvas(Modifier.fillMaxSize()) {
                 // Read here, so each new picture redraws only this, not the screens around it.
@@ -843,8 +860,15 @@ class VlcPlayback private constructor(
     }
 
     companion object {
-        /** The video's larger pictures, 720p and its full size, for standing in for it in a big player. */
-        fun covers(id: String): List<String> = listOf("https://i.ytimg.com/vi/$id/hq720.jpg", "https://i.ytimg.com/vi/$id/maxresdefault.jpg")
+        /**
+         * The video's larger pictures, smallest first, for standing in for it in a big player: 640 wide, which nearly
+         * every video has, then 720p and the full size where it has them.
+         */
+        fun covers(id: String): List<String> = listOf(
+            "https://i.ytimg.com/vi/$id/sddefault.jpg",
+            "https://i.ytimg.com/vi/$id/hq720.jpg",
+            "https://i.ytimg.com/vi/$id/maxresdefault.jpg",
+        )
 
         /** A player when VLC is on the computer; null when it isn't, for the app to say how to get it. */
         fun createOrNull(engine: Engine, preferences: PreferencesStore): VlcPlayback? {

@@ -480,7 +480,8 @@ private fun blazix(args: Array<String>) = application {
 /** Starts fetching the picture at [url] into the pictures kept, so it shows at once when it's asked for. */
 private fun fetchPicture(url: String) {
     val context = coil3.PlatformContext.INSTANCE
-    coil3.SingletonImageLoader.get(context).enqueue(coil3.request.ImageRequest.Builder(context).data(url).build())
+    // At its own size, as the player asks for it, so the player finds this copy rather than reading it again.
+    coil3.SingletonImageLoader.get(context).enqueue(coil3.request.ImageRequest.Builder(context).data(url).size(coil3.size.Size.ORIGINAL).build())
 }
 
 /** The card picture wide enough to stand in for the video in a big player without looking blurry. */
