@@ -183,7 +183,8 @@ fun MusicScreen(navigator: Navigator) {
                     LazyRow(Modifier.riseIn(0), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         item("charts") { Chip("Charts", false, { navigator.open(Screen.MusicMore("FEmusic_charts", "Charts")) }) }
                         item("new") { Chip("New releases", false, { navigator.open(Screen.MusicMore("FEmusic_new_releases_albums", "New releases")) }) }
-                        items(state.value.moods + state.value.genres, key = { "mood:${it.title}" }) { mood ->
+                        // A mood can be a genre as well ("Party" is both), and two rows with one key end the app.
+                        items((state.value.moods + state.value.genres).distinctBy { it.title }, key = { "mood:${it.title}" }) { mood ->
                             Chip(mood.title, false, { navigator.open(Screen.MusicMood(mood)) })
                         }
                     }
@@ -309,7 +310,7 @@ internal fun LazyListScope.musicShelves(shelves: List<MusicShelf>, navigator: Na
         if (shelf.cards.isNotEmpty()) {
             item("$key-cards") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(shelf.cards, key = { "${it.kind}:${it.id}" }) { card -> MusicTile(card) { navigator.open(card) } }
+                    items(shelf.cards.distinctBy { "${it.kind}:${it.id}" }, key = { "${it.kind}:${it.id}" }) { card -> MusicTile(card) { navigator.open(card) } }
                 }
             }
         }

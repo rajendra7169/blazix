@@ -320,7 +320,7 @@ internal fun WideCardShelf(shelf: MusicShelf, navigator: Navigator, showTitle: B
                 )
             }
             LazyRow(state = list, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                items(shelf.cards, key = { "${it.kind}:${it.id}" }) { card -> WideMusicTile(card) { navigator.open(card) } }
+                items(shelf.cards.distinctBy { "${it.kind}:${it.id}" }, key = { "${it.kind}:${it.id}" }) { card -> WideMusicTile(card) { navigator.open(card) } }
             }
         }
     }

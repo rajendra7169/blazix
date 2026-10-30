@@ -196,7 +196,10 @@ struct MusicHubView: View {
                         HStack(spacing: 8) {
                             Chip(label: "Charts", selected: false) { open(.musicMore(browseId: "FEmusic_charts", title: "Charts")) }
                             Chip(label: "New releases", selected: false) { open(.musicMore(browseId: "FEmusic_new_releases_albums", title: "New releases")) }
-                            ForEach(Array((moods.moods + moods.genres).enumerated()), id: \.offset) { _, mood in
+                            // A mood can be a genre as well ("Party" is both): each chip once.
+                            ForEach(Array((moods.moods + moods.genres).reduce(into: [Mood]()) { kept, mood in
+                                if !kept.contains(where: { $0.title == mood.title }) { kept.append(mood) }
+                            }.enumerated()), id: \.offset) { _, mood in
                                 Chip(label: mood.title, selected: false) { open(.musicMood(mood)) }
                             }
                         }
