@@ -557,6 +557,16 @@ fun WatchPage(
     // On a computer the video is the top of the page: the room kept for it scrolls away with the rest, and the
     // player follows, as a web page's video would.
     val room: LazyListScope.() -> Unit = { if (videoRoom > 0.dp) item("video-room") { Spacer(Modifier.height(videoRoom - 2.dp)) } }
+    // A window grown from the narrow layout into the wide one: the list kept its place on the title, so the room for
+    // the video came in above it already scrolled away, and the video with it, leaving a page with no player. If the
+    // page was at its top, it goes back to the top, room and all.
+    var hadRoom by remember { mutableStateOf(videoRoom > 0.dp) }
+    LaunchedEffect(videoRoom > 0.dp) {
+        val hasRoom = videoRoom > 0.dp
+        // At the top it is the first row, or the second once the room has been laid out above it.
+        if (hasRoom && !hadRoom && list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0) list.scrollToItem(0)
+        hadRoom = hasRoom
+    }
     if (videoRoom > 0.dp) {
         LaunchedEffect(list) {
             snapshotFlow { if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset.toFloat() else Float.MAX_VALUE }
