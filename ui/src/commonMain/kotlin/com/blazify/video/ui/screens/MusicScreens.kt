@@ -173,8 +173,7 @@ fun MusicScreen(navigator: Navigator) {
             if (wide) {
                 item("hero") {
                     val songs = pager.shelves.flatMap { it.songs }.distinctBy { it.id }
-                    val covers = pager.shelves.flatMap { shelf -> shelf.cards.mapNotNull { it.picture } }.ifEmpty { songs.mapNotNull { it.picture } }
-                    MusicHero(songs, covers, navigator, onSearch = { searching = true })
+                    MusicHero(songs, navigator, onSearch = { searching = true })
                 }
             }
             item("moods") {

@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,7 +47,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -78,17 +76,29 @@ import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import com.blazify.video.ui.resources.Res
+import com.blazify.video.ui.resources.blazify_people
+import org.jetbrains.compose.resources.imageResource
 
 /*
  * The music side on a computer, laid out as a desktop music app: a greeting with Play and Shuffle over a fan of
  * covers, then shelves of songs three columns wide that page sideways, and rows of albums and playlists with arrows.
  */
 
-/** The top of the music side: a greeting, who it is for, Play and Shuffle of the first songs, and a fan of covers. */
+/**
+ * The top of the music side: a greeting, who it is for, and Play and Shuffle of the first songs, over Blazify's own
+ * picture of people listening across its name, as Blazify's desktop app opens. The picture comes in from the right and
+ * fades out under the words, so they are never read against it.
+ */
 @Composable
-internal fun MusicHero(songs: List<Song>, covers: List<String>, navigator: Navigator, onSearch: () -> Unit) {
+internal fun MusicHero(songs: List<Song>, navigator: Navigator, onSearch: () -> Unit) {
     val colors = Blazix.colors
     val name = rememberAccount()?.name
+    val people = imageResource(Res.drawable.blazify_people)
     Box(
         Modifier
             .fillMaxWidth()
@@ -97,36 +107,26 @@ internal fun MusicHero(songs: List<Song>, covers: List<String>, navigator: Navig
             .background(colors.surface)
             .background(Brush.linearGradient(listOf(colors.accent.copy(alpha = 0.30f), colors.accent.copy(alpha = 0.06f), Color.Transparent))),
     ) {
-        // The covers fanned out on the right, fading into the hero towards its words.
-        Box(
+        Canvas(
             Modifier
-                .align(Alignment.CenterEnd)
-                .padding(end = 40.dp)
-                .width(560.dp)
-                .fillMaxHeight()
-                // Faded out towards the words through the covers themselves, so no edge shows against the warm hero.
+                .matchParentSize()
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
-                    drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.38f to Color.Black), blendMode = BlendMode.DstIn)
+                    drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.36f to Color.Transparent, 0.62f to Color.Black), blendMode = BlendMode.DstIn)
                 },
         ) {
-            covers.take(FANNED).forEachIndexed { index, url ->
-                val middle = (FANNED - 1) / 2f
-                val tilt = (index - middle) * 7f
-                Box(
-                    Modifier
-                        .align(Alignment.Center)
-                        .offset(x = ((index - middle) * 92).dp, y = (kotlin.math.abs(index - middle) * 14).dp)
-                        .rotate(tilt)
-                        .size(170.dp)
-                        .shadow(18.dp, RoundedCornerShape(16.dp))
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(colors.raised),
-                ) {
-                    AsyncImage(url, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                }
-            }
+            // Covering the hero's height, anchored right and lifted a little, so the faces sit across the middle of
+            // the name; a wider window shows more of the people, never a bigger or smaller crowd.
+            val scale = size.height * PEOPLE_COVER / people.height
+            val drawn = IntSize((people.width * scale).toInt(), (people.height * scale).toInt())
+            drawImage(
+                people,
+                dstOffset = IntOffset(size.width.toInt() - drawn.width, -(size.height * 0.08f).toInt()),
+                dstSize = drawn,
+                alpha = 0.95f,
+                filterQuality = FilterQuality.Medium,
+            )
         }
         Column(Modifier.align(Alignment.CenterStart).padding(start = 36.dp).width(440.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(greeting(), style = Blazix.type.label.copy(color = colors.accent, fontWeight = FontWeight.Bold))
@@ -390,6 +390,7 @@ private fun greeting(): String = when (localHour()) {
 
 private const val COLUMNS = 3
 private const val ROWS = 4
-private const val FANNED = 5
+/** How much taller than the hero the picture is drawn, so its lifted top and its foot both stay out of sight. */
+private const val PEOPLE_COVER = 1.12f
 private val SONG_ROW = 64.dp
 private val WIDE_TILE = 184.dp
