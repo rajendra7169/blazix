@@ -305,6 +305,8 @@ private struct ChannelShelf: View {
                 .padding(.horizontal, Gutter)
             }
             .padding(.horizontal, -Gutter)
+            // What is tapped on a shelf plays with the shelf's own videos, or short videos, after it.
+            .playsAsList(shelf.items, title: title, id: shelf.playlistId)
         }
     }
 }
@@ -313,10 +315,13 @@ private struct ChannelShelf: View {
 private struct ShelfCard: View {
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
+    @Environment(\.videoTap) private var videoTap
     let item: any Item
 
     var body: some View {
-        Button { open(item) } label: {
+        Button {
+            if let video = item as? ItemVideo, !video.isShort, let videoTap { videoTap(VideoData(video)) } else { open(item) }
+        } label: {
             if let video = item as? ItemVideo {
                 let data = VideoData(video)
                 VStack(alignment: .leading, spacing: 6) {
@@ -381,10 +386,13 @@ private struct ChannelTabContent: View {
 private struct ChannelTabItems: View {
     @StateObject private var model: PagedModel
     private let shorts: Bool
+    /// Whose videos they are, for the player's list.
+    private let name: String
 
     init(channel: ChannelPage, tab: ChannelTab, sort: ChannelSort?, onSorts: @escaping ([ChannelSort]) -> Void) {
         let id = channel.id
         shorts = tab.kind == .shorts
+        name = channel.name
         _model = StateObject(wrappedValue: PagedModel(
             name: "content",
             first: {
@@ -401,12 +409,15 @@ private struct ChannelTabItems: View {
     }
 
     var body: some View {
+        // A video or short tapped plays on through the tab's own, as the service's app plays a channel's.
         if shorts {
             ShortsGrid(model: model)
+                .playsAsList(model.items, title: "Shorts from \(name)", owner: name)
         } else {
             PagedFeed(model: model) {
                 EmptyStateView(glyph: .library, title: "Nothing here yet", help: "This tab of the channel is empty.")
             }
+            .playsAsList(model.items, title: "Videos from \(name)", owner: name)
         }
     }
 }

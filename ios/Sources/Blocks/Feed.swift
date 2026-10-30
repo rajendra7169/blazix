@@ -276,6 +276,7 @@ let Gutter: CGFloat = 20
 struct ShortTile: View {
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
+    @Environment(\.shortTap) private var shortTap
     let video: VideoData
     var fill = false
     /// What a tap does, when not opening the short on its own, as a sound's page plays its shorts one after another.
@@ -283,7 +284,7 @@ struct ShortTile: View {
     @State private var menuOpen = false
 
     var body: some View {
-        Button { if !menuOpen { if let onOpen { onOpen() } else { open(.shorts(video.id)) } } } label: {
+        Button { if !menuOpen { if let onOpen { onOpen() } else if let shortTap { shortTap(video) } else { open(.shorts(video.id)) } } } label: {
             Thumbnail(url: video.picture, radius: Corners.small, pickId: video.id)
                 .frame(width: fill ? nil : 140, height: fill ? nil : 140 * 16 / 9)
                 .frame(maxWidth: fill ? .infinity : nil)
@@ -813,6 +814,10 @@ private struct VideoTapKey: EnvironmentKey {
     static let defaultValue: ((VideoData) -> Void)? = nil
 }
 
+private struct ShortTapKey: EnvironmentKey {
+    static let defaultValue: ((VideoData) -> Void)? = nil
+}
+
 private struct RemoveFromListKey: EnvironmentKey {
     static let defaultValue: ((VideoData) -> Void)? = nil
 }
@@ -824,9 +829,69 @@ extension EnvironmentValues {
         set { self[VideoTapKey.self] = newValue }
     }
 
+    /// What a tap on a short video's tile does, when the screen wants other than the short-video player on its own.
+    var shortTap: ((VideoData) -> Void)? {
+        get { self[ShortTapKey.self] }
+        set { self[ShortTapKey.self] = newValue }
+    }
+
     /// Takes a video out of the list on show, from its menu, in a playlist of the person's own.
     var removeFromList: ((VideoData) -> Void)? {
         get { self[RemoveFromListKey.self] }
         set { self[RemoveFromListKey.self] = newValue }
     }
+}
+
+extension View {
+    /// Taps inside play on through `items`, as the service's app plays a channel's or a playlist's: a video with the
+    /// list's videos after it, and a short among the list's short videos, from that one on, rather than with whatever
+    /// the service would pick next. With `videos` off, only the short videos, for a screen that plays its videos itself.
+    func playsAsList(_ items: [any Item], title: String, owner: String? = nil, id: String? = nil, videos: Bool = true) -> some View {
+        modifier(PlaysAsList(items: items, title: title, owner: owner, id: id, videos: videos))
+    }
+}
+
+@MainActor
+private struct PlaysAsList: ViewModifier {
+    @EnvironmentObject private var sheet: PlayerSheetModel
+    @Environment(\.open) private var open
+    @Environment(\.videoTap) private var outerVideoTap
+    let items: [any Item]
+    let title: String
+    let owner: String?
+    let id: String?
+    let videos: Bool
+
+    func body(content: Content) -> some View {
+        let tap: ((VideoData) -> Void)? = videos ? { video in play(video) } : outerVideoTap
+        return content
+            .environment(\.videoTap, tap)
+            .environment(\.shortTap, { video in short(video) })
+    }
+
+    private func play(_ video: VideoData) {
+        playAsList(video, among: items, title: title, owner: owner, id: id, sheet: sheet, open: open)
+    }
+
+    private func short(_ video: VideoData) {
+        playAsList(video, among: items, title: title, owner: owner, id: id, sheet: sheet, open: open)
+    }
+}
+
+/// Plays `video` as one of `items`: a video with the list's videos after it, a short among the list's short videos
+/// from that one on. Anything not found in the list plays on its own, as a tap anywhere else does.
+@MainActor
+func playAsList(_ video: VideoData, among items: [any Item], title: String, owner: String? = nil, id: String? = nil, sheet: PlayerSheetModel, open: OpenAction) {
+    let listed = items.compactMap { $0 as? ItemVideo }
+    let short = listed.first(where: { "\($0.id)" == video.id })?.isShort ?? false
+    if short {
+        var seen = Set<String>()
+        let shorts = listed.filter { $0.isShort }.map { "\($0.id)" }.filter { seen.insert($0).inserted }
+        guard let at = shorts.firstIndex(of: video.id) else { open(.shorts(video.id)); return }
+        open(.shortsOf(start: video.id, ids: Array(shorts[at...])))
+        return
+    }
+    let all = listed.filter { !$0.isShort }.map(VideoData.init)
+    guard let at = all.firstIndex(where: { $0.id == video.id }) else { open(.watch(video)); return }
+    sheet.playList(PlayingList(title: title, videos: all, id: id, owner: owner), from: at)
 }

@@ -153,6 +153,7 @@ private func countText(_ state: LibraryState, _ kind: SavedKind) -> String {
 
 /// One of the library's lists. History can be cleared from here.
 struct SavedListView: View {
+    @EnvironmentObject private var sheet: PlayerSheetModel
     @EnvironmentObject private var library: LibraryModel
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
@@ -235,7 +236,11 @@ struct SavedListView: View {
                         ForEach(shown.compactMap { ($0 as? ItemVideo).map(VideoData.init) }) { data in
                             // A short video opens in the short-video player, as everywhere.
                             VideoRow(video: data, remove: selection.active ? nil : RowRemoval(label: "Take out of \(kind.rawValue)") { remove(data.id) }) {
-                                if let item = data.item { open(item) } else { open(.watch(data)) }
+                                // Liked videos and Watch later play on through the list from the video tapped, as the
+                                // service's own lists do; History is a record, so a video from it plays on its own.
+                                if kind == .liked || kind == .watchLater {
+                                    playAsList(data, among: shown, title: kind.rawValue, sheet: sheet, open: open)
+                                } else if let item = data.item { open(item) } else { open(.watch(data)) }
                             }
                             .environment(\.selection, selection)
                         }
@@ -637,8 +642,10 @@ struct MyPlaylistView: View {
                             }
                         }
                     } else {
+                        // A video tapped plays with the playlist after it, a short among the playlist's short videos.
                         FeedView(items: playlist.videos.compactMap { $0.toItem() })
                             .environment(\.selection, selection)
+                            .playsAsList(playlist.videos.compactMap { $0.toItem() }, title: playlist.name)
                     }
                 } else {
                     EmptyStateView(glyph: .save, title: "This playlist is gone", help: "It was deleted.")

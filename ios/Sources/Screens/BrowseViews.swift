@@ -136,6 +136,8 @@ struct PlaylistView: View {
         PagedFeed(model: videos) {
             if own { EmptyStateView(glyph: .save, title: "Nothing here yet", help: "Tap Save under any video and pick this playlist.") }
         }
+            // A short tapped plays among the playlist's short videos, from that one on.
+            .playsAsList(videos.items, title: playlist.title, owner: playlist.ownerName, id: playlist.id, videos: false)
             .environment(\.videoTap, { video in playing(playlist, from: video) })
             .environment(\.removeFromList, own ? { video in remove(video) } : nil)
             // A mix plays as soon as it opens, as in the service's app, its page staying under the player.
