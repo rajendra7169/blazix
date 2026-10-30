@@ -232,7 +232,7 @@ class Navigator(start: Tab = Tab.Home) {
 
     /**
      * Opens one of the app's own places from a blazix:// link, as the home screen's shortcuts and
-     * widgets hand them over: blazix://search, blazix://shorts, blazix://offline,
+     * widgets hand them over: blazix://search, blazix://shorts, blazix://offline, blazix://music,
      * blazix://subscriptions, or blazix://watch?v=<id>&t=<seconds> for a video from a time. A tab
      * taken out of the bar opens as a screen instead. False when the link is none of these.
      */
@@ -244,6 +244,7 @@ class Navigator(start: Tab = Tab.Home) {
             "search" -> openSearch(exploreHidden = Tab.Explore.name in hiddenTabs)
             "shorts" -> go(Tab.Shorts)
             "offline" -> go(Tab.Offline)
+            "music" -> open(Screen.Music)
             // An invitation to watch together, from a friend: the sheet opens with their room's code.
             "together" -> {
                 togetherCode = query["room"]?.takeIf { it.isNotBlank() }
