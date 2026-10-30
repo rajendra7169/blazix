@@ -10,11 +10,12 @@ import com.blazify.video.ui.frame.YOUTUBE_ICON
 import com.blazify.video.ui.frame.chosenAppIcon
 import com.blazify.video.ui.resources.Res
 import com.blazify.video.ui.resources.icon_glyph
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import com.blazify.video.ui.resources.yt_logo_dark
 import com.blazify.video.ui.resources.yt_logo_light
-import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.imageResource
 import com.blazify.video.ui.blocks.combinedClickable
 import androidx.compose.foundation.background
 import com.blazify.video.ui.blocks.clickable
@@ -327,9 +328,10 @@ fun ShelfHeader(reason: String?, title: String, modifier: Modifier = Modifier, o
 fun Wordmark(modifier: Modifier = Modifier) {
     if (chosenAppIcon.value == YOUTUBE_ICON) {
         Image(
-            painterResource(if (Blazix.colors.isDark) Res.drawable.yt_logo_dark else Res.drawable.yt_logo_light),
+            imageResource(if (Blazix.colors.isDark) Res.drawable.yt_logo_dark else Res.drawable.yt_logo_light),
             contentDescription = "YouTube",
             modifier = modifier.height(22.dp).aspectRatio(YOUTUBE_LOGO_RATIO),
+            filterQuality = FilterQuality.Medium,
         )
         return
     }
@@ -340,10 +342,12 @@ fun Wordmark(modifier: Modifier = Modifier) {
     val below = with(density) { ((style.fontSize * (LOGO_TALL - LETTERS_TALL)).toPx() / 2).toInt() }
     Row(modifier, verticalAlignment = Alignment.Bottom) {
         Image(
-            painterResource(Res.drawable.icon_glyph),
+            imageResource(Res.drawable.icon_glyph),
             contentDescription = null,
             // The picture's empty bands above and below the flame are cut away.
             contentScale = ContentScale.Crop,
+            // A picture several times this size, shrunk smoothly rather than grainy and jagged.
+            filterQuality = FilterQuality.Medium,
             modifier = Modifier.alignBy { it.measuredHeight - below }.padding(end = 6.dp).size(tall * LOGO_RATIO, tall),
         )
         Text("blazix", style = style, modifier = Modifier.alignByBaseline())

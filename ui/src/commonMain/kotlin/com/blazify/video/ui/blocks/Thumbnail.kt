@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -67,6 +68,9 @@ fun Thumbnail(
             model = ImageRequest.Builder(LocalPlatformContext.current).data(url).crossfade(true).build(),
             contentDescription = null,
             contentScale = ContentScale.Crop,
+            // Shrunk smoothly: the picture is often several times the card's size, and the plain filter skipped
+            // pixels, which left thumbnails grainy and their edges jagged on a computer's screen.
+            filterQuality = FilterQuality.Medium,
             // Blurred when Focus asks, soft enough that the title is read first.
             modifier = Modifier.fillMaxSize().then(if (picturesBlurred.value) Modifier.blur(BLUR) else Modifier),
         )
