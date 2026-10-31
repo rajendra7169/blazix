@@ -184,7 +184,7 @@ struct MoreVideosPanel: View {
                 .padding(.leading, 24)
                 .padding(.trailing, 12)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 14) {
+                    HStack(alignment: .top, spacing: 14) {
                         ForEach(more) { video in
                             Button { onOpen(video) } label: {
                                 VStack(alignment: .leading, spacing: 6) {
@@ -204,6 +204,9 @@ struct MoreVideosPanel: View {
                     }
                     .padding(.horizontal, 24)
                 }
+                // Only as tall as its cards: a sideways list takes all the height it is offered, which held the
+                // row up at the top of the screen, with the empty rest of the list under it.
+                .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.top, 28)
             .padding(.bottom, 12)
