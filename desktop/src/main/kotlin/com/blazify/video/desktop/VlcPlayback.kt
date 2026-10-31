@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -129,6 +128,7 @@ class VlcPlayback private constructor(
     // meanwhile. The screen picks up the newest at each of its own frames, so nothing on VLC's thread touches
     // the screens' state.
     @Volatile private var newest: Frame? = null
+    private val pictures = MutableStateFlow(0)
     @Volatile private var count = 0
     private val frame = mutableStateOf<Frame?>(null)
 
@@ -140,9 +140,21 @@ class VlcPlayback private constructor(
     private val drawn = mutableIntStateOf(0)
     private var frames: Array<Frame> = emptyArray()
     private var next = 0
-    private var pixels = ByteArray(0)
+
+    /** Whether two pictures of the same size look the same, from a few thousand of their pixels: quicker than comparing all. */
+    private fun sameAs(first: java.nio.ByteBuffer, second: java.nio.ByteBuffer): Boolean {
+        val size = minOf(first.capacity(), second.limit())
+        var at = 0
+        while (at + 4 <= size) {
+            if (first.getInt(at) != second.getInt(at)) return false
+            at += SAME_PICTURE_STEP
+        }
+        return true
+    }
 
     private class Frame(val bitmap: Bitmap, val image: ImageBitmap, val width: Int, val height: Int) {
+        /** The bitmap's own memory, for each frame to be copied straight into. */
+        val pixels: java.nio.ByteBuffer = bitmap.peekPixels()!!.addr.let { com.sun.jna.Pointer(it).getByteBuffer(0, width * height * 4L) }
         /** The part of the picture that shows: decoders pad its height to a multiple of 16, such as 1080 to 1088. */
         @Volatile var shownWidth = width
         @Volatile var shownHeight = height
@@ -194,7 +206,6 @@ class VlcPlayback private constructor(
                             val bitmap = Bitmap().apply { allocPixels(info) }
                             Frame(bitmap, bitmap.asComposeImageBitmap(), width, height)
                         }
-                        pixels = ByteArray(width * height * 4)
                         sized = false
                         taking = true
                         return RV32BufferFormat(width, height)
@@ -222,13 +233,19 @@ class VlcPlayback private constructor(
                         }
                         val buffer = nativeBuffers[0]
                         buffer.rewind()
-                        if (buffer.remaining() < pixels.size) return
-                        buffer.get(pixels)
-                        target.bitmap.installPixels(pixels)
+                        if (buffer.remaining() < target.pixels.capacity()) return
+                        // Straight into the picture's own memory: one copy of each frame, not two through an array.
+                        // Paused, VLC hands over the same picture again about twelve times a second. Only a different
+                        // one, as after a jump or a step of a frame, is worth drawing the window again for.
+                        val before = newest
+                        if (!current.value.playing && before != null && before !== target && before.width == target.width && sameAs(before.pixels, buffer)) return
+                        target.pixels.clear()
+                        buffer.limit(target.pixels.capacity())
+                        target.pixels.put(buffer)
                         target.bitmap.notifyPixelsChanged()
                         next = 1 - next
                         newest = target
-                        count++
+                        pictures.value = ++count
                     }
 
                     override fun unlock(mediaPlayer: MediaPlayer) = Unit
@@ -554,7 +571,7 @@ class VlcPlayback private constructor(
         val height = prefs.qualityOnWifi.maxHeight ?: qualityForScreen(screen)
         return PlaybackWish(
             maxHeight = height,
-            // VLC decodes all three; VP9 gives the most picture for the data, H.264 is the lightest to decode.
+            // VLC decodes all three; VP9 gives the most picture for the data, and, measured, costs no more than H.264.
             videoCodecs = listOf(VideoCodec.VP9, VideoCodec.H264, VideoCodec.AV1),
             originalAudio = prefs.originalAudio,
         )
@@ -741,14 +758,14 @@ class VlcPlayback private constructor(
 
     @Composable
     override fun Picture(modifier: Modifier, fill: Boolean) {
-        // Each frame of the screen takes the newest picture VLC drew, if there is a new one.
+        // Each new picture VLC draws is taken up at the screen's next frame.
+        // Only when there is one: asking for each of the screen's frames to look kept the whole window being drawn
+        // again some 65 times a second, while paused too, which held most of a laptop's graphics chip busy.
         LaunchedEffect(Unit) {
-            var seen = -1
-            while (isActive) {
-                withFrameNanos { }
-                val now = count
-                if (now != seen) {
-                    seen = now
+            // Set straight away: waiting for the screen's next frame first asked for one frame more, so each picture
+            // was drawn twice, 120 times a second for a 60 fps video.
+            pictures.collect { now ->
+                if (now != drawn.intValue) {
                     frame.value = newest
                     drawn.intValue = now
                 }
@@ -908,6 +925,7 @@ class VlcPlayback private constructor(
         /** How a list of pieces names each codec. */
         private val HLS_CODECS = mapOf(VideoCodec.VP9 to "vp09", VideoCodec.H264 to "avc1", VideoCodec.AV1 to "av01")
         private const val MAX_DRAWN_HEIGHT = 1080
+        private const val SAME_PICTURE_STEP = 2_048
         private val STANDARD_SIDES = listOf(4320, 2880, 2160, 1440, 1080)
         /** How many rows a decoder may add to a picture, to a multiple of 64 at most. */
         private const val PADDING_MOST = 63
