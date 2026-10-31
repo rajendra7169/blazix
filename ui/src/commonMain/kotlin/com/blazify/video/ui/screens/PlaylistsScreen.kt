@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.keepsTypedKeys
 import com.blazify.video.ui.blocks.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -287,7 +288,7 @@ internal fun MakeFromLinksSheet(navigator: Navigator, onClose: () -> Unit) {
                 singleLine = true,
                 textStyle = Blazix.type.body,
                 cursorBrush = SolidColor(colors.accent),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.keepsTypedKeys().fillMaxWidth(),
                 decorationBox = { field ->
                     Box(Modifier.fillMaxWidth().height(48.dp).clip(BlazixShapes.small).background(colors.raised).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
                         if (name.isEmpty()) Text("Name, or the one the links give", style = Blazix.type.body.copy(color = colors.faint))
@@ -303,7 +304,7 @@ internal fun MakeFromLinksSheet(navigator: Navigator, onClose: () -> Unit) {
                 },
                 textStyle = Blazix.type.body,
                 cursorBrush = SolidColor(colors.accent),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.keepsTypedKeys().fillMaxWidth(),
                 decorationBox = { field ->
                     Box(Modifier.fillMaxWidth().height(168.dp).clip(BlazixShapes.small).background(colors.raised).padding(14.dp)) {
                         if (text.isEmpty()) Text("Paste links here, one or many", style = Blazix.type.body.copy(color = colors.faint))

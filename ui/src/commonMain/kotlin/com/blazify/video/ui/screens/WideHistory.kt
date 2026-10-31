@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.keepsTypedKeys
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -170,7 +171,7 @@ private fun HistorySearch(text: String, onChange: (String) -> Unit) {
                     textStyle = Blazix.type.body.copy(color = Blazix.colors.text),
                     cursorBrush = SolidColor(Blazix.colors.accent),
                     interactionSource = focus,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.keepsTypedKeys().fillMaxWidth(),
                 )
             }
             if (text.isNotEmpty()) {

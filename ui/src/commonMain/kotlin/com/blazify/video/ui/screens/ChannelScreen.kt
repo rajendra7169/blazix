@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.keepsTypedKeys
 import com.blazify.video.ui.blocks.durationText
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.unit.sp
@@ -827,7 +828,7 @@ private fun ChannelSearchBar(initial: String, onSearch: (String) -> Unit, onClos
                         keyboard?.hide()
                         focusManager.clearFocus()
                     }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    modifier = Modifier.keepsTypedKeys().fillMaxWidth().focusRequester(focus),
                 )
             }
             if (text.isNotEmpty()) IconButton(BlazixIcons.Close, "Clear", { text = "" }, tint = colors.muted)

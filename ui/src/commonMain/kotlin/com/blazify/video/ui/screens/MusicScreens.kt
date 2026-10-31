@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.keepsTypedKeys
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -234,7 +235,7 @@ private fun MusicSearch(navigator: Navigator) {
                         query = text.trim()
                         focus.clearFocus()
                     }),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.keepsTypedKeys().fillMaxWidth(),
                 )
             }
             if (text.isNotEmpty()) IconButton(BlazixIcons.Close, "Clear", { text = "" }, tint = colors.muted)

@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.keepsTypedKeys
 import com.blazify.video.ui.play.PlayingList
 import com.blazify.video.core.look.CardLayout
 import com.blazify.video.ui.blocks.StackedThumbnail
@@ -419,7 +420,7 @@ private fun ListSearch(text: String, onChange: (String) -> Unit) {
         Icon(BlazixIcons.Search, null, tint = colors.muted, modifier = Modifier.size(18.dp))
         Box(Modifier.weight(1f)) {
             if (text.isEmpty()) Text("Search this list", style = Blazix.type.body.copy(color = colors.faint))
-            BasicTextField(text, onChange, singleLine = true, textStyle = Blazix.type.body, cursorBrush = SolidColor(colors.accent), modifier = Modifier.fillMaxWidth())
+            BasicTextField(text, onChange, singleLine = true, textStyle = Blazix.type.body, cursorBrush = SolidColor(colors.accent), modifier = Modifier.keepsTypedKeys().fillMaxWidth())
         }
         if (text.isNotEmpty()) IconButton(BlazixIcons.Close, "Clear", { onChange("") }, tint = colors.muted)
     }

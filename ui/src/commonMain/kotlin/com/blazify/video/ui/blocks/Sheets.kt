@@ -95,7 +95,7 @@ private fun NameField(text: String, onChange: (String) -> Unit, hint: String, on
         cursorBrush = SolidColor(Blazix.colors.accent),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
-        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        modifier = Modifier.keepsTypedKeys().fillMaxWidth().focusRequester(focus),
         decorationBox = { field ->
             Box(
                 Modifier.fillMaxWidth().height(48.dp).clip(BlazixShapes.small).background(Blazix.colors.raised).padding(horizontal = 14.dp),

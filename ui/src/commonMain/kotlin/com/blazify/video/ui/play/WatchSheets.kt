@@ -1,5 +1,6 @@
 package com.blazify.video.ui.play
 
+import com.blazify.video.ui.blocks.keepsTypedKeys
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.blazify.video.ui.frame.LocalWide
 import androidx.compose.runtime.mutableFloatStateOf
@@ -249,7 +250,7 @@ private fun CommentsBody(list: CommentList, modifier: Modifier, onClose: (() -> 
             singleLine = true,
             textStyle = Blazix.type.body,
             cursorBrush = SolidColor(Blazix.colors.accent),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            modifier = Modifier.keepsTypedKeys().fillMaxWidth().padding(horizontal = 20.dp),
             decorationBox = { field ->
                 Row(
                     Modifier.fillMaxWidth().height(40.dp).clip(BlazixShapes.pill).background(Blazix.colors.raised).padding(horizontal = 14.dp),
@@ -635,7 +636,7 @@ fun TranscriptSheet(id: String, onClose: () -> Unit, onTime: (Long) -> Unit) {
                 Icon(BlazixIcons.Search, null, tint = colors.muted, modifier = Modifier.size(18.dp))
                 Box(Modifier.weight(1f)) {
                     if (typed.isEmpty()) Text("Find words in the video", style = Blazix.type.body.copy(color = colors.faint))
-                    BasicTextField(typed, { typed = it }, singleLine = true, textStyle = Blazix.type.body, cursorBrush = SolidColor(colors.accent), modifier = Modifier.fillMaxWidth())
+                    BasicTextField(typed, { typed = it }, singleLine = true, textStyle = Blazix.type.body, cursorBrush = SolidColor(colors.accent), modifier = Modifier.keepsTypedKeys().fillMaxWidth())
                 }
             }
             val all = lines
@@ -723,7 +724,7 @@ private fun WriteField(hint: String, picture: String?, onSend: (String, (Boolean
             textStyle = Blazix.type.body,
             cursorBrush = SolidColor(Blazix.colors.accent),
             maxLines = 5,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.keepsTypedKeys().weight(1f),
             decorationBox = { field ->
                 Box(Modifier.fillMaxWidth().clip(BlazixShapes.small).background(Blazix.colors.raised).padding(horizontal = 14.dp, vertical = 10.dp)) {
                     if (text.isEmpty()) Text(hint, style = Blazix.type.body.copy(color = Blazix.colors.faint))

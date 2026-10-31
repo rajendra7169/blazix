@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.layout.Layout
@@ -202,6 +203,7 @@ fun BlazixApp(
             LocalPictureInPicture provides pictureInPicture,
             LocalSignIn provides signIn,
         ) {
+        val focusManager = LocalFocusManager.current
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
@@ -211,7 +213,12 @@ fun BlazixApp(
                     awaitPointerEventScope {
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
-                            if (event.type == PointerEventType.Press) event.changes.firstOrNull()?.let { com.blazify.video.ui.blocks.lastPress = it.position }
+                            if (event.type == PointerEventType.Press) {
+                                event.changes.firstOrNull()?.let { com.blazify.video.ui.blocks.lastPress = it.position }
+                                // A click anywhere takes the typing out of a box, as in a browser, so the keys are the
+                                // player's again; a click in a box puts it straight back.
+                                if (menuWide) focusManager.clearFocus()
+                            }
                         }
                     }
                 },

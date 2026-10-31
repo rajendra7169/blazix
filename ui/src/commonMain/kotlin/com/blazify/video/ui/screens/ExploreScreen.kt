@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.keepsTypedKeys
 import com.blazify.video.ui.blocks.LocalRowPictureShare
 import com.blazify.video.core.look.CardLayout
 import com.blazify.video.ui.frame.LocalWide
@@ -257,7 +258,7 @@ private fun SearchField(
                 cursorBrush = SolidColor(colors.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { onFocus(it.isFocused) },
+                modifier = Modifier.keepsTypedKeys().fillMaxWidth().focusRequester(focus).onFocusChanged { onFocus(it.isFocused) },
             )
         }
         if (text.isNotEmpty()) {

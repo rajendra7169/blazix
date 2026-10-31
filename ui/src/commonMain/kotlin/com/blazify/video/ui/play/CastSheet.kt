@@ -1,5 +1,6 @@
 package com.blazify.video.ui.play
 
+import com.blazify.video.ui.blocks.keepsTypedKeys
 import androidx.compose.foundation.background
 import com.blazify.video.ui.blocks.pointingHand
 import androidx.compose.foundation.border
@@ -279,7 +280,7 @@ private fun TvCodeDialog(casting: Casting, onLinked: (String) -> Unit, onDismiss
                 cursorBrush = SolidColor(colors.accent),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { link() }),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                modifier = Modifier.keepsTypedKeys().fillMaxWidth().focusRequester(focus),
                 decorationBox = { field ->
                     Box(
                         Modifier.fillMaxWidth().height(56.dp).clip(BlazixShapes.small).background(colors.raised).padding(horizontal = 14.dp),

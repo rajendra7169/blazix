@@ -1,7 +1,9 @@
 package com.blazify.video.ui.frame
 
+import com.blazify.video.ui.blocks.keepsTypedKeys
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import com.blazify.video.core.look.ThemeMode
@@ -109,7 +111,10 @@ fun WideTopBar(navigator: Navigator, onGuide: () -> Unit) {
     // / puts the typing into the search, as on the service's site.
     val searchFocus = remember { FocusRequester() }
     LaunchedEffect(navigator.searchFocusAsked) { if (navigator.searchFocusAsked > 0) runCatching { searchFocus.requestFocus() } }
+    val focusManager = LocalFocusManager.current
     fun go() {
+        // Searched, the keys are the player's again, as on the service's site.
+        focusManager.clearFocus()
         navigator.leavePage()
         navigator.search(typed, Tab.Explore.name in hidden)
     }
@@ -134,7 +139,7 @@ fun WideTopBar(navigator: Navigator, onGuide: () -> Unit) {
                     cursorBrush = SolidColor(Blazix.colors.accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { go() }),
-                    modifier = Modifier
+                    modifier = Modifier.keepsTypedKeys()
                         .weight(1f)
                         .fillMaxHeight()
                         .clip(SEARCH_START)

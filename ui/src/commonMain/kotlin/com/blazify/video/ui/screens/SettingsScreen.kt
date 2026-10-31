@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.keepsTypedKeys
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalClipboardManager
 import com.blazify.video.core.net.Diagnostics
@@ -671,7 +672,7 @@ private fun BlockedWordsSheet(words: List<String>, onChange: (List<String>) -> U
                         cursorBrush = SolidColor(colors.accent),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { add() }),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.keepsTypedKeys().fillMaxWidth(),
                     )
                 }
                 PrimaryButton("Add", onClick = ::add)
@@ -950,7 +951,7 @@ private fun SearchSettings(query: String, onQuery: (String) -> Unit) {
         singleLine = true,
         textStyle = Blazix.type.body,
         cursorBrush = SolidColor(Blazix.colors.accent),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.keepsTypedKeys().fillMaxWidth(),
         decorationBox = { field ->
             Row(
                 Modifier.fillMaxWidth().height(48.dp).clip(BlazixShapes.pill).background(Blazix.colors.surface).padding(horizontal = 16.dp),

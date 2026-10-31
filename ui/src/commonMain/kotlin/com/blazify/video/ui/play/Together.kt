@@ -1,5 +1,6 @@
 package com.blazify.video.ui.play
 
+import com.blazify.video.ui.blocks.keepsTypedKeys
 import androidx.compose.foundation.background
 import com.blazify.video.ui.blocks.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -317,7 +318,7 @@ private fun Field(text: String, onChange: (String) -> Unit, hint: String, capita
         textStyle = Blazix.type.body.copy(color = Blazix.colors.text, letterSpacing = if (capitals) 2.sp else 0.sp),
         cursorBrush = SolidColor(Blazix.colors.accent),
         keyboardOptions = KeyboardOptions(capitalization = if (capitals) KeyboardCapitalization.Characters else KeyboardCapitalization.Words),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.keepsTypedKeys().fillMaxWidth(),
         decorationBox = { field ->
             Box(
                 Modifier.fillMaxWidth().height(48.dp).clip(BlazixShapes.small).background(Blazix.colors.raised).padding(horizontal = 14.dp),
