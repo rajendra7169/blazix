@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerButton
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -355,19 +356,28 @@ private fun blazix(args: Array<String>) = application {
             },
         )
     }
-    // Closing the small window puts the video back in the main one, brought out even if it was minimized, so the
-    // video is never left playing somewhere that can't be seen.
-    fun popBackIn() {
+    // Closing the small window closes the video, in one go, as the small player's own cross does. A main window put
+    // away in the tray comes back, so the app doesn't seem to have gone with it.
+    fun closePopOut() {
         navigator.player.poppedOut = false
-        shown = true
-        raised++
+        services.playback.stop()
+        navigator.player.close()
+        if (!shown) {
+            shown = true
+            raised++
+        }
     }
     // Picture in picture: the video in a small window of its own, kept over every other, at the screen's corner.
     if (navigator.player.poppedOut && navigator.player.video != null) {
         val corner = rememberWindowState(placement = WindowPlacement.Floating, position = WindowPosition(Alignment.BottomEnd), width = 480.dp, height = 270.dp)
-        LaunchedEffect(Unit) { navigator.player.minimize() }
+        LaunchedEffect(Unit) {
+            navigator.player.minimize()
+            // A video's page opened in the main window, as for another video, takes the video back: it never shows twice.
+            snapshotFlow { navigator.player.expanded }.first { it }
+            navigator.player.poppedOut = false
+        }
         Window(
-            onCloseRequest = ::popBackIn,
+            onCloseRequest = ::closePopOut,
             state = corner,
             title = navigator.player.video?.title ?: "Blazix",
             icon = trayIcon,
@@ -383,7 +393,7 @@ private fun blazix(args: Array<String>) = application {
                         raised++
                         navigator.player.expand()
                     },
-                    onClose = ::popBackIn,
+                    onClose = ::closePopOut,
                 )
             }
         }

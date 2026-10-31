@@ -722,7 +722,7 @@ private fun Stage(
                     .offset(y = height - MusicBarHeight)
                     .graphicsLayer { alpha = ((p - 0.5f) * 2f).coerceIn(0f, 1f) },
             )
-        } else if (!whole && !floating && p > 0.5f) {
+        } else if (!whole && !floating && p > 0.5f && !sheet.poppedOut) {
             DockBar(
                 state,
                 video.title,
@@ -746,7 +746,9 @@ private fun Stage(
         // Cut off under the window's bar on a computer, so a video scrolled up goes behind it and can't be clicked there.
         val cut = if (scrolls) top else 0.dp
         // A song on a computer shows as its music player and bar, never its video, which plays on unseen for the sound.
-        if (!songBar) Box(Modifier.fillMaxSize().padding(top = cut).then(if (scrolls) Modifier.clipToBounds() else Modifier)) {
+        // Out in a window of its own, the video shows there alone: the small player here as well made two to close.
+        val shownHere = !songBar && !(sheet.poppedOut && !sheet.expanded)
+        if (shownHere) Box(Modifier.fillMaxSize().padding(top = cut).then(if (scrolls) Modifier.clipToBounds() else Modifier)) {
         Box(
             Modifier
                 .offset {
