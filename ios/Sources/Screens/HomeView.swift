@@ -128,9 +128,11 @@ struct HomeView: View {
         ZStack(alignment: .top) {
         ScrollViewReader { scroller in
         ScrollView {
+            VStack(spacing: 0) {
+            // The very top, for a refresh and Home's tab tapped again to go back to: above the room kept for the
+            // header, or going back to it put the room, and the top of the first card with it, behind the header.
+            Color.clear.frame(height: 0).id(Self.top)
             LazyVStack(alignment: .leading, spacing: 18) {
-                // The very top, for Home's tab tapped again to go back to.
-                Color.clear.frame(height: 0).id(Self.top)
                 if refreshing {
                     Spinner(size: 28, line: 2.5)
                         .frame(maxWidth: .infinity)
@@ -184,8 +186,9 @@ struct HomeView: View {
             }
             .scrollTargetLayout()
             .padding(.horizontal, 20)
-            .padding(.top, feedTop + 8)
+            .padding(.top, feedTop + 26)
             .padding(.bottom, 32)
+            }
             // How far the feed has scrolled, read as it moves, for the header to follow.
             .background(GeometryReader { box in
                 Color.clear.onChange(of: box.frame(in: CoordinateSpace.named(Self.feedSpace)).minY) { _, top in slide.scrolled(to: -top) }
