@@ -76,8 +76,9 @@ fun Thumbnail(
             contentDescription = null,
             contentScale = ContentScale.Crop,
             onError = { if (fallback != null) missing = true },
-            // Read at about its size, so this only smooths what is left, as when a window has been made larger since.
-            filterQuality = FilterQuality.High,
+            // Read at the size it shows, so the plainest filter is enough: a costlier one here is paid for every
+            // picture on the page each time the window is drawn.
+            filterQuality = FilterQuality.Low,
             // Blurred when Focus asks, soft enough that the title is read first.
             modifier = Modifier.fillMaxSize().then(if (picturesBlurred.value) Modifier.blur(BLUR) else Modifier),
         )
