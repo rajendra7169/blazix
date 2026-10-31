@@ -611,7 +611,7 @@ internal fun ControlsLayer(
 ) {
     // On a computer, the service's site's bar along the foot of the picture, in and out of full screen.
     if (LocalWide.current) {
-        return DesktopControls(state, actions, fullscreen, chapters, segments, replays, onToggle, onSeek, onLive, storyboard, extras, modifier)
+        return DesktopControls(state, actions, fullscreen, chapters, segments, replays, onToggle, onSeek, onLive, storyboard, extras, onMoreVideos, modifier)
     }
     if (fullscreen && extras != null) {
         return FullscreenControls(state, actions, extras, chapters, segments, replays, style, seekStyle, storyboard, onToggle, onSeek, onMoreVideos, onChapters, onLive)

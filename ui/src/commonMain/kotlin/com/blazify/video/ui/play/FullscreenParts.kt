@@ -73,6 +73,8 @@ class FullscreenExtras(
     val onOpen: (Item.Video) -> Unit,
     /** True when the comments button opens a broadcast's live chat instead. */
     val liveChat: Boolean = false,
+    /** True while the comments are open beside the picture. */
+    val commentsOpen: Boolean = false,
 )
 
 /**

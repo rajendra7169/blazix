@@ -85,6 +85,7 @@ internal fun DesktopControls(
     onLive: () -> Unit,
     storyboard: Storyboard?,
     extras: FullscreenExtras?,
+    onMoreVideos: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     // In full screen, with no page to scroll, the wheel over the video turns the sound, the level showing a moment.
@@ -135,11 +136,23 @@ internal fun DesktopControls(
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f))))
                 .padding(top = 56.dp),
         ) {
+            // In full screen, the video's own buttons at the end of the bar, as the service's site has them there.
+            if (fullscreen && extras != null) {
+                Row(Modifier.align(Alignment.End).padding(end = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    BarButton(if (extras.liked) BlazixIcons.ThumbUpFilled else BlazixIcons.ThumbUp, if (extras.liked) "Liked" else "Like", extras.onLike, on = extras.liked)
+                    BarButton(if (extras.disliked) BlazixIcons.ThumbDownFilled else BlazixIcons.ThumbDown, if (extras.disliked) "Disliked" else "Dislike", extras.onDislike, on = extras.disliked)
+                    BarButton(BlazixIcons.Comment, if (extras.liveChat) "Live chat" else "Comments", extras.onComments, on = extras.commentsOpen)
+                    BarButton(BlazixIcons.Share, "Share", extras.onShare)
+                    BarButton(if (extras.saved) BlazixIcons.SaveFilled else BlazixIcons.Save, "Save", extras.onSave, on = extras.saved)
+                    BarButton(BlazixIcons.Dots, "More", extras.onMenu)
+                }
+            }
             if (state.live && state.liveWindowMs == 0L) {
                 Spacer(Modifier.height(8.dp))
             } else {
                 SeekBar(state.forBar(), onSeek, Modifier.padding(horizontal = 12.dp), segments = segments, chapters = chapters, replays = replays, storyboard = storyboard)
             }
+            Box(Modifier.fillMaxWidth()) {
             Row(
                 Modifier.fillMaxWidth().height(if (fullscreen) 56.dp else 48.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -161,6 +174,10 @@ internal fun DesktopControls(
                 actions.onFullscreen?.let {
                     BarButton(if (fullscreen) BlazixIcons.ExitFullscreen else BlazixIcons.Fullscreen, if (fullscreen) "Leave full screen (f)" else "Full screen (f)", it)
                 }
+            }
+            if (fullscreen && extras != null && extras.more.isNotEmpty()) {
+                Box(Modifier.align(Alignment.Center)) { BarButton(BlazixIcons.Up, "More videos", onMoreVideos) }
+            }
             }
         }
     }
