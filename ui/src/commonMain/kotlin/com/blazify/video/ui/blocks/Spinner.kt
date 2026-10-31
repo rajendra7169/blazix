@@ -11,7 +11,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -66,6 +71,19 @@ fun PictureSpinner(modifier: Modifier = Modifier, size: Dp = 40.dp, stroke: Dp =
         Spinner(size = size, stroke = stroke, color = Color.White)
     }
 }
+
+/** The spinner over a video for a wait that is often over at once, as a short skip: it shows only if the wait goes on a moment. */
+@Composable
+fun LatePictureSpinner(modifier: Modifier = Modifier) {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(LATE_MS)
+        shown = true
+    }
+    if (shown) PictureSpinner(modifier)
+}
+
+private const val LATE_MS = 500L
 
 /** How long a lap takes, how far along the ring the tail reaches behind the head, and how bright the ring is under it. */
 private const val LAP_MS = 1000

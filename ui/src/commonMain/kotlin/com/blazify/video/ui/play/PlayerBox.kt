@@ -1,6 +1,7 @@
 package com.blazify.video.ui.play
 
 import com.blazify.video.ui.blocks.Spinner
+import com.blazify.video.ui.blocks.LatePictureSpinner
 import com.blazify.video.ui.blocks.PictureSpinner
 import androidx.compose.ui.input.pointer.PointerEventType
 import com.blazify.video.ui.blocks.pointingHand
@@ -527,7 +528,7 @@ fun PlayerBox(
         if (!showMore) upNext?.let { card -> UpNext(card, compact = !fullscreen) }
         // On a computer the controls hide while the mouse rests, but a video still loading always says so.
         if (wide && !bare && state.loading && !controls && state.problem == null) {
-            PictureSpinner(Modifier.align(Alignment.Center))
+            LatePictureSpinner(Modifier.align(Alignment.Center))
         }
         AnimatedVisibility(
             visible = controls && !locked && state.problem == null && upNext == null && !showMore && !showChapters,
