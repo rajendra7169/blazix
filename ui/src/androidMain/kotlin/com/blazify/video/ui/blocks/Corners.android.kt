@@ -8,3 +8,5 @@ actual fun ImageRequest.Builder.bakedCorners(radiusPx: Float): ImageRequest.Buil
     transformations(RoundedCornersTransformation(radiusPx))
 
 actual val bakesCorners: Boolean = true
+
+internal actual val fadesEachDrawing: Boolean = true

@@ -6,3 +6,5 @@ import coil3.request.ImageRequest
 actual fun ImageRequest.Builder.bakedCorners(radiusPx: Float): ImageRequest.Builder = this
 
 actual val bakesCorners: Boolean = false
+
+internal actual val fadesEachDrawing: Boolean = false

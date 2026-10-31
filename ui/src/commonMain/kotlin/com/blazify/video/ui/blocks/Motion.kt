@@ -68,11 +68,14 @@ private class RiseInNode(private val index: Int) : Modifier.Node(), LayoutModifi
                 val shown = if (still) 1f else progress.value
                 alpha = shown
                 translationY = (1f - shown) * lift
-                compositingStrategy = CompositingStrategy.ModulateAlpha
+                if (fadesEachDrawing) compositingStrategy = CompositingStrategy.ModulateAlpha
             }
         }
     }
 }
+
+/** Whether a fade can be applied to each drawing. On a computer that left tinted icons blank, even once faded in. */
+internal expect val fadesEachDrawing: Boolean
 
 /**
  * Shrinks a little while [interaction] is pressed, so every tap feels answered.
