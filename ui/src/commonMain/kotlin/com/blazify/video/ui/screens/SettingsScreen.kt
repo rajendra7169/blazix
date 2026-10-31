@@ -279,7 +279,7 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
             if (section == "feeds") item("feeds-rows") {
                 Card {
                     ToggleRow("Continue watching on Home", "Show the videos you didn't finish at the top of Home. They're always in Library", prefs.homeContinueWatching, { on -> update { it.copy(homeContinueWatching = on) } }, icon = BlazixIcons.History)
-                    ToggleRow("Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only", prefs.shortsInFeeds, { on -> update { it.copy(shortsInFeeds = on) } }, icon = BlazixIcons.Shorts)
+                    ToggleRow("Shorts in feeds", "Mix short videos into Home. Off keeps them in the Shorts tab, and in a line of their own over search results", prefs.shortsInFeeds, { on -> update { it.copy(shortsInFeeds = on) } }, icon = BlazixIcons.Shorts)
                     ToggleRow("Previews", "Play a video silently in the feed when it stops scrolling", prefs.previews, { on -> update { it.copy(previews = on) } }, icon = BlazixIcons.Eye)
                     ToggleRow("Previews on mobile data", "Off saves data", prefs.previewsOnMobile, { on -> update { it.copy(previewsOnMobile = on) } }, icon = BlazixIcons.Signal)
                     ToggleRow("Hide members-only videos", "Leave out videos only a channel's paying members can watch", prefs.hideMembersOnly, { on -> update { it.copy(hideMembersOnly = on) } }, icon = BlazixIcons.Lock)
@@ -1023,7 +1023,7 @@ private val SETTINGS = listOf(
     SettingEntry("playing", "Only with headphones or a speaker", "Without them, leaving the app pauses", "background bluetooth earphones"),
     SettingEntry("playing", "Headphone buttons jump", "Next and previous on headphones, a watch or in the car jump instead of changing video", "bluetooth car skip seek"),
     SettingEntry("feeds", "Continue watching on Home", "Show the videos you didn't finish at the top of Home. They're always in Library", ""),
-    SettingEntry("feeds", "Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only", ""),
+    SettingEntry("feeds", "Shorts in feeds", "Mix short videos into Home. Off keeps them in the Shorts tab, and in a line of their own over search results", ""),
     SettingEntry("feeds", "Previews", "Play a video silently in the feed when it stops scrolling", ""),
     SettingEntry("feeds", "Previews on mobile data", "Off saves data", ""),
     SettingEntry("feeds", "Hide members-only videos", "Leave out videos only a channel's paying members can watch", ""),

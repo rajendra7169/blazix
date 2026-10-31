@@ -190,9 +190,11 @@ fun LazyListScope.pagedFeed(
     onOpen: (Item) -> Unit,
     keyPrefix: String = "",
     withShorts: Boolean = true,
+    oneLineOfShorts: Boolean = false,
+    arrange: (List<Item>) -> List<Item> = { it },
     empty: @Composable () -> Unit = {},
 ) {
-    feed(paged.items, layout, onOpen, keyPrefix, withShorts)
+    feed(arrange(paged.items), layout, onOpen, keyPrefix, withShorts, oneLineOfShorts)
     item(keyPrefix + "footer") {
         val scope = rememberCoroutineScope()
         LaunchedEffect(paged, paged.items.size, paged.hasMore) {

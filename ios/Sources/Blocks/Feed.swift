@@ -25,7 +25,7 @@ enum FeedRow: Identifiable {
 }
 
 /// `items` as rows for `layout`. Short videos next to each other share one strip.
-func feedRows(_ items: [any Item], layout: CardLayout) -> [FeedRow] {
+func feedRows(_ items: [any Item], layout: CardLayout, oneLineOfShorts: Bool = false) -> [FeedRow] {
     var rows: [FeedRow] = []
     var grid: [VideoData] = []
     var shorts: [VideoData] = []
@@ -39,7 +39,7 @@ func feedRows(_ items: [any Item], layout: CardLayout) -> [FeedRow] {
         // Shelves of short videos take turns between a grid, as in the service's own app, and a strip,
         // chosen by the first video so a shelf keeps its look while the feed scrolls.
         if let first = shorts.first {
-            rows.append(.shorts(shorts, grid: shorts.count >= gridShortsMin && first.id.utf16.reduce(0) { $0 + Int($1) } % 2 == 0))
+            rows.append(.shorts(shorts, grid: !oneLineOfShorts && shorts.count >= gridShortsMin && first.id.utf16.reduce(0) { $0 + Int($1) } % 2 == 0))
         }
         shorts = []
     }
@@ -79,15 +79,15 @@ final class FeedRowsMemo {
 
     nonisolated init() {}
 
-    func rows(_ items: [any Item], layout: CardLayout, library: LibraryModel, prefs: Preferences, withShorts: Bool = true) -> [FeedRow] {
-        let key = Self.key(items, layout: layout, library: library, prefs: prefs, withShorts: withShorts)
+    func rows(_ items: [any Item], layout: CardLayout, library: LibraryModel, prefs: Preferences, withShorts: Bool = true, oneLineOfShorts: Bool = false) -> [FeedRow] {
+        let key = Self.key(items, layout: layout, library: library, prefs: prefs, withShorts: withShorts) + "|\(oneLineOfShorts)"
         if let made, made.key == key { return made.rows }
         let rules = prefs.feedRules()
         let kept = items.filter { item in
             if !withShorts, (item as? ItemVideo)?.isShort == true { return false }
             return !library.hides(item, rules: rules, hideWatched: prefs.hideWatched)
         }
-        let rows = feedRows(kept, layout: layout)
+        let rows = feedRows(kept, layout: layout, oneLineOfShorts: oneLineOfShorts)
         made = (key, rows)
         return rows
     }
@@ -113,10 +113,12 @@ struct FeedView: View {
     var withShorts = true
     /// The layout to show them in, when not the one the look and feel chose, as saved playlists' rows.
     var chosen: CardLayout? = nil
+    /// Whether short videos side by side always keep to one line to swipe through.
+    var oneLineOfShorts = false
 
     var body: some View {
         let layout = chosen ?? appearance.cards
-        let rows = memo.rows(items, layout: layout, library: library, prefs: prefs.current, withShorts: withShorts)
+        let rows = memo.rows(items, layout: layout, library: library, prefs: prefs.current, withShorts: withShorts, oneLineOfShorts: oneLineOfShorts)
         LazyVStack(alignment: .leading, spacing: layout == CardLayout.large ? 22 : 14) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 // Only the first rows rise in, so later ones and scrolling back don't replay it.

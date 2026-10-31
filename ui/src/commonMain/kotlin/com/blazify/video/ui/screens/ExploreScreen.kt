@@ -44,6 +44,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import com.blazify.video.ui.blocks.LocalEveryShort
+import com.blazify.video.core.browse.withOneShortsShelf
+import com.blazify.video.core.browse.needsMoreShorts
+import com.blazify.video.core.browse.SearchChip
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -323,17 +328,32 @@ private fun Results(query: String, options: SearchOptions, onOptions: (SearchOpt
     // On a computer, results are rows with a large picture, as the service's site lists them.
     val wide = LocalWide.current
     val layout = if (wide) CardLayout.List else Blazix.appearance.cards
-    val prefs = rememberPreferences()
     val services = services
     var narrowing by remember { mutableStateOf(false) }
+    // On a computer, the chips the service itself offers for this search, and the one chosen.
+    var chips by remember(query, options) { mutableStateOf(emptyList<SearchChip>()) }
+    var chip by rememberKept("results-chip", query, options) { mutableStateOf<SearchChip?>(null) }
     val results = rememberPaged(
         "results",
-        "$query|$options",
-        first = { services.engine.search.first(query, options) },
+        "$query|$options|${chip?.title}",
+        first = {
+            val token = chip?.token
+            (if (token != null) services.engine.search.more(token) else services.engine.search.first(query, options))
+                ?.also { if (it.chips.isNotEmpty()) chips = it.chips }
+        },
         more = { services.engine.search.more(it) },
     )
+    // A plain search always shows both: its videos, and one line of short videos. Its own answer doesn't always
+    // have them, so a few more are asked for apart when it hasn't.
+    val plain = chip == null && options == SearchOptions()
+    var moreShorts by remember(query, plain) { mutableStateOf(emptyList<Item.Video>()) }
+    val found = results.items.isNotEmpty()
+    LaunchedEffect(query, plain, found) {
+        if (!plain || !needsMoreShorts(results.items)) return@LaunchedEffect
+        moreShorts = runCatching { services.engine.search.first(query, SearchFilter.Shorts) }.getOrNull()?.items?.filterIsInstance<Item.Video>().orEmpty()
+    }
     FetchPicturesAhead(results.items)
-    val list = rememberKept("results-list", query, options) { LazyListState() }
+    val list = rememberKept("results-list", query, options, chip?.title) { LazyListState() }
     // Results with chapters show them under their card, as Home does and the service's app does in search.
     val peek: @Composable (Item.Video) -> Unit = { video ->
         ChapterPeek(video) { chapter ->
@@ -342,14 +362,15 @@ private fun Results(query: String, options: SearchOptions, onOptions: (SearchOpt
         }
     }
     // On a computer the pictures are as large as the service's site shows its results.
-    CompositionLocalProvider(LocalChapterPeek provides peek, LocalRowPictureShare provides RESULT_PICTURE_SHARE) {
+    val onlyShorts = found && results.items.all { it is Item.Video && it.isShort }
+    CompositionLocalProvider(LocalChapterPeek provides peek, LocalRowPictureShare provides RESULT_PICTURE_SHARE, LocalEveryShort provides onlyShorts) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
     // The whole width scrolls, so the wheel works beside the column too.
     val side = maxOf(RESULTS_SIDE, (maxWidth - RESULTS_WIDEST) / 2)
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = if (wide) PaddingValues(start = side, end = side, bottom = 32.dp) else PagePadding, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item("filters") {
             if (wide) {
-                WideResultChips(options, onOptions) { narrowing = true }
+                WideResultChips(options, onOptions, chips, chip, { chip = it }) { narrowing = true }
             } else {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item("narrow") {
@@ -360,7 +381,14 @@ private fun Results(query: String, options: SearchOptions, onOptions: (SearchOpt
                 }
             }
         }
-        pagedFeed(results, layout, navigator::open, keyPrefix = "result:", withShorts = options.kind != SearchFilter.All || prefs.shortsInFeeds) {
+        pagedFeed(
+            results,
+            layout,
+            navigator::open,
+            keyPrefix = "result:",
+            oneLineOfShorts = plain,
+            arrange = { if (plain) withOneShortsShelf(it, moreShorts) else it },
+        ) {
             EmptyState(BlazixIcons.Search, "Nothing found", "Try other words, fewer of them, or fewer filters.")
         }
     }
@@ -393,12 +421,30 @@ private val RESULT_CHIPS = listOf(
     ResultChip("Live", { it.kind == SearchFilter.All && SearchFeature.Live in it.features }, { it.plain().copy(features = it.features + SearchFeature.Live) }),
 )
 
-/** The row over a computer's results, as the service's site has it: the chips on the left, Filters at the far end. */
+/**
+ * The row over a computer's results, as the service's site has it: the chips on the left, those the service offers
+ * for this search when it says, and Filters at the far end. The first of its chips goes back to all of the results.
+ */
 @Composable
-private fun WideResultChips(options: SearchOptions, onOptions: (SearchOptions) -> Unit, onFilters: () -> Unit) {
+private fun WideResultChips(
+    options: SearchOptions,
+    onOptions: (SearchOptions) -> Unit,
+    offered: List<SearchChip>,
+    chosen: SearchChip?,
+    onChip: (SearchChip?) -> Unit,
+    onFilters: () -> Unit,
+) {
     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(RESULT_CHIPS, key = { it.label }) { chip -> Chip(chip.label, chip.chosen(options), { onOptions(chip.choose(options)) }) }
+            if (offered.isNotEmpty()) {
+                itemsIndexed(offered, key = { _, each -> each.title }) { index, each ->
+                    Chip(each.title, if (chosen != null) each.title == chosen.title else index == 0, {
+                        if (index == 0) onChip(null) else if (each.token != null) onChip(each)
+                    })
+                }
+            } else {
+                items(RESULT_CHIPS, key = { it.label }) { each -> Chip(each.label, each.chosen(options), { onOptions(each.choose(options)) }) }
+            }
         }
         val count = options.narrowedBy
         Row(

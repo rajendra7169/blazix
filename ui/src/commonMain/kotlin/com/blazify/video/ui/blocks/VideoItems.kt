@@ -229,6 +229,13 @@ fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifi
                     }
                     // The lines of its description a search shows, as the service's site has them under a result.
                     video.snippet?.takeIf { it.isNotBlank() }?.let { Text(it, style = fine, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    video.badges.filter { it.length <= RESULT_BADGE_MOST }.takeIf { it.isNotEmpty() }?.let { badges ->
+                        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            badges.forEach { badge ->
+                                Text(badge, style = fine.copy(fontWeight = FontWeight.Medium), modifier = Modifier.clip(BlazixShapes.tiny).background(Blazix.colors.surface).padding(horizontal = 6.dp, vertical = 1.dp))
+                            }
+                        }
+                    }
                     // Its chapters, in the words beside the picture, where the service's site lists them.
                     LocalChapterPeek.current?.let { peek -> Box(Modifier.padding(top = 8.dp)) { peek(video) } }
                 } else {
@@ -244,6 +251,9 @@ fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifi
         }
     }
 }
+
+/** A label longer than this, such as "14 products", isn't one of the small ones under a result: 4K, New, CC. */
+private const val RESULT_BADGE_MOST = 6
 
 /** The most a result's picture is across, the size the service's site lists them at. */
 private val RESULT_PICTURE_MOST = 500.dp

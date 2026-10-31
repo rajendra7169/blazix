@@ -1,7 +1,10 @@
 package com.blazify.video.core.browse
 
 import com.blazify.video.core.net.arr
+import com.blazify.video.core.net.bool
+import com.blazify.video.core.net.obj
 import com.blazify.video.core.net.str
+import com.blazify.video.core.net.text
 import com.blazify.video.core.service.WebApi
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.put
@@ -129,15 +132,46 @@ class Search(private val api: WebApi) {
  * kind of sections, only in different places.
  */
 internal fun readSearchPage(answer: JsonElement): Page {
+    // A chip's answer comes as a new body and a new header in place of the old ones.
+    val reloads = answer.arr("onResponseReceivedCommands").orEmpty().mapNotNull { it.arr("reloadContinuationItemsCommand", "continuationItems")?.firstOrNull() }
     val sections = answer.arr("contents", "twoColumnSearchResultsRenderer", "primaryContents", "sectionListRenderer", "contents")
+        ?: reloads.firstNotNullOfOrNull { it.arr("twoColumnSearchResultsRenderer", "primaryContents", "sectionListRenderer", "contents") }
         ?: answer.arr("onResponseReceivedCommands")?.firstNotNullOfOrNull {
             it.arr("appendContinuationItemsAction", "continuationItems")
         }
         ?: return Page(emptyList(), null)
+    val chips = (answer.arr("header", "searchHeaderRenderer", "chipBar", "chipCloudRenderer", "chips")
+        ?: reloads.firstNotNullOfOrNull { it.arr("searchHeaderRenderer", "chipBar", "chipCloudRenderer", "chips") })
+        .orEmpty()
+        .mapNotNull { chip ->
+            val title = chip.obj("chipCloudChipRenderer")?.obj("text")?.text() ?: return@mapNotNull null
+            SearchChip(title, chip.str("chipCloudChipRenderer", "navigationEndpoint", "continuationCommand", "token"), chip.bool("chipCloudChipRenderer", "isSelected") == true)
+        }
 
     val items = sections.flatMap { section ->
         section.arr("itemSectionRenderer", "contents").orEmpty().flatMap(::readItems)
     }
     val next = sections.firstNotNullOfOrNull(::readNextKey)
-    return Page(items.distinctBy(::itemKey), next)
+    return Page(items.distinctBy(::itemKey), next, chips)
 }
+
+/** One of the chips the service offers over a search's results: what it says, the key to its results, and whether it is the one showing. */
+data class SearchChip(val title: String, val token: String?, val selected: Boolean)
+
+/**
+ * A plain search's results as the service's site lays them out: its short videos together in one shelf near the top,
+ * under a channel the search put first, whatever places the answer gave them. [more] are short videos asked for apart,
+ * for a search whose own results had few.
+ */
+fun withOneShortsShelf(items: List<Item>, more: List<Item.Video>): List<Item> {
+    val shorts = (items.filterIsInstance<Item.Video>() + more).filter { it.isShort }.distinctBy { it.key }
+    val others = items.filterNot { it is Item.Video && it.isShort }
+    val channels = others.takeWhile { it is Item.Channel }
+    return channels + shorts + others.drop(channels.size)
+}
+
+/** Whether results with this few short videos need more asked for, to fill their shelf. */
+fun needsMoreShorts(items: List<Item>): Boolean =
+    items.isNotEmpty() && items.count { it is Item.Video && it.isShort } < SHORTS_SHELF_MIN
+
+private const val SHORTS_SHELF_MIN = 5

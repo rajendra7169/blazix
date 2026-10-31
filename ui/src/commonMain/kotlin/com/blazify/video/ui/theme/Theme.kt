@@ -89,6 +89,7 @@ object BlazixShapes {
     val card = RoundedCornerShape(18.dp)
     val thumbnail = RoundedCornerShape(16.dp)
     val small = RoundedCornerShape(12.dp)
+    val tiny = RoundedCornerShape(4.dp)
     val pill = RoundedCornerShape(percent = 50)
 }
 

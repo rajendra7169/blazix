@@ -118,10 +118,14 @@ struct PagedFeed<Empty: View>: View {
     @ObservedObject var model: PagedModel
     /// Whether short videos stay in among the others.
     var withShorts = true
+    /// Whether short videos side by side always keep to one line to swipe through.
+    var oneLineOfShorts = false
+    /// What the items are put in order by before they show.
+    var arrange: ([any Item]) -> [any Item] = { $0 }
     @ViewBuilder var empty: () -> Empty
 
     var body: some View {
-        FeedView(items: model.items, withShorts: withShorts)
+        FeedView(items: arrange(model.items), withShorts: withShorts, oneLineOfShorts: oneLineOfShorts)
         Group {
             if model.failed {
                 ProblemView { Task { await model.retry() } }

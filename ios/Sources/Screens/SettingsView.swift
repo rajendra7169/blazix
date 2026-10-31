@@ -121,7 +121,7 @@ struct SettingsView: View {
                     if page == "feeds" {
                     CardGroup {
                         toggle(.history, "Continue watching on Home", "Show the videos you didn't finish at the top of Home. They're always in Library", current.homeContinueWatching) { on in prefs.update { $0.with(homeContinueWatching: on) } }
-                        toggle(.shorts, "Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only", current.shortsInFeeds) { on in prefs.update { $0.with(shortsInFeeds: on) } }
+                        toggle(.shorts, "Shorts in feeds", "Mix short videos into Home. Off keeps them in the Shorts tab, and in a line of their own over search results", current.shortsInFeeds) { on in prefs.update { $0.with(shortsInFeeds: on) } }
                         toggle(.eye, "Previews", "Play a video silently in the feed when it stops scrolling", current.previews) { on in prefs.update { $0.with(previews: on) } }
                         toggle(.signal, "Previews on mobile data", "Off saves data", current.previewsOnMobile) { on in prefs.update { $0.with(previewsOnMobile: on) } }
                         toggle(.lock, "Hide members-only videos", "Leave out videos only a channel's paying members can watch", current.hideMembersOnly) { on in prefs.update { $0.with(hideMembersOnly: on) } }
@@ -508,7 +508,7 @@ struct SettingsView: View {
             SettingEntry("playing", "Headphone buttons jump", "Next and previous on headphones, a watch or in the car jump \(current.seekSeconds) seconds instead of changing video", words: "airpods car remote skip"),
             SettingEntry("playing", "Mini player"),
             SettingEntry("feeds", "Continue watching on Home", "Show the videos you didn't finish at the top of Home. They're always in Library"),
-            SettingEntry("feeds", "Shorts in feeds", "Mix short videos into Home and search. Off keeps them in the Shorts tab only"),
+            SettingEntry("feeds", "Shorts in feeds", "Mix short videos into Home. Off keeps them in the Shorts tab, and in a line of their own over search results"),
             SettingEntry("feeds", "Previews", "Play a video silently in the feed when it stops scrolling"),
             SettingEntry("feeds", "Previews on mobile data", "Off saves data"),
             SettingEntry("feeds", "Hide members-only videos", "Leave out videos only a channel's paying members can watch"),

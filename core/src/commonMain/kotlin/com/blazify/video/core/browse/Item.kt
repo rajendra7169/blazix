@@ -57,7 +57,7 @@ sealed interface Item {
 }
 
 /** One page of a list, and the key to the next page when there is one. */
-data class Page(val items: List<Item>, val next: String?)
+data class Page(val items: List<Item>, val next: String?, val chips: List<SearchChip> = emptyList())
 
 /** This video with its title and channel filled in, for apps that can't call copy with names. */
 fun Item.Video.titled(title: String, channelName: String?, channelId: String?): Item.Video =

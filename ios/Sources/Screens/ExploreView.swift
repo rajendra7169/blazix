@@ -211,8 +211,15 @@ private struct ResultsView: View {
     @Binding var options: SearchOptions
     @StateObject private var results: PagedModel
     @State private var narrowing = false
+    /// Short videos asked for apart, for a plain search whose own answer had few.
+    @State private var moreShorts: [ItemVideo] = []
+    private let query: String
+
+    /// A search with nothing narrowed, which always shows both its videos and one line of short videos.
+    private var plain: Bool { options.kind == SearchFilter.all && options.narrowedBy == 0 }
 
     init(query: String, options: Binding<SearchOptions>) {
+        self.query = query
         _options = options
         let asked = options.wrappedValue
         _results = StateObject(wrappedValue: PagedModel(
@@ -246,8 +253,7 @@ private struct ResultsView: View {
                         }
                     }
                 }
-                // Shorts in the All results only when the settings mix them into feeds.
-                PagedFeed(model: results, withShorts: options.kind != SearchFilter.all || prefs.current.shortsInFeeds) {
+                PagedFeed(model: results, oneLineOfShorts: plain, arrange: { plain ? SearchKt.withOneShortsShelf(items: $0, more: moreShorts) : $0 }) {
                     EmptyStateView(glyph: .search, title: "Nothing found", help: "Try other words, fewer of them, or fewer filters.")
                 }
             }
@@ -258,6 +264,11 @@ private struct ResultsView: View {
         // Results with chapters show them under their card, as Home does and the service's app does in search.
         .environment(\.chapterPeek, true)
         .sheet(isPresented: $narrowing) { FiltersSheet(options: options) { options = $0 } }
+        .task(id: "\(plain)|\(results.items.isEmpty)") {
+            guard plain, SearchKt.needsMoreShorts(items: results.items) else { return }
+            let page = (try? await Services.engine.search.first(query: query, filter: SearchFilter.shorts)) ?? nil
+            moreShorts = page?.items.compactMap { $0 as? ItemVideo } ?? []
+        }
     }
 }
 

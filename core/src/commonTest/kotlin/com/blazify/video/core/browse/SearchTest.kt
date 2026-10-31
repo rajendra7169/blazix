@@ -23,6 +23,41 @@ import kotlin.test.assertTrue
 
 class SearchTest {
 
+    private fun video(id: String, short: Boolean) = Item.Video(com.blazify.video.core.VideoId.fromLink(id)!!, id, null, null, null, null, null, emptyList(), false, short, emptyList())
+
+    @Test
+    fun shortsGoTogetherInOneShelfUnderAChannelPutFirst() {
+        val channel = Item.Channel("UC_test", "Test", null, null, null, emptyList())
+        val mixed = listOf(channel, video("Video_aaaa1", false), video("Short_aaaa1", true), video("Video_aaaa2", false), video("Short_aaaa2", true))
+        val arranged = withOneShortsShelf(mixed, listOf(video("Short_aaaa2", true), video("Short_aaaa3", true)))
+        assertEquals(listOf("UC_test", "Short_aaaa1", "Short_aaaa2", "Short_aaaa3", "Video_aaaa1", "Video_aaaa2"), arranged.map { if (it is Item.Video) it.id.value else (it as Item.Channel).id })
+    }
+
+    @Test
+    fun aSearchWithFewShortsAsksForMore() {
+        assertFalse(needsMoreShorts(emptyList()), "nothing found yet, nothing to add to")
+        assertTrue(needsMoreShorts(listOf(video("Video_aaaa1", false))))
+        assertFalse(needsMoreShorts(List(5) { video("Short_aaaa$it", true) }))
+    }
+
+    @Test
+    fun aChipsAnswerReplacesTheResultsAndNamesTheChips() {
+        val answer = Json.parseToJsonElement("""
+        {"onResponseReceivedCommands":[
+          {"reloadContinuationItemsCommand":{"slot":"RELOAD_CONTINUATION_SLOT_BODY","continuationItems":[{"twoColumnSearchResultsRenderer":{"primaryContents":{"sectionListRenderer":{"contents":[
+            {"itemSectionRenderer":{"contents":[{"videoRenderer":{"videoId":"Ab3_dE-6gH9","title":{"runs":[{"text":"A test video"}]}}}]}}
+          ]}}}}]}},
+          {"reloadContinuationItemsCommand":{"slot":"RELOAD_CONTINUATION_SLOT_HEADER","continuationItems":[{"searchHeaderRenderer":{"chipBar":{"chipCloudRenderer":{"chips":[
+            {"chipCloudChipRenderer":{"text":{"simpleText":"All"},"navigationEndpoint":{"continuationCommand":{"token":"all-key"}}}},
+            {"chipCloudChipRenderer":{"text":{"simpleText":"Videos"},"isSelected":true,"navigationEndpoint":{}}}
+          ]}}}}]}}
+        ]}
+        """)
+        val page = readSearchPage(answer)
+        assertEquals(1, page.items.size)
+        assertEquals(listOf(SearchChip("All", "all-key", false), SearchChip("Videos", null, true)), page.chips)
+    }
+
     // Shaped like the service's answer, filled with made-up names and ids.
     private val firstPage = """
     {"contents":{"twoColumnSearchResultsRenderer":{"primaryContents":{"sectionListRenderer":{"contents":[

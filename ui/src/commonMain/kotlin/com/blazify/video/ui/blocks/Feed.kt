@@ -1,5 +1,6 @@
 package com.blazify.video.ui.blocks
 
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -90,7 +91,7 @@ const val DEFAULT_COLUMNS = 2
  * take a tile as videos do, and a shelf, a channel or anything else that takes a whole row waits for the row it
  * came in to fill, as the service's site places its shelves only between full rows, so no row is left half empty.
  */
-fun feedRows(items: List<Item>, layout: CardLayout, columns: Int = gridColumns.value): List<FeedRow> {
+fun feedRows(items: List<Item>, layout: CardLayout, columns: Int = gridColumns.value, oneLineOfShorts: Boolean = false): List<FeedRow> {
     val across = columns.coerceAtLeast(1)
     val rows = mutableListOf<FeedRow>()
     val grid = mutableListOf<Item>()
@@ -104,7 +105,7 @@ fun feedRows(items: List<Item>, layout: CardLayout, columns: Int = gridColumns.v
     fun endShorts() {
         // Shelves of short videos take turns between a grid, as in the service's own app, and a strip,
         // chosen by the first video so a shelf keeps its look while the feed scrolls.
-        if (shorts.isNotEmpty()) place(FeedRow.Shorts(shorts.toList(), grid = shorts.size >= GRID_SHORTS_MIN && shorts.first().id.value.hashCode() % 2 == 0))
+        if (shorts.isNotEmpty()) place(FeedRow.Shorts(shorts.toList(), grid = !oneLineOfShorts && shorts.size >= GRID_SHORTS_MIN && shorts.first().id.value.hashCode() % 2 == 0))
         shorts.clear()
     }
 
@@ -162,7 +163,7 @@ fun FeedRowView(row: FeedRow, onOpen: (Item) -> Unit, modifier: Modifier = Modif
             repeat(row.columns - row.items.size) { Box(Modifier.weight(1f)) }
         }
         is FeedRow.Shorts -> when {
-            LocalWide.current -> WideShortsShelf(row.videos, onOpen, modifier)
+            LocalWide.current -> WideShortsShelf(row.videos, onOpen, modifier, every = LocalEveryShort.current)
             row.grid -> ShortsGrid(row.videos, onOpen, modifier)
             else -> ShortsStrip(row.videos, onOpen, modifier)
         }
@@ -175,10 +176,10 @@ fun FeedRowView(row: FeedRow, onOpen: (Item) -> Unit, modifier: Modifier = Modif
  * rise in, so scrolling back up doesn't replay the entrance. [withShorts] off
  * leaves short videos out, for people who keep them in the Shorts tab only.
  */
-fun LazyListScope.feed(items: List<Item>, layout: CardLayout, onOpen: (Item) -> Unit, keyPrefix: String = "", withShorts: Boolean = true) {
+fun LazyListScope.feed(items: List<Item>, layout: CardLayout, onOpen: (Item) -> Unit, keyPrefix: String = "", withShorts: Boolean = true, oneLineOfShorts: Boolean = false) {
     // Reading the hidden lists here makes the feed redraw when something is hidden.
     val shown = (if (withShorts) items else items.withoutShorts()).filterNot(::isHidden)
-    itemsIndexed(feedRows(shown, layout), key = { _, row -> keyPrefix + row.key }) { index, row ->
+    itemsIndexed(feedRows(shown, layout, oneLineOfShorts = oneLineOfShorts), key = { _, row -> keyPrefix + row.key }) { index, row ->
         // The layout asked for here, which a list such as Offline can set apart from the app's own.
         FeedRowView(row, onOpen, if (index < RISING_ROWS) Modifier.riseIn(index) else Modifier, layout)
     }
@@ -235,7 +236,8 @@ fun WideShortsShelf(videos: List<Item.Video>, onOpen: (Item) -> Unit, modifier: 
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             // Among a search's results, five to a row, as the service's site has them there.
-            val count = (maxWidth / (if (LocalRowPictureShare.current != null) WIDE_RESULT_SHORT_MIN else WIDE_SHORT_MIN)).toInt().coerceIn(least, 6)
+            val amongResults = LocalRowPictureShare.current != null
+            val count = if (amongResults) (maxWidth / WIDE_RESULT_SHORT_MIN).toInt().coerceIn(least, RESULT_SHORTS) else (maxWidth / WIDE_SHORT_MIN).toInt().coerceIn(least, 6)
             val menu = LocalItemMenu.current
             val rows = if (every) videos.chunked(count) else listOf(videos.take(count))
             Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -246,7 +248,8 @@ fun WideShortsShelf(videos: List<Item.Video>, onOpen: (Item) -> Unit, modifier: 
                                 Modifier.weight(1f).then(if (menu != null) Modifier.rightClick { menu(video) } else Modifier).clickable { onOpen(video) },
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Thumbnail(video.picture, Modifier.fillMaxWidth().aspectRatio(9f / 16f), shape = BlazixShapes.small)
+                                // Among results a little lower than the video's own shape, as the service's site has them there.
+                                Thumbnail(video.picture, Modifier.fillMaxWidth().aspectRatio(if (amongResults) 2f / 3f else 9f / 16f), shape = BlazixShapes.small)
                                 Row {
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(shownTitle(video.id.value, video.title), style = Blazix.type.title.copy(fontSize = 16.sp, lineHeight = 22.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -266,6 +269,10 @@ fun WideShortsShelf(videos: List<Item.Video>, onOpen: (Item) -> Unit, modifier: 
 
 private val WIDE_SHORT_MIN = 300.dp
 private val WIDE_RESULT_SHORT_MIN = 230.dp
+private const val RESULT_SHORTS = 5
+
+/** Whether a wide list of nothing but short videos shows them all, row after row, not one row of them. */
+val LocalEveryShort = compositionLocalOf { false }
 
 /** How many short videos a grid shows, and how many a shelf needs to be one. */
 private const val GRID_SHORTS = 6
