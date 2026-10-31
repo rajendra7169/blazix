@@ -1,5 +1,6 @@
 package com.blazify.video.ui.play
 
+import com.blazify.video.ui.blocks.Spinner
 import com.blazify.video.ui.blocks.keepsTypedKeys
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.blazify.video.ui.frame.LocalWide
@@ -734,7 +735,7 @@ private fun WriteField(hint: String, picture: String?, onSend: (String, (Boolean
         )
         if (text.isNotBlank()) {
             if (sending) {
-                androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), color = Blazix.colors.accent, strokeWidth = 2.dp)
+                Spinner(size = 20.dp, stroke = 2.dp)
             } else {
                 IconButton(BlazixIcons.Forward, "Post", {
                     sending = true

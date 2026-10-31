@@ -118,7 +118,7 @@ struct SoundView: View {
                     }
                     .padding(24)
                 } else if model.loading && model.items.isEmpty {
-                    ProgressView().tint(colors.accent).padding(24)
+                    Spinner(size: 28, line: 2.5).padding(24)
                 }
             }
             .padding(.bottom, 24)

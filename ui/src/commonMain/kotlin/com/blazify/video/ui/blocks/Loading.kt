@@ -205,7 +205,7 @@ fun LazyListScope.pagedFeed(
             // On a computer, as the service's site shows more coming: a spinner at the foot of the list.
             paged.loading || paged.hasMore -> if (LocalWide.current) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
-                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(36.dp), color = Blazix.colors.accent, strokeWidth = 3.dp)
+                    Spinner(size = 36.dp)
                 }
             } else {
                 Shimmer(Modifier.fillMaxWidth().height(6.dp).clip(BlazixShapes.pill))

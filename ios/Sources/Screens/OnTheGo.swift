@@ -81,7 +81,7 @@ struct OnTheGoView: View {
                         ZStack {
                             Circle().fill(colors.accent)
                             if !mine || playback.loading {
-                                ProgressView().tint(colors.onAccent).scaleEffect(1.8).frame(width: 52, height: 52)
+                                Spinner(size: 52, line: 4, tint: colors.onAccent)
                             } else {
                                 LineIcon(playback.playing ? .pause : .play, size: 56).foregroundStyle(colors.onAccent)
                             }

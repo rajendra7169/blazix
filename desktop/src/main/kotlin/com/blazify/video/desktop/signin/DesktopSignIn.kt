@@ -1,5 +1,6 @@
 package com.blazify.video.desktop.signin
 
+import com.blazify.video.ui.blocks.Spinner
 import androidx.compose.foundation.background
 import com.blazify.video.ui.blocks.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -88,7 +88,7 @@ fun DesktopSignIn(onSignedIn: (cookies: String) -> Unit, onCancel: () -> Unit) {
             )
             if (waiting) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CircularProgressIndicator(Modifier.size(20.dp), color = Blazix.colors.accent, strokeWidth = 2.dp)
+                    Spinner(size = 20.dp, stroke = 2.dp)
                     Text(
                         when (stage) {
                             SignInWindow.Stage.SignedIn, SignInWindow.Stage.Collecting -> "Signed in. Taking it from the window…"

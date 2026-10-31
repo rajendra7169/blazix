@@ -1,5 +1,6 @@
 package com.blazify.video.ui.play
 
+import com.blazify.video.ui.blocks.Spinner
 import com.blazify.video.ui.blocks.keepsTypedKeys
 import androidx.compose.foundation.background
 import com.blazify.video.ui.blocks.clickable
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -299,7 +299,7 @@ private fun MemberRow(person: TogetherMember, room: TogetherState.InRoom) {
 @Composable
 private fun Waiting(words: String, help: String, onCancel: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        CircularProgressIndicator(Modifier.size(22.dp), color = Blazix.colors.accent, strokeWidth = 2.dp)
+        Spinner(size = 22.dp, stroke = 2.dp)
         Column(Modifier.weight(1f)) {
             Text(words, style = Blazix.type.title)
             Text(help, style = Blazix.type.caption)

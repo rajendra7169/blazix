@@ -1127,9 +1127,7 @@ private struct LoadingSpinner: View {
     @State private var shown = false
 
     var body: some View {
-        ProgressView()
-            .tint(.white)
-            .scaleEffect(1.4)
+        PictureSpinner()
             .opacity(shown ? 1 : 0)
             .task {
                 try? await Task.sleep(for: .milliseconds(400))

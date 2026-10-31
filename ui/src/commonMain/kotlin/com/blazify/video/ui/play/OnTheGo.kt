@@ -1,5 +1,6 @@
 package com.blazify.video.ui.play
 
+import com.blazify.video.ui.blocks.Spinner
 import androidx.compose.foundation.background
 import com.blazify.video.ui.blocks.pointingHand
 import com.blazify.video.ui.blocks.clickable
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -107,7 +107,7 @@ fun OnTheGo(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (state.loading) {
-                        CircularProgressIndicator(Modifier.size(52.dp), color = colors.onAccent, strokeWidth = 4.dp)
+                        Spinner(size = 52.dp, stroke = 4.dp, color = colors.onAccent)
                     } else {
                         Icon(if (state.playing) BlazixIcons.Pause else BlazixIcons.Play, if (state.playing) "Pause" else "Play", tint = colors.onAccent, modifier = Modifier.size(56.dp))
                     }

@@ -702,7 +702,7 @@ struct PlayerBox: View {
                 }
             }
             if bare {
-                if !mine || playback.loading { Spinner(size: 24, line: 2) }
+                if !mine || playback.loading { PictureSpinner(size: 24, line: 2) }
             } else {
             if let caption {
                 VStack {
@@ -721,7 +721,7 @@ struct PlayerBox: View {
                 .padding(24)
             } else if (!mine || playback.loading) && !waitShownInPlay {
                 // With the controls up the play button's own circle shows the wait, so it isn't drawn twice.
-                Spinner(size: 40, line: 3)
+                PictureSpinner()
             }
             if hurried != nil {
                 Text("\(speedText(prefs.current.holdSpeed))  ▸▸")

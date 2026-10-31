@@ -1,5 +1,6 @@
 package com.blazify.video.ui.play
 
+import com.blazify.video.ui.blocks.PictureSpinner
 import kotlin.math.roundToInt
 import com.blazify.video.ui.blocks.pointingHand
 import kotlinx.coroutines.delay
@@ -37,7 +38,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -125,7 +125,7 @@ internal fun DesktopControls(
             }
         }
         if (state.loading) {
-            CircularProgressIndicator(Modifier.align(Alignment.Center).size(48.dp), color = WHITE, strokeWidth = 3.dp)
+            PictureSpinner(Modifier.align(Alignment.Center))
         }
         PlayPauseBezel(state, Modifier.align(Alignment.Center))
         Column(
