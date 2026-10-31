@@ -42,17 +42,6 @@ object LocalStreams {
     private val sources = ConcurrentHashMap<String, Source>()
     private val relayed = ConcurrentHashMap<Long, Relayed>()
     private val relayedNames = ConcurrentHashMap<String, Long>()
-
-    /** A video's pieces in the order they play, and which of them is playing now. */
-    private class Run(val pieces: LongArray) {
-        @Volatile var at = 0
-    }
-
-    private class Place(val run: Run, val index: Int)
-
-    /** Where each piece of a video that has an end stands among its pieces, for fetching what comes next ahead. */
-    private val places = ConcurrentHashMap<Long, Place>()
-    private val fetchingAhead = Executors.newFixedThreadPool(FETCHERS_AHEAD) { work -> Thread(work, "pieces-ahead").apply { isDaemon = true } }
     private val lists = ConcurrentHashMap<String, String>()
     private val fetched = ConcurrentHashMap<String, String>()
     private val counter = AtomicLong()
@@ -68,6 +57,8 @@ object LocalStreams {
     }
 
     private val server: HttpServer by lazy {
+        // Unset, each write can wait on the answer to the last for 40 ms, which holds what is handed to VLC back.
+        System.setProperty("sun.net.httpserver.nodelay", "true")
         HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
             createContext("/s/") { exchange -> runCatching { serve(exchange) }; exchange.close() }
             createContext("/l/") { exchange -> runCatching { serveList(exchange) }; exchange.close() }
@@ -154,71 +145,16 @@ object LocalStreams {
     /** The address VLC fetches the file at [url] from, as [playable] does for a list. */
     fun direct(url: String, userAgent: String): String = if (AppProxy.inUse) relay(url, userAgent, list = false) else url
 
-    private fun relay(url: String, userAgent: String, list: Boolean): String =
-        "http://127.0.0.1:${server.address.port}/${if (list) "v" else "p"}/${relayName(url, userAgent, list)}"
-
-    private fun relayName(url: String, userAgent: String, list: Boolean): Long {
+    private fun relay(url: String, userAgent: String, list: Boolean): String {
         val name = relayedNames.getOrPut("$list|$url") { counter.incrementAndGet().also { relayed[it] = Relayed(url, userAgent, list) } }
         // A long live broadcast names new pieces for hours; the oldest, long played, are let go.
         if (relayed.size > RELAYED_KEPT) {
             relayed.keys.sorted().take(relayed.size - RELAYED_KEPT).forEach { gone ->
                 relayed.remove(gone)?.let { relayedNames.remove("${it.list}|${it.url}") }
-                places.remove(gone)
             }
         }
-        return name
+        return "http://127.0.0.1:${server.address.port}/${if (list) "v" else "p"}/$name"
     }
-
-    /** Notes the order of the pieces [text], a video's list from [base], names, when it has an end: a live one has no next. */
-    private fun noteOrder(text: String, base: String, userAgent: String) {
-        if ("#EXT-X-ENDLIST" !in text) return
-        val pieces = text.lineSequence().filter { it.isNotBlank() && !it.startsWith("#") }
-            .map { relayName(URI(base).resolve(it.trim()).toString(), userAgent, false) }.toList().toLongArray()
-        val run = Run(pieces)
-        pieces.forEachIndexed { index, name -> places[name] = Place(run, index) }
-    }
-
-    /**
-     * Once the piece [name] has been handed over, fetches the next few ahead, so a short skip forward lands on what is
-     * here. Each is taken up only when a fetcher is free for it: until then the player, asking for it itself, goes first.
-     */
-    private fun fetchAheadFrom(name: Long) {
-        val place = places[name] ?: return
-        for (ahead in 1..PIECES_AHEAD) {
-            val index = place.index + ahead
-            val next = relayed[place.run.pieces.getOrNull(index) ?: return] ?: continue
-            val key = pieceKey(next.url, null)
-            if (KeptPieces.has(key)) continue
-            fetchingAhead.execute {
-                // A jump since it was asked for may have left it behind.
-                if (index - place.run.at in 1..PIECES_AHEAD && KeptPieces.claim(key)) {
-                    if (runCatching { fetchWhole(next, key) }.isFailure) KeptPieces.release(key)
-                }
-            }
-        }
-    }
-
-    private fun pieceKey(url: String, range: String?) = if (range == null || range == "bytes=0-") url else "$url|$range"
-
-    /** Fetches a piece into what is kept, with no one waiting on it yet. */
-    private fun fetchWhole(source: Relayed, key: String) {
-        open(source.url, source.userAgent).use { response ->
-            val body = response.body
-            if (!response.isSuccessful || body == null) return KeptPieces.release(key)
-            val file = KeptPieces.newFile()
-            val length = body.contentLength()
-            val written = file.outputStream().use { out -> body.byteStream().use { it.copyTo(out, BUFFER) } }
-            if (length < 0 || written == length) {
-                KeptPieces.keep(key, file, response.code, pieceHeaders(response))
-            } else {
-                file.delete()
-                KeptPieces.release(key)
-            }
-        }
-    }
-
-    private fun pieceHeaders(response: Response) =
-        listOf("Content-Type", "Content-Range", "Accept-Ranges").mapNotNull { name -> response.header(name)?.let { name to it } }
 
     /**
      * [text], a list from [base], with every address in it pointing through here: the lists a list of qualities
@@ -244,7 +180,6 @@ object LocalStreams {
         val source = relayed[exchange.requestURI.path.removePrefix("/v/").toLongOrNull()] ?: return exchange.sendResponseHeaders(404, -1)
         // Fetched afresh each time, as VLC asks again for a live broadcast's list to find its newest pieces.
         val text = fetch(source.url, source.userAgent) ?: return exchange.sendResponseHeaders(502, -1)
-        if ("#EXT-X-STREAM-INF" !in text) noteOrder(text, source.url, source.userAgent)
         val bytes = throughHere(text, source.url, source.userAgent).encodeToByteArray()
         exchange.responseHeaders.add("Content-Type", "application/vnd.apple.mpegurl")
         exchange.sendResponseHeaders(200, bytes.size.toLong())
@@ -252,27 +187,19 @@ object LocalStreams {
     }
 
     private fun serveRelayedPiece(exchange: HttpExchange) {
-        val name = exchange.requestURI.path.removePrefix("/p/").toLongOrNull()
-        val source = relayed[name] ?: return exchange.sendResponseHeaders(404, -1)
+        val source = relayed[exchange.requestURI.path.removePrefix("/p/").toLongOrNull()] ?: return exchange.sendResponseHeaders(404, -1)
         val range = exchange.requestHeaders.getFirst("Range")
-        val key = pieceKey(source.url, range)
-        if (name == null) return
-        places[name]?.let { it.run.at = it.index }
+        val key = "${source.url}|$range"
         try {
-            // On its way already: it is here in a moment, rather than fetched a second time beside it.
-            val mine = KeptPieces.claim(key)
-            if (!mine) KeptPieces.awaitComing(key)
             KeptPieces.get(key)?.let { kept ->
                 kept.headers.forEach { (name, value) -> exchange.responseHeaders.add(name, value) }
                 exchange.sendResponseHeaders(kept.code, kept.file.length())
                 exchange.responseBody.use { out -> kept.file.inputStream().use { it.copyTo(out, BUFFER) } }
                 return
             }
-            var keptIt = false
-            try {
             open(source.url, source.userAgent, range).use { response ->
-                val headers = pieceHeaders(response)
-                headers.forEach { (header, value) -> exchange.responseHeaders.add(header, value) }
+                val headers = listOf("Content-Type", "Content-Range", "Accept-Ranges").mapNotNull { name -> response.header(name)?.let { name to it } }
+                headers.forEach { (name, value) -> exchange.responseHeaders.add(name, value) }
                 val body = response.body
                 val length = body?.contentLength() ?: -1
                 exchange.sendResponseHeaders(response.code, if (length >= 0) length else 0)
@@ -302,21 +229,11 @@ object LocalStreams {
                 } finally {
                     val complete = keeping != null && (length < 0 || written == length)
                     keeping?.let { runCatching { it.close() } }
-                    if (complete) {
-                        KeptPieces.keep(key, file, response.code, headers)
-                        keptIt = true
-                    } else {
-                        file.delete()
-                    }
+                    if (complete) KeptPieces.keep(key, file, response.code, headers) else file.delete()
                 }
-            }
-            } finally {
-                if (mine && !keptIt) KeptPieces.release(key)
             }
         } catch (_: IOException) {
             // VLC let go of the piece, as after a jump.
-        } finally {
-            fetchAheadFrom(name)
         }
     }
 
@@ -443,10 +360,6 @@ object LocalStreams {
     private const val TIMEOUT_MS = 15_000
     private const val KEPT = 8
     private const val RELAYED_KEPT = 20_000
-
-    /** How many pieces ahead of the one playing are fetched, about half a minute, and by how many fetchers. */
-    private const val PIECES_AHEAD = 6
-    private const val FETCHERS_AHEAD = 3
     private val URI_ATTRIBUTE = Regex("URI=\"([^\"]*)\"")
 }
 
@@ -466,29 +379,10 @@ private object KeptPieces {
         }
     }
     private val kept = LinkedHashMap<String, Kept>(256, 0.75f, true)
-    private val coming = ConcurrentHashMap<String, java.util.concurrent.CountDownLatch>()
     private val names = AtomicLong()
     private var total = 0L
 
     fun newFile(): File = File(folder, names.incrementAndGet().toString())
-
-    fun has(key: String): Boolean = coming.containsKey(key) || synchronized(kept) { kept.containsKey(key) }
-
-    /** Takes on fetching [key]: false when it is already here or on its way. */
-    fun claim(key: String): Boolean {
-        if (synchronized(kept) { kept.containsKey(key) }) return false
-        return coming.putIfAbsent(key, java.util.concurrent.CountDownLatch(1)) == null
-    }
-
-    /** Lets go of a claim that came to nothing. */
-    fun release(key: String) {
-        coming.remove(key)?.countDown()
-    }
-
-    /** Waits for [key] if it is on its way, no longer than a fetch may take. */
-    fun awaitComing(key: String) {
-        coming[key]?.await(COMING_WAIT_S, java.util.concurrent.TimeUnit.SECONDS)
-    }
 
     fun get(key: String): Kept? = synchronized(kept) { kept[key] }?.takeIf { it.file.exists() }
 
@@ -508,9 +402,7 @@ private object KeptPieces {
             gone.value.file.delete()
             oldest.remove()
         }
-        release(key)
     }
 
     private const val MOST_BYTES = 2L * 1024 * 1024 * 1024
-    private const val COMING_WAIT_S = 20L
 }
