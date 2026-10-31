@@ -31,6 +31,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import com.blazify.video.ui.blocks.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 import androidx.compose.ui.input.pointer.PointerIcon
 import com.blazify.video.ui.blocks.hiddenPointer
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -173,6 +176,7 @@ fun PlayerBox(
     soundOnly: Boolean = false,
 ) {
     var controls by remember { mutableStateOf(true) }
+    val clicks = rememberCoroutineScope()
     // Locked, a tap shows the way to unlock for a few seconds; nothing else answers a touch.
     var lockShown by remember { mutableStateOf(false) }
     LaunchedEffect(locked) {
@@ -269,31 +273,36 @@ fun PlayerBox(
             } else Modifier)
             .then(if (wide && !bare && !locked) actions.onContext?.let { Modifier.rightClick(it) } ?: Modifier else Modifier)
             .then(if (wide && !bare && !locked) Modifier.pointerInput(Unit) {
-                // As on the service's site: a click plays or pauses at once, and a second one soon after takes that
-                // back and goes full screen. Waiting to see whether a second comes made a click slow, and the wait
-                // was so short that a touchpad's two taps, or an easy double click, counted as two clicks.
-                var lastAt = 0L
-                var lastPlace = Offset.Zero
+                // A click plays or pauses, a moment later, once it is clear no second is coming: a double click goes
+                // full screen or back and leaves the video as it was. A second click slower than that wait, as a
+                // touchpad's can be, still counts, and takes the first one back.
+                var waiting: Job? = null
+                var clickedAt = 0L
+                var clickedHere = Offset.Zero
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     if (!currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
                     val up = waitForUpOrCancellation() ?: return@awaitEachGesture
                     up.consume()
-                    val second = up.uptimeMillis - lastAt <= DOUBLE_CLICK_MS && (down.position - lastPlace).getDistance() <= DOUBLE_CLICK_REACH.toPx()
+                    val second = up.uptimeMillis - clickedAt <= SLOW_DOUBLE_CLICK_MS && (down.position - clickedHere).getDistance() <= DOUBLE_CLICK_REACH.toPx()
                     when {
                         showMore -> showMore = false
                         showChapters -> showChapters = false
                         second -> {
-                            lastAt = 0L
-                            playback.toggle()
+                            clickedAt = 0L
+                            // Still waiting, the click never happened; too late, it is taken back.
+                            if (waiting?.isActive == true) waiting?.cancel() else playback.toggle()
                             actions.onFullscreen?.invoke()
                         }
                         else -> {
-                            lastAt = up.uptimeMillis
-                            lastPlace = down.position
-                            playback.toggle()
+                            clickedAt = up.uptimeMillis
+                            clickedHere = down.position
                             controls = true
                             moved++
+                            waiting = clicks.launch {
+                                delay(DOUBLE_CLICK_MS)
+                                playback.toggle()
+                            }
                         }
                     }
                 }
@@ -1224,6 +1233,7 @@ private val SWIPE = 64.dp
 /** How long the way to unlock stays after a tap on a locked screen. */
 private const val LOCK_SHOWN_MS = 3_000L
 
-/** On a computer, how soon after a click, and how near it, a second one makes a double click. */
-private const val DOUBLE_CLICK_MS = 500L
+/** On a computer, how long a click waits for a second one, how much later one still counts, and how near it must be. */
+private const val DOUBLE_CLICK_MS = 320L
+private const val SLOW_DOUBLE_CLICK_MS = 600L
 private val DOUBLE_CLICK_REACH = 24.dp
