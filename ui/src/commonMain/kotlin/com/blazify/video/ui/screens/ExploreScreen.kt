@@ -317,11 +317,7 @@ private val FILTERS = listOf(
 )
 
 /** How much of a result's row its picture takes on a computer, up to the size the service's site lists them at. */
-private const val RESULT_PICTURE_SHARE = 0.4916f
-
-/** The widest the column of results runs on a computer, in the middle of the room beside the guide, and the least left each side of it. */
-private val RESULTS_WIDEST = 1250.dp
-private val RESULTS_SIDE = 24.dp
+private const val RESULT_PICTURE_SHARE = 0.42f
 
 @Composable
 private fun Results(query: String, options: SearchOptions, onOptions: (SearchOptions) -> Unit, navigator: Navigator) {
@@ -364,10 +360,8 @@ private fun Results(query: String, options: SearchOptions, onOptions: (SearchOpt
     // On a computer the pictures are as large as the service's site shows its results.
     val onlyShorts = found && results.items.all { it is Item.Video && it.isShort }
     CompositionLocalProvider(LocalChapterPeek provides peek, LocalRowPictureShare provides RESULT_PICTURE_SHARE, LocalEveryShort provides onlyShorts) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-    // The whole width scrolls, so the wheel works beside the column too.
-    val side = maxOf(RESULTS_SIDE, (maxWidth - RESULTS_WIDEST) / 2)
-    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = if (wide) PaddingValues(start = side, end = side, bottom = 32.dp) else PagePadding, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    // On a computer, the window's whole width, with the margins Home has.
+    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item("filters") {
             if (wide) {
                 WideResultChips(options, onOptions, chips, chip, { chip = it }) { narrowing = true }
@@ -391,7 +385,6 @@ private fun Results(query: String, options: SearchOptions, onOptions: (SearchOpt
         ) {
             EmptyState(BlazixIcons.Search, "Nothing found", "Try other words, fewer of them, or fewer filters.")
         }
-    }
     }
     }
     if (narrowing) {

@@ -261,8 +261,8 @@ private const val RESULT_BADGE_MOST = 6
 /** How many cards a computer's grid has across, near enough, to tell how large each picture shows. */
 private const val WIDE_TILES = 3
 
-/** The most a result's picture is across, the size the service's site lists them at. */
-private val RESULT_PICTURE_MOST = 500.dp
+/** The most a result's picture is across, so a row stays a row on the widest window. */
+private val RESULT_PICTURE_MOST = 640.dp
 
 /** A result's title, regular and large, as the service's site sets them. */
 @Composable
