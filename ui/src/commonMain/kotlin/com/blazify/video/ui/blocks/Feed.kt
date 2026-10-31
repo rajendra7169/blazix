@@ -234,7 +234,8 @@ fun WideShortsShelf(videos: List<Item.Video>, onOpen: (Item) -> Unit, modifier: 
             Text("Shorts", style = Blazix.type.heading.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold))
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val count = (maxWidth / WIDE_SHORT_MIN).toInt().coerceIn(least, 6)
+            // Among a search's results, five to a row, as the service's site has them there.
+            val count = (maxWidth / (if (LocalRowPictureShare.current != null) WIDE_RESULT_SHORT_MIN else WIDE_SHORT_MIN)).toInt().coerceIn(least, 6)
             val menu = LocalItemMenu.current
             val rows = if (every) videos.chunked(count) else listOf(videos.take(count))
             Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -264,6 +265,7 @@ fun WideShortsShelf(videos: List<Item.Video>, onOpen: (Item) -> Unit, modifier: 
 }
 
 private val WIDE_SHORT_MIN = 300.dp
+private val WIDE_RESULT_SHORT_MIN = 230.dp
 
 /** How many short videos a grid shows, and how many a shelf needs to be one. */
 private const val GRID_SHORTS = 6

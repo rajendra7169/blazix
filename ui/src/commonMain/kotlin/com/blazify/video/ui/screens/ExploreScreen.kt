@@ -35,6 +35,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import com.blazify.video.ui.frame.WIDE_PAGE
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -211,7 +216,8 @@ fun ExploreScreen(navigator: Navigator) {
         when {
             typing && text.trim() != shown -> Suggestions(text, library.searches, ::search, onForget = services.library::forgetSearch)
             shown != null -> Results(shown, options, { options = it }, navigator)
-            else -> Browse(library.searches, ::search, navigator)
+            // With nothing searched yet on a computer, the page starts where the guide ends, as wide as it lets it.
+            else -> Box(if (wide) Modifier.widthIn(max = WIDE_PAGE) else Modifier) { Browse(library.searches, ::search, navigator) }
         }
     }
 }
@@ -305,13 +311,18 @@ private val FILTERS = listOf(
     SearchFilter.Playlists to "Playlists",
 )
 
-/** How much of a result's row its picture takes on a computer. */
-private const val RESULT_PICTURE_SHARE = 0.45f
+/** How much of a result's row its picture takes on a computer, up to the size the service's site lists them at. */
+private const val RESULT_PICTURE_SHARE = 0.4916f
+
+/** The widest the column of results runs on a computer, in the middle of the room beside the guide, and the least left each side of it. */
+private val RESULTS_WIDEST = 1250.dp
+private val RESULTS_SIDE = 24.dp
 
 @Composable
 private fun Results(query: String, options: SearchOptions, onOptions: (SearchOptions) -> Unit, navigator: Navigator) {
     // On a computer, results are rows with a large picture, as the service's site lists them.
-    val layout = if (LocalWide.current) CardLayout.List else Blazix.appearance.cards
+    val wide = LocalWide.current
+    val layout = if (wide) CardLayout.List else Blazix.appearance.cards
     val prefs = rememberPreferences()
     val services = services
     var narrowing by remember { mutableStateOf(false) }
@@ -332,14 +343,21 @@ private fun Results(query: String, options: SearchOptions, onOptions: (SearchOpt
     }
     // On a computer the pictures are as large as the service's site shows its results.
     CompositionLocalProvider(LocalChapterPeek provides peek, LocalRowPictureShare provides RESULT_PICTURE_SHARE) {
-    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // The whole width scrolls, so the wheel works beside the column too.
+    val side = maxOf(RESULTS_SIDE, (maxWidth - RESULTS_WIDEST) / 2)
+    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = if (wide) PaddingValues(start = side, end = side, bottom = 32.dp) else PagePadding, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item("filters") {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item("narrow") {
-                    val count = options.narrowedBy
-                    IconChip(BlazixIcons.Tune, if (count > 0) "Filters · $count" else "Filters", count > 0) { narrowing = true }
+            if (wide) {
+                WideResultChips(options, onOptions) { narrowing = true }
+            } else {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item("narrow") {
+                        val count = options.narrowedBy
+                        IconChip(BlazixIcons.Tune, if (count > 0) "Filters · $count" else "Filters", count > 0) { narrowing = true }
+                    }
+                    items(FILTERS) { (each, label) -> Chip(label, options.kind == each, { onOptions(options.copy(kind = each)) }) }
                 }
-                items(FILTERS) { (each, label) -> Chip(label, options.kind == each, { onOptions(options.copy(kind = each)) }) }
             }
         }
         pagedFeed(results, layout, navigator::open, keyPrefix = "result:", withShorts = options.kind != SearchFilter.All || prefs.shortsInFeeds) {
@@ -347,7 +365,101 @@ private fun Results(query: String, options: SearchOptions, onOptions: (SearchOpt
         }
     }
     }
-    if (narrowing) FiltersSheet(options, onApply = { onOptions(it) }, onClose = { narrowing = false })
+    }
+    if (narrowing) {
+        if (wide) WideFiltersDialog(options, onApply = onOptions, onClose = { narrowing = false }) else FiltersSheet(options, onApply = { onOptions(it) }, onClose = { narrowing = false })
+    }
+}
+
+/** One of the chips over a computer's results: its words, when it shows as chosen, and what choosing it asks for. */
+private class ResultChip(val label: String, val chosen: (SearchOptions) -> Boolean, val choose: (SearchOptions) -> SearchOptions)
+
+/** The search with none of the chips' own choices left, so one chip at a time holds, as on the service's site. */
+private fun SearchOptions.plain() = copy(
+    kind = SearchFilter.All,
+    sort = if (sort == SearchSort.UploadDate) SearchSort.Relevance else sort,
+    features = features - SearchFeature.Live,
+)
+
+private fun kindChip(label: String, kind: SearchFilter) = ResultChip(label, { it.kind == kind }, { it.plain().copy(kind = kind) })
+
+private val RESULT_CHIPS = listOf(
+    ResultChip("All", { it.kind == SearchFilter.All && it.sort != SearchSort.UploadDate && SearchFeature.Live !in it.features }, { it.plain() }),
+    kindChip("Shorts", SearchFilter.Shorts),
+    kindChip("Videos", SearchFilter.Videos),
+    kindChip("Channels", SearchFilter.Channels),
+    kindChip("Playlists", SearchFilter.Playlists),
+    ResultChip("Recently uploaded", { it.kind == SearchFilter.All && it.sort == SearchSort.UploadDate }, { it.plain().copy(sort = SearchSort.UploadDate) }),
+    ResultChip("Live", { it.kind == SearchFilter.All && SearchFeature.Live in it.features }, { it.plain().copy(features = it.features + SearchFeature.Live) }),
+)
+
+/** The row over a computer's results, as the service's site has it: the chips on the left, Filters at the far end. */
+@Composable
+private fun WideResultChips(options: SearchOptions, onOptions: (SearchOptions) -> Unit, onFilters: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(RESULT_CHIPS, key = { it.label }) { chip -> Chip(chip.label, chip.chosen(options), { onOptions(chip.choose(options)) }) }
+        }
+        val count = options.narrowedBy
+        Row(
+            Modifier.height(40.dp).clip(BlazixShapes.pill).clickable(onClick = onFilters).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(if (count > 0) "Filters · $count" else "Filters", style = Blazix.type.label, maxLines = 1)
+            Icon(BlazixIcons.Tune, null, tint = Blazix.colors.text, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+/**
+ * Search filters on a computer, as the service's site lays them out: columns of words, the ones in force picked out.
+ * One click applies its choice and closes; a click on one in force takes it away again.
+ */
+@Composable
+private fun WideFiltersDialog(options: SearchOptions, onApply: (SearchOptions) -> Unit, onClose: () -> Unit) {
+    fun apply(changed: SearchOptions) {
+        onApply(changed)
+        onClose()
+    }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.width(860.dp).clip(BlazixShapes.card).background(Blazix.colors.surface).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Search filters", style = Blazix.type.heading, modifier = Modifier.weight(1f))
+                IconButton(BlazixIcons.Close, "Close", onClose)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                FilterColumn("Type", FILTERS.filter { it.first != SearchFilter.All }, Modifier.weight(1f), { options.kind == it }) { kind ->
+                    apply(options.copy(kind = if (options.kind == kind) SearchFilter.All else kind))
+                }
+                FilterColumn("Duration", LENGTHS.filter { it.first != VideoLength.AnyLength }, Modifier.weight(1f), { options.length == it }) { length ->
+                    apply(options.copy(length = if (options.length == length) VideoLength.AnyLength else length))
+                }
+                FilterColumn("Upload date", UPLOADED.filter { it.first != UploadedWithin.AnyTime }, Modifier.weight(1f), { options.uploaded == it }) { within ->
+                    apply(options.copy(uploaded = if (options.uploaded == within) UploadedWithin.AnyTime else within))
+                }
+                FilterColumn("Features", FEATURES, Modifier.weight(1f), { it in options.features }) { feature -> apply(options.toggling(feature)) }
+                FilterColumn("Sort by", SORTS, Modifier.weight(1f), { options.sort == it }) { sort -> apply(options.copy(sort = sort)) }
+            }
+        }
+    }
+}
+
+/** One column of search filters: its heading over a line, then its choices as words to click. */
+@Composable
+private fun <T> FilterColumn(heading: String, choices: List<Pair<T, String>>, modifier: Modifier, chosen: (T) -> Boolean, onPick: (T) -> Unit) {
+    Column(modifier) {
+        Text(heading.uppercase(), style = Blazix.type.caption.copy(color = Blazix.colors.text, fontWeight = FontWeight.Bold), modifier = Modifier.padding(bottom = 8.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Blazix.colors.line))
+        choices.forEach { (each, label) ->
+            val on = chosen(each)
+            Text(
+                label,
+                style = Blazix.type.body.copy(color = if (on) Blazix.colors.text else Blazix.colors.muted, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal),
+                modifier = Modifier.fillMaxWidth().clip(BlazixShapes.small).clickable { onPick(each) }.padding(vertical = 10.dp),
+            )
+        }
+    }
 }
 
 /** A chip with an icon before its words, such as the one that opens the filters. */

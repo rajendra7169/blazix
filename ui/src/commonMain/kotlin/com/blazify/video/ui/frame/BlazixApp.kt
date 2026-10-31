@@ -42,6 +42,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.layout.Layout
@@ -204,6 +207,7 @@ fun BlazixApp(
             LocalSignIn provides signIn,
         ) {
         val focusManager = LocalFocusManager.current
+        val clicks = rememberCoroutineScope()
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
@@ -217,7 +221,18 @@ fun BlazixApp(
                                 event.changes.firstOrNull()?.let { com.blazify.video.ui.blocks.lastPress = it.position }
                                 // A click anywhere takes the typing out of a box, as in a browser, so the keys are the
                                 // player's again; a click in a box puts it straight back.
-                                if (menuWide) focusManager.clearFocus()
+                                if (menuWide) {
+                                    com.blazify.video.ui.blocks.boxHasTheKeys = false
+                                    focusManager.clearFocus()
+                                }
+                            }
+                            // A button clicked keeps no hold on the keys either, or Space would press it again rather
+                            // than pause the video. A moment later, once a box clicked has had time to take the keys.
+                            if (event.type == PointerEventType.Release && menuWide) {
+                                clicks.launch {
+                                    delay(CLICK_SETTLES_MS)
+                                    if (!com.blazify.video.ui.blocks.boxHasTheKeys) focusManager.clearFocus()
+                                }
                             }
                         }
                     }
@@ -332,15 +347,14 @@ private fun HiddenWhile(hidden: Boolean, content: @Composable () -> Unit) {
 @Composable
 private fun WideRoute(screen: Screen, content: @Composable () -> Unit) {
     val shorts = (screen is Screen.Root && screen.tab == Tab.Shorts) || screen is Screen.Shorts
-    // Look & feel too: its laptop beside the choices needs the room.
+    // Look & feel too: its laptop beside the choices needs the room. Search too: its results keep to a column in the middle.
     // The saved lists, playlists and downloads too, laid out as Home is, in a grid across the window.
     val whole = shorts || screen is Screen.Channel || screen is Screen.TopicPage || screen is Screen.Shelf ||
         (screen is Screen.Root && screen.tab == Tab.Home) || screen is Screen.Music || screen is Screen.MusicMood || screen is Screen.MusicMore ||
         screen == Screen.LookAndFeel || screen == Screen.Playlists || (screen is Screen.Root && screen.tab == Tab.Offline) ||
-        (screen is Screen.Saved && screen.list != SavedList.History)
+        (screen is Screen.Saved && screen.list != SavedList.History) || (screen is Screen.Root && screen.tab == Tab.Explore)
     // A playlist, the You page and history start where the guide ends, as on the service's site, as wide as it lets them.
-    // Search's results too, left beside the guide as the service's site lists them.
-    val page = (screen is Screen.Root && (screen.tab == Tab.Library || screen.tab == Tab.Explore)) || screen == Screen.Saved(SavedList.History) || screen is Screen.Playlist
+    val page = (screen is Screen.Root && screen.tab == Tab.Library) || screen == Screen.Saved(SavedList.History) || screen is Screen.Playlist
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         when {
             // Short videos lay themselves out on a computer: upright in the middle, their buttons beside them.
@@ -351,11 +365,14 @@ private fun WideRoute(screen: Screen, content: @Composable () -> Unit) {
     }
 }
 
+/** How long after a click a box clicked is sure to have taken the keys. */
+private const val CLICK_SETTLES_MS = 80L
+
 /** The widest a list or a page of settings runs in a wide window. */
 private val WIDE_READING = 960.dp
 
 /** The widest a channel or the You page runs, as on the service's site. */
-private val WIDE_PAGE = 1284.dp
+internal val WIDE_PAGE = 1284.dp
 
 /** How often, at most, the account's whole library is read again, and its history alone. */
 private const val ACCOUNT_SYNC_MS = 10 * 60_000L

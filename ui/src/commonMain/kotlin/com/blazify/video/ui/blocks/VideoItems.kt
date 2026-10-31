@@ -1,5 +1,11 @@
 package com.blazify.video.ui.blocks
 
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import com.blazify.video.core.library.SavedChannel
+import com.blazify.video.ui.frame.rememberLibrary
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.DisposableEffect
 import com.blazify.video.ui.play.HOVER_PREVIEW_MS
 import com.blazify.video.ui.play.hoverPreview
@@ -173,19 +179,20 @@ fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifi
     val hovered by press.collectIsHoveredAsState()
     if (wide) HoverToPreview(video, hovered)
     val previewing = wide && hoverPreview.value == video.id.value
+    // On a computer the picture may grow to the size the service's site lists results at, with the title larger.
+    val share = LocalRowPictureShare.current
+    val inOwnList = wide && share != null
     Row(
         modifier
             .fillMaxWidth()
             .then(if (wide) Modifier.hoverable(press) else Modifier)
             .pressScale(press, 0.98f)
             .combinedClickable(interactionSource = press, indication = null, onClick = picking(video, onClick), onLongClick = holding(video)),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (inOwnList) 16.dp else 12.dp),
     ) {
-        // On a computer the picture may grow to the size the service's site lists results at, with the title larger.
-        val share = LocalRowPictureShare.current
         Thumbnail(
             shownPicture(video.id.value, video.picture),
-            (if (wide) Modifier.listPicture(share = share ?: 0.4f, narrowest = 120.dp, widest = if (share != null) 440.dp else 360.dp) else Modifier.listPicture()).aspectRatio(16f / 9f),
+            (if (wide) Modifier.listPicture(share = share ?: 0.4f, narrowest = 120.dp, widest = if (share != null) RESULT_PICTURE_MOST else 360.dp) else Modifier.listPicture()).aspectRatio(16f / 9f),
             shape = BlazixShapes.small,
             corner = video.cornerLabel().takeIf { !previewing },
             progress = watchedPart(video.id.value).takeIf { !previewing },
@@ -193,7 +200,7 @@ fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifi
             if (previewing) PreviewLayer(video.id.value)
             PickedMark(video.id.value)
         }
-        BoxWithConstraints(Modifier.weight(1f).padding(top = 2.dp)) {
+        BoxWithConstraints(Modifier.weight(1f).padding(top = if (wide) 0.dp else 2.dp)) {
             // Room for it, the row reads as a search result there: the title larger, the views and age under it,
             // then the channel with its picture.
             val roomy = wide && maxWidth >= 360.dp
@@ -201,38 +208,53 @@ fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifi
             // the title takes three lines, rather than shrinking to fit.
             val beside = wide && !roomy
             val small = if (wide) Blazix.type.caption.copy(fontSize = 14.sp, lineHeight = 20.sp) else Blazix.type.caption
-            Column(verticalArrangement = Arrangement.spacedBy(if (roomy) 8.dp else if (beside) 4.dp else 5.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(if (roomy) 0.dp else if (beside) 4.dp else 5.dp)) {
                 Text(
                     shownTitle(video.id.value, video.title),
-                    style = Blazix.type.title.copy(
-                        fontSize = if (roomy) 18.sp else if (beside) 16.sp else Blazix.type.body.fontSize,
-                        lineHeight = if (roomy) 26.sp else if (beside) 22.sp else Blazix.type.title.lineHeight,
+                    style = if (roomy) ResultTitle() else Blazix.type.title.copy(
+                        fontSize = if (beside) 16.sp else Blazix.type.body.fontSize,
+                        lineHeight = if (beside) 22.sp else Blazix.type.title.lineHeight,
                     ),
                     maxLines = if (beside) 3 else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (roomy) {
-                    Text(video.metaLine(withChannel = false), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val fine = ResultFine()
+                    Text(video.metaLine(withChannel = false), style = fine, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     video.channelName?.let { name ->
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Initial(name, Modifier.size(24.dp), picture = video.channelPicture)
-                            Text(name, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(name, style = fine, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     // The lines of its description a search shows, as the service's site has them under a result.
-                    video.snippet?.takeIf { it.isNotBlank() }?.let { Text(it, style = Blazix.type.caption, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    video.snippet?.takeIf { it.isNotBlank() }?.let { Text(it, style = fine, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    // Its chapters, in the words beside the picture, where the service's site lists them.
+                    LocalChapterPeek.current?.let { peek -> Box(Modifier.padding(top = 8.dp)) { peek(video) } }
                 } else {
                     video.channelName?.let { Text(it, style = small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     Text(video.metaLine(withChannel = false), style = small, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
-        Column(Modifier.offset(x = 10.dp, y = (-10).dp)) {
+        // In a list of its own on a computer, the menu shows only over the row the pointer is on, as on the service's site.
+        Column(Modifier.offset(x = 10.dp, y = (-10).dp).graphicsLayer { alpha = if (!inOwnList || hovered) 1f else 0f }) {
             MenuDots(video)
             onRemove?.let { IconButton(BlazixIcons.Close, removeLabel, it, tint = Blazix.colors.muted) }
         }
     }
 }
+
+/** The most a result's picture is across, the size the service's site lists them at. */
+private val RESULT_PICTURE_MOST = 500.dp
+
+/** A result's title, regular and large, as the service's site sets them. */
+@Composable
+private fun ResultTitle() = Blazix.type.body.copy(fontSize = 18.sp, lineHeight = 26.sp)
+
+/** The small words of a result: views and age, its channel, its description. */
+@Composable
+private fun ResultFine() = Blazix.type.caption.copy(fontSize = 12.sp, lineHeight = 18.sp)
 
 /**
  * A video in a short list, as the service's own app lists its notifications: the channel's
@@ -274,6 +296,8 @@ fun CompactVideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier =
 @Composable
 fun ChannelRow(channel: Item.Channel, onClick: () -> Unit, modifier: Modifier = Modifier, action: @Composable () -> Unit = {}) {
     val press = rememberPress()
+    val share = LocalRowPictureShare.current
+    if (LocalWide.current && share != null) return ChannelResult(channel, share, onClick, modifier)
     Row(
         modifier
             .fillMaxWidth()
@@ -297,26 +321,75 @@ fun ChannelRow(channel: Item.Channel, onClick: () -> Unit, modifier: Modifier = 
     }
 }
 
+/**
+ * A channel among a search's results on a computer, as the service's site lists one: its large round picture in the
+ * middle of the room a video's picture takes, the name, handle, size and description beside it, and Subscribe at the end.
+ */
+@Composable
+private fun ChannelResult(channel: Item.Channel, share: Float, onClick: () -> Unit, modifier: Modifier) {
+    val services = services
+    val scope = rememberCoroutineScope()
+    val followed = rememberLibrary().isSubscribed(channel.id)
+    val fine = ResultFine()
+    Row(
+        modifier.fillMaxWidth().clickable(onClick = onClick),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.listPicture(share = share, narrowest = 136.dp, widest = RESULT_PICTURE_MOST), contentAlignment = Alignment.Center) {
+            Initial(channel.name, Modifier.size(136.dp), picture = channel.thumbnails.lastOrNull()?.url)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(channel.name, style = ResultTitle(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(channel.handle, channel.subscribersText).joinToString(" · "), style = fine, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+            channel.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = fine, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)) }
+        }
+        Text(
+            if (followed) "Subscribed" else "Subscribe",
+            style = Blazix.type.label.copy(color = if (followed) Blazix.colors.text else Blazix.colors.ground),
+            modifier = Modifier
+                .clip(BlazixShapes.pill)
+                .background(if (followed) Blazix.colors.surface else Blazix.colors.text)
+                .clickable {
+                    services.library.toggleSubscription(SavedChannel.from(channel))
+                    if (services.engine.signedIn) {
+                        scope.launch { if (followed) services.engine.actions.unsubscribe(channel.id) else services.engine.actions.subscribe(channel.id) }
+                    }
+                }
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            maxLines = 1,
+        )
+    }
+}
+
 /** A playlist in a list: its picture with the number of videos on it. */
 @Composable
 fun PlaylistRow(playlist: Item.Playlist, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val press = rememberPress()
+    val wide = LocalWide.current
+    // Among a search's results on a computer, as large as the videos around it, as the service's site has it.
+    val share = LocalRowPictureShare.current?.takeIf { wide }
     Row(
         modifier
             .fillMaxWidth()
             .pressScale(press, 0.98f)
             .clickable(interactionSource = press, indication = null, onClick = onClick),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (share != null) 16.dp else 12.dp),
     ) {
         StackedThumbnail(
             playlist.thumbnails.firstOrNull()?.url,
-            if (LocalWide.current) Modifier.listPicture(share = 0.4f, narrowest = 120.dp, widest = 360.dp) else Modifier.listPicture(),
+            when {
+                share != null -> Modifier.listPicture(share = share, narrowest = 120.dp, widest = RESULT_PICTURE_MOST)
+                wide -> Modifier.listPicture(share = 0.4f, narrowest = 120.dp, widest = 360.dp)
+                else -> Modifier.listPicture()
+            },
             count = playlist.sizeText,
         )
-        Column(Modifier.padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(playlist.title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.padding(top = if (share != null) 0.dp else 2.dp), verticalArrangement = Arrangement.spacedBy(if (share != null) 0.dp else 5.dp)) {
+            Text(playlist.title, style = if (share != null) ResultTitle() else Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), maxLines = 2, overflow = TextOverflow.Ellipsis)
             // Some lists name no channel but say "Playlist" in its place, which isn't said twice.
-            Text(listOfNotNull(playlist.channelName, "Playlist").distinct().joinToString(" · "), style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(playlist.channelName, "Playlist").distinct().joinToString(" · "), style = if (share != null) ResultFine() else Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (share != null) Text("View full playlist", style = ResultFine().copy(fontWeight = FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
