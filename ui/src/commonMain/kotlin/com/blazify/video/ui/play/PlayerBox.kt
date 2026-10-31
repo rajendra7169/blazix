@@ -30,6 +30,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import com.blazify.video.ui.blocks.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -255,16 +257,34 @@ fun PlayerBox(
             } else Modifier)
             .then(if (wide && !bare && !locked) actions.onContext?.let { Modifier.rightClick(it) } ?: Modifier else Modifier)
             .then(if (wide && !bare && !locked) Modifier.pointerInput(Unit) {
-                detectTapGestures(
-                    onTap = {
-                        when {
-                            showMore -> showMore = false
-                            showChapters -> showChapters = false
-                            else -> { playback.toggle(); controls = true; moved++ }
+                // As on the service's site: a click plays or pauses at once, and a second one soon after takes that
+                // back and goes full screen. Waiting to see whether a second comes made a click slow, and the wait
+                // was so short that a touchpad's two taps, or an easy double click, counted as two clicks.
+                var lastAt = 0L
+                var lastPlace = Offset.Zero
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    if (!currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
+                    val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+                    up.consume()
+                    val second = up.uptimeMillis - lastAt <= DOUBLE_CLICK_MS && (down.position - lastPlace).getDistance() <= DOUBLE_CLICK_REACH.toPx()
+                    when {
+                        showMore -> showMore = false
+                        showChapters -> showChapters = false
+                        second -> {
+                            lastAt = 0L
+                            playback.toggle()
+                            actions.onFullscreen?.invoke()
                         }
-                    },
-                    onDoubleTap = { actions.onFullscreen?.invoke() },
-                )
+                        else -> {
+                            lastAt = up.uptimeMillis
+                            lastPlace = down.position
+                            playback.toggle()
+                            controls = true
+                            moved++
+                        }
+                    }
+                }
             } else Modifier)
             .then(if (bare || locked || wide) Modifier else Modifier.pointerInput(state.durationMs, seekSeconds, state.live) {
                 detectTapGestures(
@@ -1191,3 +1211,7 @@ private val SWIPE = 64.dp
 
 /** How long the way to unlock stays after a tap on a locked screen. */
 private const val LOCK_SHOWN_MS = 3_000L
+
+/** On a computer, how soon after a click, and how near it, a second one makes a double click. */
+private const val DOUBLE_CLICK_MS = 500L
+private val DOUBLE_CLICK_REACH = 24.dp
