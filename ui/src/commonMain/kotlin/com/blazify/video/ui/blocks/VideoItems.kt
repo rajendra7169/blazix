@@ -149,11 +149,17 @@ private fun MenuDots(video: Item.Video, modifier: Modifier = Modifier) {
 
 /**
  * The width of a list row's picture: [widest] on a roomy phone, but never more than [share] of the row,
- * so on a narrow phone the words beside it still have room for a few to a line.
+ * so on a narrow phone the words beside it still have room for a few to a line. It also leaves [leaves]
+ * of the row for those words, as a small laptop's narrow column otherwise split them in the middle of a word.
  */
-fun Modifier.listPicture(share: Float = 0.44f, narrowest: Dp = 112.dp, widest: Dp = 160.dp): Modifier = layout { measurable, constraints ->
+fun Modifier.listPicture(share: Float = 0.44f, narrowest: Dp = 112.dp, widest: Dp = 160.dp, leaves: Dp = 0.dp): Modifier = layout { measurable, constraints ->
     val most = widest.roundToPx()
-    val width = if (constraints.hasBoundedWidth) (constraints.maxWidth * share).roundToInt().coerceIn(narrowest.roundToPx(), most) else most
+    val least = narrowest.roundToPx()
+    val width = if (constraints.hasBoundedWidth) {
+        minOf((constraints.maxWidth * share).roundToInt(), constraints.maxWidth - leaves.roundToPx()).coerceIn(least, most)
+    } else {
+        most
+    }
     val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
     layout(width, placeable.height) { placeable.place(0, 0) }
 }
@@ -195,7 +201,7 @@ fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifi
     ) {
         Thumbnail(
             shownPicture(video.id.value, video.picture),
-            (if (wide) Modifier.listPicture(share = share ?: 0.4f, narrowest = 120.dp, widest = if (share != null) RESULT_PICTURE_MOST else 360.dp) else Modifier.listPicture()).aspectRatio(16f / 9f),
+            (if (wide) Modifier.listPicture(share = share ?: 0.4f, narrowest = 120.dp, widest = if (share != null) RESULT_PICTURE_MOST else 360.dp, leaves = ROOM_FOR_WORDS) else Modifier.listPicture()).aspectRatio(16f / 9f),
             shape = BlazixShapes.small,
             corner = video.cornerLabel().takeIf { !previewing },
             progress = watchedPart(video.id.value).takeIf { !previewing },
@@ -628,3 +634,6 @@ internal fun FindOnPress(press: MutableInteractionSource, video: Item.Video) {
 
 /** How far a feed card's words sit from the screen's edges, closer than the page's margin as in the service's app. */
 private val CARD_EDGE = 12.dp
+
+/** What a row in a computer's list leaves beside its picture, for about twenty letters to a line. */
+private val ROOM_FOR_WORDS = 190.dp
