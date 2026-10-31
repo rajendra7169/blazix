@@ -58,6 +58,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -94,6 +95,7 @@ class VlcPlayback private constructor(
 ) : Playback {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Swing)
+    private val watching = Executors.newSingleThreadExecutor { work -> Thread(work, "vlc-watch").apply { isDaemon = true } }.asCoroutineDispatcher()
     private val current = MutableStateFlow(PlayerState())
     override val state: StateFlow<PlayerState> = current.asStateFlow()
 
@@ -112,15 +114,15 @@ class VlcPlayback private constructor(
     /** The video asked for: what plays, from where, and whether it repeats. */
     private data class Ask(val id: String, val startSeconds: Long, val loop: Boolean)
 
-    private var asked: Ask? = null
-    private var playing: Resolution.Playable? = null
-    private var loading: Job? = null
-    private var picked: Int? = null
-    private var soundOnly = false
+    @Volatile private var asked: Ask? = null
+    @Volatile private var playing: Resolution.Playable? = null
+    @Volatile private var loading: Job? = null
+    @Volatile private var picked: Int? = null
+    @Volatile private var soundOnly = false
     private var looping = false
     private var retried: String? = null
     /** True while the video plays from its list of pieces rather than from files. */
-    private var listed = false
+    @Volatile private var listed = false
 
     /** What was found for each video lately, kept half an hour, so a video found ahead starts at once. */
     private val found = HashMap<String, Pair<Resolution.Playable, Long>>()
@@ -165,7 +167,7 @@ class VlcPlayback private constructor(
     /** The volume asked for, and this video's own share of it, as Even volume sets it. */
     private var fade = 1f
     private var gain = 1f
-    private var leveledFor: String? = null
+    @Volatile private var leveledFor: String? = null
     private var soundWatch: Job? = null
     @Volatile private var sized = false
 
@@ -181,7 +183,7 @@ class VlcPlayback private constructor(
      * was asked for while it fetches from the new place, which looked stuck; meanwhile the player shows it loading.
      */
     @Volatile private var jumpingTo: Long? = null
-    private var jumpedAt = 0L
+    @Volatile private var jumpedAt = 0L
 
     /**
      * Where the video was when another quality was asked for. The new one starts at the nearest piece before it, as
@@ -270,8 +272,9 @@ class VlcPlayback private constructor(
                 mediaPlayer.submit { applySound() }
             }
         })
-        // Where it is, read four times a second while something is loaded.
-        scope.launch {
+        // Where it is, read four times a second while something is loaded. On a thread of its own: VLC answers nothing
+        // about where it is while it is stopping, which froze the window as a preview gave way, for seconds at a time.
+        scope.launch(watching) {
             while (isActive) {
                 delay(TICK_MS)
                 if (asked == null) continue
@@ -413,6 +416,7 @@ class VlcPlayback private constructor(
     /** Stops what VLC plays, the sound kept beside it too, in turn with its other starts and stops. */
     private fun stopVlc() {
         val both = paired
+        LocalStreams.letGo()
         onVlc {
             player.controls().stop()
             if (both) sound.controls().stop()
@@ -434,7 +438,7 @@ class VlcPlayback private constructor(
         val most = picked ?: wish.maxHeight ?: Int.MAX_VALUE
         val codecs = wish.videoCodecs.map { HLS_CODECS.getValue(it) }
         loading = scope.launch {
-            val listing = withContext(Dispatchers.IO) { runCatching { LocalStreams.list(manifest, resolution.userAgent, most, codecs) }.getOrNull() }
+            val listing = withContext(Dispatchers.IO) { runCatching { LocalStreams.list(manifest, resolution.userAgent, most, codecs, atMs) }.getOrNull() }
             if (playing !== resolution) return@launch
             loading = null
             if (listing == null) return@launch startFiles(resolution, choice, atMs)
@@ -574,7 +578,7 @@ class VlcPlayback private constructor(
         val screen = runCatching {
             GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.displayMode.let { minOf(it.width, it.height) }
         }.getOrDefault(1080)
-        val height = prefs.qualityOnWifi.maxHeight ?: minOf(qualityForScreen(screen), keepsUpTo ?: Int.MAX_VALUE, if (Computer.weak) WEAK_QUALITY else Int.MAX_VALUE)
+        val height = prefs.qualityOnWifi.maxHeight ?: minOf(qualityForScreen(screen), keepsUpTo?.takeIf { Computer.weak || steppedDownFor == asked?.id } ?: Int.MAX_VALUE, if (Computer.weak) WEAK_QUALITY else Int.MAX_VALUE)
         return PlaybackWish(
             maxHeight = height,
             // VLC decodes all three; VP9 gives the most picture for the data, and, measured, costs no more than H.264.
@@ -591,20 +595,26 @@ class VlcPlayback private constructor(
             seekTo(0)
             current.update { it.copy(ended = false) }
         }
-        player.controls().play()
-        alsoSound { it.controls().play() }
+        onVlc {
+            player.controls().play()
+            alsoSound { it.controls().play() }
+        }
     }
 
     override fun pause() {
-        player.controls().setPause(true)
-        alsoSound { it.controls().setPause(true) }
+        onVlc {
+            player.controls().setPause(true)
+            alsoSound { it.controls().setPause(true) }
+        }
     }
 
     override fun seekTo(positionMs: Long) {
         jumpingTo = positionMs.coerceAtLeast(0)
         jumpedAt = System.currentTimeMillis()
-        player.controls().setTime(positionMs.coerceAtLeast(0))
-        alsoSound { it.controls().setTime(positionMs.coerceAtLeast(0)) }
+        onVlc {
+            player.controls().setTime(positionMs.coerceAtLeast(0))
+            alsoSound { it.controls().setTime(positionMs.coerceAtLeast(0)) }
+        }
         current.update { it.copy(positionMs = positionMs.coerceAtLeast(0), ended = false) }
     }
 
@@ -621,9 +631,9 @@ class VlcPlayback private constructor(
 
     /** One picture on, as VLC steps; one back by the length of a picture, as VLC can't step backwards. */
     override fun stepFrame(forward: Boolean) {
-        if (player.status().isPlaying) player.controls().setPause(true)
+        if (player.status().isPlaying) onVlc { player.controls().setPause(true) }
         if (forward) {
-            player.controls().nextFrame()
+            onVlc { player.controls().nextFrame() }
         } else {
             val fps = (playing?.choice?.streams()?.firstOrNull()?.fps ?: DEFAULT_FPS).coerceAtLeast(1)
             seekTo(player.status().time() - 1000L / fps)
@@ -631,8 +641,10 @@ class VlcPlayback private constructor(
     }
 
     override fun setSpeed(speed: Float) {
-        player.controls().setRate(speed)
-        alsoSound { it.controls().setRate(speed) }
+        onVlc {
+            player.controls().setRate(speed)
+            alsoSound { it.controls().setRate(speed) }
+        }
         current.update { it.copy(speed = speed) }
     }
 
@@ -693,8 +705,13 @@ class VlcPlayback private constructor(
 
     @Volatile private var pictureCount: PictureCount? = null
 
-    /** The quality this computer was found to keep up with, for the rest of the time the app is open. */
+    /**
+     * The quality this computer was found to keep up with: on a weak one for as long as the app is open; on any other,
+     * only for the video it happened in, as something else busy on the computer most likely did it.
+     */
     @Volatile private var keepsUpTo: Int? = null
+    @Volatile private var steppedDownFor: String? = null
+    private var badStretches = 0
 
     /**
      * A computer that can't keep up with a video loses pictures, and what plays looks broken. Left to choose for itself,
@@ -721,11 +738,17 @@ class VlcPlayback private constructor(
         if (time - from.time < (now - from.at) * MOVED_ON_SHARE) return
         val lostNow = lost - from.lost
         val all = shown - from.shown + lostNow
-        if (all <= 0 || lostNow.toFloat() / all < TOO_MANY_LOST) return
+        if (all <= 0 || lostNow.toFloat() / all < TOO_MANY_LOST) {
+            badStretches = 0
+            return
+        }
+        if (++badStretches < if (Computer.weak) 1 else BAD_STRETCHES) return
+        badStretches = 0
         if (picked != null || preferences.current.qualityOnWifi.maxHeight != null) return
         val lower = STEPS_DOWN.firstOrNull { it < (current.value.quality ?: return) } ?: return
         keepsUpTo = lower
-        setQuality(null)
+        steppedDownFor = asked?.id
+        scope.launch { setQuality(null) }
     }
 
     override fun setQuality(height: Int?) {
@@ -737,6 +760,7 @@ class VlcPlayback private constructor(
         val choice = chooseFormats(resolution.info.streams, wish) ?: return
         if (ask.id != resolution.info.id.value) return
         loading?.cancel()
+        LocalStreams.letGo()
         switchingTo = at
         jumpedAt = System.currentTimeMillis()
         current.update { it.copy(qualityPicked = height != null, loading = true, positionMs = at) }
@@ -960,6 +984,8 @@ class VlcPlayback private constructor(
         private const val MOVED_ON_SHARE = 0.8f
         /** Past this share of pictures lost, it plainly stutters; the odd late picture goes unnoticed. */
         private const val TOO_MANY_LOST = 0.2f
+        /** How many stretches in a row a computer that isn't weak must lose them for: quality is the last thing to give up. */
+        private const val BAD_STRETCHES = 3
         /** How long quitting waits for VLC's queued stops before letting go of it. */
         private const val CLOSE_WAIT_MS = 1_500L
         /** How long a new video's sound is watched for, and how often, to set it before it is heard. */
