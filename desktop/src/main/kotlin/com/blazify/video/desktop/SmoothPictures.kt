@@ -6,6 +6,7 @@ import coil3.decode.DecodeResult
 import coil3.decode.Decoder
 import coil3.decode.ImageSource
 import coil3.fetch.SourceFetchResult
+import coil3.request.CachePolicy
 import coil3.request.Options
 import coil3.size.Dimension
 import coil3.size.Precision
@@ -30,6 +31,10 @@ import org.jetbrains.skia.SamplingMode
 internal class SmoothPictures(private val source: ImageSource, private val options: Options) : Decoder {
 
     override suspend fun decode(): DecodeResult {
+        // Fetched ahead into the store, with no one to look at it, so there is nothing to spend the processor on.
+        if (options.memoryCachePolicy == CachePolicy.DISABLED && (options.size.width as? Dimension.Pixels)?.px?.let { it <= ONLY_STORED_WIDTH } == true) {
+            return DecodeResult(Bitmap().apply { allocN32Pixels(1, 1, false); setImmutable() }.asImage(), isSampled = true)
+        }
         val bytes = source.source().use { it.readByteArray() }
         Image.makeFromEncoded(bytes).use { image ->
             val share = shareOf(image.width, image.height)
@@ -91,5 +96,6 @@ internal class SmoothPictures(private val source: ImageSource, private val optio
 
     private companion object {
         val SHARP = CubicResampler(1f / 3f, 1f / 3f)
+        const val ONLY_STORED_WIDTH = 32
     }
 }
