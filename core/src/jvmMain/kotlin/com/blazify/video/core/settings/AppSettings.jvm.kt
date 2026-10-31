@@ -7,6 +7,10 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermissions
 import java.util.Properties
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 import java.util.prefs.Preferences
 
 /**
@@ -43,8 +47,25 @@ internal object SettingsFiles {
             }
             if (!kept.isEmpty) save(kept, file, private)
         }
-        return PropertiesSettings(kept) { save(it, file, private) }
+        return PropertiesSettings(kept) { saveSoon(it, file, private) }
     }
+
+    /**
+     * Saves [properties] a moment from now, on a thread of its own, once for any number of changes close together. A
+     * long history makes this a large file, and written where it changed, on the window's thread, it held the window up.
+     */
+    private fun saveSoon(properties: Properties, file: File, private: Boolean) {
+        if (waiting.putIfAbsent(file, Runnable { save(properties, file, private) }) != null) return
+        saver.schedule({ waiting.remove(file)?.run() }, SAVE_AFTER_MS, TimeUnit.MILLISECONDS)
+    }
+
+    private val waiting = ConcurrentHashMap<File, Runnable>()
+    private val saver: ScheduledExecutorService by lazy {
+        // Whatever is still waiting as the app goes is saved then.
+        Runtime.getRuntime().addShutdownHook(Thread { waiting.keys.toList().forEach { waiting.remove(it)?.run() } })
+        Executors.newSingleThreadScheduledExecutor { work -> Thread(work, "settings").apply { isDaemon = true } }
+    }
+    private const val SAVE_AFTER_MS = 500L
 
     /** Writes [properties] to a new file beside [file], then puts it in its place, so a save cut short loses nothing. */
     @Synchronized
