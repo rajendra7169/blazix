@@ -6,6 +6,7 @@ import com.blazify.video.core.video.StreamLink
 import com.blazify.video.core.video.loudnessFromList
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import java.io.File
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -36,10 +37,11 @@ object LocalStreams {
     private class Source(val url: String, val size: Long, val type: String, val userAgent: String)
 
     /** A list or a piece of one, fetched from the service through the proxy in use. */
-    private class Relayed(val url: String, val userAgent: String)
+    private class Relayed(val url: String, val userAgent: String, val list: Boolean)
 
     private val sources = ConcurrentHashMap<String, Source>()
     private val relayed = ConcurrentHashMap<Long, Relayed>()
+    private val relayedNames = ConcurrentHashMap<String, Long>()
     private val lists = ConcurrentHashMap<String, String>()
     private val fetched = ConcurrentHashMap<String, String>()
     private val counter = AtomicLong()
@@ -86,7 +88,9 @@ object LocalStreams {
         val (cut, quality) = cutList(text, maxQuality, codecs) ?: return null
         val name = counter.incrementAndGet().toString()
         if (lists.size >= KEPT) lists.clear()
-        lists[name] = if (AppProxy.inUse) throughHere(cut, url, userAgent) else cut
+        // Every piece comes through here, so it can be kept: VLC holds on to almost nothing behind where it plays, and
+        // would fetch the same pieces again from the service at each jump back.
+        lists[name] = throughHere(cut, url, userAgent)
         return Listing("http://127.0.0.1:${server.address.port}/l/$name.m3u8", quality)
     }
 
@@ -140,10 +144,13 @@ object LocalStreams {
     fun direct(url: String, userAgent: String): String = if (AppProxy.inUse) relay(url, userAgent, list = false) else url
 
     private fun relay(url: String, userAgent: String, list: Boolean): String {
-        val name = counter.incrementAndGet()
-        relayed[name] = Relayed(url, userAgent)
+        val name = relayedNames.getOrPut("$list|$url") { counter.incrementAndGet().also { relayed[it] = Relayed(url, userAgent, list) } }
         // A long live broadcast names new pieces for hours; the oldest, long played, are let go.
-        if (relayed.size > RELAYED_KEPT) relayed.keys.sorted().take(relayed.size - RELAYED_KEPT).forEach(relayed::remove)
+        if (relayed.size > RELAYED_KEPT) {
+            relayed.keys.sorted().take(relayed.size - RELAYED_KEPT).forEach { gone ->
+                relayed.remove(gone)?.let { relayedNames.remove("${it.list}|${it.url}") }
+            }
+        }
         return "http://127.0.0.1:${server.address.port}/${if (list) "v" else "p"}/$name"
     }
 
@@ -179,14 +186,49 @@ object LocalStreams {
 
     private fun serveRelayedPiece(exchange: HttpExchange) {
         val source = relayed[exchange.requestURI.path.removePrefix("/p/").toLongOrNull()] ?: return exchange.sendResponseHeaders(404, -1)
+        val range = exchange.requestHeaders.getFirst("Range")
+        val key = "${source.url}|$range"
         try {
-            open(source.url, source.userAgent, exchange.requestHeaders.getFirst("Range")).use { response ->
-                listOf("Content-Type", "Content-Range", "Accept-Ranges").forEach { header -> response.header(header)?.let { exchange.responseHeaders.add(header, it) } }
+            KeptPieces.get(key)?.let { kept ->
+                kept.headers.forEach { (name, value) -> exchange.responseHeaders.add(name, value) }
+                exchange.sendResponseHeaders(kept.code, kept.file.length())
+                exchange.responseBody.use { out -> kept.file.inputStream().use { it.copyTo(out, BUFFER) } }
+                return
+            }
+            open(source.url, source.userAgent, range).use { response ->
+                val headers = listOf("Content-Type", "Content-Range", "Accept-Ranges").mapNotNull { name -> response.header(name)?.let { name to it } }
+                headers.forEach { (name, value) -> exchange.responseHeaders.add(name, value) }
                 val body = response.body
                 val length = body?.contentLength() ?: -1
                 exchange.sendResponseHeaders(response.code, if (length >= 0) length else 0)
                 if (!response.isSuccessful || body == null) return
-                exchange.responseBody.use { out -> body.byteStream().use { it.copyTo(out, BUFFER) } }
+                val file = KeptPieces.newFile()
+                var keeping = runCatching { file.outputStream() }.getOrNull()
+                var written = 0L
+                try {
+                    exchange.responseBody.use { out ->
+                        body.byteStream().use { input ->
+                            val buffer = ByteArray(BUFFER)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                out.write(buffer, 0, read)
+                                written += read
+                                // A full disk costs the keeping of this piece, never the playing of it.
+                                keeping?.let { kept ->
+                                    if (runCatching { kept.write(buffer, 0, read) }.isFailure) {
+                                        runCatching { kept.close() }
+                                        keeping = null
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } finally {
+                    val complete = keeping != null && (length < 0 || written == length)
+                    keeping?.let { runCatching { it.close() } }
+                    if (complete) KeptPieces.keep(key, file, response.code, headers) else file.delete()
+                }
             }
         } catch (_: IOException) {
             // VLC let go of the piece, as after a jump.
@@ -317,4 +359,48 @@ object LocalStreams {
     private const val KEPT = 8
     private const val RELAYED_KEPT = 20_000
     private val URI_ATTRIBUTE = Regex("URI=\"([^\"]*)\"")
+}
+
+/**
+ * The pieces of a video already played, on disk for as long as the app runs, the newest kept and the oldest let go, so
+ * a jump back plays from here, as a browser does from what it has loaded, instead of asking the service again.
+ */
+private object KeptPieces {
+    class Kept(val file: File, val code: Int, val headers: List<Pair<String, String>>)
+
+    private val folder: File by lazy {
+        val base = System.getenv("XDG_CACHE_HOME") ?: if (Computer.linux) "${System.getProperty("user.home")}/.cache" else System.getProperty("java.io.tmpdir")
+        File(base, "blazix/pieces").apply {
+            deleteRecursively()
+            mkdirs()
+            Runtime.getRuntime().addShutdownHook(Thread { deleteRecursively() })
+        }
+    }
+    private val kept = LinkedHashMap<String, Kept>(256, 0.75f, true)
+    private val names = AtomicLong()
+    private var total = 0L
+
+    fun newFile(): File = File(folder, names.incrementAndGet().toString())
+
+    fun get(key: String): Kept? = synchronized(kept) { kept[key] }?.takeIf { it.file.exists() }
+
+    fun keep(key: String, file: File, code: Int, headers: List<Pair<String, String>>) = synchronized(kept) {
+        kept.put(key, Kept(file, code, headers))?.let {
+            total -= it.file.length()
+            it.file.delete()
+        }
+        total += file.length()
+        // At most a quarter of the room left on the disk, so a small one is never filled.
+        val most = minOf(MOST_BYTES, folder.usableSpace / 4 + total)
+        val oldest = kept.entries.iterator()
+        while (total > most && oldest.hasNext()) {
+            val gone = oldest.next()
+            if (gone.value.file == file) continue
+            total -= gone.value.file.length()
+            gone.value.file.delete()
+            oldest.remove()
+        }
+    }
+
+    private const val MOST_BYTES = 2L * 1024 * 1024 * 1024
 }
