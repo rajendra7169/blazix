@@ -42,6 +42,12 @@ object LocalStreams {
     private val sources = ConcurrentHashMap<String, Source>()
     private val relayed = ConcurrentHashMap<Long, Relayed>()
     private val relayedNames = ConcurrentHashMap<String, Long>()
+
+    /** A video's pieces in order, by what they are kept under, with where each ends: to say how far ahead they have come. */
+    private class Run(val keys: List<String>, val endsMs: LongArray)
+
+    /** The lists of the video playing, its picture's and its sound's, that have an end. */
+    private val runs = ConcurrentHashMap<String, Run>()
     private val lists = ConcurrentHashMap<String, String>()
     private val fetched = ConcurrentHashMap<String, String>()
     private val counter = AtomicLong()
@@ -88,6 +94,7 @@ object LocalStreams {
         fetchAhead(url, userAgent)
         val text = fetched[url] ?: return null
         val (cut, quality) = cutList(text, maxQuality, codecs) ?: return null
+        runs.clear()
         val name = counter.incrementAndGet().toString()
         if (lists.size >= KEPT) lists.clear()
         // Every piece comes through here, so it can be kept: VLC holds on to almost nothing behind where it plays, and
@@ -176,10 +183,47 @@ object LocalStreams {
         }
     }
 
+    /** Reads where each piece of the video's list [text], from [base], ends. */
+    private fun noteRun(text: String, base: String) {
+        val keys = mutableListOf<String>()
+        val ends = mutableListOf<Long>()
+        var at = 0.0
+        for (line in text.lineSequence()) {
+            when {
+                line.startsWith("#EXTINF:") -> at += line.removePrefix("#EXTINF:").substringBefore(',').toDoubleOrNull() ?: 0.0
+                line.isNotBlank() && !line.startsWith("#") -> {
+                    keys += pieceKey(URI(base).resolve(line.trim()).toString(), null)
+                    ends += (at * 1000).toLong()
+                }
+            }
+        }
+        if (keys.isNotEmpty()) runs[base] = Run(keys, ends.toLongArray())
+    }
+
+    private fun pieceKey(url: String, range: String?) = "$url|$range"
+
+    /**
+     * How far the video has loaded from [positionMs], for the seek bar: the end of the pieces in a row that are here,
+     * of its picture and its sound alike. No more than where it plays when that isn't known, as for a video in files.
+     */
+    fun loadedTo(positionMs: Long): Long {
+        if (runs.isEmpty()) return 0
+        return runs.values.minOf { run ->
+            var index = run.endsMs.indexOfFirst { it > positionMs }
+            var until = positionMs
+            while (index >= 0 && index < run.keys.size && KeptPieces.has(run.keys[index])) {
+                until = run.endsMs[index]
+                index++
+            }
+            until
+        }
+    }
+
     private fun serveRelayedList(exchange: HttpExchange) {
         val source = relayed[exchange.requestURI.path.removePrefix("/v/").toLongOrNull()] ?: return exchange.sendResponseHeaders(404, -1)
         // Fetched afresh each time, as VLC asks again for a live broadcast's list to find its newest pieces.
         val text = fetch(source.url, source.userAgent) ?: return exchange.sendResponseHeaders(502, -1)
+        if ("#EXT-X-ENDLIST" in text) noteRun(text, source.url)
         val bytes = throughHere(text, source.url, source.userAgent).encodeToByteArray()
         exchange.responseHeaders.add("Content-Type", "application/vnd.apple.mpegurl")
         exchange.sendResponseHeaders(200, bytes.size.toLong())
@@ -189,7 +233,7 @@ object LocalStreams {
     private fun serveRelayedPiece(exchange: HttpExchange) {
         val source = relayed[exchange.requestURI.path.removePrefix("/p/").toLongOrNull()] ?: return exchange.sendResponseHeaders(404, -1)
         val range = exchange.requestHeaders.getFirst("Range")
-        val key = "${source.url}|$range"
+        val key = pieceKey(source.url, range)
         try {
             KeptPieces.get(key)?.let { kept ->
                 kept.headers.forEach { (name, value) -> exchange.responseHeaders.add(name, value) }
@@ -385,6 +429,8 @@ private object KeptPieces {
     fun newFile(): File = File(folder, names.incrementAndGet().toString())
 
     fun get(key: String): Kept? = synchronized(kept) { kept[key] }?.takeIf { it.file.exists() }
+
+    fun has(key: String): Boolean = synchronized(kept) { kept.containsKey(key) }
 
     fun keep(key: String, file: File, code: Int, headers: List<Pair<String, String>>) = synchronized(kept) {
         kept.put(key, Kept(file, code, headers))?.let {

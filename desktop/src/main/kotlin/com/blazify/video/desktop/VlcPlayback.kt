@@ -296,6 +296,7 @@ class VlcPlayback private constructor(
                         loading = loading?.isActive == true || vlc == State.OPENING || vlc == State.BUFFERING || jumpingTo != null || switchingTo != null ||
                             (newest == null && !soundOnly && vlc != State.ERROR && vlc != State.ENDED && vlc != State.STOPPED),
                         positionMs = switchingTo ?: jumpingTo ?: if (it.loading && time == 0L) it.positionMs else time,
+                        bufferedMs = if (listed) LocalStreams.loadedTo(switchingTo ?: jumpingTo ?: time) else 0,
                         durationMs = if (length > 0) length else it.durationMs,
                     )
                 }
