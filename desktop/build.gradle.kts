@@ -30,6 +30,8 @@ dependencies {
     implementation(libs.ktor.serialization.json)
 }
 
+val appVersion = "1.0.30"
+
 compose.desktop {
     application {
         mainClass = "com.blazify.video.desktop.MainKt"
@@ -44,13 +46,16 @@ compose.desktop {
             // Only the quick compiler: the thorough one spent most of a weak computer's processor on itself, so it took
             // nearly twice as long to open and scrolled at a fifth of the rate for its first half a minute.
             "-XX:TieredStopAtLevel=1",
+            // Made as the package installs, below, or by the app as it first quits; without it the app simply opens more slowly.
+            "-XX:SharedArchiveFile=\$APPDIR/startup-$appVersion.jsa",
             "-Dskiko.gpu.resourceCacheLimit=67108864",
         )
         nativeDistributions {
             // Built on the person's own machines (Linux here, Windows in a VM), never on GitHub.
             targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Blazix"
-            packageVersion = "1.0.29"
+            packageVersion = appVersion
+            appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
             // The Java parts the app needs past the bare runtime. VLC hands each picture over through
             // jdk.unsupported, so without it only the sound plays; java.sql reads the sign-in's cookies; the relay
             // that serves VLC the video's list and fetches files at full speed is a jdk.httpserver.
@@ -102,6 +107,15 @@ val nameWindowClass by tasks.registering {
                 .map { if (it.startsWith("Exec=") && "MALLOC_ARENA_MAX" !in it) "Exec=env MALLOC_ARENA_MAX=2 " + it.removePrefix("Exec=") else it }
                 .joinToString("\n").trimEnd()
             entry.writeText("$lines\nStartupWMClass=$windowClass\n")
+        }
+        // The classes the app opens with, worked out into a file the computer maps straight in, rather than read out of
+        // the jars and checked at every start: on a weak computer it opens in 2 s rather than 3.5 s. Made as it installs,
+        // as the file holds where the jars are and when they were made, and doesn't work anywhere else.
+        File(work, "DEBIAN/postinst").let { script ->
+            script.writeText(script.readText().replace("    configure)\n", "    configure)\nJAVA_TOOL_OPTIONS=\"-Xshare:dump -XX:SharedClassListFile=/opt/blazix/lib/app/resources/startup-classes.lst\" /opt/blazix/bin/Blazix >/dev/null 2>&1 || true\n"))
+        }
+        File(work, "DEBIAN/prerm").let { script ->
+            script.writeText(script.readText().replace("    remove|upgrade|deconfigure)\n", "    remove|upgrade|deconfigure)\nrm -f /opt/blazix/lib/app/startup-*.jsa\n"))
         }
         run("dpkg-deb", "--root-owner-group", "-b", work.path, deb.path)
         work.deleteRecursively()

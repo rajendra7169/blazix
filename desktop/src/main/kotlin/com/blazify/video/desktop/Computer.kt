@@ -74,6 +74,32 @@ internal object Computer {
     private const val M_ARENA_MAX = -8
     private const val MEMORY_POOLS = 2
 
+    /**
+     * Leaves a file of the classes the app opens with, when it has none, so that it opens faster from then on. The Linux
+     * package makes it as it installs, where the person's own programs can't write; Windows' installer has no such step,
+     * but there the app's folder is the person's. Made as the app goes, as it takes the processor for some seconds, by a
+     * copy of the app that does only this and ends. Any trouble just leaves things as they were.
+     */
+    fun makeStartupFile() {
+        val program = program ?: return
+        val version = System.getProperty("jpackage.app-version") ?: return
+        val folder = System.getProperty("compose.application.resources.dir")?.let { File(it).parentFile } ?: return
+        val classes = File(folder, "resources/startup-classes.lst")
+        val file = File(folder, "startup-$version.jsa")
+        // The file's first bytes are written last, so one that was cut short begins with nothing.
+        val made = file.length() > 0 && runCatching { file.inputStream().use { it.read() } }.getOrDefault(0) != 0
+        if (made || !classes.isFile || !folder.canWrite()) return
+        runCatching {
+            // An earlier version's, which an update leaves behind.
+            folder.listFiles { other -> other.name.startsWith("startup-") && other.extension == "jsa" && other != file }?.forEach { it.delete() }
+            ProcessBuilder(program).apply {
+                environment()["JAVA_TOOL_OPTIONS"] = "-Xshare:dump -XX:SharedClassListFile=\"${classes.path}\""
+                redirectErrorStream(true)
+                redirectOutput(ProcessBuilder.Redirect.DISCARD)
+            }.start()
+        }
+    }
+
     /** Runs [command] and says whether it ended well, with what it printed. */
     fun run(vararg command: String): Pair<Boolean, String> = runCatching {
         val process = ProcessBuilder(*command).redirectErrorStream(true).start()

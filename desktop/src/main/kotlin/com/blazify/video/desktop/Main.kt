@@ -109,6 +109,7 @@ fun main(args: Array<String>) {
     Computer.fewerMemoryPools()
     // A Blazix already running takes what this one was given, a link from another app, and this one goes.
     if (SingleInstance.handOver(args)) return
+    Runtime.getRuntime().addShutdownHook(Thread(Computer::makeStartupFile, "startup-file"))
     weakComputer = Computer.weak
     SingletonImageLoader.setSafe { context ->
         ImageLoader.Builder(context)
