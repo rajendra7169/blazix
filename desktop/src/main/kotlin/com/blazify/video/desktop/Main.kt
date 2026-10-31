@@ -15,6 +15,9 @@ import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -464,7 +467,11 @@ private fun blazix(args: Array<String>) = application {
                     // A link dragged from a browser and let go over the window opens.
                     .dragAndDropTarget(shouldStartDragAndDrop = { true }, target = dropped),
             ) {
-                BlazixApp(services, navigator)
+                // A computer's screen is read from further off than a phone's, so every word is a little larger here.
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides remember(density) { Density(density.density, density.fontScale * LARGER_WORDS) }) {
+                    BlazixApp(services, navigator)
+                }
                 said?.let { words -> Said(words) { said = null } }
                 if (pickingOutput && playback != null) OutputDialog(playback) { pickingOutput = false }
                 if (linksShown) LinksDialog(onCopy = {
@@ -578,6 +585,9 @@ private fun BoxScope.Said(words: String, onGone: () -> Unit) {
 }
 
 private const val SAID_MS = 3000L
+
+/** How much larger words are on a computer than the sizes the shared screens name. */
+private const val LARGER_WORDS = 1.12f
 
 /** How long after the window or the player last changed it is kept. */
 private const val KEEP_AFTER_MS = 800L
