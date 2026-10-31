@@ -64,8 +64,9 @@ enum PicturesAhead {
             guard started < ahead else { return }
             let address: String?
             if let video = item as? ItemVideo {
-                // The same address the card draws, as VideoData makes it.
-                address = video.thumbnails.first?.url ?? "https://i.ytimg.com/vi/\(video.id)/hqdefault.jpg"
+                // The same address the card draws, as VideoData makes it: with large cards, the larger picture.
+                let listed = video.thumbnails.first?.url ?? "https://i.ytimg.com/vi/\(video.id)/hqdefault.jpg"
+                address = GridColumns.largeCards ? largerPicture("\(video.id)", listed: URL(string: listed))?.absoluteString ?? listed : listed
             } else if let playlist = item as? ItemPlaylist {
                 address = playlist.thumbnails.first?.url
             } else {

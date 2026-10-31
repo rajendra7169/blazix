@@ -16,6 +16,14 @@ struct VideoData: Identifiable, Hashable {
     var item: ItemVideo? = nil
 }
 
+/// The service's own larger picture of a video, when `listed`, what shows for it now, is its ordinary picture. A list
+/// names nothing past 720 across, which goes soft on an iPhone's full width; most videos also have one 1280 across, at
+/// an address that isn't listed. Nil for a live video, a chosen frame or a picture viewers gave it.
+func largerPicture(_ id: String, listed: URL?) -> URL? {
+    guard let address = listed?.absoluteString, address.contains("/vi/\(id)/"), !address.contains("_live"), !address.contains("/mq2.") else { return nil }
+    return URL(string: "https://i.ytimg.com/vi/\(id)/hq720.jpg")
+}
+
 /// A video's picture: a still placeholder while it loads, a fade when it arrives, and its
 /// labels on top. `progress` (0 to 1) draws how much has been watched.
 struct Thumbnail: View {
@@ -35,11 +43,13 @@ struct Thumbnail: View {
     var points: CGFloat = 430
     /// The video picked or not by this picture, where videos can be picked together; the watched one when nil.
     var pickId: String? = nil
+    /// The picture to show when the one wanted doesn't exist, as an older video's larger one may not.
+    var fallback: URL? = nil
 
     var body: some View {
         // A still placeholder while the picture loads: a quickly scrolled feed has many at
         // once, and a moving sheen on each costs frames for little.
-        RemotePicture(url: url, points: points, placeholder: colors.surface)
+        RemotePicture(url: url, points: points, placeholder: colors.surface, fallback: fallback)
         // Blurred when Focus asks, its edges kept, soft enough that the title is read first.
         .blur(radius: blurred ? 18 : 0, opaque: true)
         .overlay(alignment: .bottomTrailing) {
@@ -189,8 +199,9 @@ struct VideoCard: View {
     private var card: some View {
         Button { if !menuOpen { action() } } label: {
             VStack(alignment: .leading, spacing: 10) {
-                Thumbnail(url: shownPicture(video.id, video.picture, prefs.current, branding), corner: preview == video.id ? nil : video.corner, badge: video.badge,
-                          radius: edgeToEdge ? 0 : Corners.card, watchedId: preview == video.id ? nil : video.id)
+                let shown = shownPicture(video.id, video.picture, prefs.current, branding)
+                Thumbnail(url: largerPicture(video.id, listed: shown) ?? shown, corner: preview == video.id ? nil : video.corner, badge: video.badge,
+                          radius: edgeToEdge ? 0 : Corners.card, watchedId: preview == video.id ? nil : video.id, fallback: shown)
                     .overlay { if preview == video.id { PreviewLayer(id: video.id) } }
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .padding(.horizontal, edgeToEdge ? -Gutter : 0)

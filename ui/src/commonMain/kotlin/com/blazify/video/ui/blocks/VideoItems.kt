@@ -7,6 +7,7 @@ import com.blazify.video.core.library.SavedChannel
 import com.blazify.video.ui.frame.rememberLibrary
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalWindowInfo
 import com.blazify.video.ui.play.HOVER_PREVIEW_MS
 import com.blazify.video.ui.play.hoverPreview
 import kotlinx.coroutines.delay
@@ -80,9 +81,11 @@ fun VideoCard(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         val previewing = LocalPreview.current == video.id.value
+        val shown = shownPicture(video.id.value, video.picture)
         Thumbnail(
-            shownPicture(video.id.value, video.picture),
+            video.pictureAcross(LocalWindowInfo.current.containerSize.width, shown),
             Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+            fallback = shown,
             shape = if (edgeToEdge) RectangleShape else BlazixShapes.card,
             corner = video.cornerLabel().takeIf { !previewing },
             progress = watchedPart(video.id.value).takeIf { !previewing },
@@ -254,6 +257,9 @@ fun VideoRow(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modifi
 
 /** A label longer than this, such as "14 products", isn't one of the small ones under a result: 4K, New, CC. */
 private const val RESULT_BADGE_MOST = 6
+
+/** How many cards a computer's grid has across, near enough, to tell how large each picture shows. */
+private const val WIDE_TILES = 3
 
 /** The most a result's picture is across, the size the service's site lists them at. */
 private val RESULT_PICTURE_MOST = 500.dp
@@ -451,9 +457,11 @@ fun VideoTile(video: Item.Video, onClick: () -> Unit, modifier: Modifier = Modif
             .then(if (wide) Modifier.padding(bottom = 20.dp) else Modifier),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        val shown = shownPicture(video.id.value, video.picture)
         Thumbnail(
-            shownPicture(video.id.value, video.picture),
-            Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+            video.pictureAcross(LocalWindowInfo.current.containerSize.width / (if (wide) WIDE_TILES else 2), shown),
+            fallback = shown,
+            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
             shape = BlazixShapes.small,
             corner = video.cornerLabel().takeIf { !previewing },
             progress = watchedPart(video.id.value).takeIf { !previewing },

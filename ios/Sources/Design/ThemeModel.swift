@@ -57,9 +57,12 @@ final class ThemeModel: ObservableObject {
 /// the look itself, for the rows made away from it.
 enum GridColumns {
     static var count = 2
+    /// Whether feeds show large cards, for what is fetched ahead to be what they will draw.
+    static var largeCards = true
 
     static func follow(_ appearance: Appearance) {
         count = appearance.gridColumns > 0 ? Int(appearance.gridColumns) : 2
+        largeCards = appearance.cards == CardLayout.large
     }
 }
 

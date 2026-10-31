@@ -1,5 +1,9 @@
 package com.blazify.video.ui.blocks
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import com.blazify.video.ui.icons.BlazixIcons
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Icon
@@ -59,18 +63,21 @@ fun Thumbnail(
     corner: String? = null,
     badge: String? = null,
     progress: Float? = null,
+    fallback: String? = null,
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
+    // The picture wanted may not exist for an older video: then the one listed for it shows.
+    var missing by remember(url) { mutableStateOf(false) }
     // A still placeholder while the picture loads: a feed scrolled quickly has many of them
     // at once, and a moving sheen on each would cost frames for little.
     Box(modifier.clip(shape).background(Blazix.colors.surface)) {
         AsyncImage(
-            model = ImageRequest.Builder(LocalPlatformContext.current).data(url).crossfade(true).build(),
+            model = ImageRequest.Builder(LocalPlatformContext.current).data(if (missing) fallback else url).crossfade(true).build(),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            // Shrunk smoothly: the picture is often several times the card's size, and the plain filter skipped
-            // pixels, which left thumbnails grainy and their edges jagged on a computer's screen.
-            filterQuality = FilterQuality.Medium,
+            onError = { if (fallback != null) missing = true },
+            // Read at about its size, so this only smooths what is left, as when a window has been made larger since.
+            filterQuality = FilterQuality.High,
             // Blurred when Focus asks, soft enough that the title is read first.
             modifier = Modifier.fillMaxSize().then(if (picturesBlurred.value) Modifier.blur(BLUR) else Modifier),
         )

@@ -1,5 +1,6 @@
 package com.blazify.video.ui.blocks
 
+import com.blazify.video.core.browse.Item
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -41,3 +42,15 @@ fun shownPicture(id: String, picture: String?): String? = when (rememberPreferen
     "hidden" -> null
     else -> rememberBranding(id)?.pictureFor(id) ?: picture
 }
+
+/**
+ * The service's own larger picture of a video, when [listed], what shows for it now, is its ordinary picture. A list
+ * names nothing past 720 across, which goes soft on a phone's full width or a large screen; most videos also have one
+ * 1280 across, at an address that isn't listed. Nil for a live video, a chosen frame or a picture viewers gave it.
+ */
+fun largerPicture(id: String, listed: String?): String? =
+    listed?.takeIf { "/vi/$id/" in it && "_live" !in it && "/mq2." !in it }?.let { "https://i.ytimg.com/vi/$id/hq720.jpg" }
+
+/** The picture to ask for first, for a card this many pixels [across]: the larger one where what's listed would be stretched. */
+fun Item.Video.pictureAcross(across: Int, listed: String?): String? =
+    if ((thumbnails.firstOrNull()?.width ?: 0) < across) largerPicture(id.value, listed) ?: listed else listed

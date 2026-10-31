@@ -90,6 +90,8 @@ import com.blazify.video.ui.play.Playback
 import com.blazify.video.ui.theme.BlazixTheme
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
 import org.jetbrains.skia.Image
 
 /**
@@ -100,6 +102,7 @@ import org.jetbrains.skia.Image
 fun main(args: Array<String>) {
     // A Blazix already running takes what this one was given, a link from another app, and this one goes.
     if (SingleInstance.handOver(args)) return
+    SingletonImageLoader.setSafe { context -> ImageLoader.Builder(context).components { add(SmoothPictures.Factory()) }.build() }
     Computer.drawWithoutWaiting()
     SingleInstance.listen()
     Thread({ LinkHandler.register() }, "links").apply { isDaemon = true }.start()

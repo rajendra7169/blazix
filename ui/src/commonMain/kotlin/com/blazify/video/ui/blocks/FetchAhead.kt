@@ -1,5 +1,8 @@
 package com.blazify.video.ui.blocks
 
+import com.blazify.video.ui.theme.Blazix
+import com.blazify.video.core.look.CardLayout
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import coil3.SingletonImageLoader
@@ -19,11 +22,13 @@ private val fetched = HashSet<String>()
 @Composable
 fun FetchPicturesAhead(items: List<Item>) {
     val context = LocalPlatformContext.current
+    // Large cards ask for the larger picture where the listed one would be stretched, so that is the one to have ready.
+    val across = if (Blazix.appearance.cards == CardLayout.Large) LocalWindowInfo.current.containerSize.width else 0
     LaunchedEffect(items) {
         val loader = SingletonImageLoader.get(context)
         items.mapNotNull { item ->
             when (item) {
-                is Item.Video -> item.picture
+                is Item.Video -> item.pictureAcross(across, item.picture)
                 is Item.Playlist -> item.thumbnails.firstOrNull()?.url
                 is Item.Channel -> null
             }
