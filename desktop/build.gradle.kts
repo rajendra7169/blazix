@@ -33,6 +33,16 @@ dependencies {
 compose.desktop {
     application {
         mainClass = "com.blazify.video.desktop.MainKt"
+        // As little memory as runs it well: a small heap the collector hands back, as what takes room here is pictures
+        // and video, held outside it, and a modest cache of pictures on the graphics chip.
+        jvmArgs(
+            "-Xmx512m",
+            "-XX:+UseSerialGC",
+            "-XX:MinHeapFreeRatio=15",
+            "-XX:MaxHeapFreeRatio=35",
+            "-XX:ReservedCodeCacheSize=96m",
+            "-Dskiko.gpu.resourceCacheLimit=67108864",
+        )
         nativeDistributions {
             // Built on the person's own machines (Linux here, Windows in a VM), never on GitHub.
             targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.Msi, TargetFormat.Exe)
@@ -83,7 +93,11 @@ val nameWindowClass by tasks.registering {
         run("dpkg-deb", "-R", deb.path, work.path)
         val windowClass = "com.blazify.video.desktop.MainKt".replace('.', '-')
         File(work, "opt/blazix/lib").listFiles().orEmpty().filter { it.extension == "desktop" }.forEach { entry ->
-            val lines = entry.readLines().filterNot { it.startsWith("StartupWMClass=") }.joinToString("\n").trimEnd()
+            // Started with the system's allocator keeping few pools of memory: it must know before the app runs, and with
+            // this many threads its usual one to each held hundreds of megabytes doing nothing.
+            val lines = entry.readLines().filterNot { it.startsWith("StartupWMClass=") }
+                .map { if (it.startsWith("Exec=") && "MALLOC_ARENA_MAX" !in it) "Exec=env MALLOC_ARENA_MAX=2 " + it.removePrefix("Exec=") else it }
+                .joinToString("\n").trimEnd()
             entry.writeText("$lines\nStartupWMClass=$windowClass\n")
         }
         run("dpkg-deb", "--root-owner-group", "-b", work.path, deb.path)

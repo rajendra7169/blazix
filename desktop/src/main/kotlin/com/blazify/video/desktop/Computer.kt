@@ -39,6 +39,18 @@ internal object Computer {
         }
     }
 
+    /**
+     * Keeps memory from being held in many separate pools, one for each of the app's threads, which the system's
+     * allocator makes by default and which, with this many threads, came to hundreds of megabytes doing nothing.
+     */
+    fun fewerMemoryPools() {
+        if (!linux) return
+        runCatching { com.sun.jna.NativeLibrary.getInstance("c").getFunction("mallopt").invokeInt(arrayOf<Any>(M_ARENA_MAX, MEMORY_POOLS)) }
+    }
+
+    private const val M_ARENA_MAX = -8
+    private const val MEMORY_POOLS = 2
+
     /** Runs [command] and says whether it ended well, with what it printed. */
     fun run(vararg command: String): Pair<Boolean, String> = runCatching {
         val process = ProcessBuilder(*command).redirectErrorStream(true).start()
