@@ -1,5 +1,8 @@
 package com.blazify.video.ui.frame
 
+import com.blazify.video.core.look.MotionLevel
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
 import com.blazify.video.ui.blocks.notDrawnWhile
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -257,9 +260,13 @@ fun BlazixApp(
                     AnimatedContent(
                         targetState = navigator.current,
                         transitionSpec = {
-                            (fadeIn(tween(BlazixMotion.ENTER_MS / 2)) +
-                                slideInVertically(tween(BlazixMotion.ENTER_MS, easing = BlazixMotion.easeOut)) { it / 40 })
-                                .togetherWith(fadeOut(tween(BlazixMotion.QUICK_MS)))
+                            if (look.motion == MotionLevel.Off) {
+                                EnterTransition.None.togetherWith(ExitTransition.None)
+                            } else {
+                                (fadeIn(tween(BlazixMotion.ENTER_MS / 2)) +
+                                    slideInVertically(tween(BlazixMotion.ENTER_MS, easing = BlazixMotion.easeOut)) { it / 40 })
+                                    .togetherWith(fadeOut(tween(BlazixMotion.QUICK_MS)))
+                            }
                         },
                         label = "screen",
                     ) { entry ->

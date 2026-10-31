@@ -1,5 +1,6 @@
 package com.blazify.video.ui.play
 
+import com.blazify.video.ui.blocks.weakComputer
 import androidx.compose.material3.Icon
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.frame.LocalWide
@@ -112,7 +113,7 @@ val hoverPreview = mutableStateOf<String?>(null)
 fun HoverPreviews(navigator: Navigator) {
     val services = services
     val prefs = rememberPreferences()
-    val allowed = prefs.previews && navigator.player.video == null
+    val allowed = prefs.previews && navigator.player.video == null && !weakComputer
     val id = hoverPreview.value
     LaunchedEffect(allowed) { if (!allowed) hoverPreview.value = null }
     var started by remember { mutableStateOf<String?>(null) }

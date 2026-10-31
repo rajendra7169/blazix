@@ -145,3 +145,6 @@ fun rememberPress() = remember { MutableInteractionSource() }
  * open video's page or full screen costs every frame of the video otherwise, however little of it shows.
  */
 fun Modifier.notDrawnWhile(hidden: () -> Boolean): Modifier = drawWithContent { if (!hidden()) drawContent() }
+
+/** A computer with little to spare, said once as the app starts, which goes without what only looks nice. */
+var weakComputer = false

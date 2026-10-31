@@ -1,5 +1,8 @@
 package com.blazify.video.desktop
 
+import com.blazify.video.ui.blocks.weakComputer
+import com.blazify.video.core.look.MotionLevel
+import com.blazify.video.core.look.Appearance
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import com.blazify.video.ui.blocks.clickable
@@ -106,7 +109,14 @@ fun main(args: Array<String>) {
     Computer.fewerMemoryPools()
     // A Blazix already running takes what this one was given, a link from another app, and this one goes.
     if (SingleInstance.handOver(args)) return
-    SingletonImageLoader.setSafe { context -> ImageLoader.Builder(context).components { add(SmoothPictures.Factory()) }.build() }
+    weakComputer = Computer.weak
+    SingletonImageLoader.setSafe { context ->
+        ImageLoader.Builder(context)
+            .components { add(SmoothPictures.Factory()) }
+            // One picture read at a time on a weak computer, leaving the rest of the processor to scrolling and the video.
+            .apply { if (Computer.weak) decoderCoroutineContext(Dispatchers.Default.limitedParallelism(1)) }
+            .build()
+    }
     Computer.drawWithoutWaiting()
     SingleInstance.listen()
     Thread({ LinkHandler.register() }, "links").apply { isDaemon = true }.start()
@@ -391,7 +401,7 @@ private fun blazix(args: Array<String>) = application {
             alwaysOnTop = true,
             onKeyEvent = { event -> event.type == KeyEventType.KeyDown && keys(event, navigator, services.playback) },
         ) {
-            BlazixTheme(appearance = appearance.appearance.collectAsState().value, systemIsDark = isSystemInDarkTheme()) {
+            BlazixTheme(appearance = appearance.appearance.collectAsState().value.forThisComputer(), systemIsDark = isSystemInDarkTheme()) {
                 PopOutPlayer(
                     services.playback,
                     onBack = {
@@ -431,7 +441,7 @@ private fun blazix(args: Array<String>) = application {
         },
     ) {
         val look by appearance.appearance.collectAsState()
-        BlazixTheme(appearance = look, systemIsDark = isSystemInDarkTheme()) {
+        BlazixTheme(appearance = look.forThisComputer(), systemIsDark = isSystemInDarkTheme()) {
             // The mouse's own back button steps back, as in a browser.
             // Brought to the front when a later start hands over a link.
             LaunchedEffect(raised) {
@@ -589,6 +599,9 @@ private const val SAID_MS = 3000L
 
 /** How much larger words are on a computer than the sizes the shared screens name. */
 private const val LARGER_WORDS = 1.12f
+
+/** The look chosen, with nothing moving between screens on a weak computer. */
+private fun Appearance.forThisComputer(): Appearance = if (Computer.weak) copy(motion = MotionLevel.Off) else this
 
 /** How long after the window or the player last changed it is kept. */
 private const val KEEP_AFTER_MS = 800L
