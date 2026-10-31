@@ -93,6 +93,8 @@ internal object Computer {
             // An earlier version's, which an update leaves behind.
             folder.listFiles { other -> other.name.startsWith("startup-") && other.extension == "jsa" && other != file }?.forEach { it.delete() }
             ProcessBuilder(program).apply {
+                // What the running app's own start left here would have the copy skip reading how the app is put together.
+                environment().keys.removeAll { it.startsWith("_JPACKAGE") }
                 environment()["JAVA_TOOL_OPTIONS"] = "-Xshare:dump -XX:SharedClassListFile=\"${classes.path}\""
                 redirectErrorStream(true)
                 redirectOutput(ProcessBuilder.Redirect.DISCARD)
