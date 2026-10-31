@@ -319,6 +319,7 @@ struct CommentRowView: View {
                 }
                 HStack(spacing: 16) {
                     CommentLikeButton(comment: comment, onSignInAsked: { askingSignIn.toggle() }, onFailed: { likeProblem = $0 })
+                    CommentDislikeButton(comment: comment, onSignInAsked: { askingSignIn.toggle() }, onFailed: { likeProblem = $0 })
                     if comment.replyKey != nil {
                         Button("Reply") { replying.toggle() }
                             .font(Typeface.sans(12, weight: 600))
@@ -395,6 +396,13 @@ struct CommentRowView: View {
             if let published = comment.published {
                 Text(published).font(TextStyle.caption).foregroundStyle(colors.muted).lineLimit(1).layoutPriority(1)
             }
+            Spacer(minLength: 0)
+            Menu {
+                Button("Copy comment") { UIPasteboard.general.string = comment.text }
+            } label: {
+                LineIcon(.dots, size: 16).foregroundStyle(colors.muted).frame(width: 28, height: 20).contentShape(Rectangle())
+            }
+            .accessibilityLabel("More for this comment")
         }
     }
 
@@ -451,6 +459,8 @@ private struct ThreadLine: Shape {
 final class CommentLikes: ObservableObject {
     static let shared = CommentLikes()
     @Published var liked: [String: Bool] = [:]
+    /// The same for dislikes; liking a comment takes a dislike back, and the other way about, as on the service.
+    @Published var disliked: [String: Bool] = [:]
 }
 
 /// A comment's thumb and its likes. Signed in, a tap likes it at once, the thumb filling and the count
@@ -473,6 +483,7 @@ private struct CommentLikeButton: View {
             guard account.account != nil else { return onSignInAsked() }
             let now = !liked
             likes.liked[comment.id] = now
+            if now { likes.disliked[comment.id] = false }
             sending = true
             Task { @MainActor in
                 let done = ((try? await Services.engine.comments.like(comment: comment, liked: now))?.boolValue) ?? false
@@ -494,6 +505,45 @@ private struct CommentLikeButton: View {
         .buttonStyle(.plain)
         .allowsHitTesting(canTap && !sending)
         .accessibilityLabel(liked ? "Unlike" : "Like")
+    }
+}
+
+/// A comment's thumb down: the same as its thumb up, with no count, as the service shows none.
+private struct CommentDislikeButton: View {
+    @EnvironmentObject private var account: AccountModel
+    @Environment(\.colors) private var colors
+    @ObservedObject private var likes = CommentLikes.shared
+    @State private var sending = false
+    let comment: Comment
+    let onSignInAsked: () -> Void
+    let onFailed: (String) -> Void
+
+    var body: some View {
+        let disliked = likes.disliked[comment.id] ?? comment.disliked
+        let canTap = account.account == nil || (disliked ? comment.undislikeKey : comment.dislikeKey) != nil
+        Button {
+            guard account.account != nil else { return onSignInAsked() }
+            let now = !disliked
+            likes.disliked[comment.id] = now
+            if now { likes.liked[comment.id] = false }
+            sending = true
+            Task { @MainActor in
+                let done = ((try? await Services.engine.comments.dislike(comment: comment, disliked: now))?.boolValue) ?? false
+                sending = false
+                if !done {
+                    likes.disliked[comment.id] = !now
+                    onFailed(now ? "Your dislike couldn't be sent. Try again." : "Your dislike couldn't be taken back. Try again.")
+                }
+            }
+        } label: {
+            LineIcon(disliked ? .thumbDownFilled : .thumbDown, size: 15)
+                .foregroundStyle(disliked ? colors.accent : colors.muted)
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .allowsHitTesting(canTap && !sending)
+        .accessibilityLabel(disliked ? "Take back your dislike" : "Dislike")
     }
 }
 
@@ -568,7 +618,7 @@ private struct WriteBox: View {
         id: "mine-\(UUID().uuidString)", author: account?.handle ?? account?.name ?? "You", authorPicture: account?.picture,
         authorChannelId: nil, text: text, published: "Just now", likes: nil, replies: nil, repliesKey: nil,
         byCreator: false, verified: false, pinned: nil, hearted: false, replyKey: nil,
-        liked: false, likesWithMine: nil, likeKey: nil, unlikeKey: nil
+        liked: false, likesWithMine: nil, likeKey: nil, unlikeKey: nil, disliked: false, dislikeKey: nil, undislikeKey: nil
     )
 }
 

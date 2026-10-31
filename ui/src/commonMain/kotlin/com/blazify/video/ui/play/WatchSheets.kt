@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -410,7 +411,8 @@ fun CommentRow(comment: Comment, modifier: Modifier = Modifier, onTime: (Long) -
                     )
                     if (comment.byCreator && comment.verified) Icon(BlazixIcons.Check, "Verified", tint = Blazix.colors.text, modifier = Modifier.size(12.dp))
                 }
-                comment.published?.let { Text(it, style = Blazix.type.caption.copy(fontSize = 12.sp), maxLines = 1) }
+                comment.published?.let { Text(it, style = Blazix.type.caption.copy(fontSize = 12.sp), maxLines = 1, modifier = Modifier.weight(1f)) } ?: Spacer(Modifier.weight(1f))
+                CommentMenu(comment)
             }
             val accent = Blazix.colors.accent
             @Suppress("DEPRECATION")
@@ -439,6 +441,7 @@ fun CommentRow(comment: Comment, modifier: Modifier = Modifier, onTime: (Long) -
             if (copied) Text("Copied", style = Blazix.type.caption.copy(color = accent))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 LikeButton(comment, onSignInAsked = { askingSignIn = !askingSignIn }, onFailed = { likeProblem = it })
+                DislikeButton(comment, onSignInAsked = { askingSignIn = !askingSignIn }, onFailed = { likeProblem = it })
                 // The channel's own heart.
                 if (comment.hearted) Icon(BlazixIcons.HeartFilled, "Hearted by the channel", tint = Blazix.colors.accent, modifier = Modifier.size(15.dp))
                 if (comment.replyKey != null) {
@@ -511,6 +514,9 @@ fun CommentRow(comment: Comment, modifier: Modifier = Modifier, onTime: (Long) -
  */
 private val likedHere = mutableStateMapOf<String, Boolean>()
 
+/** The same for dislikes; liking a comment takes a dislike back, and the other way about, as on the service. */
+private val dislikedHere = mutableStateMapOf<String, Boolean>()
+
 /** How long a like that didn't go through is said under its comment. */
 private const val LIKE_PROBLEM_MS = 3000L
 
@@ -535,6 +541,7 @@ private fun LikeButton(comment: Comment, onSignInAsked: () -> Unit, onFailed: (S
                 if (account == null) return@clickable onSignInAsked()
                 val now = !liked
                 likedHere[comment.id] = now
+                if (now) dislikedHere[comment.id] = false
                 sending = true
                 scope.launch {
                     val done = offScreen { services.engine.comments.like(comment, now) }
@@ -551,6 +558,59 @@ private fun LikeButton(comment: Comment, onSignInAsked: () -> Unit, onFailed: (S
     ) {
         Icon(if (liked) BlazixIcons.ThumbUpFilled else BlazixIcons.ThumbUp, if (liked) "Unlike" else "Like", tint = tint, modifier = Modifier.size(15.dp))
         comment.likesShown(liked)?.let { Text(it, style = Blazix.type.caption.copy(color = tint)) }
+    }
+}
+
+/** A comment's thumb down: the same as its thumb up, with no count, as the service shows none. */
+@Composable
+private fun DislikeButton(comment: Comment, onSignInAsked: () -> Unit, onFailed: (String) -> Unit) {
+    val services = services
+    val account = rememberAccount()
+    val scope = rememberCoroutineScope()
+    val disliked = dislikedHere[comment.id] ?: comment.disliked
+    var sending by remember { mutableStateOf(false) }
+    val canTap = account == null || (if (disliked) comment.undislikeKey else comment.dislikeKey) != null
+    Box(
+        Modifier.clip(BlazixShapes.pill)
+            .clickable(enabled = canTap && !sending) {
+                if (account == null) return@clickable onSignInAsked()
+                val now = !disliked
+                dislikedHere[comment.id] = now
+                if (now) likedHere[comment.id] = false
+                sending = true
+                scope.launch {
+                    val done = offScreen { services.engine.comments.dislike(comment, now) }
+                    sending = false
+                    if (!done) {
+                        dislikedHere[comment.id] = !now
+                        onFailed(if (now) "Your dislike couldn't be sent. Try again." else "Your dislike couldn't be taken back. Try again.")
+                    }
+                }
+            }
+            .padding(vertical = 4.dp, horizontal = 2.dp),
+    ) {
+        Icon(if (disliked) BlazixIcons.ThumbDownFilled else BlazixIcons.ThumbDown, if (disliked) "Take back your dislike" else "Dislike", tint = if (disliked) Blazix.colors.accent else Blazix.colors.muted, modifier = Modifier.size(15.dp))
+    }
+}
+
+/** The dots at a comment's top corner, and what they offer. */
+@Composable
+private fun CommentMenu(comment: Comment) {
+    var open by remember { mutableStateOf(false) }
+    @Suppress("DEPRECATION")
+    val clipboard = LocalClipboardManager.current
+    Box {
+        IconButton(BlazixIcons.DotsUpright, "More for this comment", { open = true }, Modifier.size(28.dp), tint = Blazix.colors.muted)
+        androidx.compose.material3.DropdownMenu(open, onDismissRequest = { open = false }, modifier = Modifier.background(Blazix.colors.surface)) {
+            Text(
+                "Copy comment",
+                style = Blazix.type.body,
+                modifier = Modifier.clickable {
+                    clipboard.setText(AnnotatedString(comment.text))
+                    open = false
+                }.padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+        }
     }
 }
 

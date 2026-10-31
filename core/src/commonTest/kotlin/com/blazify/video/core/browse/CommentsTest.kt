@@ -96,6 +96,8 @@ class CommentsTest {
            {"updateEngagementToolbarStateCommand":{}},{"performCommentActionEndpoint":{"action":"unlike-key-1"}}]}}}}}},
        {"payload":{"engagementToolbarSurfaceEntityPayload":{"key":"surface-2",
          "likeCommand":{"innertubeCommand":{"performCommentActionEndpoint":{"action":"like-key-2"}}},
+         "dislikeCommand":{"innertubeCommand":{"performCommentActionEndpoint":{"action":"dislike-key-2"}}},
+         "undislikeCommand":{"innertubeCommand":{"performCommentActionEndpoint":{"action":"undislike-key-2"}}},
          "unlikeCommand":{"innertubeCommand":{"performCommentActionEndpoint":{"action":"unlike-key-2"}}}}}}]}}}
     """
 
@@ -106,6 +108,8 @@ class CommentsTest {
         assertTrue(liked.liked)
         assertEquals("like-key-1", liked.likeKey)
         assertEquals("unlike-key-1", liked.unlikeKey, "found inside a list of commands too")
+        assertEquals("dislike-key-2", notYet.dislikeKey, "keys to dislike come with the keys to like")
+        assertEquals("undislike-key-2", notYet.undislikeKey)
         assertEquals("42", liked.likesShown(mine = true))
         assertEquals("41", liked.likesShown(mine = false))
 

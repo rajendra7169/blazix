@@ -45,6 +45,12 @@ data class Comment(
     val likeKey: String? = null,
     /** The key to take the person's like back, given only to someone signed in. */
     val unlikeKey: String? = null,
+    /** The signed-in person disliked it already, as the service says. */
+    val disliked: Boolean = false,
+    /** The key to dislike it, given only to someone signed in. */
+    val dislikeKey: String? = null,
+    /** The key to take the person's dislike back, given only to someone signed in. */
+    val undislikeKey: String? = null,
 ) {
     /** The likes to show: counting the person's own while [mine] is true, without it otherwise. */
     fun likesShown(mine: Boolean): String? = if (mine) likesWithMine ?: stepCount(likes, 1) else likes
@@ -95,6 +101,18 @@ class Comments(private val api: WebApi) {
         val answer = api.call("comment/perform_comment_action") { putJsonArray("actions") { add(key) } }
         val done = answer != null && actionWentThrough(answer)
         if (!done) Diagnostics.warn("comments", if (liked) "a like on a comment didn't go through" else "taking back a like on a comment didn't go through")
+        return done
+    }
+
+    /**
+     * Dislikes [comment] as the signed-in person, or takes the dislike back when [disliked] is false, with the
+     * keys it came with. True once the service took it; false when it didn't, or the comment has no key.
+     */
+    suspend fun dislike(comment: Comment, disliked: Boolean): Boolean {
+        val key = (if (disliked) comment.dislikeKey else comment.undislikeKey) ?: return false
+        val answer = api.call("comment/perform_comment_action") { putJsonArray("actions") { add(key) } }
+        val done = answer != null && actionWentThrough(answer)
+        if (!done) Diagnostics.warn("comments", if (disliked) "a dislike on a comment didn't go through" else "taking back a dislike on a comment didn't go through")
         return done
     }
 }
@@ -203,6 +221,9 @@ private fun readComment(
         likesWithMine = toolbar.str("likeCountLiked")?.trim()?.takeIf { it.isNotEmpty() && it != "0" } ?: stepCount(likes, 1),
         likeKey = buttons.obj("likeCommand").actionKey(),
         unlikeKey = buttons.obj("unlikeCommand").actionKey(),
+        disliked = state?.str("likeState") == "TOOLBAR_LIKE_STATE_DISLIKED",
+        dislikeKey = buttons.obj("dislikeCommand").actionKey(),
+        undislikeKey = buttons.obj("undislikeCommand").actionKey(),
     )
 }
 
@@ -212,6 +233,7 @@ private fun readComment(
  */
 private fun readOlderComment(node: JsonObject, repliesKey: String?): Comment {
     val button = node.obj("actionButtons", "commentActionButtonsRenderer", "likeButton", "toggleButtonRenderer")
+    val down = node.obj("actionButtons", "commentActionButtonsRenderer", "dislikeButton", "toggleButtonRenderer")
     val liked = node.bool("isLiked") == true || button?.bool("isToggled") == true
     val count = node.obj("voteCount").text()?.trim()?.takeIf { it.isNotEmpty() && it != "0" }
     return Comment(
@@ -232,5 +254,8 @@ private fun readOlderComment(node: JsonObject, repliesKey: String?): Comment {
         likesWithMine = if (liked) count else stepCount(count, 1),
         likeKey = button.obj("defaultServiceEndpoint").actionKey(),
         unlikeKey = button.obj("toggledServiceEndpoint").actionKey(),
+        disliked = down?.bool("isToggled") == true,
+        dislikeKey = down.obj("defaultServiceEndpoint").actionKey(),
+        undislikeKey = down.obj("toggledServiceEndpoint").actionKey(),
     )
 }
