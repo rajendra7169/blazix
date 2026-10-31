@@ -40,11 +40,15 @@ enum HLSMaster {
     static func load(_ url: URL, userAgent: String) async -> (text: String, variants: [HLSVariant])? {
         var request = URLRequest(url: url)
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        // A video waits on this before it starts, and it can do without: never the minute a request is given by default.
+        request.timeoutInterval = loadSeconds
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               ((response as? HTTPURLResponse)?.statusCode ?? 200) < 400,
               let text = String(data: data, encoding: .utf8), text.hasPrefix("#EXTM3U") else { return nil }
         return (text, parse(text, base: url))
     }
+
+    private static let loadSeconds: TimeInterval = 6
 
     /// The variants of a master list, their addresses made whole against `base`.
     static func parse(_ text: String, base: URL) -> [HLSVariant] {

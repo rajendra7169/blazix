@@ -40,6 +40,11 @@ final class PlaybackModel: NSObject, ObservableObject {
     private var endWatcher: NSObjectProtocol?
     private var resignWatcher: NSObjectProtocol?
     private var stallWatcher: NSObjectProtocol?
+    private var interruptWatcher: NSObjectProtocol?
+    private var resetWatcher: NSObjectProtocol?
+    /// Told the moment the player stops or goes on, or fails: the time watcher is told only while the time moves.
+    private var stateWatchers: [NSKeyValueObservation] = []
+    private var lookingAtPlayer: Task<Void, Never>?
     private let network = NWPathMonitor()
     private var expensive = false
     private var pip: AVPictureInPictureController?
@@ -165,13 +170,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         super.init()
         // The battery's level and charging are read for saving battery when low.
         UIDevice.current.isBatteryMonitoringEnabled = true
-        do {
-            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-            try AVAudioSession.sharedInstance().setActive(true)
-        } catch {
-            let error = error as NSError
-            Diagnostics.shared.problem(area: "playback", text: "the sound couldn't be set up: \(error.domain) \(error.code), \(error.localizedDescription)")
-        }
+        takeSound()
         watch(player)
         // As the app stops being in front, before the system may pause what plays as its picture goes from
         // the screen, as when the phone is locked: what was playing is what carries on.
@@ -198,6 +197,29 @@ final class PlaybackModel: NSObject, ObservableObject {
             let item = note.object as? AVPlayerItem
             Task { @MainActor in self?.stalled(item) }
         }
+        // A call or another app took the sound, and has let it go.
+        interruptWatcher = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            let began = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if began { self.soundLost = true } else { self.takeSound() }
+            }
+        }
+        // The system restarted its media services, as it may while the app is away: every player made before is dead.
+        resetWatcher = NotificationCenter.default.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                Diagnostics.shared.warn(area: "playback", text: "the system restarted its media services")
+                self.reopen(play: self.player.rate != 0 || self.playingWhenLeft, why: "the system restarted its media services")
+            }
+        }
+        lookingAtPlayer = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(Self.lookEverySeconds))
+                guard let self else { return }
+                self.lookAtPlayer()
+            }
+        }
         network.pathUpdateHandler = { [weak self] path in
             let costly = path.isExpensive
             Task { @MainActor in self?.expensive = costly }
@@ -220,11 +242,22 @@ final class PlaybackModel: NSObject, ObservableObject {
         ) { [weak self] _ in
             Task { @MainActor in self?.readPlayer() }
         }
+        // The time watcher above says nothing once the time stands still, so a wait for data partway through
+        // looked like a frozen picture, with no spinner, until the video went on by itself.
+        stateWatchers = [
+            watched.observe(\.timeControlStatus) { [weak self] _, _ in
+                Task { @MainActor in self?.readPlayer() }
+            },
+            watched.observe(\.status) { [weak self] _, _ in
+                Task { @MainActor in self?.lookAtPlayer() }
+            },
+        ]
     }
 
     private func unwatch(_ watched: AVPlayer) {
         if let timeWatcher { watched.removeTimeObserver(timeWatcher) }
         timeWatcher = nil
+        stateWatchers = []
     }
 
     /// The quality the settings ask for on the network in use now.
@@ -413,6 +446,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         askedAt = Date()
         startedNoted = false
         stalledAt = nil
+        forgetWait()
         let gone = player
         gone.pause()
         countData()
@@ -479,7 +513,11 @@ final class PlaybackModel: NSObject, ObservableObject {
         askedAt = Date()
         startedNoted = false
         stalledAt = nil
+        forgetWait()
+        wantsPaused = paused
         finding?.cancel()
+        if player.status == .failed { replacePlayer() }
+        if soundLost { takeSound() }
         countData()
         player.replaceCurrentItem(with: nil)
         self.id = id
@@ -532,6 +570,12 @@ final class PlaybackModel: NSObject, ObservableObject {
                 audioTrack = Self.track(of: playable.choice)
                 readStream(playable)
                 await self.start(playable, playable.choice, at: start, play: !paused)
+                // Found afresh with a quality picked, it goes back to that quality.
+                if let height = pickAgain {
+                    pickAgain = nil
+                    await readingStream?.value
+                    if self.id == id { setQuality(height, going: !paused) }
+                }
             } else if let broadcast = resolution as? ResolutionLive {
                 startLive(broadcast)
             } else if let refused = resolution as? ResolutionRefused {
@@ -539,17 +583,26 @@ final class PlaybackModel: NSObject, ObservableObject {
                 fail(refused.reason)
             } else {
                 mark("nothing worked: \(tried.isEmpty ? "no answer" : tried)")
-                fail("This video can't be played right now.")
+                // Often the first ask after time away, on a connection the system closed: asked once more before giving up.
+                if kicks == 0 {
+                    kicks = 1
+                    restartFresh(play: !paused)
+                } else {
+                    fail("This video can't be played right now.")
+                }
             }
         }
     }
 
     /// Plays `choice` of what was found from `seconds`; or, when `play` is false, leaves it paused there.
-    private func start(_ playable: ResolutionPlayable, _ choice: FormatChoice, at seconds: Double, play: Bool = true) async {
+    /// With `exact`, it lands on that very moment, for a video opened again from where it was; with `lowStart`, it
+    /// starts low and climbs, for one that couldn't keep up.
+    private func start(_ playable: ResolutionPlayable, _ choice: FormatChoice, at seconds: Double, play: Bool = true, exact: Bool = false, lowStart: Bool = false) async {
         let wanted = "\(playable.info.id)"
         // An item prepared ahead for this video starts at once; otherwise one is made now.
-        var made = prepared.firstIndex { $0.id == wanted }.map { prepared.remove(at: $0).item }
-        if made == nil { made = try? await Self.item(for: choice, userAgent: playable.userAgent, hls: hlsFor(playable), sdrOnly: hdrRefused) }
+        var made = lowStart ? nil : prepared.firstIndex { $0.id == wanted }.map { prepared.remove(at: $0).item }
+        if made == nil { made = try? await Self.item(for: choice, userAgent: playable.userAgent, hls: hlsFor(playable), sdrOnly: hdrRefused, startAt: lowStart ? Self.lowStartHeight : nil) }
+        guard !Task.isCancelled else { return }
         guard let item = made else {
             mark("no item could be made from its files")
             return fail("This video can't be played right now.")
@@ -560,9 +613,16 @@ final class PlaybackModel: NSObject, ObservableObject {
         resolving = false
         countData()
         streaming = choice
+        goingTo = seconds > 0 ? seconds : nil
         player.replaceCurrentItem(with: item)
         level(gain(playable.info.loudnessDb))
-        if seconds > 0 { _ = await player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600)) }
+        readPlayer()
+        if seconds > 0 {
+            let moment = CMTime(seconds: seconds, preferredTimescale: 600)
+            _ = exact ? await player.seek(to: moment, toleranceBefore: .zero, toleranceAfter: .zero) : await player.seek(to: moment)
+            guard player.currentItem === item else { return }
+            goingTo = nil
+        }
         player.isMuted = muted
         if play {
             // Play sets the rate to normal, so the speed is set after it.
@@ -637,6 +697,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         } else {
             if ended || (duration > 0 && position >= duration - 0.5) { player.seek(to: .zero) }
             ended = false
+            if soundLost { takeSound() }
             player.play()
             player.rate = speed
         }
@@ -645,6 +706,7 @@ final class PlaybackModel: NSObject, ObservableObject {
     }
 
     func play() {
+        if soundLost { takeSound() }
         player.play()
         player.rate = speed
         readPlayer()
@@ -758,7 +820,8 @@ final class PlaybackModel: NSObject, ObservableObject {
 
     /// Plays at `height` from now on, keeping its place and the sound track picked; nil goes back to what the settings say.
     /// Playing a download, its own quality stays on the phone's copy; any other streams it from where it is.
-    func setQuality(_ height: Int?) {
+    /// With `going`, it plays on or stays paused as told, for a player just made, which isn't playing yet either way.
+    func setQuality(_ height: Int?, going: Bool? = nil) {
         if nowPlaying == nil {
             let kept = id.flatMap { downloads?.state(id: $0)?.height }.map { Int($0) }
             guard let height, height != kept, let found = online else { return }
@@ -776,13 +839,13 @@ final class PlaybackModel: NSObject, ObservableObject {
         if let height, let stream, stream.id == "\(playable.info.id)",
            let variant = HLSMaster.variant(for: height, in: stream.variants, hdr: hdrWanted),
            (Self.height(of: choice) ?? 0) < height || (variant.isHDR && hdrWanted) {
-            return playVariant(variant, playable, fallback: choice)
+            return playVariant(variant, playable, fallback: choice, going: going)
         }
         pick = nil
         quality = Self.height(of: choice)
         qualityPicked = height != nil
         audioTrack = Self.track(of: choice)
-        rechoose(playable, choice)
+        rechoose(playable, choice, going: going)
     }
 
     /// Reads the variants of the video's stream of one address, for the qualities its files don't come in:
@@ -824,25 +887,30 @@ final class PlaybackModel: NSObject, ObservableObject {
 
     /// Plays `variant` of the stream alone, from where the video is: the player can't climb or drop to
     /// another. Should this iPhone not play it, the files go on at `fallback`, and the menu says so.
-    private func playVariant(_ variant: HLSVariant, _ playable: ResolutionPlayable, fallback: FormatChoice) {
+    private func playVariant(_ variant: HLSVariant, _ playable: ResolutionPlayable, fallback: FormatChoice, going given: Bool? = nil) {
         guard let stream, let (asset, picked) = HLSPick.asset(variant, of: stream.text, url: stream.url, userAgent: stream.userAgent) else { return }
         pick = picked
         let item = AVPlayerItem(asset: asset)
         item.preferredMaximumResolution = variant.size
         item.preferredForwardBufferDuration = Self.startBufferSeconds
         let at = position
-        let going = player.rate != 0
+        let going = given ?? (player.rate != 0)
         let video = "\(playable.info.id)"
         quality = variant.shortSide
         qualityPicked = true
         streaming = nil
         prepared.removeAll { $0.id == video }
         countData()
+        goingTo = at > 0 ? at : nil
         player.replaceCurrentItem(with: item)
         level(gain(playable.info.loudnessDb))
         Diagnostics.shared.info(area: "player", text: "\(video): playing \(variant.shortSide)p\(variant.isHDR ? " HDR" : "") from \(variant.pictureCodec) HLS")
         Task { @MainActor in
-            if at > 0 { _ = await player.seek(to: CMTime(seconds: at, preferredTimescale: 600)) }
+            if at > 0 {
+                _ = await player.seek(to: CMTime(seconds: at, preferredTimescale: 600))
+                guard player.currentItem === item else { return }
+                goingTo = nil
+            }
             player.isMuted = muted
             if going {
                 player.play()
@@ -882,9 +950,9 @@ final class PlaybackModel: NSObject, ObservableObject {
     }
 
     /// Plays other streams of the video playing, from where it is, playing on or staying paused as it was.
-    private func rechoose(_ playable: ResolutionPlayable, _ choice: FormatChoice) {
+    private func rechoose(_ playable: ResolutionPlayable, _ choice: FormatChoice, going given: Bool? = nil) {
         let at = position
-        let going = player.rate != 0
+        let going = given ?? (player.rate != 0)
         // An item made ahead for this video holds the streams first chosen, not these.
         let video = "\(playable.info.id)"
         prepared.removeAll { $0.id == video }
@@ -986,10 +1054,13 @@ final class PlaybackModel: NSObject, ObservableObject {
 
     func retry() {
         guard let again = asked else { return }
+        replacePlayer()
+        takeSound()
+        let at = position > 0 ? position : again.start
         found[again.id] = nil
         searches[again.id] = nil
         id = nil
-        load(again.id, start: again.start, loop: again.loop)
+        load(again.id, start: at, loop: again.loop)
     }
 
     /// When the app last went to the background, to tell on its return how long it was away.
@@ -1002,47 +1073,227 @@ final class PlaybackModel: NSObject, ObservableObject {
 
     /// Back in front. The sound is taken back first: a call or another app may have had it meanwhile, and
     /// without it every video after would wait for ever. After a while away, what was made ready ahead is let
-    /// go, its connections likely closed while the iPhone held the app still, and made again; and a video that
-    /// failed or can't go on is found afresh and plays on from where it was, as closing and opening the app did.
+    /// go, its connections likely closed while the iPhone held the app still, and the player is made anew, as
+    /// closing and opening the app did: a video paused or waiting is opened again from where it was, so Play
+    /// goes on at once rather than to a black picture and a spinner; one that played on in the background is left.
     func cameBack() {
-        try? AVAudioSession.sharedInstance().setActive(true)
+        takeSound()
+        forgetWait()
         guard let left = leftAt else { return }
         leftAt = nil
         let away = Date().timeIntervalSince(left)
         guard away >= Self.longAwaySeconds else { return }
         mark("back after \(Int(away)) s away")
         prepared.removeAll()
-        let next = wanted
-        ready(nil)
-        ready(next)
-        guard let video = asked?.id else { return }
-        if player.currentItem?.status == .failed || resolving {
-            restartFresh()
+        if inPictureInPicture || player.timeControlStatus == .playing {
+            let next = wanted
+            ready(nil)
+            ready(next)
             return
         }
-        // Not given up on yet: if it still can't play a moment later, it is found afresh too.
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(Self.backWaitSeconds))
-            guard self.asked?.id == video, self.loading || self.player.currentItem?.status == .failed else { return }
-            self.mark("still waiting after coming back, found afresh")
-            self.restartFresh()
-        }
+        guard asked != nil, problem == nil, !ended else { return replacePlayer() }
+        reopen(play: resolving ? !wantsPaused : player.rate != 0, fresh: player.currentItem?.status == .failed, why: "back after \(Int(away)) s away")
     }
 
-    /// Finds the video asked for afresh and plays it on from where it was, on new links and a new connection.
-    private func restartFresh() {
+    /// Finds the video asked for afresh and plays it on from where it was, or leaves it paused there, on new links
+    /// and a new connection; `picked` is the quality to go back to once it is found.
+    private func restartFresh(play: Bool = true, picked: Int? = nil) {
         guard let again = asked else { return }
         let at = position > 0 ? position : again.start
+        let tries = kicks
         found[again.id] = nil
         searches[again.id] = nil
         id = nil
-        load(again.id, start: at, loop: again.loop)
+        pickAgain = picked
+        load(again.id, start: at, loop: again.loop, paused: !play)
+        kicks = tries
     }
 
-    /// Away at least this long, what was made ready ahead is made again on the way back.
+    /// Away at least this long, what was made ready ahead and the player itself are made again on the way back.
     private static let longAwaySeconds: TimeInterval = 30
-    /// Back in front, how long a video may still wait before it is found afresh.
-    private static let backWaitSeconds: Double = 8
+
+    // MARK: A video that isn't getting anywhere
+
+    /// The quality to go back to once a video is found afresh.
+    private var pickAgain: Int?
+    /// Whether the video being found is to stay paused once it is.
+    private var wantsPaused = false
+    /// Where the item just made is being taken: until it gets there that is where the video is, not the 0 a new item reads.
+    private var goingTo: Double?
+    /// The sound was taken away, or couldn't be had, and is to be asked for again before anything plays.
+    private var soundLost = false
+    /// How many times this video has been opened again without playing on since.
+    private var kicks = 0
+    /// Where the video last stood and what it had fetched, and since when.
+    private var wait: Wait?
+    /// Since when the video has been moving, to tell it has truly got going again.
+    private var movingSince: Date?
+
+    private struct Wait {
+        var time: Double
+        var timeAt: Date
+        var fetched: Double
+        var fetchedAt: Date
+        var pushedAt: Date?
+    }
+
+    private func forgetWait() {
+        wait = nil
+        movingSince = nil
+        kicks = 0
+        goingTo = nil
+    }
+
+    /// Asks for the sound, which a video waits on for ever without it.
+    private func takeSound() {
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+            try AVAudioSession.sharedInstance().setActive(true)
+            soundLost = false
+        } catch {
+            soundLost = true
+            let error = error as NSError
+            Diagnostics.shared.problem(area: "playback", text: "the sound couldn't be had: \(error.domain) \(error.code), \(error.localizedDescription)")
+        }
+    }
+
+    /// Lets go of the player and makes a new one. The system can leave a player unable to play anything again, as
+    /// after the app has been held still a while, and nothing says so but every video after it waiting for ever.
+    private func replacePlayer() {
+        let next = wanted
+        ready(nil)
+        spare = nil
+        let gone = player
+        gone.pause()
+        countData()
+        gone.replaceCurrentItem(with: nil)
+        unwatch(gone)
+        let made = AVPlayer()
+        made.isMuted = muted
+        player = made
+        watch(made)
+        ready(next)
+    }
+
+    /// Opens what plays now again from where it is, playing or paused as told, on a new player and new connections.
+    /// With `fresh`, or links too old to count on, the video is found afresh first.
+    private func reopen(play: Bool, fresh: Bool = false, lowStart: Bool = false, why: String) {
+        guard let video = asked?.id, id == video else { return replacePlayer() }
+        mark("opened again at \(Int(position)) s, \(play ? "playing" : "paused"): \(why)")
+        replacePlayer()
+        takeSound()
+        prepared.removeAll { $0.id == video }
+        finding?.cancel()
+        wait = nil
+        askedAt = Date()
+        startedNoted = false
+        let picked = qualityPicked ? quality : nil
+        let linksAge = found[video].map { Date().timeIntervalSince($0.1) } ?? .infinity
+        guard !fresh, linksAge < Self.linksCountedOnSeconds, let playable = nowPlaying, "\(playable.info.id)" == video else {
+            wantsPaused = !play
+            return restartFresh(play: play, picked: picked)
+        }
+        if pick != nil, let picked { return setQuality(picked, going: play) }
+        let choice = streaming ?? playable.choice
+        let at = position
+        resolving = true
+        wantsPaused = !play
+        readPlayer()
+        finding = Task { @MainActor in await start(playable, choice, at: at, play: play, exact: true, lowStart: lowStart) }
+    }
+
+    /// Tried in turn: the same links on a new player, starting low; then links found afresh; then the person is told.
+    private func kick(_ why: String, going: Bool) {
+        kicks += 1
+        wait = nil
+        Diagnostics.shared.warn(area: "playback", text: "\(id ?? "-"): \(why)")
+        switch kicks {
+        case 1: reopen(play: going, lowStart: true, why: why)
+        case 2: reopen(play: going, fresh: true, why: why)
+        default: fail("This video isn't loading. Check your connection and try again.")
+        }
+    }
+
+    /// Looked at once a second. The player waits for as long as it likes, for a connection closed while the app was
+    /// away for ever, so here a video that wants to play and isn't getting anywhere is opened again rather than
+    /// spinning until the app is closed. Nothing is done with no connection, or while what it fetches keeps coming.
+    private func lookAtPlayer() {
+        guard id != nil else { return }
+        if player.status == .failed {
+            let error = player.error as NSError?
+            return kick("the player itself failed: \(error?.domain ?? "?") \(error?.code ?? 0)", going: player.rate != 0 || !wantsPaused)
+        }
+        guard problem == nil, !ended else {
+            wait = nil
+            return
+        }
+        let now = Date()
+        let online = NetworkState.shared.online
+        if resolving {
+            wait = nil
+            if online && now.timeIntervalSince(askedAt) >= Self.findingLimitSeconds {
+                kick("still not found after \(Int(now.timeIntervalSince(askedAt))) s", going: !wantsPaused)
+            }
+            return
+        }
+        guard let item = player.currentItem, player.rate != 0 || player.timeControlStatus != .paused || goingTo != nil else {
+            wait = nil
+            movingSince = nil
+            return
+        }
+        let time = player.currentTime().seconds
+        let fetched = Double(fetchedBytes(item)) + (item.loadedTimeRanges.map { $0.timeRangeValue.end.seconds }.max() ?? 0)
+        guard var seen = wait else {
+            wait = Wait(time: time, timeAt: now, fetched: fetched, fetchedAt: now)
+            return
+        }
+        if abs(time - seen.time) > Self.movedSeconds {
+            wait = Wait(time: time, timeAt: now, fetched: fetched, fetchedAt: now)
+            let since = movingSince ?? now
+            movingSince = since
+            if now.timeIntervalSince(since) >= Self.goingAgainSeconds { kicks = 0 }
+            return
+        }
+        movingSince = nil
+        // The time watcher says nothing while the time stands still: the spinner and what has loaded follow from here.
+        readPlayer()
+        if fetched != seen.fetched {
+            seen.fetched = fetched
+            seen.fetchedAt = now
+        }
+        let ahead = (item.loadedTimeRanges.map(\.timeRangeValue).first { $0.start.seconds <= time + 0.5 && $0.end.seconds >= time }?.end.seconds ?? time) - time
+        // Enough has come: the player can wait far longer than it needs to, judging how the connection will do.
+        if player.timeControlStatus == .waitingToPlayAtSpecifiedRate, goingTo == nil, item.status == .readyToPlay, ahead >= Self.enoughAheadSeconds,
+           seen.pushedAt.map({ now.timeIntervalSince($0) >= Self.pushEverySeconds }) ?? true {
+            seen.pushedAt = now
+            player.playImmediately(atRate: speed)
+        }
+        wait = seen
+        guard online else { return }
+        let standing = now.timeIntervalSince(seen.timeAt)
+        let silent = now.timeIntervalSince(seen.fetchedAt)
+        if silent >= Self.stuckSeconds || (ahead >= Self.enoughAheadSeconds && standing >= Self.stuckWithDataSeconds) {
+            let reason = player.reasonForWaitingToPlay?.rawValue ?? "no reason given"
+            kick("stuck \(Int(standing)) s at \(Int(position)) s, \(Int(silent)) s with nothing coming, \(Int(ahead)) s ahead, status \(player.timeControlStatus.rawValue), item \(item.status.rawValue), \(reason)", going: player.rate != 0 || !wantsPaused)
+        }
+    }
+
+    private static let lookEverySeconds: Double = 1
+    /// Past this with nothing fetched, or with plenty fetched and the time still standing, a video is taken as stuck.
+    private static let stuckSeconds: TimeInterval = 8
+    private static let stuckWithDataSeconds: TimeInterval = 6
+    /// With this much ready ahead, a video waiting is told to go on.
+    private static let enoughAheadSeconds: Double = 4
+    private static let pushEverySeconds: TimeInterval = 3
+    /// The time has to move by more than this to count, and for this long before the video counts as going again.
+    private static let movedSeconds: Double = 0.05
+    private static let goingAgainSeconds: TimeInterval = 15
+    /// How long finding a video's streams may take before it is tried again.
+    private static let findingLimitSeconds: TimeInterval = 30
+    /// How old a video's links may be and still be used to open it again; found afresh after that.
+    private static let linksCountedOnSeconds: TimeInterval = 1800
+    /// Opened again after it couldn't keep up, a video starts at this and climbs.
+    private static let lowStartHeight = 480
 
     /// Stops and lets go of the video, as when the player is closed.
     func stop() {
@@ -1060,6 +1311,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         audioTrack = nil
         audioPicked = nil
         asked = nil
+        forgetWait()
         playing = false
         loading = false
         problem = nil
@@ -1280,10 +1532,14 @@ final class PlaybackModel: NSObject, ObservableObject {
         if playing != nowPlaying { playing = nowPlaying }
         // Started: the player keeps as much ahead as it judges best from here on.
         if playing, let item = player.currentItem, item.preferredForwardBufferDuration != 0 { item.preferredForwardBufferDuration = 0 }
-        let nowLoading = resolving || status == .waitingToPlayAtSpecifiedRate
+        let nowLoading = resolving || status == .waitingToPlayAtSpecifiedRate || goingTo != nil
         if loading != nowLoading { loading = nowLoading }
         let now = player.currentTime().seconds
-        if now.isFinite { position = now }
+        if let goingTo {
+            position = goingTo
+        } else if now.isFinite {
+            position = now
+        }
         if live { readLiveWindow() }
         // Where the person is, kept every few seconds from here too, so the history follows in the background.
         keepPlace()
@@ -1570,7 +1826,7 @@ final class PlaybackModel: NSObject, ObservableObject {
 
     /// The service sends video and audio as separate files, so they are laid
     /// side by side in one composition and played as one.
-    private static func item(for choice: FormatChoice, userAgent: String, hls: String? = nil, sdrOnly: Bool = false) async throws -> AVPlayerItem? {
+    private static func item(for choice: FormatChoice, userAgent: String, hls: String? = nil, sdrOnly: Bool = false, startAt: Int? = nil) async throws -> AVPlayerItem? {
         let made: AVPlayerItem?
         if let hls, let url = URL(string: hls), !(choice is FormatChoiceAudioOnly) {
             // The stream the service's own iPhone app plays: one address, played as it arrives, picking its
@@ -1579,7 +1835,8 @@ final class PlaybackModel: NSObject, ObservableObject {
             // It starts at the quality wanted rather than the list's first, a 240p one; on a screen that shows HDR
             // the player picks HDR variants itself, and with HDR turned off it is handed the list without them.
             // Should the list not come, the stream plays as it is.
-            let wanted = size(of: choice).map { Int(min($0.width, $0.height)) } ?? Self.startHeight
+            let full = size(of: choice).map { Int(min($0.width, $0.height)) } ?? Self.startHeight
+            let wanted = min(full, startAt ?? full)
             var reordered = false
             if let found = await HLSMaster.load(url, userAgent: userAgent),
                let list = HLSMaster.startingAt(wanted, found.text, base: url, dropHDR: sdrOnly),
