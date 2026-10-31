@@ -30,6 +30,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import com.blazify.video.ui.blocks.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.pointer.PointerIcon
+import com.blazify.video.ui.blocks.hiddenPointer
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -244,14 +247,22 @@ fun PlayerBox(
             .clipToBounds()
             .background(Color.Black)
             .then(if (locked) Modifier.pointerInput(Unit) { detectTapGestures { lockShown = true } } else Modifier)
+            // On a computer the pointer goes with the controls, when the mouse has rested over a playing video. Always
+            // here and only its icon changed: added when the mouse is at rest, it wouldn't know the mouse was over it.
+            .then(if (wide && !bare && !locked) Modifier.pointerHoverIcon(if (controls) PointerIcon.Default else hiddenPointer(), overrideDescendants = !controls) else Modifier)
             .then(if (wide && !bare && !locked) Modifier.pointerInput(Unit) {
+                // Only a mouse that truly moved counts: the window also says the mouse moved when what is under it has
+                // changed, as each time the time shown ticks, which kept the controls up however still it was.
+                var at: Offset? = null
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent()
+                        val now = event.changes.firstOrNull()?.position
                         when (event.type) {
-                            PointerEventType.Move, PointerEventType.Enter -> { controls = true; moved++ }
+                            PointerEventType.Move, PointerEventType.Enter -> if (now != at) { controls = true; moved++ }
                             PointerEventType.Exit -> if (playback.state.value.playing) controls = false
                         }
+                        at = if (event.type == PointerEventType.Exit) null else now
                     }
                 }
             } else Modifier)
@@ -1093,7 +1104,7 @@ internal const val MOMENT_PART = "moment"
 private const val CONTROLS_SHOWN_MS = 3000L
 
 /** On a computer, how long the controls stay once the mouse rests. */
-private const val DESKTOP_CONTROLS_MS = 2500L
+private const val DESKTOP_CONTROLS_MS = 3000L
 
 /** How far behind the live edge a rewound broadcast plays, then LIVE, which a tap takes back to the edge. */
 @Composable

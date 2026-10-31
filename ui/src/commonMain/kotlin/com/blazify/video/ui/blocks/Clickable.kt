@@ -75,5 +75,8 @@ fun Modifier.combinedClickable(
     onClick = onClick,
 )
 
+/** A pointer that can't be seen, for where it should get out of the way, as over a video playing; where there's no pointer, the usual one. */
+internal expect fun hiddenPointer(): PointerIcon
+
 /** The pointing hand over something clicked or dragged in a way of its own, such as a seek bar or a switch. */
 fun Modifier.pointingHand(enabled: Boolean = true): Modifier = if (enabled) pointerHoverIcon(PointerIcon.Hand) else this

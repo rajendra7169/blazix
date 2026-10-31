@@ -10,3 +10,5 @@ actual fun ImageRequest.Builder.bakedCorners(radiusPx: Float): ImageRequest.Buil
 actual val bakesCorners: Boolean = true
 
 internal actual val fadesEachDrawing: Boolean = true
+
+internal actual fun hiddenPointer(): androidx.compose.ui.input.pointer.PointerIcon = androidx.compose.ui.input.pointer.PointerIcon.Default
