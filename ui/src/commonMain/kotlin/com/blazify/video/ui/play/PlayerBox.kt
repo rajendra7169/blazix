@@ -142,6 +142,8 @@ class PlayerActions(
     val onVolume: ((Float) -> Unit)? = null,
     /** Moves one frame on (true) or back, where the player can; shown while paused. */
     val onStepFrame: ((forward: Boolean) -> Unit)? = null,
+    /** On a computer, the wheel over the picture, by how many pixels: the page under it moves. */
+    val onWheel: ((Float) -> Unit)? = null,
 )
 
 /**
@@ -266,6 +268,11 @@ fun PlayerBox(
                         when (event.type) {
                             PointerEventType.Move, PointerEventType.Enter -> if (now != at) { controls = true; moved++ }
                             PointerEventType.Exit -> if (playback.state.value.playing) controls = false
+                            // Over the picture the wheel moves the page it is on, as on a web page.
+                            PointerEventType.Scroll -> event.changes.firstOrNull()?.takeIf { !it.isConsumed }?.let { change ->
+                                actions.onWheel?.invoke(change.scrollDelta.y * WHEEL_STEP.toPx())
+                                change.consume()
+                            }
                         }
                         at = if (event.type == PointerEventType.Exit) null else now
                     }
@@ -1237,3 +1244,6 @@ private const val LOCK_SHOWN_MS = 3_000L
 private const val DOUBLE_CLICK_MS = 320L
 private const val SLOW_DOUBLE_CLICK_MS = 600L
 private val DOUBLE_CLICK_REACH = 24.dp
+
+/** How far the page moves for a step of the wheel over the picture. */
+private val WHEEL_STEP = 64.dp

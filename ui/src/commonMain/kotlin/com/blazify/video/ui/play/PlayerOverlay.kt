@@ -290,6 +290,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
     val storyboard by produceState<Storyboard?>(null, id) { value = offScreen { services.engine.captions.storyboard(id) } }
     val mine = state.takeIf { it.id == id } ?: state.copy(loading = true, positionMs = 0, durationMs = 0)
     val actions = PlayerActions(
+        onWheel = { by -> if (!sheet.fullscreen) sheet.scrollPage?.invoke(by) },
         onMinimize = { sheet.minimize() },
         // Partway in, Previous starts the video again; at its start it goes back to the one before,
         // or, with none before, starts this one again. Always there, as people expect it to be.

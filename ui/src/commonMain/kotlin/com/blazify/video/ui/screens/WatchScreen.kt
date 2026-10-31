@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import androidx.compose.foundation.gestures.scrollBy
 import com.blazify.video.ui.blocks.ProblemState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
@@ -573,6 +574,11 @@ fun WatchPage(
                 .collect { sheet.pageScroll = it }
         }
         DisposableEffect(Unit) { onDispose { sheet.pageScroll = 0f } }
+        val wheel = rememberCoroutineScope()
+        DisposableEffect(list) {
+            sheet.scrollPage = { by -> wheel.launch { list.scrollBy(by) } }
+            onDispose { sheet.scrollPage = null }
+        }
     }
     Box(modifier) {
     if (beside) {

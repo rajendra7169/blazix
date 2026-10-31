@@ -44,6 +44,9 @@ class PlayerSheet {
     /** On a computer, how far the page under the open video has scrolled it up, in pixels, as a web page would. */
     var pageScroll by mutableFloatStateOf(0f)
 
+    /** Moves the page under the video by this many pixels, for the wheel over the picture on a computer. */
+    var scrollPage: ((Float) -> Unit)? = null
+
     /** On a computer, the video across the window's whole width with the page under it, as the service's site's theater mode. */
     var theater by mutableStateOf(false)
 
