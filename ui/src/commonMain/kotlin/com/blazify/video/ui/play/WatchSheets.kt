@@ -395,23 +395,26 @@ fun CommentRow(comment: Comment, modifier: Modifier = Modifier, onTime: (Long) -
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                // The channel's own comments wear their handle on a grey pill, ticked when the channel is.
-                Row(
-                    Modifier.weight(1f, fill = false)
-                        .then(if (comment.byCreator) Modifier.clip(BlazixShapes.pill).background(Blazix.colors.raised).padding(horizontal = 8.dp, vertical = 2.dp) else Modifier),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        comment.author,
-                        style = Blazix.type.label.copy(fontSize = 13.sp, color = Blazix.colors.text, fontWeight = FontWeight.SemiBold),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (comment.byCreator && comment.verified) Icon(BlazixIcons.Check, "Verified", tint = Blazix.colors.text, modifier = Modifier.size(12.dp))
+                // The handle gives way to the rest, and the menu stays at the row's end however long it is.
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // The channel's own comments wear their handle on a grey pill, ticked when the channel is.
+                    Row(
+                        Modifier.weight(1f, fill = false)
+                            .then(if (comment.byCreator) Modifier.clip(BlazixShapes.pill).background(Blazix.colors.raised).padding(horizontal = 8.dp, vertical = 2.dp) else Modifier),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            comment.author,
+                            style = Blazix.type.label.copy(fontSize = 13.sp, color = Blazix.colors.text, fontWeight = FontWeight.SemiBold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (comment.byCreator && comment.verified) Icon(BlazixIcons.Check, "Verified", tint = Blazix.colors.text, modifier = Modifier.size(12.dp))
+                    }
+                    comment.published?.let { Text(it, style = Blazix.type.caption.copy(fontSize = 12.sp), maxLines = 1) }
                 }
-                comment.published?.let { Text(it, style = Blazix.type.caption.copy(fontSize = 12.sp), maxLines = 1, modifier = Modifier.weight(1f)) } ?: Spacer(Modifier.weight(1f))
                 CommentMenu(comment)
             }
             val accent = Blazix.colors.accent
