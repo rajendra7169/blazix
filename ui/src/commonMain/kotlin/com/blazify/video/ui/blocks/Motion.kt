@@ -1,5 +1,6 @@
 package com.blazify.video.ui.blocks
 
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -138,3 +139,9 @@ private class PressScaleNode(private var interaction: MutableInteractionSource, 
 /** A remembered interaction source, for pairing a click with [pressScale]. */
 @Composable
 fun rememberPress() = remember { MutableInteractionSource() }
+
+/**
+ * Draws nothing while [hidden] says it is fully covered, keeping everything in place underneath: what is behind an
+ * open video's page or full screen costs every frame of the video otherwise, however little of it shows.
+ */
+fun Modifier.notDrawnWhile(hidden: () -> Boolean): Modifier = drawWithContent { if (!hidden()) drawContent() }

@@ -28,6 +28,7 @@ import coil3.request.ImageRequest
 import coil3.size.Size
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asComposeImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.blazify.video.core.Engine
@@ -299,6 +300,10 @@ class VlcPlayback private constructor(
                     if (moved || !nowPlaying || System.currentTimeMillis() - jumpedAt > JUMP_PATIENCE_MS) jumpingTo = null
                 }
                 lastTime = time
+                if (PLAY_LOG) runCatching {
+                    val stats = player.media().info().statistics()
+                    println("PLAY decoded ${stats.decodedVideo()} shown ${stats.picturesDisplayed()} lost ${stats.picturesLost()} late $count time $time")
+                }
                 // The volume once more as each video's sound gets going: the sound server gives a new stream the
                 // app's last volume, which undid this video's own share of it.
                 val id = asked?.id
@@ -795,7 +800,8 @@ class VlcPlayback private constructor(
                     AsyncImage(whole(picture), null, Modifier.fillMaxSize(), contentScale = scale, filterQuality = FilterQuality.Medium)
                 }
             }
-            Canvas(Modifier.fillMaxSize()) {
+            // On a layer of its own, so a new picture records only this and not the controls over it.
+            Canvas(Modifier.fillMaxSize().graphicsLayer()) {
                 // Read here, so each new picture redraws only this, not the screens around it.
                 drawn.intValue
                 val shown = frame.value ?: return@Canvas
@@ -926,6 +932,8 @@ class VlcPlayback private constructor(
         private val HLS_CODECS = mapOf(VideoCodec.VP9 to "vp09", VideoCodec.H264 to "avc1", VideoCodec.AV1 to "av01")
         private const val MAX_DRAWN_HEIGHT = 1080
         private const val SAME_PICTURE_STEP = 2_048
+        /** BLAZIX_PLAY_LOG=1 prints how the video is keeping up, to look into a slow computer. */
+        private val PLAY_LOG = System.getenv("BLAZIX_PLAY_LOG") != null
         private val STANDARD_SIDES = listOf(4320, 2880, 2160, 1440, 1080)
         /** How many rows a decoder may add to a picture, to a multiple of 64 at most. */
         private const val PADDING_MOST = 63

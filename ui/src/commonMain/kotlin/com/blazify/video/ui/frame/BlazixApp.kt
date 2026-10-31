@@ -1,5 +1,6 @@
 package com.blazify.video.ui.frame
 
+import com.blazify.video.ui.blocks.notDrawnWhile
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -272,11 +273,11 @@ fun BlazixApp(
             CompositionLocalProvider(LocalWide provides wide, LocalAppearance provides if (wide) look.copy(cards = CardLayout.Grid) else look) {
             HiddenWhile(pictureInPicture && !shortInWindow) {
             if (wide) {
-                Column(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().notDrawnWhile { navigator.player.video != null && navigator.player.fullscreen }) {
                     // Short videos in full screen have the window to themselves.
                     val bare = navigator.shortsFullscreen
                     if (!bare) WideTopBar(navigator, onGuide = { if (pageShowing || !guideFits) guideOver = !guideOver else guideOpen = !guideOpen })
-                    Row(Modifier.weight(1f)) {
+                    Row(Modifier.weight(1f).notDrawnWhile { navigator.player.video != null && navigator.player.expanded && navigator.player.collapse.value <= 0f }) {
                         if (!bare) SideGuide(navigator, open = fullGuide)
                         screens(Modifier.weight(1f).fillMaxHeight())
                     }
@@ -287,7 +288,7 @@ fun BlazixApp(
                     }
                 }
             } else {
-            Column(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().notDrawnWhile { navigator.player.video != null && navigator.player.expanded && navigator.player.collapse.value <= 0f }) {
                 screens(Modifier.weight(1f).then(if (shortInWindow) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars)))
                 if (!shortInWindow) {
                     // Room for the mini player bar, so it never covers the end of a list. The floating one needs none.

@@ -13,6 +13,7 @@ import com.blazify.video.ui.blocks.LocalItemMenu
 import com.blazify.video.core.browse.VideoPage
 import com.blazify.video.ui.blocks.SaveSheet
 import androidx.compose.animation.core.Animatable
+import com.blazify.video.ui.blocks.notDrawnWhile
 import com.blazify.video.ui.theme.BlazixMotion
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateDpAsState
@@ -724,6 +725,7 @@ private fun Stage(
                     .offset(x = margin + inset, y = pageTop)
                     .width(width - (margin + inset) * 2)
                     .height(height - pageTop)
+                    .notDrawnWhile { sheet.fullscreen }
                     .graphicsLayer {
                         alpha = (1f - p * 2f).coerceIn(0f, 1f)
                         translationY = p * size.height * 0.3f
