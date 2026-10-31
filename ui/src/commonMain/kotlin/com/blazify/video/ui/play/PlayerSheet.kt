@@ -335,6 +335,9 @@ class PlayerSheet {
     /** Whether the comments fill the page under the video. */
     var commentsOpen by mutableStateOf(false)
 
+    /** The comments open in full screen: on a computer beside the picture, which makes room for them. */
+    var fullComments by mutableStateOf(false)
+
     /** Whether a broadcast's chat, live or replayed, fills the page under the video. */
     var chatOpen by mutableStateOf(false)
 

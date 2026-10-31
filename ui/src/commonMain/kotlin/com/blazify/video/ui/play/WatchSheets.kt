@@ -203,9 +203,13 @@ fun ShortCommentsSheet(list: CommentList, onClose: () -> Unit, onTop: (Float?) -
 
 /** A short's comments on a computer, as the service's site has them: a panel as tall as the short, beside it. */
 @Composable
-fun ShortCommentsPanel(list: CommentList, onClose: () -> Unit, modifier: Modifier = Modifier) {
-    CommentsBody(list, modifier.clip(RoundedCornerShape(12.dp)).background(Blazix.colors.surface).padding(top = 12.dp), onClose = onClose, onTime = {}, onLink = {})
+fun ShortCommentsPanel(list: CommentList, onClose: () -> Unit, modifier: Modifier = Modifier, onTime: (Long) -> Unit = {}, onLink: (String) -> Unit = {}) {
+    CommentsBody(list, modifier.clip(RoundedCornerShape(12.dp)).background(Blazix.colors.surface).padding(top = 12.dp), onClose = onClose, onTime = onTime, onLink = onLink)
 }
+
+/** How much room the comments take beside the picture in full screen on a computer, at most, and around them. */
+internal val FULL_COMMENTS_WIDTH = 484.dp
+internal val FULL_COMMENTS_MARGIN = 20.dp
 
 /** How much of the screen a short's comments take, as in the service's app. */
 private const val SHORT_COMMENTS_HEIGHT = 0.66f

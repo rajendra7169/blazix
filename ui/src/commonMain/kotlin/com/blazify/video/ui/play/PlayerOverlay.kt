@@ -13,6 +13,9 @@ import com.blazify.video.ui.blocks.LocalItemMenu
 import com.blazify.video.core.browse.VideoPage
 import com.blazify.video.ui.blocks.SaveSheet
 import androidx.compose.animation.core.Animatable
+import com.blazify.video.ui.theme.BlazixMotion
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -324,7 +327,6 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
     // save, share and more, with autoplay along the top and more videos to go on to.
     val library = rememberLibrary()
     val itemMenu = LocalItemMenu.current
-    var fullComments by remember { mutableStateOf(false) }
     var fullSaving by remember { mutableStateOf(false) }
     val page by produceState<VideoPage?>(null, id, sheet.fullscreen) { if (sheet.fullscreen) value = offScreen { services.engine.videoPage(id) } }
     val liked = library.isLiked(id)
@@ -346,7 +348,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
             if (sheet.disliked && liked) services.library.toggleLike(SavedVideo.from(video))
             if (services.engine.signedIn) scope.launch { if (sheet.disliked) services.engine.actions.dislike(id) else services.engine.actions.unrate(id) }
         },
-        onComments = { fullComments = true },
+        onComments = { sheet.fullComments = !sheet.fullComments },
         onSave = { fullSaving = true },
         onShare = { services.share("https://youtu.be/$id") },
         onMenu = { itemMenu?.invoke(video) },
@@ -354,16 +356,25 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         more = (sheet.queue + sheet.upNext).filter { it.id != video.id }.distinctBy { it.id }.take(MORE_VIDEOS),
         onOpen = { next -> sheet.open(next) },
         liveChat = page?.chatKey != null && page?.chatReplay == false,
+        commentsOpen = sheet.fullComments,
     )
-    if (sheet.fullscreen && fullComments) {
+    // On a computer the comments open beside the picture, which makes room; on a phone, over it.
+    val wideNow = LocalWide.current
+    LaunchedEffect(sheet.fullscreen) { if (!sheet.fullscreen) sheet.fullComments = false }
+    var fullFeed: ChatFeed? = null
+    var fullList: CommentList? = null
+    if (sheet.fullscreen && sheet.fullComments) {
         // A broadcast live now has its chat where the comments would be.
         val chatKey = page?.chatKey?.takeIf { page?.chatReplay == false }
-        val feed = remember(chatKey) { chatKey?.let { ChatFeed(services.engine.chat, it, replay = false) } }
-        val list = remember(page?.commentsKey) { page?.commentsKey?.let { CommentList(services.engine.comments, it) } }
+        fullFeed = remember(chatKey) { chatKey?.let { ChatFeed(services.engine.chat, it, replay = false) } }
+        fullList = remember(page?.commentsKey) { page?.commentsKey?.let { CommentList(services.engine.comments, it) } }
+        val feed = fullFeed
+        val list = fullList
         when {
-            feed != null -> LiveChatSheet(feed, onClose = { fullComments = false })
-            list != null -> CommentsSheet(list, onClose = { fullComments = false })
-            else -> fullComments = false
+            feed != null -> if (!wideNow) LiveChatSheet(feed, onClose = { sheet.fullComments = false })
+            list != null -> if (!wideNow) CommentsSheet(list, onClose = { sheet.fullComments = false })
+            // Still being read when asked for, it opens when it comes; a video with no comments has nothing to open.
+            page != null -> sheet.fullComments = false
         }
     }
     if (sheet.fullscreen && fullSaving) SaveSheet(SavedVideo.from(video), onDismiss = { fullSaving = false })
@@ -421,8 +432,25 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
                 )
             }
         }
+        // The comments beside the picture in full screen, in the room the picture makes for them.
+        val feed = fullFeed
+        val list = fullList
+        if (wideNow && (feed != null || list != null)) {
+            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
+                Box(Modifier.width(fullCommentsRoom(maxWidth)).fillMaxHeight().background(Color.Black).padding(FULL_COMMENTS_MARGIN)) {
+                    if (feed != null) {
+                        LiveChatPanel(feed, onClose = { sheet.fullComments = false }, Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)))
+                    } else if (list != null) {
+                        ShortCommentsPanel(list, onClose = { sheet.fullComments = false }, Modifier.fillMaxSize(), onTime = { ms -> playback.seekTo(ms) }, onLink = { link -> navigator.openLink(link) })
+                    }
+                }
+            }
+        }
     }
 }
+
+/** The room the comments take beside the picture in full screen, in a window this wide: less in a smaller one. */
+private fun fullCommentsRoom(width: Dp): Dp = minOf(FULL_COMMENTS_WIDTH + FULL_COMMENTS_MARGIN * 2, width * 0.38f)
 
 /**
  * What a right click on the video offers on a computer, as the service's site does: repeating it, its link, its
@@ -570,7 +598,9 @@ private fun Stage(
             floatHeight,
         )
         val dockSpot = Spot(8.dp, height - bottomInset - MiniHeight - 6.dp, MiniHeight * 16f / 9f, MiniHeight)
-        val spot = if (whole) Spot(0.dp, 0.dp, width, height) else open.towards(if (floating) floatSpot else dockSpot, p)
+        // In full screen on a computer the picture makes room beside it for the comments.
+        val aside by animateDpAsState(if (wide && sheet.fullscreen && sheet.fullComments) fullCommentsRoom(width) else 0.dp, tween(BlazixMotion.QUICK_MS), label = "room for comments")
+        val spot = if (whole) Spot(0.dp, 0.dp, width - aside, height) else open.towards(if (floating) floatSpot else dockSpot, p)
         // On a computer the open video scrolls up with the page under it, behind the window's bar, as on a web page;
         // read only where it is drawn and placed, so a scroll recomposes nothing here.
         val scrolls = wide && !whole
@@ -579,7 +609,7 @@ private fun Stage(
         // Where the video rests in its present form, for a picture-in-picture window to grow out of: told
         // when the form changes, never a frame partway between two, which the window would grow out of wrong.
         val rest = when {
-            whole -> Spot(0.dp, 0.dp, width, height)
+            whole -> Spot(0.dp, 0.dp, width - aside, height)
             sheet.expanded -> open
             floating -> floatSpot
             else -> dockSpot
@@ -737,6 +767,9 @@ private fun Stage(
                 onClose = ::close,
             )
         }
+
+        // Nothing of the page shows around a picture that has made room in full screen.
+        if (wide && sheet.fullscreen && !pictureInPicture) Box(Modifier.fillMaxSize().background(Color.Black))
 
         // The video: the same one in every form.
         // Rounded on a computer's page as on the service's site; edge to edge on a phone's.
