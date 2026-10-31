@@ -40,7 +40,10 @@ compose.desktop {
             "-XX:+UseSerialGC",
             "-XX:MinHeapFreeRatio=15",
             "-XX:MaxHeapFreeRatio=35",
-            "-XX:ReservedCodeCacheSize=96m",
+            "-XX:ReservedCodeCacheSize=64m",
+            // Only the quick compiler: the thorough one spent most of a weak computer's processor on itself, so it took
+            // nearly twice as long to open and scrolled at a fifth of the rate for its first half a minute.
+            "-XX:TieredStopAtLevel=1",
             "-Dskiko.gpu.resourceCacheLimit=67108864",
         )
         nativeDistributions {
