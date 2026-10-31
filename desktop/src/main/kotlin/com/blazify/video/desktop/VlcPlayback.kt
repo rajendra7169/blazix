@@ -300,9 +300,10 @@ class VlcPlayback private constructor(
                     if (moved || !nowPlaying || System.currentTimeMillis() - jumpedAt > JUMP_PATIENCE_MS) jumpingTo = null
                 }
                 lastTime = time
+                if (nowPlaying && !soundOnly && jumpingTo == null && switchingTo == null && time > 0) lookAtPictures(time) else pictureCount = null
                 if (PLAY_LOG) runCatching {
                     val stats = player.media().info().statistics()
-                    println("PLAY decoded ${stats.decodedVideo()} shown ${stats.picturesDisplayed()} lost ${stats.picturesLost()} late $count time $time")
+                    println("PLAY decoded ${stats.decodedVideo()} shown ${stats.picturesDisplayed()} lost ${stats.picturesLost()} late $count time $time at ${current.value.quality}")
                 }
                 // The volume once more as each video's sound gets going: the sound server gives a new stream the
                 // app's last volume, which undid this video's own share of it.
@@ -573,7 +574,7 @@ class VlcPlayback private constructor(
         val screen = runCatching {
             GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.displayMode.let { minOf(it.width, it.height) }
         }.getOrDefault(1080)
-        val height = prefs.qualityOnWifi.maxHeight ?: qualityForScreen(screen)
+        val height = prefs.qualityOnWifi.maxHeight ?: minOf(qualityForScreen(screen), keepsUpTo ?: Int.MAX_VALUE, if (Computer.weak) WEAK_QUALITY else Int.MAX_VALUE)
         return PlaybackWish(
             maxHeight = height,
             // VLC decodes all three; VP9 gives the most picture for the data, and, measured, costs no more than H.264.
@@ -685,6 +686,46 @@ class VlcPlayback private constructor(
         player.audio().setMute(muted)
         alsoSound { it.audio().setMute(muted) }
         applyVolume()
+    }
+
+    /** Pictures shown and lost so far, at a moment of the video, for telling whether the computer is keeping up. */
+    private class PictureCount(val at: Long, val time: Long, val shown: Int, val lost: Int)
+
+    @Volatile private var pictureCount: PictureCount? = null
+
+    /** The quality this computer was found to keep up with, for the rest of the time the app is open. */
+    @Volatile private var keepsUpTo: Int? = null
+
+    /**
+     * A computer that can't keep up with a video loses pictures, and what plays looks broken. Left to choose for itself,
+     * the app steps down a quality when too many are lost, rather than ask the person to find out why it stutters.
+     */
+    private fun lookAtPictures(time: Long) {
+        val stats = runCatching { player.media().info().statistics() }.getOrNull() ?: return
+        val now = System.currentTimeMillis()
+        val shown = stats.picturesDisplayed()
+        val lost = stats.picturesLost()
+        val from = pictureCount
+        // A new stream counts from nothing. Its first seconds lose a few while its clock settles, so they don't count.
+        if (from == null) {
+            pictureCount = PictureCount(now + SETTLE_MS, time, shown, lost)
+            return
+        }
+        if (now < from.at) {
+            pictureCount = PictureCount(from.at, time, shown, lost)
+            return
+        }
+        if (now - from.at < KEEP_UP_WINDOW_MS) return
+        pictureCount = PictureCount(now, time, shown, lost)
+        // Waiting on the network loses nothing to the computer, so only time that moved on as it should is judged.
+        if (time - from.time < (now - from.at) * MOVED_ON_SHARE) return
+        val lostNow = lost - from.lost
+        val all = shown - from.shown + lostNow
+        if (all <= 0 || lostNow.toFloat() / all < TOO_MANY_LOST) return
+        if (picked != null || preferences.current.qualityOnWifi.maxHeight != null) return
+        val lower = STEPS_DOWN.firstOrNull { it < (current.value.quality ?: return) } ?: return
+        keepsUpTo = lower
+        setQuality(null)
     }
 
     override fun setQuality(height: Int?) {
@@ -911,6 +952,14 @@ class VlcPlayback private constructor(
         }
 
         private const val TICK_MS = 250L
+        /** The most a weak computer plays by itself. A quality picked by hand still plays as picked. */
+        private const val WEAK_QUALITY = 720
+        private val STEPS_DOWN = listOf(1080, 720, 480, 360)
+        private const val SETTLE_MS = 2_000L
+        private const val KEEP_UP_WINDOW_MS = 5_000L
+        private const val MOVED_ON_SHARE = 0.8f
+        /** Past this share of pictures lost, it plainly stutters; the odd late picture goes unnoticed. */
+        private const val TOO_MANY_LOST = 0.2f
         /** How long quitting waits for VLC's queued stops before letting go of it. */
         private const val CLOSE_WAIT_MS = 1_500L
         /** How long a new video's sound is watched for, and how often, to set it before it is heard. */

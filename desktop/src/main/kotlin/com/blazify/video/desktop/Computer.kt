@@ -11,6 +11,29 @@ internal object Computer {
     val linux: Boolean = System.getProperty("os.name").orEmpty().startsWith("Linux")
 
     /**
+     * A computer with little to spare: four threads of the processor at most, or under 6 GB of memory. It gets a video
+     * of at most 720p unless asked for more, and goes without what only looks nice: previews on resting on a card, and
+     * things moving between screens. BLAZIX_LIGHT=1 or 0 says which it is, whatever the computer.
+     */
+    val weak: Boolean by lazy {
+        System.getenv("BLAZIX_LIGHT")?.let { return@lazy it != "0" }
+        Runtime.getRuntime().availableProcessors() <= WEAK_THREADS || (memoryBytes() ?: Long.MAX_VALUE) < WEAK_MEMORY_BYTES
+    }
+
+    /** All the memory the computer has, when it can be read. */
+    private fun memoryBytes(): Long? = runCatching {
+        if (windows) {
+            com.sun.jna.platform.win32.WinBase.MEMORYSTATUSEX().also { com.sun.jna.platform.win32.Kernel32.INSTANCE.GlobalMemoryStatusEx(it) }.ullTotalPhys.toLong()
+        } else {
+            File("/proc/meminfo").useLines { lines -> lines.first { it.startsWith("MemTotal:") } }.filter(Char::isDigit).toLong() * KILOBYTE
+        }
+    }.getOrNull()
+
+    private const val WEAK_THREADS = 4
+    private const val WEAK_MEMORY_BYTES = 6_000_000_000L
+    private const val KILOBYTE = 1024L
+
+    /**
      * The program that started this app, as installed: Blazix.exe on Windows, bin/Blazix beside the app on Linux.
      * Null when it wasn't started from an installed copy, as while it is being built.
      */
