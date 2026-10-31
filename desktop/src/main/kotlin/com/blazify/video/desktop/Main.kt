@@ -447,7 +447,7 @@ private fun blazix(args: Array<String>) = application {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .onPointerEvent(PointerEventType.Press) { event -> if (event.button == PointerButton.Back) navigator.back() }
+                    .onPointerEvent(PointerEventType.Press) { event -> if (event.button?.index == MOUSE_BACK) navigator.back() }
                     // A link dragged from a browser and let go over the window opens.
                     .dragAndDropTarget(shouldStartDragAndDrop = { true }, target = dropped),
             ) {
@@ -581,7 +581,7 @@ private fun usable(width: Int, height: Int) = width >= SMALLEST_WIDTH && height 
  * picture at a time, < and > the speed, 0 to 9 a share of the way through, Home and End, ↑ and ↓ the sound, F full
  * screen, T theater mode, I the small player, C captions, M sound off, Shift with N or P the next or the one before,
  * and the keyboard's own media keys. / goes to the search and ? lists the keys; Escape leaves full screen, or
- * steps back. A key typed into a search box never reaches here.
+ * steps back. A key typed into a box stays there: see keepsTypedKeys.
  */
 private fun keys(event: KeyEvent, navigator: Navigator, playback: Playback): Boolean {
     val sheet = navigator.player
@@ -631,6 +631,13 @@ private fun keys(event: KeyEvent, navigator: Navigator, playback: Playback): Boo
     }
     return true
 }
+
+/**
+ * The mouse's own back button, by the number Java gives it. On Linux, scrolling sideways counts as two buttons ahead
+ * of the side ones, so the side ones come two later, and the number the back button has elsewhere is a sideways
+ * scroll there: a touchpad's scroll that drifted a little sideways stepped back, out of a search's results to Home.
+ */
+private val MOUSE_BACK = if (Computer.linux) 5 else PointerButton.Back.index
 
 /** The digit keys, 0 to 9, each the share of the way through it jumps to. */
 private val TENTHS = listOf(Key.Zero, Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine)
