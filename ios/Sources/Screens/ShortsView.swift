@@ -11,8 +11,13 @@ final class ShortsQueue: ObservableObject {
     private let startId: String?
     /// A short to start from this time instead, as the one left playing when the tab was left.
     private var from: String?
-    /// A set list to swipe through and nothing more, such as the short videos downloaded, with no connection.
+    /// A list to start with, such as a channel's short videos, with what the service would show next after it.
     private var fixed: [String]?
+    /// Nothing after the list, as for the short videos downloaded, with no connection.
+    private var ends = false
+    /// What a short picked afresh is picked from, should the service stop handing out more.
+    private var interests: [String] = []
+    private var library: LibraryState?
 
     init(startId: String?) {
         self.startId = startId
@@ -24,6 +29,7 @@ final class ShortsQueue: ObservableObject {
         next = nil
         failed = false
         fixed = nil
+        ends = false
         from = nil
     }
 
@@ -33,10 +39,11 @@ final class ShortsQueue: ObservableObject {
         from = id
     }
 
-    /// Swipes through `list` and nothing more, as the short videos downloaded with no connection.
-    func fix(_ list: [String]) {
+    /// Swipes through `list` first, and with `ends` nothing more, as the short videos downloaded with no connection.
+    func fix(_ list: [String], ends: Bool = false) {
         reset()
         fixed = list
+        self.ends = ends
     }
 
     /// Carries on from the short videos `other` found, as those got ready ahead of a visit.
@@ -55,6 +62,8 @@ final class ShortsQueue: ObservableObject {
     }
 
     func start(interests: [String], library: LibraryState) async {
+        self.interests = interests
+        self.library = library
         guard ids.isEmpty, !busy else { return }
         if let fixed {
             ids = fixed
@@ -108,16 +117,29 @@ final class ShortsQueue: ObservableObject {
     /// How many of the person's channels are asked for shorts per visit.
     private static let followedForSeeds = 6
 
+    /// More to follow these, so there is always a next one: the service's next lot, else what it would show after
+    /// the last one here, else after one picked afresh. It can stop handing out more partway, and a list opened from
+    /// a channel or a sound has no next lot at all.
     func more() async {
-        guard fixed == nil, let key = next, !busy else { return }
+        guard !busy, !ends, let last = ids.last else { return }
         busy = true
         defer { busy = false }
-        if let page = (try? await Services.engine.shorts.more(next: key)) ?? nil {
-            var all = ids
-            for id in page.ids where !all.contains(id) { all.append(id) }
-            ids = all
-            next = page.next
-        }
+        if let key = next, added((try? await Services.engine.shorts.more(next: key)) ?? nil) { return }
+        if added((try? await Services.engine.shorts.after(seed: last)) ?? nil) { return }
+        guard let library, let seed = await freshSeed(interests: interests, library: library) else { return }
+        _ = added((try? await Services.engine.shorts.after(seed: seed)) ?? nil, first: seed)
+    }
+
+    /// Whether `page`, after `first` if there is one, brought any short video not here yet.
+    private func added(_ page: ShortsPage?, first: String? = nil) -> Bool {
+        var found = first.map { [$0] } ?? []
+        found += page?.ids ?? []
+        var all = ids
+        for id in found where !all.contains(id) { all.append(id) }
+        let grew = all.count > ids.count
+        ids = all
+        if let page { next = page.next }
+        return grew
     }
 }
 
@@ -267,7 +289,7 @@ struct ShortsView: View {
                 return pauseMine()
             }
             if let fixed, queue.ids.isEmpty {
-                // Opened from a sound's page, only the short videos made with it, from the one tapped.
+                // Opened from a list, such as a sound's page, the short videos of that list first, from the one tapped.
                 queue.fix(fixed)
             } else if startId == nil && (away || queue.ids.isEmpty) {
                 // Opened from the tab, each visit starts somewhere new, on the shorts got ready ahead when there are
@@ -280,7 +302,7 @@ struct ShortsView: View {
                 if offline {
                     let saved = downloads.items.filter { $0.isDone && $0.isShort }.map(\.id).shuffled()
                     let first = resumed.flatMap { saved.contains($0.id) ? $0.id : nil }
-                    queue.fix((first.map { [$0] } ?? []) + saved.filter { $0 != first })
+                    queue.fix((first.map { [$0] } ?? []) + saved.filter { $0 != first }, ends: true)
                 } else if let resumed {
                     queue.restart(from: resumed.id)
                 } else if let ready = ShortsAhead.shared.take() {
@@ -300,8 +322,15 @@ struct ShortsView: View {
         }
         .onChange(of: current) { _, _ in
             play()
-            if let current, let index = queue.ids.firstIndex(of: current), queue.ids.count - index <= 4 {
-                Task { await queue.more() }
+        }
+        // Asked again while near the end, less and less often, as the asking can fail on a bad connection and then
+        // nothing would come next until the person moved.
+        .task(id: "\(current ?? "") \(queue.ids.count)") {
+            var wait: UInt64 = 5
+            while !Task.isCancelled, let current, let index = queue.ids.firstIndex(of: current), queue.ids.count - index <= 4 {
+                await queue.more()
+                try? await Task.sleep(nanoseconds: wait * 1_000_000_000)
+                wait = min(wait * 2, 60)
             }
         }
         // A channel or a sound opened over the short videos: where the short was is kept, and coming back
