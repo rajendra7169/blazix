@@ -286,8 +286,8 @@ class Navigator(start: Tab = Tab.Home) {
 
     /**
      * Opens [item] as one of [list], as the service's app does from a channel or a playlist: a video plays with the
-     * list's videos after it, and a short opens among the list's short videos, from that one on, rather than with
-     * whatever the service would pick next. [title] names the list in the player; [owner] says whose it is.
+     * list's videos after it, and a short opens among the list's short videos, from that one on, with whatever the
+     * service would pick next only after them. [title] names the list in the player; [owner] says whose it is.
      */
     fun openFrom(item: Item, list: List<Item>, title: String, owner: String? = null, id: String? = null) {
         if (item !is Item.Video) return open(item)

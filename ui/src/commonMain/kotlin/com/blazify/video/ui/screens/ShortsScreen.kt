@@ -134,15 +134,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-/** The short videos to swipe through: a starting point, then more as the person nears the end. */
+/** The short videos to swipe through: a starting point, then more as the person nears the end, however they came to it. */
 @Stable
 class ShortsQueue internal constructor(
     private val engine: Engine,
     private val startId: String?,
     private val interests: List<String>,
     private val library: LibraryState = LibraryState(),
-    /** A set list to swipe through and nothing more, such as the short videos downloaded, with no connection. */
+    /** A list to start with, such as a channel's short videos, with what the service would show next after it. */
     private val fixed: List<String>? = null,
+    /** Nothing after the list, as for the short videos downloaded, with no connection. */
+    private val ends: Boolean = false,
 ) {
     var ids: List<String> by mutableStateOf(emptyList())
         private set
@@ -200,19 +202,34 @@ class ShortsQueue internal constructor(
         return null
     }
 
+    /**
+     * More to follow these, so there is always a next one: the service's next lot, else what it would show after the
+     * last one here, else after one picked afresh. It can stop handing out more partway, and a list opened from a
+     * channel or a sound has no next lot at all.
+     */
     internal suspend fun more() {
-        val key = next ?: return
-        if (busy) return
+        if (busy || ends || ids.isEmpty()) return
         busy = true
         try {
-            offScreen { engine.shorts.more(key) }?.let { page ->
-                ids = (ids + page.ids).distinct()
-                next = page.next
-                noteAdverts(page)
-            }
+            if (next?.let { key -> added(offScreen { engine.shorts.more(key) }) } == true) return
+            if (added(offScreen { engine.shorts.after(ids.last()) })) return
+            val seed = freshSeed() ?: return
+            added(offScreen { engine.shorts.after(seed) }, first = seed)
         } finally {
             busy = false
         }
+    }
+
+    /** Whether [page], after [first] if there is one, brought any short video not here yet. */
+    private fun added(page: ShortsPage?, first: String? = null): Boolean {
+        val all = (ids + listOfNotNull(first) + page?.ids.orEmpty()).distinct()
+        val grew = all.size > ids.size
+        ids = all
+        page?.let {
+            next = it.next
+            noteAdverts(it)
+        }
+        return grew
     }
 
     private fun noteAdverts(page: ShortsPage) {
@@ -276,12 +293,12 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
     val queue = rememberKept("queue", startId, visit, fixed) {
         val library = services.library.current
         when {
-            // Opened from a sound's page, only the short videos made with it, from the one tapped.
-            fixed != null -> ShortsQueue(services.engine, startId, emptyList(), library, fixed = fixed)
+            // Opened from a list, such as a sound's page, the short videos of that list first, from the one tapped.
+            fixed != null -> ShortsQueue(services.engine, startId, interestsOf(library), library, fixed = fixed)
             startId == null && !services.connected.value -> {
                 val saved = downloads.filter { it.isDone && it.isShort }.map { it.id }.shuffled()
                 val first = resumed?.first?.takeIf { it in saved }
-                ShortsQueue(services.engine, null, emptyList(), library, fixed = listOfNotNull(first) + saved.filter { it != first })
+                ShortsQueue(services.engine, null, emptyList(), library, fixed = listOfNotNull(first) + saved.filter { it != first }, ends = true)
             }
             startId == null && resumed != null -> ShortsQueue(services.engine, resumed.first, interestsOf(library), library)
             startId == null -> ShortsAhead.queue?.takeIf { it.ids.isNotEmpty() }?.also { ShortsAhead.queue = null }
@@ -329,8 +346,15 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
             navigator.shortPlaying = id
         }
     }
+    // Asked again while near the end, less and less often, as the asking can fail on a bad connection and then nothing
+    // would come next until the person moved.
     LaunchedEffect(pager.settledPage, queue.ids.size) {
-        if (queue.ids.size - pager.settledPage <= LOAD_MORE_WITHIN) queue.more()
+        var wait = MORE_AGAIN_MS
+        while (queue.ids.size - pager.settledPage <= LOAD_MORE_WITHIN) {
+            queue.more()
+            delay(wait)
+            wait = minOf(wait * 2, MORE_AGAIN_MOST_MS)
+        }
     }
     // With "Short videos move on", the one that ends gives way to the next.
     val ended by remember { playback.state.map { it.ended && it.id == active } }.collectAsState(false)
@@ -943,6 +967,9 @@ private const val FOLLOWED_FOR_SEEDS = 6
 private const val INTEREST_COUNT = 6
 
 private const val LOAD_MORE_WITHIN = 4
+
+private const val MORE_AGAIN_MS = 5_000L
+private const val MORE_AGAIN_MOST_MS = 60_000L
 
 /** How many short videos ahead are found while one plays. */
 private const val PREFETCH = 3
