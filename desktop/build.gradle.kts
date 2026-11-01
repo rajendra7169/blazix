@@ -30,7 +30,7 @@ dependencies {
     implementation(libs.ktor.serialization.json)
 }
 
-val appVersion = "1.0.31"
+val appVersion = "1.0.32"
 
 compose.desktop {
     application {
