@@ -308,7 +308,7 @@ class VlcPlayback private constructor(
                 if (nowPlaying && !soundOnly && jumpingTo == null && switchingTo == null && time > 0) lookAtPictures(time) else pictureCount = null
                 if (PLAY_LOG) runCatching {
                     val stats = player.media().info().statistics()
-                    println("PLAY decoded ${stats.decodedVideo()} shown ${stats.picturesDisplayed()} lost ${stats.picturesLost()} late $count time $time at ${current.value.quality}")
+                    println("PLAY decoded ${stats.decodedVideo()} shown ${stats.picturesDisplayed()} lost ${stats.picturesLost()} late $count time $time at ${current.value.quality} ahead ${loadedAhead()}")
                 }
                 // The volume once more as each video's sound gets going: the sound server gives a new stream the
                 // app's last volume, which undid this video's own share of it.
@@ -811,6 +811,21 @@ class VlcPlayback private constructor(
         }
     }
 
+    /**
+     * How much of what plays now is here to play on from, for other videos to be fetched only while it can spare the line:
+     * on a slow one, the next video's first pieces took it from the one that had just started, which froze for seconds on
+     * end. Below nothing while that can't be told, as it starts or jumps; no limit when it has nothing left to wait for.
+     */
+    private fun loadedAhead(): Long {
+        val now = current.value
+        return when {
+            now.loading -> -1
+            now.id == null || now.ended || !listed -> Long.MAX_VALUE
+            now.durationMs > 0 && now.bufferedMs + WHOLE_WITHIN_MS >= now.durationMs -> Long.MAX_VALUE
+            else -> now.bufferedMs - now.positionMs
+        }
+    }
+
     override fun stats(): PlaybackStats? {
         if (playing == null && current.value.id?.let(onDevice) != null) return PlaybackStats(listOf("Playing from" to "This computer", "Player" to "Built in, ${factory.application().version()}"))
         val resolution = playing ?: return null
@@ -1008,6 +1023,8 @@ class VlcPlayback private constructor(
         private const val CACHING_MS = 800
         /** Less for a list: its pieces are fetched ahead anyway, and VLC starts sooner on it. */
         private const val LIST_CACHING_MS = 300
+        /** How near the end all a video's pieces may stop: their lengths don't quite add up to the length VLC gives. */
+        private const val WHOLE_WITHIN_MS = 1_000L
         /** How a list of pieces names each codec. */
         private val HLS_CODECS = mapOf(VideoCodec.VP9 to "vp09", VideoCodec.H264 to "avc1", VideoCodec.AV1 to "av01")
         private const val MAX_DRAWN_HEIGHT = 1080
