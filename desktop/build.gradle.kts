@@ -1,3 +1,6 @@
+import java.net.URI
+import java.security.MessageDigest
+import java.util.zip.ZipFile
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
@@ -30,7 +33,7 @@ dependencies {
     implementation(libs.ktor.serialization.json)
 }
 
-val appVersion = "1.0.32"
+val appVersion = "1.0.33"
 
 compose.desktop {
     application {
@@ -83,6 +86,69 @@ compose.desktop {
     }
 }
 
+// A Windows computer has no VLC to lean on, so the installer carries VLC's engine: VideoLAN's own build, checked against
+// the sum they publish and otherwise unchanged, less what this app never opens. Fetched once as Windows builds it, or
+// anywhere with -PwindowsPlayer to look at what goes in. Never kept in git.
+val windowsPlayer by tasks.registering {
+    val version = "3.0.23"
+    val published = "992d19dbd0b8a7cde9167d2f7780b1ef6f92acc8a71acfa736101a21f35181e1"
+    val link = "https://download.videolan.org/pub/videolan/vlc/$version/win64/vlc-$version-win64.zip"
+    val zip = layout.buildDirectory.file("vlc-$version-win64.zip").get().asFile
+    val into = layout.projectDirectory.dir("resources/windows/vlc").asFile
+    // What fetches, reads and decodes a video and its sound, and hands the pictures over.
+    val groups = setOf(
+        "access", "audio_filter", "audio_mixer", "audio_output", "codec", "demux", "keystore", "logger", "misc",
+        "packetizer", "stream_filter", "video_chroma", "video_output",
+    )
+    // In those same folders: making videos rather than playing them, its own drawing of subtitles (the app draws
+    // them), capture, discs and remote desktops, and hardware decoding, which the player turns off.
+    val leftOut = listOf(
+        "x264", "x265", "theora", "daala", "schroedinger", "libass", "subsdec", "subsusf", "svcdsub", "cvdsub", "dvbsub",
+        "substx3g", "scte", "svg", "bpg", "sdl_image", "zvbi", "telx", "stl", "kate", "vnc", "rdp", "screen", "dshow",
+        "decklink", "v4l", "dc1394", "dv1394", "srt", "rist", "satip", "shm", "vcd", "dvdnav", "dvdread", "bluray", "qsv",
+        "d3d11va", "dxva2",
+    )
+    val wanted = System.getProperty("os.name").startsWith("Windows") || providers.gradleProperty("windowsPlayer").isPresent
+    onlyIf { wanted }
+    inputs.property("version", version)
+    inputs.property("groups", groups.sorted())
+    inputs.property("leftOut", leftOut)
+    outputs.dir(into)
+    doLast {
+        fun sum(file: File) = MessageDigest.getInstance("SHA-256")
+            .digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+        if (!zip.isFile || sum(zip) != published) {
+            zip.parentFile.mkdirs()
+            URI(link).toURL().openStream().use { from -> zip.outputStream().use { from.copyTo(it) } }
+            check(sum(zip) == published) { "What came from $link is not the file VideoLAN published." }
+        }
+        into.deleteRecursively()
+        ZipFile(zip).use { archive ->
+            archive.entries().asSequence().filterNot { it.isDirectory }.forEach { entry ->
+                val path = entry.name.substringAfter("vlc-$version/")
+                val group = path.removePrefix("plugins/").substringBefore('/')
+                val name = path.substringAfterLast('/')
+                val keep = path in setOf("libvlc.dll", "libvlccore.dll", "COPYING.txt", "AUTHORS.txt", "THANKS.txt") ||
+                    (path.startsWith("plugins/") && group in groups && leftOut.none { it in name } &&
+                        (group != "video_output" || name == "libvmem_plugin.dll"))
+                if (keep) {
+                    val target = File(into, path).apply { parentFile.mkdirs() }
+                    archive.getInputStream(entry).use { from -> target.outputStream().use { from.copyTo(it) } }
+                }
+            }
+        }
+        // What its licence asks for: whose it is, that it is unchanged, and where its source is.
+        File(into, "ABOUT.txt").writeText(
+            "These files are the engine of VLC media player $version, by VideoLAN and the VLC authors: part of their own\n" +
+                "Windows build, unchanged. Its licences are in COPYING.txt. Its source is at\n" +
+                "https://download.videolan.org/pub/videolan/vlc/$version/vlc-$version.tar.xz\n",
+        )
+    }
+}
+
+// Matched rather than named, as below; this is the task that copies the folder for the packager.
+tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(windowsPlayer) }
+
 // The dock puts a launcher's icon on a running window by matching the window's class, which Java makes from the
 // class that starts the app with dashes for dots. The launcher the packager writes doesn't name it, so Blazix ran
 // in the dock without its icon, and a minimized window was hard to find. Written into the package once built.
@@ -116,6 +182,10 @@ val nameWindowClass by tasks.registering {
         }
         File(work, "DEBIAN/prerm").let { script ->
             script.writeText(script.readText().replace("    remove|upgrade|deconfigure)\n", "    remove|upgrade|deconfigure)\nrm -f /opt/blazix/lib/app/startup-*.jsa\n"))
+        }
+        // What plays the videos: VLC's engine, which apt brings with the app. The VLC program itself isn't needed.
+        File(work, "DEBIAN/control").let { control ->
+            control.writeText(control.readText().replace(Regex("(?m)^Depends: (.*)$")) { "Depends: ${it.groupValues[1]}, libvlc5, vlc-plugin-base" })
         }
         run("dpkg-deb", "--root-owner-group", "-b", work.path, deb.path)
         work.deleteRecursively()

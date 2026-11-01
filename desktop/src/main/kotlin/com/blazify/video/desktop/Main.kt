@@ -133,7 +133,7 @@ private fun blazix(args: Array<String>) = application {
     val engine = remember { Engine(account) }
     val appearance = remember { AppearanceStore() }
     val preferences = remember { PreferencesStore() }
-    // VLC on the computer plays the videos; without it, the player says how to get it.
+    // VLC's engine plays the videos: inside the app on Windows, brought by apt on Linux. Without it, the player says so.
     val playback = remember { VlcPlayback.createOrNull(engine, preferences) }
     val navigator = remember { Navigator() }
     // The picture of the video picked, for the player to show while it starts: its card's when that is large enough
@@ -564,7 +564,7 @@ private fun OutputDialog(playback: VlcPlayback, onClose: () -> Unit) {
             Modifier.width(440.dp).clip(BlazixShapes.card).background(Blazix.colors.surface).padding(vertical = 16.dp),
         ) {
             Text("Sound output", style = Blazix.type.heading, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
-            if (outputs.isEmpty()) Text("VLC didn't list any outputs.", style = Blazix.type.caption, modifier = Modifier.padding(20.dp))
+            if (outputs.isEmpty()) Text("No sound outputs were found.", style = Blazix.type.caption, modifier = Modifier.padding(20.dp))
             outputs.forEach { (id, name) ->
                 androidx.compose.foundation.layout.Row(
                     Modifier.fillMaxWidth().clickable {
@@ -696,9 +696,9 @@ private fun mark(): Painter? =
     Thread.currentThread().contextClassLoader?.getResourceAsStream("icons/blazix.png")
         ?.use { BitmapPainter(Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap()) }
 
-/** The player when VLC isn't on the computer: everything else works, and the player says how to get VLC. */
+/** The player when VLC's engine is missing: everything else works, and the player says how to put it right. */
 private object WithoutVlc : Playback by NoPlayback {
-    private val missing = MutableStateFlow(PlayerState(problem = "Blazix plays videos through VLC. Install VLC, then open Blazix again."))
+    private val missing = MutableStateFlow(PlayerState(problem = "The video player that comes with Blazix is missing. Install Blazix again."))
     override val state: StateFlow<PlayerState> = missing
 
     override fun load(id: String, startSeconds: Long, loop: Boolean) {

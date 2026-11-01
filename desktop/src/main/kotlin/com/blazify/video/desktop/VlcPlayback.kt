@@ -73,6 +73,8 @@ import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ImageInfo
 import uk.co.caprica.vlcj.factory.MediaPlayerFactory
 import uk.co.caprica.vlcj.factory.discovery.NativeDiscovery
+import uk.co.caprica.vlcj.factory.discovery.strategy.NativeDiscoveryStrategy
+import uk.co.caprica.vlcj.factory.discovery.strategy.WindowsNativeDiscoveryStrategy
 import uk.co.caprica.vlcj.player.base.MediaPlayer
 import uk.co.caprica.vlcj.player.base.MediaPlayerEventAdapter
 import uk.co.caprica.vlcj.player.base.State
@@ -810,7 +812,7 @@ class VlcPlayback private constructor(
     }
 
     override fun stats(): PlaybackStats? {
-        if (playing == null && current.value.id?.let(onDevice) != null) return PlaybackStats(listOf("Playing from" to "This computer", "Player" to "VLC ${factory.application().version()}"))
+        if (playing == null && current.value.id?.let(onDevice) != null) return PlaybackStats(listOf("Playing from" to "This computer", "Player" to "Built in, ${factory.application().version()}"))
         val resolution = playing ?: return null
         val choice = resolution.choice
         val streams = choice.streams()
@@ -821,7 +823,7 @@ class VlcPlayback private constructor(
                 "Video" to (streams.firstOrNull()?.let { "${it.width}×${it.height} ${it.codecs.firstOrNull().orEmpty()}" } ?: "none"),
                 (choice as? FormatChoice.Separate)?.audio?.let { "Sound" to "${it.codecs.firstOrNull().orEmpty()} ${it.bitrate?.div(1000) ?: "?"} kbps" },
                 frame.value?.let { "Drawn at" to "${it.width}×${it.height}" },
-                "Player" to "VLC ${factory.application().version()}",
+                "Player" to "Built in, ${factory.application().version()}",
             ),
         )
     }
@@ -959,9 +961,12 @@ class VlcPlayback private constructor(
             "https://i.ytimg.com/vi/$id/maxresdefault.jpg",
         )
 
-        /** A player when VLC is on the computer; null when it isn't, for the app to say how to get it. */
+        /** A player when VLC's engine can be found; null when it can't, for the app to say so. */
         fun createOrNull(engine: Engine, preferences: PreferencesStore): VlcPlayback? {
-            if (!runCatching { NativeDiscovery().discover() }.getOrDefault(false)) return null
+            // The copy inside the app comes first, as on Windows; otherwise the one the computer has, as apt brings on Linux.
+            val inside = System.getProperty("compose.application.resources.dir")?.let { File(it, "vlc") }?.takeIf { File(it, "libvlc.dll").isFile }
+            val discovery = if (inside != null) NativeDiscovery(EngineInsideApp(inside)) else NativeDiscovery()
+            if (!runCatching { discovery.discover() }.getOrDefault(false)) return null
             // Pictures are made smaller with a plain bilinear filter: the finer one VLC uses by default can't keep
             // up with 4K at 60 pictures a second, and showed about 37 of them. No proxy is given to VLC, which goes
             // around one for the service's lists anyway: while one is in use, VLC fetches through the relay here.
@@ -1020,4 +1025,12 @@ class VlcPlayback private constructor(
          */
         internal fun shownSide(padded: Int): Int = STANDARD_SIDES.firstOrNull { it <= padded && padded - it <= PADDING_MOST } ?: padded
     }
+}
+
+/** Finds VLC's engine in [folder], inside the app, and tells it where its parts are the way the usual Windows search does. */
+private class EngineInsideApp(private val folder: File) : NativeDiscoveryStrategy {
+    override fun supported() = true
+    override fun discover(): String = folder.path
+    override fun onFound(path: String) = true
+    override fun onSetPluginPath(path: String) = WindowsNativeDiscoveryStrategy().onSetPluginPath(path)
 }

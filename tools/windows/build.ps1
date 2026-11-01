@@ -3,8 +3,8 @@
 #
 #   powershell -ExecutionPolicy Bypass -File tools\windows\build.ps1
 #
-# Java 21 builds it. The installer's own tools (WiX) are fetched by the build the first time. Nothing here is
-# uploaded anywhere: the installer is never put on GitHub.
+# Java 21 builds it. The installer's own tools (WiX) and the VLC engine it carries are fetched by the build the first
+# time. Nothing here is uploaded anywhere: the installer is never put on GitHub.
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..\..")
 
@@ -26,5 +26,3 @@ $target = Join-Path ([Environment]::GetFolderPath("Desktop")) $msi.Name
 Copy-Item $msi.FullName $target -Force
 Write-Host ""
 Write-Host "Built: $target"
-Write-Host "Blazix plays videos through VLC. A computer without it needs the 64-bit VLC too:"
-Write-Host "    winget install VideoLAN.VLC"

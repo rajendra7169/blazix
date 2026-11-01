@@ -30,4 +30,7 @@ belongs:
 
 GPL-3.0. See [LICENSE](LICENSE).
 
+On computers, videos play through libVLC, by VideoLAN and the VLC authors. The Windows installer carries it, unchanged,
+with its licences and where its source is; the Linux package has apt install it.
+
 Copyright (C) 2026 Rajendra Pandey

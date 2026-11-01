@@ -14,6 +14,9 @@ ios/**/DerivedData/
 ios/**/xcuserdata/
 *.xcuserstate
 
+# Fetched as Windows builds the app
+desktop/resources/windows/
+
 # Packages never live in git
 *.apk
 *.aab
