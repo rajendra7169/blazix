@@ -249,6 +249,8 @@ class VlcPlayback private constructor(
                         target.pixels.put(buffer)
                         target.bitmap.notifyPixelsChanged()
                         next = 1 - next
+                        // Another video was asked for during the copy: this picture is of the one before.
+                        if (!taking) return
                         newest = target
                         pictures.value = ++count
                     }
@@ -259,12 +261,15 @@ class VlcPlayback private constructor(
             ),
         )
         player.events().addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
-            // VLC's own thread tells of these; what they change is done on the app's.
+            // VLC's own thread tells of these; what they change is done on the app's. While it stops they are about the
+            // video gone, whose pieces are being refused, and would pass for the end or the failure of the one coming.
             override fun finished(mediaPlayer: MediaPlayer) {
+                if (LocalStreams.vlcIsStopping) return
                 scope.launch { current.update { it.copy(ended = !looping, playing = false) } }
             }
 
             override fun error(mediaPlayer: MediaPlayer) {
+                if (LocalStreams.vlcIsStopping) return
                 scope.launch { failedWhilePlaying() }
             }
 
@@ -418,10 +423,15 @@ class VlcPlayback private constructor(
     /** Stops what VLC plays, the sound kept beside it too, in turn with its other starts and stops. */
     private fun stopVlc() {
         val both = paired
+        LocalStreams.vlcStopping()
         LocalStreams.letGo()
         onVlc {
-            player.controls().stop()
-            if (both) sound.controls().stop()
+            try {
+                player.controls().stop()
+                if (both) sound.controls().stop()
+            } finally {
+                LocalStreams.vlcStopped()
+            }
         }
     }
 
@@ -452,6 +462,8 @@ class VlcPlayback private constructor(
                 if (atMs > 0) add(":start-time=${atMs / 1000.0}")
             }
             onVlc {
+                // Moved on from already, as a key held down does: not started only to be stopped.
+                if (playing !== resolution) return@onVlc
                 player.controls().setRepeat(looping)
                 player.media().play(listing.address, *options.toTypedArray())
                 applyNow()

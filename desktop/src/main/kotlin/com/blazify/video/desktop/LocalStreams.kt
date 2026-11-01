@@ -15,6 +15,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import okhttp3.Call
 import okhttp3.ConnectionPool
@@ -73,6 +74,9 @@ object LocalStreams {
 
     /** Moves on each time what is playing is let go, so what was waiting to be fetched for it is dropped. */
     private val turn = AtomicLong()
+
+    /** How many of VLC's stops are under way. */
+    private val stopping = AtomicInteger()
     private val lists = ConcurrentHashMap<String, String>()
     private val fetched = ConcurrentHashMap<String, String>()
     private val counter = AtomicLong()
@@ -163,6 +167,21 @@ object LocalStreams {
             }
         }
     }
+
+    /**
+     * VLC is about to stop: until [vlcStopped], what it asks for here is refused at once. It goes on asking while it
+     * stops, and waiting on the answer to that held the next video back just as long as what was let go of.
+     */
+    fun vlcStopping() {
+        stopping.incrementAndGet()
+    }
+
+    fun vlcStopped() {
+        stopping.decrementAndGet()
+    }
+
+    /** Whether VLC is stopping, so what it says now is about the video gone rather than the one coming. */
+    val vlcIsStopping: Boolean get() = stopping.get() > 0
 
     /**
      * Lets go of everything being fetched for what was playing. VLC can't stop while it waits on a piece, and held the
@@ -303,6 +322,7 @@ object LocalStreams {
     }
 
     private fun serveRelayedList(exchange: HttpExchange) {
+        if (vlcIsStopping) return exchange.sendResponseHeaders(UNAVAILABLE, -1)
         val source = relayed[exchange.requestURI.path.removePrefix("/v/").toLongOrNull()] ?: return exchange.sendResponseHeaders(404, -1)
         // Fetched afresh each time, as VLC asks again for a live broadcast's list to find its newest pieces; only one
         // fetched ahead as the video started is taken, once.
@@ -320,6 +340,7 @@ object LocalStreams {
     }
 
     private fun serveRelayedPiece(exchange: HttpExchange) {
+        if (vlcIsStopping) return exchange.sendResponseHeaders(UNAVAILABLE, -1)
         val source = relayed[exchange.requestURI.path.removePrefix("/p/").toLongOrNull()] ?: return exchange.sendResponseHeaders(404, -1)
         val range = exchange.requestHeaders.getFirst("Range")
         val key = pieceKey(source.url, range)
@@ -402,6 +423,9 @@ object LocalStreams {
                     fetch.length = body?.contentLength() ?: -1
                     fetch.code = response.code
                     fetch.changed()
+                    if (PLAY_LOG && (!response.isSuccessful || response.receivedResponseAtMillis - response.sentRequestAtMillis >= SLOW_ANSWER_MS)) {
+                        println("PLAY piece answered ${response.code} after ${response.receivedResponseAtMillis - response.sentRequestAtMillis} ms, ${fetch.length} bytes")
+                    }
                     if (!response.isSuccessful || body == null) return
                     body.byteStream().use { input ->
                         val buffer = ByteArray(BUFFER)
@@ -598,6 +622,10 @@ object LocalStreams {
     /** How many pieces past the one VLC asked for are fetched before it asks. */
     private const val PIECES_AHEAD = 2
     private const val BAD_GATEWAY = 502
+    private const val UNAVAILABLE = 503
+    /** BLAZIX_PLAY_LOG=1 tells of each piece the service refused or took this long to answer for. */
+    private val PLAY_LOG = System.getenv("BLAZIX_PLAY_LOG") != null
+    private const val SLOW_ANSWER_MS = 1_000L
     private val BANDWIDTH = Regex("BANDWIDTH=(\\d+)")
     private val AUDIO_GROUP = Regex("AUDIO=\"([^\"]*)\"")
     private val URI_ATTRIBUTE = Regex("URI=\"([^\"]*)\"")
