@@ -22,13 +22,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.Popup
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -301,46 +295,6 @@ internal fun DescriptionBox(page: VideoPage, shortViews: String?, hideCounts: Bo
         )
     }
 }
-
-/**
- * Arrows at the ends of a row of chips too long for its room, each over a fade, as the service's site has them:
- * one shows only while there is more that way, and a click moves the row most of its width.
- */
-@Composable
-internal fun BoxScope.RowArrows(state: LazyListState) {
-    val scope = rememberCoroutineScope()
-    val ground = Blazix.colors.ground
-    fun move(way: Int) {
-        scope.launch { state.animateScrollBy(state.layoutInfo.viewportSize.width * 0.7f * way) }
-    }
-    if (state.canScrollBackward) {
-        Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
-            RowArrow(BlazixIcons.Back, "Earlier chips") { move(-1) }
-            Box(Modifier.width(ARROW_FADE).height(36.dp).background(Brush.horizontalGradient(listOf(ground, Color.Transparent))))
-        }
-    }
-    if (state.canScrollForward) {
-        Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(ARROW_FADE).height(36.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, ground))))
-            RowArrow(BlazixIcons.Forward, "More chips") { move(1) }
-        }
-    }
-}
-
-@Composable
-private fun RowArrow(icon: ImageVector, label: String, onClick: () -> Unit) {
-    val hover = remember { MutableInteractionSource() }
-    val lit by hover.collectIsHoveredAsState()
-    val fill by animateColorAsState(if (lit) Blazix.colors.raised else Blazix.colors.ground, tween(120))
-    Box(Modifier.background(Blazix.colors.ground)) {
-        Box(
-            Modifier.size(36.dp).clip(CircleShape).background(fill).hoverable(hover).clickable(onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, label, tint = Blazix.colors.text, modifier = Modifier.size(20.dp)) }
-    }
-}
-
-private val ARROW_FADE = 40.dp
 
 /** How tall the pills and round buttons under a video are, as on the service's site. */
 private val PILL = 40.dp

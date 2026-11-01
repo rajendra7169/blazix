@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.SideRow
 import com.blazify.video.ui.blocks.keepsTypedKeys
 import com.blazify.video.ui.blocks.LocalRowPictureShare
 import com.blazify.video.core.look.CardLayout
@@ -42,7 +43,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import com.blazify.video.ui.blocks.LocalEveryShort
 import com.blazify.video.core.browse.withOneShortsShelf
@@ -366,7 +366,7 @@ private fun Results(query: String, options: SearchOptions, onOptions: (SearchOpt
             if (wide) {
                 WideResultChips(options, onOptions, chips, chip, { chip = it }) { narrowing = true }
             } else {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SideRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item("narrow") {
                         val count = options.narrowedBy
                         IconChip(BlazixIcons.Tune, if (count > 0) "Filters · $count" else "Filters", count > 0) { narrowing = true }
@@ -428,7 +428,7 @@ private fun WideResultChips(
     onFilters: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SideRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (offered.isNotEmpty()) {
                 itemsIndexed(offered, key = { _, each -> each.title }) { index, each ->
                     Chip(each.title, if (chosen != null) each.title == chosen.title else index == 0, {
@@ -628,7 +628,7 @@ private fun Browse(recent: List<String>, onPick: (String) -> Unit, navigator: Na
         if (recent.isNotEmpty()) {
             item("recent-title") { SectionHeader("Recent searches", Modifier.padding(top = 8.dp)) }
             item("recent") {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SideRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(recent.take(10)) { words -> Chip(words, false, { onPick(words) }) }
                 }
             }

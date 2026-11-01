@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.SideRow
 import com.blazify.video.ui.blocks.keepsTypedKeys
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -63,7 +64,6 @@ import com.blazify.video.core.settings.MiniPlayer
 import com.blazify.video.core.settings.Preferences
 import com.blazify.video.core.settings.Quality
 import com.blazify.video.core.settings.QuietHours
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.blazify.video.ui.blocks.Chip
 import com.blazify.video.ui.blocks.Choice
@@ -811,7 +811,7 @@ private fun HourChips(title: String, hour: Int, except: Int, onPick: (Int) -> Un
     val row = rememberLazyListState(initialFirstVisibleItemIndex = (hours.indexOf(hour) - 2).coerceAtLeast(0))
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize), modifier = Modifier.padding(horizontal = 20.dp))
-        LazyRow(state = row, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SideRow(state = row, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(hours) { each -> Chip(hourText(each), each == hour, { onPick(each) }) }
         }
     }

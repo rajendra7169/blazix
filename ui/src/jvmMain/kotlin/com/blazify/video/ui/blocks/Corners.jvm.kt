@@ -9,6 +9,8 @@ actual val bakesCorners: Boolean = false
 
 internal actual val fadesEachDrawing: Boolean = false
 
+internal actual val hasMouse: Boolean = true
+
 /** One clear pixel as the pointer, made once. Nothing to show it on, as in a test, leaves the usual one. */
 private val clearPointer: androidx.compose.ui.input.pointer.PointerIcon by lazy {
     runCatching {

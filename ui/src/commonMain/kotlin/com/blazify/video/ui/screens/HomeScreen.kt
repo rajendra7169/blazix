@@ -1,6 +1,7 @@
 package com.blazify.video.ui.screens
 
 import androidx.compose.runtime.snapshotFlow
+import com.blazify.video.ui.blocks.SideRow
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.mutableStateMapOf
 import com.blazify.video.core.browse.SearchFilter
@@ -41,7 +42,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -343,7 +343,7 @@ fun HomeScreen(navigator: Navigator) {
             if (local) {
                 if (library.groups.isNotEmpty()) {
                     item("groups") {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SideRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             item { Chip("All", chosenGroup == null, { group = null }) }
                             items(library.groups, key = { it.id }) { each -> Chip(each.name, each.id == group, { group = each.id }) }
                         }
@@ -406,7 +406,7 @@ fun HomeScreen(navigator: Navigator) {
             }
             // On a computer the chips stay, as on the service's site.
             AnimatedVisibility(visible = online && !unreachable && (chipsShown || LocalWide.current), enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                LazyRow(Modifier.padding(top = 12.dp, bottom = 10.dp).riseIn(1), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SideRow(Modifier.padding(top = 12.dp, bottom = 10.dp).riseIn(1), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
                         Chip("All", topic == null && !subscriptions, {
                             if (topic == null && !subscriptions) {

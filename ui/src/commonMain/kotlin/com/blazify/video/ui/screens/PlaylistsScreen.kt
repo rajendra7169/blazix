@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.SideRow
 import com.blazify.video.ui.blocks.keepsTypedKeys
 import com.blazify.video.ui.blocks.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import com.blazify.video.ui.frame.LocalWide
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -113,7 +113,7 @@ internal fun PlaylistsShelf(playlists: List<ShelfPlaylist>, navigator: Navigator
         if (playlists.isEmpty()) {
             Text("Make playlists of your own: tap Save under any video and pick New playlist, make one from links, or save one you like.", style = Blazix.type.caption)
         } else {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SideRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(playlists, key = { it.key }) { playlist -> StackCard(playlist, navigator, Modifier.width(156.dp)) }
             }
         }

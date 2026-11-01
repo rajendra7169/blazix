@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.SideRow
 import com.blazify.video.ui.blocks.keepsTypedKeys
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
@@ -25,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -180,7 +180,7 @@ fun MusicScreen(navigator: Navigator) {
             item("moods") {
                 val state = moods.state
                 if (state is Load.Ready) {
-                    LazyRow(Modifier.riseIn(0), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SideRow(Modifier.riseIn(0), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         item("charts") { Chip("Charts", false, { navigator.open(Screen.MusicMore("FEmusic_charts", "Charts")) }) }
                         item("new") { Chip("New releases", false, { navigator.open(Screen.MusicMore("FEmusic_new_releases_albums", "New releases")) }) }
                         // A mood can be a genre as well ("Party" is both), and two rows with one key end the app.
@@ -240,7 +240,7 @@ private fun MusicSearch(navigator: Navigator) {
             }
             if (text.isNotEmpty()) IconButton(BlazixIcons.Close, "Clear", { text = "" }, tint = colors.muted)
         }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SideRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(MusicFilter.entries) { each -> Chip(filterName(each), filter == each, { filter = each }) }
         }
         if (query.isBlank()) {
@@ -309,7 +309,7 @@ internal fun LazyListScope.musicShelves(shelves: List<MusicShelf>, navigator: Na
         }
         if (shelf.cards.isNotEmpty()) {
             item("$key-cards") {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SideRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(shelf.cards.distinctBy { "${it.kind}:${it.id}" }, key = { "${it.kind}:${it.id}" }) { card -> MusicTile(card) { navigator.open(card) } }
                 }
             }
@@ -654,7 +654,7 @@ private fun CollectionHead(picture: String?, title: String, byline: String?, det
 @Composable
 private fun PlayButtons(count: Int, onPlay: (shuffle: Boolean) -> Unit, onDownload: () -> Unit, busy: Boolean = false, more: LazyListScope.() -> Unit = {}) {
     val downloads = services.downloads
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    SideRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         item { PrimaryButton("Play", onClick = { if (!busy && count > 0) onPlay(false) }) }
         item { ActionPill(BlazixIcons.Shuffle, "Shuffle", { if (!busy) onPlay(true) }, enabled = count > 1 && !busy) }
         if (downloads != null) item { ActionPill(BlazixIcons.Offline, "Download all", onDownload, enabled = count > 0) }

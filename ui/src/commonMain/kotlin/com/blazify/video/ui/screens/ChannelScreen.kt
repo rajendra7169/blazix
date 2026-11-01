@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.SideRow
 import com.blazify.video.ui.blocks.keepsTypedKeys
 import com.blazify.video.ui.blocks.durationText
 import androidx.compose.foundation.layout.Spacer
@@ -32,7 +33,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -232,7 +232,7 @@ fun ChannelScreen(id: String, name: String?, navigator: Navigator, startTab: Cha
                         }
                         if (kind in SORTED_TABS && sorts.size > 1) {
                             item("sorts") {
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SideRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     items(sorts, key = { it.title }) { each ->
                                         val selected = pickedSort?.title == each.title || (pickedSort == null && each.selected)
                                         Chip(each.title, selected, { sort = each.takeUnless { it.selected && pickedSort == null } })
@@ -497,7 +497,7 @@ private fun ChannelTabs(tabs: List<ChannelTab>, open: ChannelTab?, onPick: (Chan
         }
         return
     }
-    LazyRow(
+    SideRow(
         Modifier.bleed(Gutter).fillMaxWidth().background(colors.ground),
         contentPadding = PaddingValues(horizontal = Gutter - 8.dp),
     ) {
@@ -545,7 +545,14 @@ private fun ChannelShelf(shelf: Shelf, navigator: Navigator) {
             onSeeAll = shelf.playlistId?.let { playlist -> { navigator.open(Screen.Playlist(playlist, shelf.title)) } },
         )
         val videos = shelf.items.filterIsInstance<Item.Video>()
-        LazyRow(Modifier.bleed(Gutter), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = Gutter)) {
+        // The arrows stand level with the middle of the pictures, where a shelf's cards all have one of a size.
+        val pictured = shelf.items.all { it is Item.Playlist || (it is Item.Video && !it.isShort) }
+        SideRow(
+            Modifier.bleed(Gutter),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = Gutter),
+            arrowsAt = if (pictured) SHELF_CARD * 9 / 32 else null,
+        ) {
             // What is tapped on a shelf plays with the shelf's own videos, or short videos, after it.
             if (videos.isNotEmpty() && videos.size == shelf.items.size && videos.all { it.isShort }) {
                 items(videos, key = { it.key }) { video -> ShortTile(video, { navigator.openFrom(video, videos, shelf.title) }) }
@@ -721,7 +728,7 @@ private fun PostCard(post: ChannelPost, navigator: Navigator) {
             if (post.images.size == 1) {
                 Thumbnail(first.firstOrNull()?.url, Modifier.fillMaxWidth().aspectRatio(1f), shape = BlazixShapes.small)
             } else {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SideRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(post.images) { sizes -> Thumbnail(sizes.firstOrNull()?.url, Modifier.size(220.dp), shape = BlazixShapes.small) }
                 }
             }

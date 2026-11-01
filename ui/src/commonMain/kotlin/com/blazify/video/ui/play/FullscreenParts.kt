@@ -1,6 +1,7 @@
 package com.blazify.video.ui.play
 
 import androidx.compose.foundation.background
+import com.blazify.video.ui.blocks.SideRow
 import com.blazify.video.ui.blocks.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -185,7 +185,7 @@ internal fun BoxScope.MoreVideosPanel(more: List<Item.Video>, onOpen: (Item.Vide
             Text("More videos", style = Blazix.type.title.copy(color = INK), modifier = Modifier.weight(1f))
             Bare(BlazixIcons.Close, "Close", onClose)
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        SideRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), behind = Color.Black, arrowsAt = MORE_CARD * 9 / 32) {
             items(more, key = { it.id.value }) { video ->
                 Column(Modifier.width(MORE_CARD).clip(BlazixShapes.small).clickable { onOpen(video) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Thumbnail(

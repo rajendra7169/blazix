@@ -81,7 +81,7 @@ fun ChapterPeek(video: Item.Video, onChapter: (Chapter) -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ChapterStrip(list, video.picture, open, onToggle = { open = !open })
         AnimatedVisibility(open, enter = ChaptersOpen, exit = ChaptersClose) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(end = Gutter)) {
+            SideRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(end = Gutter)) {
                 itemsIndexed(list, key = { index, _ -> index }) { _, chapter ->
                     Column(Modifier.width(150.dp).clip(BlazixShapes.small).clickable { onChapter(chapter) }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Thumbnail(chapter.picture ?: video.picture, Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = BlazixShapes.small, corner = durationText(chapter.startMs / 1000))

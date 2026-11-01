@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.SideRow
 import com.blazify.video.ui.blocks.keepsTypedKeys
 import com.blazify.video.ui.play.PlayingList
 import com.blazify.video.core.look.CardLayout
@@ -30,7 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -185,7 +185,7 @@ fun LibraryScreen(navigator: Navigator) {
 private fun FollowingShelf(library: LibraryState, navigator: Navigator, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ShelfHeader(null, "Following", onSeeAll = { navigator.open(Screen.Saved(SavedList.Subscriptions)) })
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        SideRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(library.subscriptions, key = { it.id }) { channel ->
                 Column(
                     Modifier.width(72.dp).clickable { navigator.open(Screen.Channel(channel.id, channel.name)) },
@@ -770,7 +770,7 @@ fun MyPlaylistScreen(id: String, navigator: Navigator) {
                 }
             }
             item("actions") {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SideRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (playlist.videos.isNotEmpty()) {
                         item { ActionPill(BlazixIcons.Play, "Play all", { navigator.player.playList(PlayingList(playlist.name, playlist.videos.mapNotNull { it.toItem() })) }) }
                         item { ActionPill(BlazixIcons.Shuffle, "Shuffle", { navigator.player.playList(PlayingList(playlist.name, playlist.videos.shuffled().mapNotNull { it.toItem() })) }) }

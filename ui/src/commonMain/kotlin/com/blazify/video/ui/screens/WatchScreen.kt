@@ -2,6 +2,8 @@ package com.blazify.video.ui.screens
 
 import androidx.compose.foundation.gestures.scrollBy
 import com.blazify.video.ui.blocks.ProblemState
+import com.blazify.video.ui.blocks.RowArrows
+import com.blazify.video.ui.blocks.SideRow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import com.blazify.video.ui.frame.LocalWide
@@ -534,7 +536,7 @@ fun WatchPage(
                     Chip(each.label(loaded?.channel?.name), each == chip, { chip = each })
                 }
             }
-            if (wide) RowArrows(chipList)
+            RowArrows(chipList)
             }
         }
         // The chips stay under the video as the list scrolls, as in the service's app, across the page's whole width;
@@ -767,7 +769,7 @@ private fun ChaptersRow(chapters: List<Chapter>, from: String?, picture: String?
         ChapterStrip(chapters, picture, open, onToggle = { open = !open }, current = current)
         if (!open) from?.let { Text(it, style = Blazix.type.caption) }
         AnimatedVisibility(open, enter = ChaptersOpen, exit = ChaptersClose) {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SideRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(chapters, key = { it.startMs }) { chapter ->
                 val now = chapter == current
                 Column(
