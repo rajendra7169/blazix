@@ -98,7 +98,8 @@ internal fun DesktopControls(
                     while (true) {
                         val event = awaitPointerEvent()
                         if (event.type != PointerEventType.Scroll) continue
-                        val turned = event.changes.firstOrNull()?.scrollDelta?.y ?: continue
+                        // A sideways scroll has no turn up or down, and leaves the level alone.
+                        val turned = event.changes.firstOrNull()?.scrollDelta?.y?.takeIf { it != 0f } ?: continue
                         actions.onVolume.invoke((actions.volume - turned * WHEEL_STEP).coerceIn(0f, PlayerSheet.LOUDEST))
                         levelShown++
                         event.changes.forEach { it.consume() }
@@ -210,7 +211,7 @@ private fun SoundControl(state: PlayerState, actions: PlayerActions) {
                 while (true) {
                     val event = awaitPointerEvent()
                     if (event.type != PointerEventType.Scroll) continue
-                    val turned = event.changes.firstOrNull()?.scrollDelta?.y ?: continue
+                    val turned = event.changes.firstOrNull()?.scrollDelta?.y?.takeIf { it != 0f } ?: continue
                     set((level - turned * WHEEL_STEP).coerceIn(0f, PlayerSheet.LOUDEST))
                     event.changes.forEach { it.consume() }
                 }

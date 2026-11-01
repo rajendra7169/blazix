@@ -123,6 +123,7 @@ fun main(args: Array<String>) {
     Thread({ LinkHandler.register() }, "links").apply { isDaemon = true }.start()
     // The proxy named in Settings, or the computer's own, followed by every request the app makes.
     AppProxy.install()
+    hearSidewaysScroll()
     blazix(args)
 }
 
