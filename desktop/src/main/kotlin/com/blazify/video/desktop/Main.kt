@@ -401,7 +401,16 @@ private fun blazix(args: Array<String>) = application {
             title = navigator.player.video?.title ?: "Blazix",
             icon = trayIcon,
             alwaysOnTop = true,
-            onKeyEvent = { event -> event.type == KeyEventType.KeyDown && keys(event, navigator, services.playback) },
+            onKeyEvent = { event ->
+                event.type == KeyEventType.KeyDown && when {
+                    // Made big, by its title bar or its own button, Escape puts it back in its corner, as it leaves full screen.
+                    event.key == Key.Escape && corner.placement != WindowPlacement.Floating -> {
+                        corner.placement = WindowPlacement.Floating
+                        true
+                    }
+                    else -> keys(event, navigator, services.playback)
+                }
+            },
         ) {
             BlazixTheme(appearance = appearance.appearance.collectAsState().value.forThisComputer(), systemIsDark = isSystemInDarkTheme()) {
                 PopOutPlayer(
