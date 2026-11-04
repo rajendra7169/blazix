@@ -1,5 +1,6 @@
 package com.blazify.video.desktop
 
+import com.blazify.video.core.net.Diagnostics
 import com.blazify.video.core.video.Stream
 import com.blazify.video.core.video.StreamKind
 import com.blazify.video.core.video.StreamLink
@@ -423,8 +424,13 @@ object LocalStreams {
                     fetch.length = body?.contentLength() ?: -1
                     fetch.code = response.code
                     fetch.changed()
-                    if (PLAY_LOG && (!response.isSuccessful || response.receivedResponseAtMillis - response.sentRequestAtMillis >= SLOW_ANSWER_MS)) {
-                        println("PLAY piece answered ${response.code} after ${response.receivedResponseAtMillis - response.sentRequestAtMillis} ms, ${fetch.length} bytes")
+                    val answeredMs = response.receivedResponseAtMillis - response.sentRequestAtMillis
+                    if (PLAY_LOG && (!response.isSuccessful || answeredMs >= SLOW_ANSWER_MS)) {
+                        println("PLAY piece answered ${response.code} after $answeredMs ms, ${fetch.length} bytes")
+                    }
+                    // For Report a problem: a piece refused, or one a far server was slow to start sending.
+                    if (!response.isSuccessful || answeredMs >= NOTED_ANSWER_MS) {
+                        Diagnostics.warn("video", "a piece of what plays answered ${response.code} after $answeredMs ms")
                     }
                     if (!response.isSuccessful || body == null) return
                     body.byteStream().use { input ->
@@ -626,6 +632,7 @@ object LocalStreams {
     /** BLAZIX_PLAY_LOG=1 tells of each piece the service refused or took this long to answer for. */
     private val PLAY_LOG = System.getenv("BLAZIX_PLAY_LOG") != null
     private const val SLOW_ANSWER_MS = 1_000L
+    private const val NOTED_ANSWER_MS = 5_000L
     private val BANDWIDTH = Regex("BANDWIDTH=(\\d+)")
     private val AUDIO_GROUP = Regex("AUDIO=\"([^\"]*)\"")
     private val URI_ATTRIBUTE = Regex("URI=\"([^\"]*)\"")

@@ -195,6 +195,10 @@ class VlcPlayback private constructor(
     @Volatile private var switchingTo: Long? = null
     private var lastTime = 0L
 
+    /** Since when the video has stood still while playing, 0 while it moves, and which video it was. */
+    private var standingSince = 0L
+    private var standingOf: String? = null
+
     init {
         player.videoSurface().set(
             factory.videoSurfaces().newVideoSurface(
@@ -309,6 +313,27 @@ class VlcPlayback private constructor(
                     val moved = time != target && time > lastTime && time >= target - SWITCH_SLACK_MS
                     if (moved || !nowPlaying || System.currentTimeMillis() - jumpedAt > JUMP_PATIENCE_MS) jumpingTo = null
                 }
+                // Playing yet standing still, as when its next piece is slow to come: VLC still says it plays, so the picture
+                // just froze. It shows as loading after a moment, and is noted for Report a problem, with how it ended.
+                val now = System.currentTimeMillis()
+                if (nowPlaying && time > 0 && time == lastTime && jumpingTo == null && switchingTo == null) {
+                    if (standingSince == 0L) {
+                        standingSince = now
+                        standingOf = asked?.id
+                    }
+                } else if (standingSince != 0L) {
+                    val ms = now - standingSince
+                    standingSince = 0L
+                    if (ms >= STOOD_NOTED_MS && standingOf == asked?.id) {
+                        val how = when {
+                            jumpingTo != null -> "until it was moved along"
+                            !nowPlaying -> "until it was paused or ended"
+                            else -> "then went on"
+                        }
+                        Diagnostics.warn("video", "$standingOf stood still for $ms ms at ${lastTime / 1000} s, playing ${if (listed) "its list of pieces" else "files"}, $how")
+                    }
+                }
+                val stood = standingSince != 0L && now - standingSince >= STOOD_SHOWN_MS
                 lastTime = time
                 if (nowPlaying && !soundOnly && jumpingTo == null && switchingTo == null && time > 0) lookAtPictures(time) else pictureCount = null
                 if (PLAY_LOG) runCatching {
@@ -325,8 +350,9 @@ class VlcPlayback private constructor(
                 current.update {
                     it.copy(
                         playing = nowPlaying,
-                        // Still being found, or VLC opening it and waiting for its first pieces, or for its first picture.
-                        loading = loading?.isActive == true || vlc == State.OPENING || vlc == State.BUFFERING || jumpingTo != null || switchingTo != null ||
+                        // Still being found, or VLC opening it and waiting for its first pieces, or for its first picture, or
+                        // standing still partway.
+                        loading = loading?.isActive == true || vlc == State.OPENING || vlc == State.BUFFERING || jumpingTo != null || switchingTo != null || stood ||
                             (newest == null && !soundOnly && vlc != State.ERROR && vlc != State.ENDED && vlc != State.STOPPED),
                         positionMs = switchingTo ?: jumpingTo ?: if (it.loading && time == 0L) it.positionMs else time,
                         bufferedMs = if (listed) LocalStreams.loadedTo(switchingTo ?: jumpingTo ?: time) else 0,
@@ -1043,6 +1069,9 @@ class VlcPlayback private constructor(
         private const val SAME_PICTURE_STEP = 2_048
         /** BLAZIX_PLAY_LOG=1 prints how the video is keeping up, to look into a slow computer. */
         private val PLAY_LOG = System.getenv("BLAZIX_PLAY_LOG") != null
+        /** VLC moves the time on about once a second, so standing still longer than that is waiting. */
+        private const val STOOD_SHOWN_MS = 2_000L
+        private const val STOOD_NOTED_MS = 3_000L
         private val STANDARD_SIDES = listOf(4320, 2880, 2160, 1440, 1080)
         /** How many rows a decoder may add to a picture, to a multiple of 64 at most. */
         private const val PADDING_MOST = 63

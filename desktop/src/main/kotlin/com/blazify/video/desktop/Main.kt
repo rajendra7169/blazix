@@ -47,7 +47,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
+import com.blazify.video.core.net.Diagnostics
 import com.blazify.video.desktop.signin.SignInWindow
+import com.blazify.video.desktop.signin.AppFolder
 import com.blazify.video.desktop.signin.DesktopSignIn
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.window.WindowPlacement
@@ -109,6 +111,8 @@ fun main(args: Array<String>) {
     Computer.fewerMemoryPools()
     // A Blazix already running takes what this one was given, a link from another app, and this one goes.
     if (SingleInstance.handOver(args)) return
+    // What goes wrong is kept on disk, as on the phones, so Report a problem holds what came before a restart too.
+    Diagnostics.keepIn(AppFolder.dir.path, "Blazix ${System.getProperty("jpackage.app-version") ?: "from source"} on ${System.getProperty("os.name")}")
     Runtime.getRuntime().addShutdownHook(Thread(Computer::makeStartupFile, "startup-file"))
     weakComputer = Computer.weak
     SingletonImageLoader.setSafe { context ->
@@ -325,6 +329,8 @@ private fun blazix(args: Array<String>) = application {
     var before by remember { mutableStateOf(WindowPlacement.Maximized) }
     lateinit var controls: MediaControls
     fun quit() {
+        // Left on purpose, so the next start doesn't take this for a crash.
+        Diagnostics.left()
         controls.stop()
         discord.stop()
         // VLC is given two seconds to let go: one whose sound output stopped answering would hold quitting too.
