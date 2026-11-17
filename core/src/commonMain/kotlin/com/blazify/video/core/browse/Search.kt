@@ -175,3 +175,29 @@ fun needsMoreShorts(items: List<Item>): Boolean =
     items.isNotEmpty() && items.count { it is Item.Video && it.isShort } < SHORTS_SHELF_MIN
 
 private const val SHORTS_SHELF_MIN = 5
+
+/**
+ * The person's recent searches laid out as two rows that run sideways, at most [most] of them, newest first: each
+ * search goes into whichever row is shorter so far, measured by its letters and the room a chip takes around them,
+ * so the two rows end about level however long the searches are. One row when there is only one search.
+ */
+fun recentRows(searches: List<String>, most: Int): List<List<String>> {
+    val top = mutableListOf<String>()
+    val bottom = mutableListOf<String>()
+    var topLength = 0
+    var bottomLength = 0
+    for (words in searches.take(most)) {
+        val length = words.length + CHIP_ROOM
+        if (topLength <= bottomLength) {
+            top += words
+            topLength += length
+        } else {
+            bottom += words
+            bottomLength += length
+        }
+    }
+    return listOf(top, bottom).filter { it.isNotEmpty() }
+}
+
+/** The room a recent search's chip takes besides its words, counted in letters: its padding and its cross. */
+private const val CHIP_ROOM = 6

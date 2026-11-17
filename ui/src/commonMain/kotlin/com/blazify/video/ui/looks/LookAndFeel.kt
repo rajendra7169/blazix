@@ -590,7 +590,7 @@ private fun TabOrder(store: AppearanceStore) {
 private val TAB_ROWS = mapOf(
     "Home" to ("Home" to "Your feed, opened first unless you choose another"),
     "Shorts" to ("Shorts" to "Short videos in a feed of their own; they still show in Home"),
-    "Explore" to ("Explore" to "Topics, music and what you may like"),
+    "Explore" to ("Explore" to "Recent searches, music and topics"),
     "Offline" to ("Offline" to "Your downloads; they also open from the Library"),
     "Library" to ("Library" to "History, playlists, settings and more"),
 )

@@ -48,6 +48,9 @@ import com.blazify.video.ui.blocks.LocalEveryShort
 import com.blazify.video.core.browse.withOneShortsShelf
 import com.blazify.video.core.browse.needsMoreShorts
 import com.blazify.video.core.browse.SearchChip
+import com.blazify.video.core.browse.recentRows
+import com.blazify.video.ui.blocks.RowArrows
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -103,12 +106,10 @@ import com.blazify.video.core.browse.UploadedWithin
 import com.blazify.video.core.browse.VideoLength
 import com.blazify.video.core.browse.toggling
 import com.blazify.video.ui.blocks.Chip
-import com.blazify.video.ui.blocks.CompactVideoRow
 import com.blazify.video.ui.blocks.EmptyState
 import com.blazify.video.ui.blocks.IconButton
 import com.blazify.video.ui.blocks.Load
 import com.blazify.video.ui.blocks.PrimaryButton
-import com.blazify.video.ui.blocks.RowsSkeleton
 import com.blazify.video.ui.blocks.SectionHeader
 import com.blazify.video.ui.blocks.VideoRow
 import com.blazify.video.ui.blocks.bakedCorners
@@ -601,38 +602,19 @@ private val FEATURES = listOf(
     SearchFeature.VR180 to "VR180",
 )
 
-/** Before searching: the topic pages as tiles, and the person's recent searches. */
+/** Before searching: the person's recent searches, the way into music, and the topic pages as tiles. */
 @Composable
 private fun Browse(recent: List<String>, onPick: (String) -> Unit, navigator: Navigator) {
     val list = rememberKept("browse-list") { LazyListState() }
     val services = services
-    // Seven videos picked for the person, found again when they have watched something new.
-    val newest = rememberLibrary().history.firstOrNull()?.id
-    val picks = rememberLoad("picks", newest) { services.engine.home.picks(services.library.current).takeIf { it.isNotEmpty() } }
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item("music") { MusicDoor(Modifier.padding(top = 8.dp).riseIn(0)) { navigator.open(Screen.Music) } }
-        when (val state = picks.state) {
-            Load.Loading -> {
-                item("picks-title") { SectionHeader("You may like", Modifier.padding(top = 8.dp)) }
-                item("picks-loading") { RowsSkeleton(PICKS) }
-            }
-            is Load.Ready -> {
-                item("picks-title") { SectionHeader("You may like", Modifier.padding(top = 8.dp)) }
-                items(state.value, key = { "pick:${it.id.value}" }) { video ->
-                    CompactVideoRow(video, { navigator.open(video) }, Modifier.animateItem())
-                }
-            }
-            // Nothing to pick from right now: the topics and searches are still here.
-            Load.Failed -> Unit
-        }
         if (recent.isNotEmpty()) {
-            item("recent-title") { SectionHeader("Recent searches", Modifier.padding(top = 8.dp)) }
-            item("recent") {
-                SideRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(recent.take(10)) { words -> Chip(words, false, { onPick(words) }) }
-                }
+            item("recent-title") {
+                SectionHeader("Recent searches", Modifier.padding(top = 8.dp), action = "Clear all", onAction = services.library::clearSearches)
             }
+            item("recent") { RecentSearches(recent, onPick, onForget = services.library::forgetSearch) }
         }
+        item("music") { MusicDoor(Modifier.padding(top = 8.dp).riseIn(0)) { navigator.open(Screen.Music) } }
         item("topics-title") { SectionHeader("Browse", Modifier.padding(top = 8.dp)) }
         Topic.entries.chunked(2).forEachIndexed { row, pair ->
             item("topics$row") {
@@ -646,8 +628,51 @@ private fun Browse(recent: List<String>, onPick: (String) -> Unit, navigator: Na
     }
 }
 
-/** How many videos "You may like" shows. */
-private const val PICKS = 7
+/**
+ * Recent searches as chips in two rows that slide sideways together, so however many there are they never take
+ * more than two lines above the rest. A tap searches again; the cross on a chip forgets that one search.
+ */
+@Composable
+private fun RecentSearches(recent: List<String>, onPick: (String) -> Unit, onForget: (String) -> Unit) {
+    val scroll = rememberScrollState()
+    val rows = remember(recent) { recentRows(recent, RECENT_MOST) }
+    Box(Modifier.fillMaxWidth(), propagateMinConstraints = true) {
+        Column(Modifier.horizontalScroll(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            rows.forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { words -> RecentChip(words, { onPick(words) }, { onForget(words) }) }
+                }
+            }
+        }
+        RowArrows(scroll)
+    }
+}
+
+/** One recent search: its words, and a small cross that forgets it. */
+@Composable
+private fun RecentChip(words: String, onClick: () -> Unit, onForget: () -> Unit) {
+    val colors = Blazix.colors
+    val press = rememberPress()
+    Row(
+        Modifier
+            .height(36.dp)
+            .pressScale(press)
+            .clip(BlazixShapes.pill)
+            .background(colors.surface)
+            .border(1.dp, colors.line, BlazixShapes.pill)
+            .clickable(interactionSource = press, indication = null, onClick = onClick)
+            .padding(start = 14.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(words, style = Blazix.type.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
+        Box(Modifier.padding(start = 2.dp).size(28.dp).clip(CircleShape).clickable(onClick = onForget), contentAlignment = Alignment.Center) {
+            Icon(BlazixIcons.Close, "Forget this search", tint = colors.muted, modifier = Modifier.size(14.dp))
+        }
+    }
+}
+
+/** How many recent searches the two rows hold. */
+private const val RECENT_MOST = 20
 
 /**
  * A topic as a tile: its own colour, its name, and three of today's videos
