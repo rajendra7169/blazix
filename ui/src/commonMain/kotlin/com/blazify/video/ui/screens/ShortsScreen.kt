@@ -16,7 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import com.blazify.video.ui.blocks.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -675,7 +675,8 @@ private fun ShortPage(
                         .fillMaxWidth()
                         .graphicsLayer { alpha = chrome }
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = if (open) 0.85f else 0.6f))))
-                        .padding(start = 12.dp, top = 48.dp, end = SIDE_ROOM, bottom = 20.dp),
+                        // Above the seek line's room to grab it, so a finger for one never lands on the other.
+                        .padding(start = 12.dp, top = 48.dp, end = SIDE_ROOM, bottom = SEEK_ROOM - 8.dp),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -729,7 +730,7 @@ private fun ShortPage(
                 }
 
                 if (!wide) Column(
-                    Modifier.align(Alignment.BottomEnd).graphicsLayer { alpha = chrome }.padding(end = 4.dp, bottom = 22.dp),
+                    Modifier.align(Alignment.BottomEnd).graphicsLayer { alpha = chrome }.padding(end = 4.dp, bottom = SEEK_ROOM - 6.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) { actions() }
@@ -1015,25 +1016,36 @@ private fun rememberLookAhead(): (List<String>, String) -> Unit {
 private const val PRELOAD = 2
 
 /**
- * How far a short video has played, along its foot, which can be tapped or dragged to go back or
- * on: the line thickens while held, and the time shows above it.
+ * How far a short video has played, a thin line along its foot, which can be tapped or dragged to go back or on,
+ * as the main player's bar is: the room to grab it is a finger tall above the line, the line thickens under the
+ * finger, and the time shows above it while it is dragged.
  */
 @Composable
 private fun ShortSeekBar(positionMs: Long, durationMs: Long, modifier: Modifier = Modifier, onSeek: (Long) -> Unit) {
     var dragging by remember { mutableStateOf<Float?>(null) }
+    var pressed by remember { mutableStateOf(false) }
     var width by remember { mutableStateOf(1) }
     val shown = dragging ?: (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+    val held = dragging != null || pressed
     Box(
         modifier
             .fillMaxWidth()
-            .height(28.dp)
+            .height(SEEK_ROOM)
             .onSizeChanged { width = it.width.coerceAtLeast(1) }
             .pointingHand()
             .pointerInput(durationMs) {
-                detectTapGestures { at -> onSeek(((at.x / width).coerceIn(0f, 1f) * durationMs).toLong()) }
+                detectTapGestures(
+                    onPress = {
+                        pressed = true
+                        tryAwaitRelease()
+                        pressed = false
+                    },
+                ) { at -> onSeek(((at.x / width).coerceIn(0f, 1f) * durationMs).toLong()) }
             }
+            // A drag that starts on it scrubs whichever way it goes, so a slanting one isn't taken for a swipe to
+            // the next short.
             .pointerInput(durationMs) {
-                detectHorizontalDragGestures(
+                detectDragGestures(
                     onDragStart = { at -> dragging = (at.x / width).coerceIn(0f, 1f) },
                     onDragEnd = {
                         dragging?.let { onSeek((it * durationMs).toLong()) }
@@ -1051,15 +1063,18 @@ private fun ShortSeekBar(positionMs: Long, durationMs: Long, modifier: Modifier 
             Text(
                 "${durationText((part * durationMs).toLong() / 1000)} / ${durationText(durationMs / 1000)}",
                 style = Blazix.type.label.copy(color = WHITE),
-                modifier = Modifier.align(Alignment.TopCenter).offset(y = (-34).dp).background(Color.Black.copy(alpha = 0.55f), BlazixShapes.pill).padding(horizontal = 12.dp, vertical = 4.dp),
+                modifier = Modifier.align(Alignment.TopCenter).offset(y = (-18).dp).background(Color.Black.copy(alpha = 0.55f), BlazixShapes.pill).padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
-        val thick = if (dragging != null) 6.dp else 3.dp
+        val thick = if (held) 6.dp else 3.dp
         Box(Modifier.fillMaxWidth().height(thick).background(WHITE.copy(alpha = 0.25f))) {
             Box(Modifier.fillMaxWidth(shown).height(thick).background(Blazix.colors.accent))
         }
     }
 }
+
+/** How tall the room to grab a short's seek line is, the line at its foot. */
+private val SEEK_ROOM = 44.dp
 
 /** A small white spinner over the picture while it loads, shown only after a moment, so a quick load shows nothing. */
 @Composable
