@@ -360,7 +360,11 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                                 }
                             }
                             ValueRow(BlazixIcons.Quality, "Picks quality", "${prefs.offlinePicksHeight}p") {
-                                picker = Picker("Picks quality", PICK_HEIGHTS, prefs.offlinePicksHeight) { h -> update { it.copy(offlinePicksHeight = h) } }
+                                picker = Picker("Picks quality", PICK_HEIGHTS, prefs.offlinePicksHeight) { h ->
+                                    update { it.copy(offlinePicksHeight = h) }
+                                    // Picks still on their way come at the new quality too.
+                                    services.downloads?.retargetPicks(h)
+                                }
                             }
                             ToggleRow("Picks only on Wi-Fi", "Off lets them download on mobile data too", prefs.offlinePicksWifiOnly, { on ->
                                 update { it.copy(offlinePicksWifiOnly = on) }
