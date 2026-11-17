@@ -16,6 +16,8 @@ import com.blazify.video.core.account.AccountStore
 import com.blazify.video.core.cast.Casting
 import com.blazify.video.core.download.DownloadItem
 import com.blazify.video.core.download.Downloads
+import com.blazify.video.core.library.Inbox
+import com.blazify.video.core.library.InboxAlert
 import com.blazify.video.core.library.LibraryState
 import com.blazify.video.core.library.LibraryStore
 import com.blazify.video.core.library.Reminder
@@ -127,6 +129,11 @@ class Services(
      * alarm for, each telling them when it starts; null where the platform can't tell them.
      */
     val reminders: ReminderStore? = null,
+    /**
+     * The bell on Home: every new video alert the platform posted, kept to read again, and the count of the
+     * signed-in account's unseen notifications on the service; null where the platform keeps none.
+     */
+    val inbox: Inbox? = null,
     /** Asks to show notifications, where the system needs that, as when a reminder is set. */
     val askToNotify: () -> Unit = {},
     /** Watching together with others in a room; kept with the app, so a room outlives the screens. Null where it can't. */
@@ -214,4 +221,22 @@ fun rememberDownloads(): List<DownloadItem> {
     val downloads = services.downloads ?: return emptyList()
     val items by downloads.items.collectAsState()
     return items
+}
+
+/** The new video alerts kept for the bell, newest first, redrawing whatever reads them when they change. */
+@Composable
+fun rememberInboxAlerts(): List<InboxAlert> {
+    val inbox = services.inbox ?: return emptyList()
+    val alerts by inbox.alerts.collectAsState()
+    return alerts
+}
+
+/** What the bell on Home counts: alerts not yet read, and while signed in the account's notifications new since last looked at. */
+@Composable
+fun rememberBellCount(): Int {
+    val inbox = services.inbox ?: return 0
+    val alerts by inbox.alerts.collectAsState()
+    val unseen by inbox.serviceUnseen.collectAsState()
+    val signedIn = rememberAccount() != null
+    return alerts.count { !it.read } + if (signedIn) unseen else 0
 }

@@ -37,6 +37,7 @@ import kotlinx.coroutines.delay
 import com.blazify.video.ui.play.SponsorSkip
 import com.blazify.video.ui.play.PlayingNotes
 import com.blazify.video.ui.play.AutoSpeedRunner
+import com.blazify.video.core.library.Inbox
 import com.blazify.video.core.library.ReminderStore
 import com.blazify.video.core.together.WatchTogether
 import androidx.compose.foundation.layout.BoxScope
@@ -163,6 +164,8 @@ private fun blazix(args: Array<String>) = application {
     val notes = remember { PlayingNotes(engine, pagePlayback, library, preferences, scope) }
     val autoSpeed = remember { AutoSpeedRunner(engine.captions, pagePlayback, preferences, scope) }
     val reminders = remember { ReminderStore() }
+    // The bell on Home: every new video alert told here, kept to read again, and the account's unseen notification count.
+    val inbox = remember { Inbox() }
     // Videos and their sound kept on this computer, in the app's own folder, played from there by VLC.
     val downloads = remember {
         engine.downloads(java.io.File(com.blazify.video.desktop.signin.AppFolder.dir, "downloads").path) {
@@ -205,10 +208,12 @@ private fun blazix(args: Array<String>) = application {
     var toldOf by remember { mutableStateOf<String?>(null) }
     fun openVideo(id: String) {
         shown = true
+        // An alert clicked is read, in the bell's list too.
+        inbox.markRead(id)
         navigator.openLink("https://www.youtube.com/watch?v=$id")
     }
     val alerts = remember {
-        DesktopAlerts(engine, library, reminders, preferences, scope, onOpen = ::openVideo).also { found ->
+        DesktopAlerts(engine, library, reminders, preferences, inbox, scope, onOpen = ::openVideo).also { found ->
             if (found.needsTray && tray && trayIcon != null) {
                 found.trayTell = { title, body, id ->
                     toldOf = id
@@ -259,6 +264,7 @@ private fun blazix(args: Array<String>) = application {
             saveFile = DesktopFiles::save,
             say = { words -> said = words },
             reminders = reminders,
+            inbox = inbox,
             together = together,
             downloads = downloads,
             uploadAlerts = alerts.takeIf { it.available }?.let { found -> { on: Boolean -> if (on) found.lookNow() } },

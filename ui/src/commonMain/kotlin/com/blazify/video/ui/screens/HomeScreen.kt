@@ -402,6 +402,7 @@ fun HomeScreen(navigator: Navigator) {
                 Spacer(Modifier.weight(1f))
                 // Search lives in Explore; with Explore out of the bar, it opens here instead.
                 IconButton(BlazixIcons.Search, "Search", { navigator.openSearch(Tab.Explore.name in hiddenTabs) })
+                if (services.inbox != null) BellButton { navigator.open(Screen.Notifications) }
                 AvatarButton { navigator.open(Screen.Account) }
             }
             // On a computer the chips stay, as on the service's site.

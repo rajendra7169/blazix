@@ -77,6 +77,7 @@ import com.blazify.video.ui.screens.HomeScreen
 import com.blazify.video.ui.screens.LibraryScreen
 import com.blazify.video.ui.screens.MomentsScreen
 import com.blazify.video.ui.screens.RemindersScreen
+import com.blazify.video.ui.screens.NotificationsScreen
 import com.blazify.video.ui.screens.MusicAlbumScreen
 import com.blazify.video.ui.screens.MusicArtistScreen
 import com.blazify.video.ui.screens.MusicMoodScreen
@@ -179,6 +180,13 @@ fun BlazixApp(
             if (last != null && last.elapsedNow().inWholeMilliseconds < HISTORY_SYNC_MS) return@LaunchedEffect
             historySynced = TimeSource.Monotonic.markNow()
             services.engine.syncHistory(services.library)
+        }
+        // Signed in, the bell asks the service how many of the account's notifications are new: one light request as the
+        // app opens and as it comes back to the front, never more than every quarter of an hour. Signed out, it forgets.
+        val bellSignedIn = rememberAccount() != null
+        LaunchedEffect(services, cameBack, bellSignedIn) {
+            val inbox = services.inbox ?: return@LaunchedEffect
+            if (bellSignedIn) services.engine.checkNotifications(inbox) else inbox.forgetService()
         }
         // The connection coming and going goes in the problem report, so a failure can be read against it.
         LaunchedEffect(services) {
@@ -415,6 +423,7 @@ private fun Route(screen: Screen, navigator: Navigator) {
         Screen.Music -> MusicScreen(navigator)
         Screen.Moments -> MomentsScreen(navigator)
         Screen.Reminders -> RemindersScreen(navigator)
+        Screen.Notifications -> NotificationsScreen(navigator)
         is Screen.MusicAlbum -> MusicAlbumScreen(screen.id, screen.title, navigator)
         is Screen.MusicArtist -> MusicArtistScreen(screen.id, screen.name, navigator)
         is Screen.MusicPlaylist -> MusicPlaylistScreen(screen.id, screen.title, navigator)

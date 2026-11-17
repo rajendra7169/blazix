@@ -15,6 +15,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
+import com.blazify.video.core.library.InboxAlert
 import com.blazify.video.core.settings.QuietHours
 import java.util.Calendar
 import org.json.JSONArray
@@ -77,7 +78,7 @@ object UploadAlerts {
             .filter { (video, _) -> video.id.value !in told }
         Log.i(LOG_TAG, "new video alerts: ${channels.size} channels, ${fresh.size} new in the last ${(now - since) / 60_000} minutes")
         if (fresh.isEmpty()) Trouble.last?.let { Log.i(LOG_TAG, "new video alerts: last trouble: $it") }
-        val found = fresh.map { (video, at) -> Waiting(video.id.value, video.title, video.channelName, video.thumbnails.firstOrNull()?.url, at) }
+        val found = fresh.map { (video, at) -> Waiting(video.id.value, video.title, video.channelName, video.thumbnails.firstOrNull()?.url, at, video.channelId) }
         val held = waiting(kept)
         val quiet = QuietHours.isQuiet(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), prefs.quietFrom, prefs.quietTo)
         var holding = held
@@ -101,8 +102,12 @@ object UploadAlerts {
     }
 
     /** A new video, as kept while it waits through quiet hours and as its alert shows it. */
-    private class Waiting(val id: String, val title: String, val channel: String?, val picture: String?, val at: Long) {
+    private class Waiting(val id: String, val title: String, val channel: String?, val picture: String?, val at: Long, val channelId: String? = null) {
         fun toJson() = JSONObject().put("id", id).put("title", title).put("channel", channel ?: "").put("picture", picture ?: "").put("at", at)
+            .put("channelId", channelId ?: "")
+
+        /** The alert as the bell's list keeps it. */
+        fun toAlert() = InboxAlert(id, title, channel, channelId, picture, at, read = false)
     }
 
     /** The videos waiting for quiet hours to end, newest first. */
@@ -112,7 +117,7 @@ object UploadAlerts {
             val entry = list.getJSONObject(index)
             Waiting(
                 entry.getString("id"), entry.optString("title"), entry.optString("channel").ifEmpty { null },
-                entry.optString("picture").ifEmpty { null }, entry.optLong("at"),
+                entry.optString("picture").ifEmpty { null }, entry.optLong("at"), entry.optString("channelId").ifEmpty { null },
             )
         }
     }.getOrDefault(emptyList())
@@ -126,6 +131,7 @@ object UploadAlerts {
     /** One alert for [videos] that waited through quiet hours: how many, from whom, and their titles when opened out. It opens the app. */
     private fun showTogether(context: Context, videos: List<Waiting>) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        context.app.inbox.keepAll(videos.map(Waiting::toAlert))
         channelIn(manager)
         val open = PendingIntent.getActivity(
             context,
@@ -153,6 +159,7 @@ object UploadAlerts {
 
     private suspend fun show(context: Context, video: Waiting) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        context.app.inbox.keep(video.toAlert())
         channelIn(manager)
         val id = video.id
         val at = video.at
@@ -160,6 +167,7 @@ object UploadAlerts {
             context,
             id.hashCode(),
             Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$id"), context, MainActivity::class.java)
+                .putExtra(FROM_ALERT, id)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
@@ -194,6 +202,9 @@ object UploadAlerts {
     }
 
     private fun kept(context: Context) = context.getSharedPreferences("new-video-alerts", Context.MODE_PRIVATE)
+
+    /** The extra on an alert's tap that names its video, so the app marks the alert read in the bell's list. */
+    const val FROM_ALERT = "com.blazify.video.from-alert"
 
     private const val JOB = 4108
     private const val CHANNEL = "new-videos"

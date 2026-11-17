@@ -1,6 +1,8 @@
 package com.blazify.video.desktop
 
 import com.blazify.video.core.Engine
+import com.blazify.video.core.library.Inbox
+import com.blazify.video.core.library.InboxAlert
 import com.blazify.video.core.library.LibraryStore
 import com.blazify.video.core.library.ReminderStore
 import com.blazify.video.core.settings.PreferencesStore
@@ -24,6 +26,7 @@ internal class DesktopAlerts(
     private val library: LibraryStore,
     private val reminders: ReminderStore,
     private val preferences: PreferencesStore,
+    private val inbox: Inbox,
     private val scope: CoroutineScope,
     private val onOpen: (videoId: String) -> Unit,
 ) {
@@ -105,6 +108,8 @@ internal class DesktopAlerts(
             .filter { (video, _) -> video.id.value !in told }
         val quiet = QuietHours.isQuiet(LocalTime.now().hour, prefs.quietFrom, prefs.quietTo)
         if (!quiet) {
+            // Each one told is kept for the bell too, those the last alert only counts among them.
+            inbox.keepAll(fresh.map { (video, at) -> InboxAlert(video.id.value, video.title, video.channelName, video.channelId, video.thumbnails.firstOrNull()?.url, at, read = false) })
             fresh.take(MOST_AT_ONCE).forEach { (video, _) -> tell(video.channelName ?: "New video", video.title, video.id.value) }
             if (fresh.size > MOST_AT_ONCE) tell("New videos", "${fresh.size - MOST_AT_ONCE} more from channels you follow")
         }
