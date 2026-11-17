@@ -16,7 +16,12 @@ struct ExploreView: View {
     @State private var options = SearchOptions(kind: .all, sort: .relevance, uploaded: .anytime, length: .anylength, features: [])
     @State private var suggestions: [String] = []
     @FocusState private var typing: Bool
+    /// A search button was pressed elsewhere and the field is about to take the focus: the search screen shows
+    /// from the very first moment, so the topics never flash by on the way.
+    @State private var opening = false
     @StateObject private var voice = VoiceSearch()
+    /// The microphone's sheet: name the song playing nearby, or search by voice.
+    @State private var soundSearch = false
     @ObservedObject private var ask = SearchAsk.shared
     @Environment(\.tabShowing) private var showing
     @Environment(\.dismiss) private var dismiss
@@ -28,7 +33,7 @@ struct ExploreView: View {
             if opened { ScreenHeader("Explore") }
             HStack(spacing: 10) {
                 // While typing or on results, the magnifier gives way to the way back, as in the service's app.
-                if typing || query != nil {
+                if typing || opening || query != nil {
                     Button(action: leave) {
                         LineIcon(.back, size: 22)
                             .foregroundStyle(colors.text)
@@ -69,8 +74,13 @@ struct ExploreView: View {
                         query = nil
                     }
                 } else {
-                    IconButton(.mic, label: voice.listening ? "Stop listening" : "Search by voice", tint: voice.listening ? colors.accent : colors.muted) {
-                        if voice.listening { voice.stop() } else { voice.start { said in search(said) } }
+                    IconButton(.mic, label: voice.listening ? "Stop listening" : "Identify a song or search by voice", tint: voice.listening ? colors.accent : colors.muted) {
+                        if voice.listening {
+                            voice.stop()
+                        } else {
+                            typing = false
+                            soundSearch = true
+                        }
                     }
                 }
             }
@@ -92,12 +102,14 @@ struct ExploreView: View {
                 .padding(32)
             } else {
                 Group {
-                    if typing && text.trimmingCharacters(in: .whitespaces) != query {
+                    if asked || (typing && text.trimmingCharacters(in: .whitespaces) != query) {
                         suggestionList
                     } else if let query {
                         ResultsView(query: query, options: $options).id("\(query)|\(options)")
                     } else {
-                        BrowseView(recent: library.state.searches, pick: search)
+                        BrowseView(recent: library.state.searches, pick: search) { library.store.forgetSearch(query: $0) } clear: {
+                            library.store.clearSearches()
+                        }
                     }
                 }
                 // A tap anywhere below the field puts the keyboard away.
@@ -105,9 +117,22 @@ struct ExploreView: View {
             }
         }
         .background(colors.ground)
+        .sheet(isPresented: $soundSearch) {
+            SongSheet(search: search) { voice.start { said in search(said) } }
+        }
         // Opened from a search button elsewhere, the field takes the focus and the keyboard comes up.
         .onChange(of: ask.asked, initial: true) { _, _ in takeSearch() }
-        .onChange(of: showing) { _, _ in takeSearch() }
+        .onChange(of: showing) { _, now in
+            // Out of sight, the keyboard goes with it, so it is never left up over another tab.
+            if !now {
+                typing = false
+                opening = false
+            }
+            takeSearch()
+        }
+        .onChange(of: typing) { _, now in if now { opening = false } }
+        // A screen opened over Explore takes the keyboard away too.
+        .onDisappear { typing = false }
         .task(id: text) {
             // What was suggested for other words goes at once, as on Android.
             suggestions = []
@@ -117,10 +142,18 @@ struct ExploreView: View {
         }
     }
 
-    /// Takes a search asked for elsewhere, once, on the Explore in sight.
+    /// The search screen is showing for a search button pressed elsewhere: from the moment it was asked for,
+    /// before the field has had time to take the focus.
+    private var asked: Bool { opening || (showing && ask.asked != ask.handled) }
+
+    /// Takes a search asked for elsewhere, once, on the Explore in sight: an empty field, the recent searches
+    /// under it and the keyboard up.
     private func takeSearch() {
         guard showing, ask.asked != ask.handled else { return }
         ask.handled = ask.asked
+        opening = true
+        text = ""
+        query = nil
         Task { @MainActor in
             // After the tab or the screen has come into view, so the field can take the focus.
             try? await Task.sleep(for: .milliseconds(350))
@@ -147,8 +180,9 @@ struct ExploreView: View {
     /// The way out of searching, as in the service's app: while typing, the keyboard goes, and with nothing
     /// searched yet the screen or tab before comes back; on results, back to Explore's pages.
     private func leave() {
-        if typing {
+        if typing || opening {
             typing = false
+            opening = false
             if query == nil && text.trimmingCharacters(in: .whitespaces).isEmpty { goBack() }
         } else if query != nil {
             query = nil
@@ -190,6 +224,7 @@ struct ExploreView: View {
         text = trimmed
         query = trimmed
         typing = false
+        opening = false
         // Kept only while Keep searches is on and incognito is off.
         if prefs.current.keepsSearches { library.store.searched(query: trimmed) }
     }
@@ -260,7 +295,8 @@ private struct ResultsView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
         }
-        .scrollDismissesKeyboard(.interactively)
+        // Scrolling the results puts the keyboard away, so it is never left up over them.
+        .scrollDismissesKeyboard(.immediately)
         // Results with chapters show them under their card, as Home does and the service's app does in search.
         .environment(\.chapterPeek, true)
         .sheet(isPresented: $narrowing) { FiltersSheet(options: options) { options = $0 } }
@@ -360,42 +396,26 @@ private let features: [(SearchFeature, String)] = [
     (SearchFeature.vr180, "VR180"),
 ]
 
-/// Before searching: videos picked for the person, recent searches and the topic pages as tiles.
+/// Before searching: the person's recent searches, the way into music, and the topic pages as tiles.
 private struct BrowseView: View {
     @Environment(\.open) private var open
-    @EnvironmentObject private var library: LibraryModel
     let recent: [String]
     let pick: (String) -> Void
-    /// Seven videos picked for the person; nil while they are found, empty when there are none.
-    @State private var picks: [VideoData]?
+    let forget: (String) -> Void
+    let clear: () -> Void
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
+                if !recent.isEmpty {
+                    SectionHeader(title: "Recent searches", action: "Clear all", onAction: clear).padding(.top, 8)
+                    RecentSearches(recent: recent, pick: pick, forget: forget)
+                        // The rows run to the screen's edges as they slide, and start in line with the rest.
+                        .padding(.horizontal, -20)
+                }
                 MusicDoor { open(.music) }
                     .padding(.top, 8)
                     .riseIn(0)
-                if picks?.isEmpty != true {
-                    SectionHeader(title: "You may like").padding(.top, 8)
-                    if let picks {
-                        // Listed as the service's app lists notifications.
-                        ForEach(picks) { video in
-                            CompactVideoRow(video: video) { if let item = video.item { open(item) } }
-                        }
-                    } else {
-                        RowsSkeleton(rows: 7)
-                    }
-                }
-                if !recent.isEmpty {
-                    SectionHeader(title: "Recent searches").padding(.top, 8)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(Array(recent.prefix(10)), id: \.self) { words in
-                                Chip(label: words, selected: false) { pick(words) }
-                            }
-                        }
-                    }
-                }
                 SectionHeader(title: "Browse").padding(.top, 8)
                 ForEach(Array(stride(from: 0, to: allTopics.count, by: 2)), id: \.self) { start in
                     HStack(spacing: 12) {
@@ -412,13 +432,58 @@ private struct BrowseView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
         }
-        // Found again when the person has watched something new.
-        .task(id: library.state.history.first?.id) {
-            let started = Date()
-            let found = (try? await Services.engine.home.picks(library: library.state, count: 7)) ?? []
-            if found.isEmpty { noteEmpty("picks", since: started) }
-            picks = found.map { VideoData($0) }
+        .scrollDismissesKeyboard(.immediately)
+    }
+}
+
+/// Recent searches as chips in two rows that slide sideways together, so however many there are they never take
+/// more than two lines above the rest, as on Android. A tap searches again; the cross on a chip forgets that one.
+private struct RecentSearches: View {
+    @Environment(\.colors) private var colors
+    let recent: [String]
+    let pick: (String) -> Void
+    let forget: (String) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(SearchKt.recentRows(searches: recent, most: 20).enumerated()), id: \.offset) { _, row in
+                    HStack(spacing: 8) {
+                        ForEach(row, id: \.self) { words in chip(words) }
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
         }
+    }
+
+    private func chip(_ words: String) -> some View {
+        HStack(spacing: 2) {
+            Button { pick(words) } label: {
+                // A long search is cut short with an ellipsis, so one chip never runs the width of the screen.
+                Text(words.count > 32 ? String(words.prefix(31)) + "…" : words)
+                    .font(TextStyle.label)
+                    .foregroundStyle(colors.text)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.leading, 14)
+                    .frame(height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Button { forget(words) } label: {
+                LineIcon(.close, size: 14)
+                    .foregroundStyle(colors.muted)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(PressStyle(pressed: 0.9))
+            .accessibilityLabel("Forget this search")
+            .padding(.trailing, 4)
+        }
+        .frame(height: 36)
+        .background(colors.surface, in: Capsule())
+        .overlay(Capsule().stroke(colors.line, lineWidth: 1))
     }
 }
 

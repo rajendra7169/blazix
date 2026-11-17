@@ -32,6 +32,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.ime
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -213,6 +216,17 @@ fun BlazixApp(
         ) {
         val focusManager = LocalFocusManager.current
         val clicks = rememberCoroutineScope()
+        // Moving to another tab or screen puts the keyboard away and takes the typing out of any box, so it can
+        // never be left up over a page that has nothing to type into.
+        val keyboard = LocalSoftwareKeyboardController.current
+        LaunchedEffect(navigator.tab, navigator.current) {
+            keyboard?.hide()
+            focusManager.clearFocus()
+        }
+        // While the keyboard is up the tabs make way for it, as in the service's app, so none can be tapped from
+        // above it and leave it stuck there.
+        val ime = WindowInsets.ime
+        val keyboardUp by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
@@ -307,16 +321,18 @@ fun BlazixApp(
                     LaunchedEffect(hiddenTabs) {
                         if (navigator.tab.name in hiddenTabs && navigator.tab !in ALWAYS_SHOWN) navigator.select(Tab.Home)
                     }
-                    BottomBar(
-                        selected = navigator.tab,
-                        onSelect = navigator::select,
-                        modifier = Modifier.onSizeChanged { barHeight = with(density) { it.height.toDp() } },
-                    )
+                    if (!keyboardUp) {
+                        BottomBar(
+                            selected = navigator.tab,
+                            onSelect = navigator::select,
+                            modifier = Modifier.onSizeChanged { barHeight = with(density) { it.height.toDp() } },
+                        )
+                    }
                 }
             }
             }
             }
-            PlayerOverlay(navigator, if (wide) 0.dp else barHeight, pictureInPicture = pictureInPicture)
+            PlayerOverlay(navigator, if (wide || keyboardUp) 0.dp else barHeight, pictureInPicture = pictureInPicture)
             if (wide) GuideDrawer(navigator, guideOver, onClose = { guideOver = false })
             if (wide) com.blazify.video.ui.play.HoverPreviews(navigator)
             // Locked, the app is covered; the floating window of picture in picture never is.

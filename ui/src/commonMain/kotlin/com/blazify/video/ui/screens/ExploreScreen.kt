@@ -48,6 +48,9 @@ import com.blazify.video.ui.blocks.LocalEveryShort
 import com.blazify.video.core.browse.withOneShortsShelf
 import com.blazify.video.core.browse.needsMoreShorts
 import com.blazify.video.core.browse.SearchChip
+import com.blazify.video.core.browse.recentRows
+import com.blazify.video.ui.blocks.RowArrows
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -103,12 +106,10 @@ import com.blazify.video.core.browse.UploadedWithin
 import com.blazify.video.core.browse.VideoLength
 import com.blazify.video.core.browse.toggling
 import com.blazify.video.ui.blocks.Chip
-import com.blazify.video.ui.blocks.CompactVideoRow
 import com.blazify.video.ui.blocks.EmptyState
 import com.blazify.video.ui.blocks.IconButton
 import com.blazify.video.ui.blocks.Load
 import com.blazify.video.ui.blocks.PrimaryButton
-import com.blazify.video.ui.blocks.RowsSkeleton
 import com.blazify.video.ui.blocks.SectionHeader
 import com.blazify.video.ui.blocks.VideoRow
 import com.blazify.video.ui.blocks.bakedCorners
@@ -148,13 +149,23 @@ fun ExploreScreen(navigator: Navigator) {
     var query by rememberKept("query") { mutableStateOf<String?>(null) }
     var options by rememberKept("options") { mutableStateOf(SearchOptions()) }
     var typing by remember { mutableStateOf(false) }
-    // Opened from a search button elsewhere, the field takes the focus and the keyboard comes up.
+    // Wide, the bar across the top is the search field, so the page has none of its own.
+    val wide = LocalWide.current
+    // Opened from a search button elsewhere, the field takes the focus and the keyboard comes up over an empty
+    // field and the recent searches. That screen shows from the very first frame, before the field has the
+    // focus, so the topics never flash by on the way.
+    var opening by remember { mutableStateOf(!wide && navigator.searchAsked != navigator.searchHandled) }
     val field = remember { FocusRequester() }
     LaunchedEffect(navigator.searchAsked) {
         if (navigator.searchAsked == navigator.searchHandled) return@LaunchedEffect
         navigator.searchHandled = navigator.searchAsked
+        opening = !wide
+        if (!wide) {
+            text = ""
+            query = null
+        }
         withFrameNanos { }
-        runCatching { field.requestFocus() }
+        if (runCatching { field.requestFocus() }.isFailure) opening = false
         keyboard?.show()
     }
 
@@ -171,6 +182,7 @@ fun ExploreScreen(navigator: Navigator) {
         text = trimmed
         query = trimmed
         typing = false
+        opening = false
         keyboard?.hide()
         focus.clearFocus()
         if (services.preferences.current.keepsSearches) services.library.searched(trimmed)
@@ -180,10 +192,11 @@ fun ExploreScreen(navigator: Navigator) {
     // nothing searched yet the screen before comes back; on results, back to Explore.
     fun leave() {
         when {
-            typing -> {
+            typing || opening -> {
                 keyboard?.hide()
                 focus.clearFocus()
                 typing = false
+                opening = false
                 if (query == null && text.isBlank()) navigator.back()
             }
             query != null -> {
@@ -199,27 +212,34 @@ fun ExploreScreen(navigator: Navigator) {
         navigator.pendingSearch = null
         search(words)
     }
-    val searching = typing || query != null
-    // Wide, the bar across the top is the search field, so the page has none of its own.
-    val wide = LocalWide.current
+    val searching = typing || opening || query != null
+    // The microphone's sheet: name the song playing nearby, or search by voice.
+    var soundSearch by remember { mutableStateOf(false) }
+    LaunchedEffect(soundSearch) { if (soundSearch) keyboard?.hide() }
+    if (soundSearch) {
+        SongSheet(navigator, onSearch = ::search, onClose = { soundSearch = false })
+    }
     Column(Modifier.fillMaxSize()) {
         if (!wide) SearchField(
             text,
             onChange = { text = it },
             onSearch = { search(text) },
-            onFocus = { typing = it },
+            onFocus = {
+                typing = it
+                if (it) opening = false
+            },
             onClear = {
                 text = ""
                 query = null
             },
             Modifier.padding(20.dp, 12.dp, 20.dp, 8.dp),
-            onHeard = ::search,
+            onMic = { soundSearch = true },
             focus = field,
             onBack = if (searching) ::leave else null,
         )
         val shown = query
         when {
-            typing && text.trim() != shown -> Suggestions(text, library.searches, ::search, onForget = services.library::forgetSearch)
+            opening || (typing && text.trim() != shown) -> Suggestions(text, library.searches, ::search, onForget = services.library::forgetSearch)
             shown != null -> Results(shown, options, { options = it }, navigator)
             // With nothing searched yet on a computer, the page starts where the guide ends, as wide as it lets it.
             else -> Box(if (wide) Modifier.widthIn(max = WIDE_PAGE) else Modifier) { Browse(library.searches, ::search, navigator) }
@@ -235,7 +255,7 @@ private fun SearchField(
     onFocus: (Boolean) -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
-    onHeard: (String) -> Unit = {},
+    onMic: () -> Unit = {},
     focus: FocusRequester = remember { FocusRequester() },
     onBack: (() -> Unit)? = null,
 ) {
@@ -275,7 +295,7 @@ private fun SearchField(
         if (text.isNotEmpty()) {
             IconButton(BlazixIcons.Close, "Clear", onClear, tint = colors.muted)
         } else {
-            services.listen?.let { listen -> IconButton(BlazixIcons.Mic, "Search by voice", { listen(onHeard) }, tint = colors.muted) }
+            if (services.listen != null || services.identifySong != null) IconButton(BlazixIcons.Mic, "Identify a song or search by voice", onMic, tint = colors.muted)
         }
     }
 }
@@ -350,6 +370,15 @@ private fun Results(query: String, options: SearchOptions, onOptions: (SearchOpt
     }
     FetchPicturesAhead(results.items)
     val list = rememberKept("results-list", query, options, chip?.title) { LazyListState() }
+    // Scrolling the results puts the keyboard away, so it is never left up over them.
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    LaunchedEffect(list.isScrollInProgress) {
+        if (list.isScrollInProgress) {
+            keyboard?.hide()
+            focus.clearFocus()
+        }
+    }
     // Results with chapters show them under their card, as Home does and the service's app does in search.
     val peek: @Composable (Item.Video) -> Unit = { video ->
         ChapterPeek(video) { chapter ->
@@ -601,38 +630,19 @@ private val FEATURES = listOf(
     SearchFeature.VR180 to "VR180",
 )
 
-/** Before searching: the topic pages as tiles, and the person's recent searches. */
+/** Before searching: the person's recent searches, the way into music, and the topic pages as tiles. */
 @Composable
 private fun Browse(recent: List<String>, onPick: (String) -> Unit, navigator: Navigator) {
     val list = rememberKept("browse-list") { LazyListState() }
     val services = services
-    // Seven videos picked for the person, found again when they have watched something new.
-    val newest = rememberLibrary().history.firstOrNull()?.id
-    val picks = rememberLoad("picks", newest) { services.engine.home.picks(services.library.current).takeIf { it.isNotEmpty() } }
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PagePadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item("music") { MusicDoor(Modifier.padding(top = 8.dp).riseIn(0)) { navigator.open(Screen.Music) } }
-        when (val state = picks.state) {
-            Load.Loading -> {
-                item("picks-title") { SectionHeader("You may like", Modifier.padding(top = 8.dp)) }
-                item("picks-loading") { RowsSkeleton(PICKS) }
-            }
-            is Load.Ready -> {
-                item("picks-title") { SectionHeader("You may like", Modifier.padding(top = 8.dp)) }
-                items(state.value, key = { "pick:${it.id.value}" }) { video ->
-                    CompactVideoRow(video, { navigator.open(video) }, Modifier.animateItem())
-                }
-            }
-            // Nothing to pick from right now: the topics and searches are still here.
-            Load.Failed -> Unit
-        }
         if (recent.isNotEmpty()) {
-            item("recent-title") { SectionHeader("Recent searches", Modifier.padding(top = 8.dp)) }
-            item("recent") {
-                SideRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(recent.take(10)) { words -> Chip(words, false, { onPick(words) }) }
-                }
+            item("recent-title") {
+                SectionHeader("Recent searches", Modifier.padding(top = 8.dp), action = "Clear all", onAction = services.library::clearSearches)
             }
+            item("recent") { RecentSearches(recent, onPick, onForget = services.library::forgetSearch) }
         }
+        item("music") { MusicDoor(Modifier.padding(top = 8.dp).riseIn(0)) { navigator.open(Screen.Music) } }
         item("topics-title") { SectionHeader("Browse", Modifier.padding(top = 8.dp)) }
         Topic.entries.chunked(2).forEachIndexed { row, pair ->
             item("topics$row") {
@@ -646,8 +656,51 @@ private fun Browse(recent: List<String>, onPick: (String) -> Unit, navigator: Na
     }
 }
 
-/** How many videos "You may like" shows. */
-private const val PICKS = 7
+/**
+ * Recent searches as chips in two rows that slide sideways together, so however many there are they never take
+ * more than two lines above the rest. A tap searches again; the cross on a chip forgets that one search.
+ */
+@Composable
+private fun RecentSearches(recent: List<String>, onPick: (String) -> Unit, onForget: (String) -> Unit) {
+    val scroll = rememberScrollState()
+    val rows = remember(recent) { recentRows(recent, RECENT_MOST) }
+    Box(Modifier.fillMaxWidth(), propagateMinConstraints = true) {
+        Column(Modifier.horizontalScroll(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            rows.forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { words -> RecentChip(words, { onPick(words) }, { onForget(words) }) }
+                }
+            }
+        }
+        RowArrows(scroll)
+    }
+}
+
+/** One recent search: its words, and a small cross that forgets it. */
+@Composable
+private fun RecentChip(words: String, onClick: () -> Unit, onForget: () -> Unit) {
+    val colors = Blazix.colors
+    val press = rememberPress()
+    Row(
+        Modifier
+            .height(36.dp)
+            .pressScale(press)
+            .clip(BlazixShapes.pill)
+            .background(colors.surface)
+            .border(1.dp, colors.line, BlazixShapes.pill)
+            .clickable(interactionSource = press, indication = null, onClick = onClick)
+            .padding(start = 14.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(words, style = Blazix.type.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
+        Box(Modifier.padding(start = 2.dp).size(28.dp).clip(CircleShape).clickable(onClick = onForget), contentAlignment = Alignment.Center) {
+            Icon(BlazixIcons.Close, "Forget this search", tint = colors.muted, modifier = Modifier.size(14.dp))
+        }
+    }
+}
+
+/** How many recent searches the two rows hold. */
+private const val RECENT_MOST = 20
 
 /**
  * A topic as a tile: its own colour, its name, and three of today's videos

@@ -528,7 +528,7 @@ private struct TabOrderList: View {
         switch tab {
         case .home: "Videos picked for you"
         case .shorts: "Short videos in a feed of their own; they still show in Home"
-        case .explore: "Topics, music and what you may like"
+        case .explore: "Recent searches, music and topics"
         case .offline: "Your downloads; they also open from the Library"
         case .library: "History, playlists, downloads and settings"
         }

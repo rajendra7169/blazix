@@ -16,6 +16,8 @@
     <!-- The popup player over other apps, only when the person allows it. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Identify a song: the microphone hears the song playing nearby, only while that is open. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Downloads keep going with the app closed. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
