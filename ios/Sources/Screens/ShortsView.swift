@@ -210,6 +210,8 @@ struct ShortsView: View {
 
     /// Sound off, kept for the whole time the app is open.
     private static var mutedInSession = false
+    /// How long a short may take to start before it is found afresh, once.
+    private static let firstStartSeconds: Double = 8
     /// The short being watched when the Shorts tab was left, and how far into it, so coming back resumes it.
     private static var lastShort: (id: String, at: Double)?
     /// A clean screen, kept for the whole time the app is open.
@@ -332,6 +334,19 @@ struct ShortsView: View {
                 try? await Task.sleep(nanoseconds: wait * 1_000_000_000)
                 wait = min(wait * 2, 60)
             }
+        }
+        // The short showing that hasn't started a few seconds after it was asked for, as when finding it hung, or what
+        // was got ready ahead for it had gone stale, is found afresh once rather than spinning for ever; one never
+        // handed to the player is handed to it again.
+        .task(id: "\(current ?? "")|\(showing)") {
+            guard showing, let id = current else { return }
+            try? await Task.sleep(for: .seconds(Self.firstStartSeconds))
+            guard !Task.isCancelled, showing, front.inFront, current == id, sheet.video == nil, NetworkState.shared.online else { return }
+            let started = playback.id == id && (playback.problem != nil || playback.playing || playback.position > 0 || !playback.loading)
+            guard !started else { return }
+            let handed = playback.id == id
+            Diagnostics.shared.warn(area: "shorts", text: "short \(id) hadn't started after \(Int(Self.firstStartSeconds)) s, so it was \(handed ? "found afresh" : "handed to the player again")")
+            if handed { playback.retry() } else { play() }
         }
         // A channel or a sound opened over the short videos: where the short was is kept, and coming back
         // carries on from there, on the same short.
