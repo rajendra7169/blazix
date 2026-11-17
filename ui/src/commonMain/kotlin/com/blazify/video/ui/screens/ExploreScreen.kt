@@ -149,13 +149,23 @@ fun ExploreScreen(navigator: Navigator) {
     var query by rememberKept("query") { mutableStateOf<String?>(null) }
     var options by rememberKept("options") { mutableStateOf(SearchOptions()) }
     var typing by remember { mutableStateOf(false) }
-    // Opened from a search button elsewhere, the field takes the focus and the keyboard comes up.
+    // Wide, the bar across the top is the search field, so the page has none of its own.
+    val wide = LocalWide.current
+    // Opened from a search button elsewhere, the field takes the focus and the keyboard comes up over an empty
+    // field and the recent searches. That screen shows from the very first frame, before the field has the
+    // focus, so the topics never flash by on the way.
+    var opening by remember { mutableStateOf(!wide && navigator.searchAsked != navigator.searchHandled) }
     val field = remember { FocusRequester() }
     LaunchedEffect(navigator.searchAsked) {
         if (navigator.searchAsked == navigator.searchHandled) return@LaunchedEffect
         navigator.searchHandled = navigator.searchAsked
+        opening = !wide
+        if (!wide) {
+            text = ""
+            query = null
+        }
         withFrameNanos { }
-        runCatching { field.requestFocus() }
+        if (runCatching { field.requestFocus() }.isFailure) opening = false
         keyboard?.show()
     }
 
@@ -172,6 +182,7 @@ fun ExploreScreen(navigator: Navigator) {
         text = trimmed
         query = trimmed
         typing = false
+        opening = false
         keyboard?.hide()
         focus.clearFocus()
         if (services.preferences.current.keepsSearches) services.library.searched(trimmed)
@@ -181,10 +192,11 @@ fun ExploreScreen(navigator: Navigator) {
     // nothing searched yet the screen before comes back; on results, back to Explore.
     fun leave() {
         when {
-            typing -> {
+            typing || opening -> {
                 keyboard?.hide()
                 focus.clearFocus()
                 typing = false
+                opening = false
                 if (query == null && text.isBlank()) navigator.back()
             }
             query != null -> {
@@ -200,15 +212,16 @@ fun ExploreScreen(navigator: Navigator) {
         navigator.pendingSearch = null
         search(words)
     }
-    val searching = typing || query != null
-    // Wide, the bar across the top is the search field, so the page has none of its own.
-    val wide = LocalWide.current
+    val searching = typing || opening || query != null
     Column(Modifier.fillMaxSize()) {
         if (!wide) SearchField(
             text,
             onChange = { text = it },
             onSearch = { search(text) },
-            onFocus = { typing = it },
+            onFocus = {
+                typing = it
+                if (it) opening = false
+            },
             onClear = {
                 text = ""
                 query = null
@@ -220,7 +233,7 @@ fun ExploreScreen(navigator: Navigator) {
         )
         val shown = query
         when {
-            typing && text.trim() != shown -> Suggestions(text, library.searches, ::search, onForget = services.library::forgetSearch)
+            opening || (typing && text.trim() != shown) -> Suggestions(text, library.searches, ::search, onForget = services.library::forgetSearch)
             shown != null -> Results(shown, options, { options = it }, navigator)
             // With nothing searched yet on a computer, the page starts where the guide ends, as wide as it lets it.
             else -> Box(if (wide) Modifier.widthIn(max = WIDE_PAGE) else Modifier) { Browse(library.searches, ::search, navigator) }
