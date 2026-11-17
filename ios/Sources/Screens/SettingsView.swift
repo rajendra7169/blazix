@@ -193,7 +193,7 @@ struct SettingsView: View {
                         toggle(.signal, "Download on mobile data", "Off waits for Wi-Fi", current.downloadOnMobile) { on in prefs.update { $0.with(downloadOnMobile: on) } }
                         toggle(.sparkle, "Offline picks", "Videos picked for you that you haven't watched, downloaded ahead so there's always something to watch with no connection", current.offlinePicks) { on in
                             prefs.update { $0.with(offlinePicks: on) }
-                            OfflinePicksWork.turn(on: on)
+                            OfflinePicksWork.turn(on: on || current.offlineShortPicks)
                         }
                         if current.offlinePicks {
                             ValueRow(glyph: .rows, title: "How many picks", value: "\(current.offlinePicksCount) videos") {
@@ -202,8 +202,27 @@ struct SettingsView: View {
                                     Task { await OfflinePicksWork.refresh() }
                                 }
                             }
+                        }
+                        toggle(.shorts, "Offline Shorts", "Shorts picked for you that you haven't watched, downloaded ahead to swipe through with no connection", current.offlineShortPicks) { on in
+                            prefs.update { $0.with(offlineShortPicks: on) }
+                            OfflinePicksWork.turn(on: on || current.offlinePicks)
+                        }
+                        if current.offlineShortPicks {
+                            ValueRow(glyph: .rows, title: "How many Shorts", value: "\(current.offlineShortPicksCount) Shorts") {
+                                picking = Picking("How many Shorts", shortPickCounts, current.offlineShortPicksCount) { n in
+                                    prefs.update { $0.with(offlineShortPicksCount: n) }
+                                    Task { await OfflinePicksWork.refresh() }
+                                }
+                            }
+                        }
+                        // Videos and Shorts come at one quality, and on the same networks.
+                        if current.anyOfflinePicks {
                             ValueRow(glyph: .quality, title: "Picks quality", value: "\(current.offlinePicksHeight)p") {
-                                picking = Picking("Picks quality", pickHeights, current.offlinePicksHeight) { h in prefs.update { $0.with(offlinePicksHeight: h) } }
+                                picking = Picking("Picks quality", pickHeights, current.offlinePicksHeight) { h in
+                                    prefs.update { $0.with(offlinePicksHeight: h) }
+                                    // Picks still on their way come at the new quality too.
+                                    Services.downloads.retargetPicks(maxHeight: h)
+                                }
                             }
                             toggle(.wifi, "Picks only on Wi-Fi", "Off lets them download on mobile data too", current.offlinePicksWifiOnly) { on in
                                 prefs.update { $0.with(offlinePicksWifiOnly: on) }
@@ -567,6 +586,12 @@ struct SettingsView: View {
         Choice(value: Int32(10), title: "10 videos", help: "About 1 GB at 480p"),
         Choice(value: Int32(20), title: "20 videos", help: "About 2 GB at 480p"),
         Choice(value: Int32(30), title: "30 videos", help: "About 3 GB at 480p"),
+    ]
+    private let shortPickCounts = [
+        Choice(value: Int32(10), title: "10 Shorts", help: "About 100 MB at 480p"),
+        Choice(value: Int32(20), title: "20 Shorts", help: "About 200 MB at 480p"),
+        Choice(value: Int32(30), title: "30 Shorts", help: "About 300 MB at 480p"),
+        Choice(value: Int32(50), title: "50 Shorts", help: "About 500 MB at 480p"),
     ]
     private let pickHeights = [
         Choice(value: Int32(360), title: "360p", help: "The smallest, for small screens and little room"),

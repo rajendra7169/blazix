@@ -348,7 +348,7 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                             prefs.offlinePicks,
                             { on ->
                                 update { it.copy(offlinePicks = on) }
-                                picks(on)
+                                picks(on || prefs.offlineShortPicks)
                             },
                             icon = BlazixIcons.Sparkle,
                         )
@@ -359,8 +359,33 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                                     services.refreshPicks?.invoke()
                                 }
                             }
+                        }
+                        ToggleRow(
+                            "Offline Shorts",
+                            "Shorts picked for you that you haven't watched, downloaded ahead to swipe through with no connection",
+                            prefs.offlineShortPicks,
+                            { on ->
+                                update { it.copy(offlineShortPicks = on) }
+                                picks(on || prefs.offlinePicks)
+                            },
+                            icon = BlazixIcons.Shorts,
+                        )
+                        if (prefs.offlineShortPicks) {
+                            ValueRow(BlazixIcons.Rows, "How many Shorts", "${prefs.offlineShortPicksCount} Shorts") {
+                                picker = Picker("How many Shorts", SHORT_PICK_COUNTS, prefs.offlineShortPicksCount) { n ->
+                                    update { it.copy(offlineShortPicksCount = n) }
+                                    services.refreshPicks?.invoke()
+                                }
+                            }
+                        }
+                        // Videos and Shorts come at one quality, and on the same networks.
+                        if (prefs.anyOfflinePicks) {
                             ValueRow(BlazixIcons.Quality, "Picks quality", "${prefs.offlinePicksHeight}p") {
-                                picker = Picker("Picks quality", PICK_HEIGHTS, prefs.offlinePicksHeight) { h -> update { it.copy(offlinePicksHeight = h) } }
+                                picker = Picker("Picks quality", PICK_HEIGHTS, prefs.offlinePicksHeight) { h ->
+                                    update { it.copy(offlinePicksHeight = h) }
+                                    // Picks still on their way come at the new quality too.
+                                    services.downloads?.retargetPicks(h)
+                                }
                             }
                             ToggleRow("Picks only on Wi-Fi", "Off lets them download on mobile data too", prefs.offlinePicksWifiOnly, { on ->
                                 update { it.copy(offlinePicksWifiOnly = on) }
@@ -577,6 +602,12 @@ private val PICK_COUNTS = listOf(
     Choice(10, "10 videos", "About 1 GB at 480p"),
     Choice(20, "20 videos", "About 2 GB at 480p"),
     Choice(30, "30 videos", "About 3 GB at 480p"),
+)
+private val SHORT_PICK_COUNTS = listOf(
+    Choice(10, "10 Shorts", "About 100 MB at 480p"),
+    Choice(20, "20 Shorts", "About 200 MB at 480p"),
+    Choice(30, "30 Shorts", "About 300 MB at 480p"),
+    Choice(50, "50 Shorts", "About 500 MB at 480p"),
 )
 private val PICK_HEIGHTS = listOf(
     Choice(360, "360p", "The smallest, for small screens and little room"),

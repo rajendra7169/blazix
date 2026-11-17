@@ -189,6 +189,8 @@ struct ShortsView: View {
     let startId: String?
     /// Only these short videos, starting on `startId` with the ones before it a swipe back, such as a sound's.
     let fixed: [String]?
+    /// Nothing after `fixed`, which opens on `startId` with the ones before it a swipe back, as Offline's Shorts.
+    let ends: Bool
     /// The current short's comments are open, so the icons along the top fade and swiping waits.
     @State private var commentsOpen = false
     @StateObject private var queue: ShortsQueue
@@ -218,9 +220,10 @@ struct ShortsView: View {
     /// A clean screen, kept for the whole time the app is open.
     private static var cleanInSession = false
 
-    init(startId: String?, fixed: [String]? = nil) {
+    init(startId: String?, fixed: [String]? = nil, ends: Bool = false) {
         self.startId = startId
         self.fixed = fixed
+        self.ends = ends
         _queue = StateObject(wrappedValue: ShortsQueue(startId: startId))
     }
 
@@ -293,7 +296,7 @@ struct ShortsView: View {
             }
             if let fixed, queue.ids.isEmpty {
                 // Opened from a list, such as a sound's page, the short videos of that list first, from the one tapped.
-                queue.fix(fixed)
+                queue.fix(fixed, ends: ends)
             } else if startId == nil && (away || queue.ids.isEmpty) {
                 // Opened from the tab, each visit starts somewhere new, on the shorts got ready ahead when there are
                 // some; opened from a short in a feed, that short. With no connection, the short videos downloaded.
@@ -423,7 +426,7 @@ struct ShortsView: View {
             let video = saved.toItem().map(VideoData.init) ?? VideoData(id: id, title: playback.title ?? "", channel: playback.channelName, meta: "", picture: URL(string: picture), corner: nil, badge: nil)
             let ids = queue.ids
             let reopen = open
-            sheet.openSmall(video) { reopen(.shortsOf(start: id, ids: ids)) }
+            sheet.openSmall(video) { reopen(.shortsOf(start: id, ids: ids, ends: ends)) }
         }
         dismiss()
     }

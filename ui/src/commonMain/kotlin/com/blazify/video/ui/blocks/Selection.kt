@@ -47,15 +47,24 @@ import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 
 /**
- * Videos picked together in a list, to act on at once. A hold on a video starts picking; while any are
- * picked, a tap picks or lets go instead of opening.
+ * Videos picked together in a list, to act on at once. A hold on a video starts picking, as does a Select
+ * button where a list has one; while picking, a tap picks or lets go instead of opening.
  */
 @Stable
 class Selection {
     var ids by mutableStateOf(emptyList<String>())
         private set
 
-    val active: Boolean get() = ids.isNotEmpty()
+    /** Picking was started with a Select button: it goes on with none picked, until it is stopped. */
+    var choosing by mutableStateOf(false)
+        private set
+
+    val active: Boolean get() = choosing || ids.isNotEmpty()
+
+    /** Starts picking with none picked yet, every video showing its empty ring. */
+    fun begin() {
+        choosing = true
+    }
 
     fun toggle(id: String) {
         ids = if (id in ids) ids - id else ids + id
@@ -65,8 +74,14 @@ class Selection {
         ids = all
     }
 
+    /** Lets go of every picked video, still picking. */
+    fun pickNone() {
+        ids = emptyList()
+    }
+
     fun clear() {
         ids = emptyList()
+        choosing = false
     }
 }
 
@@ -116,7 +131,7 @@ fun SelectionBar(
         IconButton(BlazixIcons.Close, "Stop picking", { selection.clear() })
         Text("${picked.size} picked", style = Blazix.type.title, modifier = Modifier.weight(1f).padding(start = 4.dp))
         IconButton(BlazixIcons.Check, if (picked.size == videos.size) "Pick none" else "Pick all", {
-            if (picked.size == videos.size) selection.clear() else selection.pick(videos.map { it.id.value })
+            if (picked.size == videos.size) selection.pickNone() else selection.pick(videos.map { it.id.value })
         })
         IconButton(BlazixIcons.Play, "Play these", {
             if (picked.isNotEmpty()) navigator.player.playList(PlayingList("Picked videos", picked))
@@ -134,8 +149,10 @@ fun SelectionBar(
         IconButton(BlazixIcons.Plus, "Add these to a playlist", { if (picked.isNotEmpty()) adding = true })
         if (onRemove != null) {
             IconButton(BlazixIcons.Trash, removeLabel ?: "Take these out", {
-                onRemove(picked)
-                selection.clear()
+                if (picked.isNotEmpty()) {
+                    onRemove(picked)
+                    selection.clear()
+                }
             })
         }
     }

@@ -440,7 +440,7 @@ private struct RouteView: View {
         case .shorts(let id): ShortsView(startId: id)
         case .channel(let id, let name): ChannelView(id: id, name: name)
         case .channelTab(let id, let name, let tab): ChannelView(id: id, name: name, startTab: tab)
-        case .shortsOf(let start, let ids): ShortsView(startId: start, fixed: ids)
+        case .shortsOf(let start, let ids, let ends): ShortsView(startId: start, fixed: ids, ends: ends)
         case .sound(let key, let title, let picture, let fromShort): SoundView(key: key, title: title, picture: picture, fromShort: fromShort)
         case .savedSounds: SavedSoundsView()
         case .playlist(let id, let title): PlaylistView(id: id, title: title)

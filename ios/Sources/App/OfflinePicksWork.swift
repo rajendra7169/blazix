@@ -22,7 +22,7 @@ enum OfflinePicksWork {
         let prefs = PreferencesStore().current
         PickGate.shared.set(wifiOnly: prefs.offlinePicksWifiOnly)
         _ = NetworkState.shared
-        guard prefs.offlinePicks else { return }
+        guard prefs.anyOfflinePicks else { return }
         schedule()
         Task {
             // The first video of the session goes first.
@@ -49,7 +49,7 @@ enum OfflinePicksWork {
         refreshing = true
         defer { refreshing = false }
         let prefs = PreferencesStore().current
-        guard prefs.offlinePicks else { return 0 }
+        guard prefs.anyOfflinePicks else { return 0 }
         PickGate.shared.set(wifiOnly: prefs.offlinePicksWifiOnly)
         let downloads = Services.downloads
         let library = LibraryStore().current
@@ -57,6 +57,8 @@ enum OfflinePicksWork {
         for pick in OfflinePicks.shared.stale(picks: downloads.picks, library: library, now: now, maxAgeMs: maxAgeMs) {
             downloads.remove(id: pick.id)
         }
+        // Picks still on their way come at the quality set now, as ones picked before it was changed.
+        downloads.retargetPicks(maxHeight: prefs.offlinePicksHeight)
         // A pick that couldn't download, such as a video the service only hands out in pieces, is let
         // go and never picked again, and another takes its place.
         let failed = downloads.picks.filter { $0.state == DownloadState.failed }
@@ -68,19 +70,39 @@ enum OfflinePicksWork {
             for item in failed { downloads.remove(id: item.id) }
         }
         // More picks than wanted, as after the count is lowered: the ones not downloaded yet go first, then the oldest.
-        let count = Int(prefs.offlinePicksCount)
-        let extra = downloads.picks.count - count
-        if extra > 0 {
-            let order = downloads.picks.sorted { ($0.isDone ? 1 : 0, $0.at) < ($1.isDone ? 1 : 0, $1.at) }
+        func trim(_ picks: [DownloadItem], to count: Int) {
+            let extra = picks.count - count
+            guard extra > 0 else { return }
+            let order = picks.sorted { ($0.isDone ? 1 : 0, $0.at) < ($1.isDone ? 1 : 0, $1.at) }
             for item in order.prefix(extra) { downloads.remove(id: item.id) }
         }
-        let room = count - downloads.picks.count
-        guard room > 0 else { return 0 }
-        let candidates = (try? await Services.engine.offlineCandidates(library: library)) ?? []
-        let kept = Set(downloads.current.map(\.id)).union(skipped)
-        let chosen = OfflinePicks.shared.choose(candidates: candidates, library: library, rules: prefs.feedRules(), kept: kept, room: Int32(room))
-        for video in chosen { downloads.addPick(video: video, maxHeight: prefs.offlinePicksHeight) }
-        return chosen.count
+        // Picks the person deleted are never picked again.
+        func kept() -> Set<String> { Set(downloads.current.map(\.id)).union(skipped).union(downloads.droppedPicks) }
+        var added = 0
+        if prefs.offlinePicks {
+            let count = Int(prefs.offlinePicksCount)
+            trim(downloads.videoPicks, to: count)
+            let room = count - downloads.videoPicks.count
+            if room > 0 {
+                let candidates = (try? await Services.engine.offlineCandidates(library: library)) ?? []
+                let chosen = OfflinePicks.shared.choose(candidates: candidates, library: library, rules: prefs.feedRules(), kept: kept(), room: Int32(room))
+                for video in chosen { downloads.addPick(video: video, maxHeight: prefs.offlinePicksHeight) }
+                added += chosen.count
+            }
+        }
+        // Shorts the same way, counted apart, at the same quality.
+        if prefs.offlineShortPicks {
+            let count = Int(prefs.offlineShortPicksCount)
+            trim(downloads.shortPicks, to: count)
+            let room = count - downloads.shortPicks.count
+            if room > 0 {
+                let candidates = (try? await Services.engine.offlineShortCandidates(library: library)) ?? []
+                let chosen = OfflinePicks.shared.chooseShorts(candidates: candidates, library: library, rules: prefs.feedRules(), kept: kept(), room: Int32(room))
+                for video in chosen { downloads.addPick(video: video, maxHeight: prefs.offlinePicksHeight) }
+                added += chosen.count
+            }
+        }
+        return added
     }
 
     // MARK: Turns in the background

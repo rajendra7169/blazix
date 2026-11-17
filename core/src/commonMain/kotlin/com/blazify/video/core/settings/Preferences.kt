@@ -170,7 +170,14 @@ data class Preferences(
     val togetherName: String = "",
     /** Plays the service's HDR versions where this phone's screen shows them and its decoder handles them. */
     val hdrVideo: Boolean = true,
+    /** Shorts picked for the person and not yet watched are downloaded ahead too, at the quality and on the network picks use. */
+    val offlineShortPicks: Boolean = false,
+    /** How many picked Shorts are kept ready. */
+    val offlineShortPicksCount: Int = 20,
 ) {
+    /** Whether Offline picks of either kind are on, so their regular refresh runs. */
+    val anyOfflinePicks: Boolean get() = offlinePicks || offlineShortPicks
+
     /** Whether what is watched, and where it was left, is kept now. */
     val keepsHistory: Boolean get() = !pauseHistory && !incognito
 

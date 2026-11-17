@@ -314,25 +314,29 @@ struct OfflineView: View {
     @StateObject private var selection = Selection()
     /// The picked downloads to delete, once asked.
     @State private var deletingPicked: [VideoData] = []
+    /// Videos or Shorts, one kind at a time, as picked at the top; kept between visits.
+    @AppStorage("offline.shortsShown") private var shortsShown = false
     /// Opened from the Library, with the Offline tab out of the bar: it has a way back in place of the tab's title.
     var opened = false
 
     var body: some View {
-        // Everything ready, newest first; the person's own downloads still coming, with their progress.
-        let ready = downloads.items.filter { $0.isDone }.sorted { $0.at > $1.at }
+        // Everything ready, newest first, of the kind picked; the person's own downloads still coming, with their progress.
+        let readyAll = downloads.items.filter { $0.isDone }.sorted { $0.at > $1.at }
+        let ready = readyAll.filter { $0.isShort == shortsShown }
         VStack(spacing: 0) {
             if opened {
                 ScreenHeader("Offline") {
+                    selectButton(ready)
                     IconButton(.settings, label: "Offline settings") { settings = true }
                 }
             }
-            list(ready)
+            list(ready, readyAll: readyAll)
         }
         .background(colors.ground)
         // Downloads made before channels were kept get their channel's picture once, while online.
-        .task(id: "\(network.online)|\(ready.count)") {
+        .task(id: "\(network.online)|\(readyAll.count)") {
             guard network.online else { return }
-            for item in ready.filter({ $0.channelPicture == nil }).prefix(Self.channelsFilled) {
+            for item in readyAll.filter({ $0.channelPicture == nil }).prefix(Self.channelsFilled) {
                 guard let channel = ((try? await Services.engine.videoPage(id: item.id)) ?? nil)?.channel else { continue }
                 if Task.isCancelled { return }
                 downloads.downloads.describeChannel(id: item.id, channelId: channel.id, picture: channel.thumbnails.last?.url)
@@ -369,7 +373,7 @@ struct OfflineView: View {
         }
     }
 
-    private func list(_ ready: [DownloadItem]) -> some View {
+    private func list(_ ready: [DownloadItem], readyAll: [DownloadItem]) -> some View {
         // Everything still coming shows with its progress, the picks too, so it's clear what is on its way.
         let waiting = downloads.items.filter { !$0.isDone }
         let current = prefs.current
@@ -381,18 +385,43 @@ struct OfflineView: View {
                         HStack {
                             Text("Offline").font(TextStyle.display).foregroundStyle(colors.text)
                             Spacer(minLength: 0)
+                            selectButton(ready)
                             IconButton(.settings, label: "Offline settings") { settings = true }
                         }
                     }
-                    Text("\(videosText(ready.count)) · \(size)").font(TextStyle.caption).foregroundStyle(colors.muted)
+                    Text("\(videosText(readyAll.count)) · \(size)").font(TextStyle.caption).foregroundStyle(colors.muted)
                 }
                 .padding(.top, opened ? 4 : 12)
                 .riseIn(0)
+                if !readyAll.isEmpty {
+                    HStack(spacing: 8) {
+                        Chip(label: "Videos", selected: !shortsShown) {
+                            shortsShown = false
+                            selection.pickNone()
+                        }
+                        Chip(label: "Shorts", selected: shortsShown) {
+                            shortsShown = true
+                            selection.pickNone()
+                        }
+                    }
+                }
                 if !waiting.isEmpty {
-                    SectionHeader(title: "Downloading")
+                    // With several on their way, they pause together, or carry on together.
+                    let going = waiting.contains { $0.isRunning }
+                    if waiting.count > 1 {
+                        SectionHeader(title: "Downloading", action: going ? "Pause all" : "Resume all") {
+                            if going { downloads.downloads.pauseAll() } else { downloads.downloads.resumeAll() }
+                        }
+                    } else {
+                        SectionHeader(title: "Downloading")
+                    }
                     ForEach(waiting, id: \.id) { item in downloadRow(item) }
                 }
-                if ready.isEmpty {
+                if ready.isEmpty && !readyAll.isEmpty {
+                    Text(shortsShown ? "No Shorts saved yet. Tap Download on any Short to keep it here." : "No videos saved yet, only Shorts.")
+                        .font(TextStyle.caption)
+                        .foregroundStyle(colors.muted)
+                } else if ready.isEmpty {
                     EmptyStateView(
                         glyph: .offline,
                         title: "Nothing saved for offline yet",
@@ -411,7 +440,7 @@ struct OfflineView: View {
                     Group {
                         DeviceFeed(items: saved.filter { !$0.isShort }, layout: current.offlineList ? CardLayout.list : nil)
                         if !shorts.isEmpty {
-                            FeedShortsGrid(videos: shorts.map(VideoData.init), limit: .max)
+                            offlineShorts(ready.filter(\.isShort))
                         }
                     }
                     .environment(\.selection, selection)
@@ -419,6 +448,38 @@ struct OfflineView: View {
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
+        }
+    }
+
+    /// The Shorts kept for offline, small and plain, two to a row. One tapped plays in the Shorts player over these
+    /// ones only, from their files, swiped either way.
+    private func offlineShorts(_ items: [DownloadItem]) -> some View {
+        let ids = items.map(\.id)
+        return VStack(spacing: 10) {
+            ForEach(Array(stride(from: 0, to: items.count, by: 2)), id: \.self) { start in
+                HStack(alignment: .top, spacing: 10) {
+                    OfflineShortTile(item: items[start]) { open(.shortsOf(start: items[start].id, ids: ids, ends: true)) }
+                    if start + 1 < items.count {
+                        OfflineShortTile(item: items[start + 1]) { open(.shortsOf(start: items[start + 1].id, ids: ids, ends: true)) }
+                    } else {
+                        Color.clear.frame(maxWidth: .infinity)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Downloads can be picked together from here as well as with a hold, to delete many at once.
+    @ViewBuilder
+    private func selectButton(_ ready: [DownloadItem]) -> some View {
+        if !ready.isEmpty && !selection.active {
+            Button { selection.begin() } label: {
+                Text("Select").font(TextStyle.label).foregroundStyle(colors.accent)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(PressStyle())
         }
     }
 
@@ -483,7 +544,7 @@ private struct OfflineSettingsSheet: View {
                     help: "Videos picked for you that you haven't watched, downloaded ahead so there's always something to watch with no connection",
                     isOn: Binding(get: { current.offlinePicks }, set: { on in
                         prefs.update { $0.with(offlinePicks: on) }
-                        OfflinePicksWork.turn(on: on)
+                        OfflinePicksWork.turn(on: on || current.offlineShortPicks)
                     }),
                     glyph: .sparkle
                 )
@@ -494,11 +555,33 @@ private struct OfflineSettingsSheet: View {
                         prefs.update { $0.with(offlinePicksCount: Int32(n)) }
                         Task { await OfflinePicksWork.refresh() }
                     }
+                }
+                ToggleRow(
+                    title: "Offline Shorts",
+                    help: "Shorts picked for you that you haven't watched, downloaded ahead to swipe through with no connection",
+                    isOn: Binding(get: { current.offlineShortPicks }, set: { on in
+                        prefs.update { $0.with(offlineShortPicks: on) }
+                        OfflinePicksWork.turn(on: on || current.offlinePicks)
+                    }),
+                    glyph: .shorts
+                )
+                .padding(.horizontal, -14)
+                if current.offlineShortPicks {
+                    Text("How many Shorts").font(TextStyle.label).foregroundStyle(colors.text)
+                    chips(Self.shortCounts, chosen: Int(current.offlineShortPicksCount), label: { "\($0)" }) { n in
+                        prefs.update { $0.with(offlineShortPicksCount: Int32(n)) }
+                        Task { await OfflinePicksWork.refresh() }
+                    }
+                }
+                // Videos and Shorts come at one quality, and on the same networks.
+                if current.anyOfflinePicks {
                     Text("Quality").font(TextStyle.label).foregroundStyle(colors.text)
                     chips([360, 480, 720, 1080], chosen: Int(current.offlinePicksHeight), label: { "\($0)p" }) { h in
                         prefs.update { $0.with(offlinePicksHeight: Int32(h)) }
+                        // Picks still on their way come at the new quality too, not only the ones picked from now on.
+                        Services.downloads.retargetPicks(maxHeight: Int32(h))
                     }
-                    Text("About \(sizeText(Int64(current.offlinePicksCount) * Self.bytesPerPick(Int(current.offlinePicksHeight)))) for \(current.offlinePicksCount) videos")
+                    Text(Self.sizeWords(current))
                         .font(TextStyle.caption)
                         .foregroundStyle(colors.muted)
                     ToggleRow(
@@ -512,7 +595,7 @@ private struct OfflineSettingsSheet: View {
                         glyph: .wifi
                     )
                     .padding(.horizontal, -14)
-                    PrimaryButton(label: "Pick new videos now") {
+                    PrimaryButton(label: current.offlinePicks ? "Pick new videos now" : "Pick new Shorts now") {
                         Task { await OfflinePicksWork.refresh() }
                         dismiss()
                     }
@@ -533,6 +616,20 @@ private struct OfflineSettingsSheet: View {
                 Chip(label: label(value), selected: value == chosen) { onPick(value) }
             }
         }
+    }
+
+    /// How many picked Shorts can be kept ready.
+    private static let shortCounts = [10, 20, 30, 50]
+
+    /// Roughly how much room the picks take at their quality, the videos and the Shorts as they are on; a Short of
+    /// about a minute takes a tenth of the room of a ten-minute pick.
+    private static func sizeWords(_ current: Preferences) -> String {
+        let videos = current.offlinePicks ? Int(current.offlinePicksCount) : 0
+        let shorts = current.offlineShortPicks ? Int(current.offlineShortPicksCount) : 0
+        let each = bytesPerPick(Int(current.offlinePicksHeight))
+        let bytes = Int64(videos) * each + Int64(shorts) * each / 10
+        let what = [videos > 0 ? videosText(videos) : nil, shorts > 0 ? "\(shorts) Shorts" : nil].compactMap { $0 }.joined(separator: " and ")
+        return "About \(sizeText(bytes)) for \(what)"
     }
 
     /// Roughly how big one pick of about ten minutes is at `height`.
@@ -960,6 +1057,32 @@ struct ChannelGroupsSheet: View {
         .confirmDialog("Delete this group?", isPresented: $deleting, message: "The channels stay followed; only the group goes.", confirm: "Delete") {
             if let group { library.store.deleteGroup(id: group.id) }
             open = nil
+        }
+    }
+}
+
+/// A Short kept for offline, small and plain: its upright picture, and how long and how big it is in the corner.
+/// A tap plays it, or picks it while picking; a hold starts picking, or opens its menu where nothing is picked.
+private struct OfflineShortTile: View {
+    let item: DownloadItem
+    let onOpen: () -> Void
+    @State private var menuOpen = false
+
+    var body: some View {
+        let length = item.lengthSeconds > 0 ? durationText(item.lengthSeconds) : nil
+        let bytes = item.bytesTotal > 0 ? item.bytesTotal : item.bytesDone
+        let corner = [length, bytes > 0 ? sizeText(bytes) : nil].compactMap { $0 }.joined(separator: " · ")
+        let picture = item.pictureFile.map { URL(fileURLWithPath: $0) } ?? URL(string: item.picture ?? "https://i.ytimg.com/vi/\(item.id)/hqdefault.jpg")
+        let tile = Button { if !menuOpen { onOpen() } } label: {
+            Thumbnail(url: picture, corner: corner.isEmpty ? nil : corner, radius: Corners.small, points: 240, pickId: item.id, fallback: item.picture.flatMap(URL.init(string:)))
+                .frame(maxWidth: .infinity)
+                .aspectRatio(9 / 16, contentMode: .fit)
+        }
+        .buttonStyle(PressStyle())
+        if let video = item.toItem() {
+            tile.holdsMenu(for: VideoData(video), open: $menuOpen)
+        } else {
+            tile
         }
     }
 }

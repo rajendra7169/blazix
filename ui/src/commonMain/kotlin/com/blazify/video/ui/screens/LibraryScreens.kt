@@ -103,10 +103,14 @@ import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import com.blazify.video.ui.blocks.Selection
 import com.blazify.video.ui.blocks.SelectionBar
 import com.blazify.video.ui.blocks.LocalSelection
+import com.blazify.video.ui.blocks.PickedMark
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -466,7 +470,10 @@ fun OfflineScreen(navigator: Navigator) {
     var order by rememberKept("order") { mutableStateOf(OfflineOrder.Newest) }
     var clearing by remember { mutableStateOf(false) }
     val readyAll = items.filter { it.isDone }
+    // Videos or Shorts, one kind at a time, as picked at the top.
+    var shortsShown by rememberKept("shorts") { mutableStateOf(false) }
     val ready = readyAll
+        .filter { it.isShort == shortsShown }
         .filter { item -> finding.isBlank() || listOfNotNull(item.title, item.channelName).any { it.contains(finding.trim(), ignoreCase = true) } }
         .sortedWith(order.comparator)
     // Downloads already watched to the end, as History has them, which can go together to make room.
@@ -498,6 +505,14 @@ fun OfflineScreen(navigator: Navigator) {
             Column(Modifier.padding(top = 12.dp).riseIn(0), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Offline", style = Blazix.type.display, modifier = Modifier.weight(1f))
+                    // Downloads can be picked together from here as well as with a hold, to delete many at once.
+                    if (readyAll.isNotEmpty() && !selection.active) {
+                        Text(
+                            "Select",
+                            style = Blazix.type.label.copy(color = Blazix.colors.accent),
+                            modifier = Modifier.clip(BlazixShapes.pill).clickable { selection.begin() }.padding(horizontal = 10.dp, vertical = 8.dp),
+                        )
+                    }
                     IconButton(BlazixIcons.Settings, "Offline settings", { settings = true })
                 }
                 val size = sizeText(items.sumOf { live[it.id] ?: it.bytesDone })
@@ -513,6 +528,14 @@ fun OfflineScreen(navigator: Navigator) {
                 }
             }
         }
+        if (readyAll.isNotEmpty()) {
+            item("kinds") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip("Videos", !shortsShown, { shortsShown = false; selection.pickNone() })
+                    Chip("Shorts", shortsShown, { shortsShown = true; selection.pickNone() })
+                }
+            }
+        }
         if (readyAll.size >= FIND_FROM) {
             item("find") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -524,13 +547,30 @@ fun OfflineScreen(navigator: Navigator) {
             }
         }
         if (waiting.isNotEmpty()) {
-            item("downloading") { SectionHeader("Downloading") }
+            item("downloading") {
+                // With several on their way, they pause together, or carry on together.
+                val going = waiting.any { it.isRunning }
+                if (waiting.size > 1) {
+                    SectionHeader("Downloading", action = if (going) "Pause all" else "Resume all", onAction = { if (going) downloads?.pauseAll() else downloads?.resumeAll() })
+                } else {
+                    SectionHeader("Downloading")
+                }
+            }
             items(waiting, key = { "down:" + it.id }) { item ->
                 DownloadRow(item, live[item.id] ?: item.bytesDone, onPause = { downloads?.pause(item.id) }, onResume = { downloads?.resume(item.id) }, onRemove = { removing = item })
             }
         }
         if (readyAll.isNotEmpty() && ready.isEmpty()) {
-            item("no-match") { Text("No downloads match \"${finding.trim()}\".", style = Blazix.type.caption) }
+            item("no-match") {
+                Text(
+                    when {
+                        finding.isNotBlank() -> "No downloads match \"${finding.trim()}\"."
+                        shortsShown -> "No Shorts saved yet. Tap Download on any Short to keep it here."
+                        else -> "No videos saved yet, only Shorts."
+                    },
+                    style = Blazix.type.caption,
+                )
+            }
         } else if (ready.isEmpty()) {
             item("empty") {
                 EmptyState(
@@ -553,8 +593,18 @@ fun OfflineScreen(navigator: Navigator) {
             val shorts = saved.filter { it.isShort }
             feed(saved.filterNot { it.isShort }, if (wide) CardLayout.Grid else layout, navigator::open, keyPrefix = "ready:", withShorts = false)
             if (shorts.isNotEmpty()) {
-                item("ready-shorts") {
-                    if (wide) WideShortsShelf(shorts, navigator::open, every = true) else ShortsGrid(shorts, navigator::open, limit = Int.MAX_VALUE)
+                // A Short tapped plays in the Shorts player over these ones only, from its files, swiped either way.
+                val ids = shorts.map { it.id.value }
+                val play: (String) -> Unit = { id -> navigator.open(Screen.Shorts(id, fixed = ids, ends = true)) }
+                if (wide) {
+                    item("ready-shorts") { WideShortsShelf(shorts, { item -> play((item as Item.Video).id.value) }, every = true) }
+                } else {
+                    items(ready.chunked(2), key = { pair -> "ready-shorts:" + pair.first().id }) { pair ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            pair.forEach { item -> OfflineShortTile(item, { play(item.id) }, Modifier.weight(1f)) }
+                            if (pair.size == 1) Box(Modifier.weight(1f))
+                        }
+                    }
                 }
             }
         }
@@ -614,7 +664,7 @@ private fun OfflineSettingsSheet(onClose: () -> Unit) {
     val prefs = rememberPreferences()
     fun update(change: (Preferences) -> Preferences) = services.preferences.update(change)
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Saved for offline", style = Blazix.type.heading)
             Text("Show videos as", style = Blazix.type.label)
             ChoiceChips(listOf(false, true), prefs.offlineList, { if (it) "List" else "Cards" }) { list -> update { it.copy(offlineList = list) } }
@@ -629,7 +679,7 @@ private fun OfflineSettingsSheet(onClose: () -> Unit) {
                 prefs.offlinePicks,
                 { on ->
                     update { it.copy(offlinePicks = on) }
-                    picks(on)
+                    picks(on || prefs.offlineShortPicks)
                 },
                 icon = BlazixIcons.Sparkle,
             )
@@ -639,14 +689,38 @@ private fun OfflineSettingsSheet(onClose: () -> Unit) {
                     update { it.copy(offlinePicksCount = n) }
                     services.refreshPicks?.invoke()
                 }
+            }
+            ToggleRow(
+                "Offline Shorts",
+                "Shorts picked for you that you haven't watched, downloaded ahead to swipe through with no connection",
+                prefs.offlineShortPicks,
+                { on ->
+                    update { it.copy(offlineShortPicks = on) }
+                    picks(on || prefs.offlinePicks)
+                },
+                icon = BlazixIcons.Shorts,
+            )
+            if (prefs.offlineShortPicks) {
+                Text("How many Shorts", style = Blazix.type.label)
+                ChoiceChips(SHORT_PICK_COUNTS, prefs.offlineShortPicksCount, { "$it" }) { n ->
+                    update { it.copy(offlineShortPicksCount = n) }
+                    services.refreshPicks?.invoke()
+                }
+            }
+            // Videos and Shorts come at one quality, and on the same networks.
+            if (prefs.anyOfflinePicks) {
                 Text("Quality", style = Blazix.type.label)
-                ChoiceChips(listOf(360, 480, 720, 1080), prefs.offlinePicksHeight, { "${it}p" }) { h -> update { it.copy(offlinePicksHeight = h) } }
-                Text("About ${sizeText(prefs.offlinePicksCount * bytesPerPick(prefs.offlinePicksHeight))} for ${prefs.offlinePicksCount} videos", style = Blazix.type.caption)
+                ChoiceChips(listOf(360, 480, 720, 1080), prefs.offlinePicksHeight, { "${it}p" }) { h ->
+                    update { it.copy(offlinePicksHeight = h) }
+                    // Picks still on their way come at the new quality too, not only the ones picked from now on.
+                    services.downloads?.retargetPicks(h)
+                }
+                Text(picksSizeText(prefs), style = Blazix.type.caption)
                 ToggleRow("Only on Wi-Fi", "Off lets them download on mobile data too", prefs.offlinePicksWifiOnly, { on ->
                     update { it.copy(offlinePicksWifiOnly = on) }
                     picks(true)
                 }, icon = BlazixIcons.Wifi)
-                PrimaryButton("Pick new videos now", { services.refreshPicks?.invoke(); onClose() })
+                PrimaryButton(if (prefs.offlinePicks) "Pick new videos now" else "Pick new Shorts now", { services.refreshPicks?.invoke(); onClose() })
             }
         }
     }
@@ -660,6 +734,21 @@ private fun <T> ChoiceChips(values: List<T>, chosen: T, label: (T) -> String, on
     }
 }
 
+/** How many picked Shorts can be kept ready. */
+private val SHORT_PICK_COUNTS = listOf(10, 20, 30, 50)
+
+/** Roughly how much room the picks take at their quality, the videos and the Shorts as they are on. */
+private fun picksSizeText(prefs: Preferences): String {
+    val videos = if (prefs.offlinePicks) prefs.offlinePicksCount else 0
+    val shorts = if (prefs.offlineShortPicks) prefs.offlineShortPicksCount else 0
+    val bytes = videos * bytesPerPick(prefs.offlinePicksHeight) + shorts * bytesPerPick(prefs.offlinePicksHeight) / SHORT_SHARE
+    val what = listOfNotNull(videos.takeIf { it > 0 }?.let { videosText(it) }, shorts.takeIf { it > 0 }?.let { "$it Shorts" }).joinToString(" and ")
+    return "About ${sizeText(bytes)} for $what"
+}
+
+/** A Short of about a minute takes a tenth of the room of a ten-minute pick. */
+private const val SHORT_SHARE = 10
+
 /** Roughly how big one pick of about ten minutes is at [height]. */
 private fun bytesPerPick(height: Int): Long = when {
     height <= 360 -> 60L shl 20
@@ -670,6 +759,33 @@ private fun bytesPerPick(height: Int): Long = when {
 
 /** How many old downloads get their channel's picture filled in each time Offline opens online. */
 private const val CHANNELS_FILLED = 20
+
+/**
+ * A Short kept for offline, small and plain, two to a row: its upright picture, and how long and how big it is in
+ * the corner. A tap plays it, or picks it while picking; a hold starts picking.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun OfflineShortTile(item: DownloadItem, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val selection = LocalSelection.current
+    val length = item.lengthSeconds.takeIf { it > 0 }?.let(::durationText)
+    val size = (item.bytesTotal.takeIf { it > 0 } ?: item.bytesDone).takeIf { it > 0 }?.let(::sizeText)
+    Thumbnail(
+        item.pictureFile?.let { "file://$it" } ?: item.picture ?: "https://i.ytimg.com/vi/${item.id}/hqdefault.jpg",
+        modifier
+            .aspectRatio(9f / 16f)
+            .combinedClickable(
+                onClick = { if (selection?.active == true) selection.toggle(item.id) else onOpen() },
+                onLongClick = { selection?.toggle(item.id) },
+                onClickLabel = "Play",
+            ),
+        shape = BlazixShapes.small,
+        corner = listOfNotNull(length, size).joinToString(" · ").ifEmpty { null },
+        fallback = item.picture,
+    ) {
+        PickedMark(item.id)
+    }
+}
 
 /** A download under way: its picture, title, how far it is, and pause or carry on. */
 @Composable

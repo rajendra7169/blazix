@@ -25,6 +25,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -35,6 +36,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
@@ -44,6 +47,8 @@ import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.time.TimeSource
@@ -97,6 +102,9 @@ data class DownloadItem(
     val progress: Float get() = if (bytesTotal > 0) (bytesDone.toFloat() / bytesTotal).coerceIn(0f, 1f) else 0f
 
     val isDone: Boolean get() = state == DownloadState.Done
+
+    /** Under way, or waiting its turn to be. */
+    val isRunning: Boolean get() = state == DownloadState.Queued || state == DownloadState.Downloading
 
     /** As an item for the lists that show feeds. */
     fun toItem(): Item.Video? = VideoId.of(id)?.let { videoId ->
@@ -152,8 +160,13 @@ class Downloads internal constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val live = MutableStateFlow<Map<String, Long>>(emptyMap())
-    private var working: Job? = null
-    private var workingOn: String? = null
+
+    /** Offline picks the person deleted, or that were let go, newest last: never picked again. */
+    private val dropped = Kept(settings, DROPPED_KEY, ListSerializer(String.serializer())) { emptyList() }
+
+    // The download under way and its id, set in that order, so whoever finds the id finds its job too.
+    @Volatile private var working: Job? = null
+    @Volatile private var workingOn: String? = null
 
     /** Everything downloaded or on its way, newest first. */
     val items: StateFlow<List<DownloadItem>> = kept.flow
@@ -179,6 +192,7 @@ class Downloads internal constructor(
             }
         }
         scope.launch { work() }
+        scope.launch { sweep() }
     }
 
     /** Asks for [video] to be downloaded no taller than [maxHeight] (0 for the best), or its sound alone. */
@@ -206,20 +220,26 @@ class Downloads internal constructor(
         wake.trySend(Unit)
     }
 
-    /** Downloads [video] for Offline picks, no taller than [maxHeight], unless it is already here. */
+    /** Downloads [video] for Offline picks, no taller than [maxHeight], unless it is already here or was taken out before. */
     fun addPick(video: Item.Video, maxHeight: Int) {
-        if (current.any { it.id == video.id.value }) return
+        if (current.any { it.id == video.id.value } || video.id.value in dropped.value) return
         val item = DownloadItem(
             video.id.value, video.title, video.channelName, video.thumbnails.firstOrNull()?.url, video.lengthSeconds ?: 0,
             video.isShort, maxHeight, audioOnly = false, at = now(), picked = true,
             channelId = video.channelId, channelPicture = video.channelPicture,
         )
-        kept.change { list -> list + item }
+        kept.change { list -> if (list.any { it.id == item.id }) list else list + item }
         wake.trySend(Unit)
     }
 
     /** The downloads Offline picks made. */
     val picks: List<DownloadItem> get() = current.filter { it.picked }
+
+    /** The videos Offline picks made, counted apart from the Shorts. */
+    val videoPicks: List<DownloadItem> get() = picks.filter { !it.isShort }
+
+    /** The Shorts Offline picks made. */
+    val shortPicks: List<DownloadItem> get() = picks.filter { it.isShort }
 
     /**
      * Whether a download may fetch now, such as Offline picks only on Wi-Fi; one that may not waits,
@@ -253,7 +273,7 @@ class Downloads internal constructor(
 
     /** How far the platform's own download [id] has got, in bytes. */
     fun ownMoved(id: String, bytes: Long) {
-        live.value = live.value + (id to bytes)
+        live.update { it + (id to bytes) }
     }
 
     /** The platform's own download [id] is whole, kept at [file]. */
@@ -261,7 +281,7 @@ class Downloads internal constructor(
         edit(id) {
             it.copy(state = DownloadState.Done, videoFile = file, audioFile = file, bytesDone = bytes, bytesTotal = maxOf(it.bytesTotal, bytes), problem = null)
         }
-        live.value = live.value - id
+        live.update { it - id }
         scope.launch {
             keepPictures(id)
             keepCaptions(id)
@@ -270,7 +290,7 @@ class Downloads internal constructor(
 
     /** The platform's own download [id] stopped, for [why], noted for the problem report. */
     fun ownFailed(id: String, why: String) {
-        live.value = live.value - id
+        live.update { it - id }
         fail(id, "The download stopped. Try again.", why)
     }
 
@@ -279,21 +299,85 @@ class Downloads internal constructor(
         wake.trySend(Unit)
     }
 
+    /** Stops [id] where it is, keeping what it has, until it is resumed; one waiting its turn waits. */
     fun pause(id: String) {
-        edit(id) { if (it.state == DownloadState.Queued || it.state == DownloadState.Downloading) it.copy(state = DownloadState.Paused) else it }
+        edit(id) { if (it.isRunning) it.copy(state = DownloadState.Paused) else it }
         if (workingOn == id) working?.cancel()
     }
 
+    /** Carries on [id] from where it stopped, or tries again one that failed. */
     fun resume(id: String) {
         edit(id) { if (it.state == DownloadState.Paused || it.state == DownloadState.Failed) it.copy(state = DownloadState.Queued, problem = null) else it }
         wake.trySend(Unit)
     }
 
-    /** Stops it if it is under way and deletes its files. */
+    /** Pauses every download under way or waiting, keeping what each has. */
+    fun pauseAll() {
+        kept.change { list -> list.map { if (it.isRunning) it.copy(state = DownloadState.Paused) else it } }
+        working?.cancel()
+    }
+
+    /** Carries on every paused download, and tries again the ones that failed. */
+    fun resumeAll() {
+        kept.change { list ->
+            list.map { if (it.state == DownloadState.Paused || it.state == DownloadState.Failed) it.copy(state = DownloadState.Queued, problem = null) else it }
+        }
+        wake.trySend(Unit)
+    }
+
+    /**
+     * Takes [id] out of the list at once, done or not, and deletes its files, partial ones too, once it has
+     * stopped writing. A pick taken out is never picked again.
+     */
     fun remove(id: String) {
-        if (workingOn == id) working?.cancel()
-        current.firstOrNull { it.id == id }?.let(::deleteFiles)
+        val item = current.firstOrNull { it.id == id }
         kept.change { list -> list.filter { it.id != id } }
+        live.update { it - id }
+        if (item?.picked == true) dropped.change { (it - id + id).takeLast(DROPPED_KEPT) }
+        afterStopping(id) { if (current.none { it.id == id }) deleteFiles(id) }
+    }
+
+    /** The picks taken out, which Offline picks leaves out from then on. */
+    val droppedPicks: Set<String> get() = dropped.value.toSet()
+
+    /**
+     * Fetches the picks not downloaded yet no taller than [maxHeight] from now on, as when the person changes
+     * the quality of Offline picks: what each fetched so far, at the old quality, is deleted and it starts
+     * again. Picks already downloaded stay as they are.
+     */
+    fun retargetPicks(maxHeight: Int) {
+        val changing = current.filter { it.picked && !it.isDone && !it.own && it.maxHeight != maxHeight }
+        if (changing.isEmpty()) return
+        val ids = changing.mapTo(HashSet()) { it.id }
+        // Held still while their files go, then on their way again unless the person paused them.
+        val going = changing.filter { it.isRunning }.mapTo(HashSet()) { it.id }
+        kept.change { list ->
+            list.map { item ->
+                if (item.id !in ids || item.isDone) return@map item
+                item.copy(
+                    maxHeight = maxHeight, height = 0, bytesDone = 0, bytesTotal = 0,
+                    state = if (item.id in going) DownloadState.Paused else item.state,
+                )
+            }
+        }
+        live.update { it - ids }
+        Diagnostics.info("downloads", "${ids.size} picks to fetch at ${maxHeight}p from now on")
+        afterStopping(workingOn?.takeIf { it in ids }) {
+            ids.forEach(::deleteFiles)
+            kept.change { list -> list.map { if (it.id in going && it.state == DownloadState.Paused) it.copy(state = DownloadState.Queued) else it } }
+            wake.trySend(Unit)
+        }
+    }
+
+    /** Runs [then] at once, or when [id] is the download under way, once it has been stopped and has stopped writing. */
+    private fun afterStopping(id: String?, then: () -> Unit) {
+        val running = if (id != null && workingOn == id) working else null
+        if (running == null) return then()
+        running.cancel()
+        scope.launch {
+            running.join()
+            then()
+        }
     }
 
     fun state(id: String): DownloadItem? = current.firstOrNull { it.id == id }
@@ -328,17 +412,21 @@ class Downloads internal constructor(
                 wake.receive()
                 continue
             }
-            workingOn = next.id
-            val job = scope.launch { download(next) }
+            val job = scope.launch(start = CoroutineStart.LAZY) { download(next.id) }
             working = job
+            workingOn = next.id
+            job.start()
             job.join()
             workingOn = null
         }
     }
 
-    private suspend fun download(item: DownloadItem) {
+    private suspend fun download(id: String) {
         val began = TimeSource.Monotonic.markNow()
-        edit(item.id) { it.copy(state = DownloadState.Downloading, problem = null) }
+        // Only one still waiting its turn starts: it may have been paused or deleted since it was chosen.
+        edit(id) { if (it.state == DownloadState.Queued) it.copy(state = DownloadState.Downloading, problem = null) else it }
+        val item = current.firstOrNull { it.id == id && it.state == DownloadState.Downloading } ?: return
+        var files = emptyList<String>()
         try {
             var choice = find(item) ?: return fail(item.id, "This video can't be downloaded right now.")
             var streams = streamsOf(choice.choice)
@@ -352,7 +440,7 @@ class Downloads internal constructor(
                     channelName = it.channelName ?: choice.info.channelName,
                 )
             }
-            val files = streams.map { fileFor(item.id, it) }
+            files = streams.map { fileFor(item.id, it) }
             var retried = false
             var index = 0
             while (index < streams.size) {
@@ -379,17 +467,22 @@ class Downloads internal constructor(
             edit(item.id) {
                 it.copy(state = DownloadState.Done, videoFile = videoFile, audioFile = files[audioIndex], bytesDone = it.bytesTotal.takeIf { t -> t > 0 } ?: it.bytesDone)
             }
-            live.value = live.value - item.id
+            live.update { it - item.id }
+            deleteLeftovers(item.id, files)
             Diagnostics.info("downloads", "${item.id} done, ${(total shr 20)} MB in ${began.elapsedNow().inWholeSeconds} s through ${choice.door.key}")
             keepPictures(item.id)
             keepCaptions(item.id)
         } catch (e: CancellationException) {
-            // Paused or removed; what is on disk stays for picking up later.
+            // Paused; what is on disk stays for picking up later, and the list says how far it got.
+            val here = files.sumOf(::sizeOf)
+            if (here > 0) edit(item.id) { it.copy(bytesDone = here) }
             throw e
         } catch (e: WaitingToFetch) {
-            edit(item.id) { it.copy(state = DownloadState.Queued) }
-            live.value = live.value - item.id
+            edit(item.id) { if (it.state == DownloadState.Downloading) it.copy(state = DownloadState.Queued) else it }
+            live.update { it - item.id }
         } catch (e: Exception) {
+            // Stopped by a pause or a delete, the failure is only the stopping's.
+            currentCoroutineContext().ensureActive()
             fail(item.id, "The download stopped. Try again.", "${e::class.simpleName}: ${e.message?.take(120)}")
         }
     }
@@ -527,7 +620,7 @@ class Downloads internal constructor(
             SystemFileSystem.sink(Path(file), append = true).buffered().use { it.write(bytes) }
             at += bytes.size
             val done = all.indices.sumOf { i -> if (files[i] == file) at else sizeOf(files[i]) }
-            live.value = live.value + (id to done)
+            live.update { it + (id to done) }
             if (++pieces % SAVE_EVERY == 0) edit(id) { it.copy(bytesDone = done) }
             if (size == null) break
         }
@@ -587,20 +680,51 @@ class Downloads internal constructor(
 
     private fun fileFor(id: String, stream: Stream) = "$folder/$id.${stream.itag}.${stream.container}"
 
-    /** Marks [id] as failed with [problem] to show the person, noting [why] for the problem report. */
+    /** Marks [id] as failed with [problem] to show the person, noting [why] for the problem report; one paused stays paused. */
     private fun fail(id: String, problem: String, why: String = problem) {
         Diagnostics.problem("downloads", "$id failed: $why")
-        edit(id) { it.copy(state = DownloadState.Failed, problem = problem) }
+        edit(id) { if (it.state == DownloadState.Paused) it else it.copy(state = DownloadState.Failed, problem = problem) }
     }
 
     private fun edit(id: String, change: (DownloadItem) -> DownloadItem) =
         kept.change { list -> list.map { if (it.id == id) change(it) else it } }
 
-    private fun deleteFiles(item: DownloadItem) {
-        val prefix = "${item.id}."
+    private fun deleteFiles(id: String) {
+        val prefix = "$id."
         // A folder, as a stream package the platform made, is left for the platform to delete.
-        SystemFileSystem.list(Path(folder)).filter { it.name.startsWith(prefix) }.forEach { runCatching { SystemFileSystem.delete(it, mustExist = false) } }
+        here().filter { it.name.startsWith(prefix) }.forEach { runCatching { SystemFileSystem.delete(it, mustExist = false) } }
     }
+
+    /**
+     * Deletes what a finished download [id] no longer needs beside its [files]: parts fetched at another
+     * quality before it changed, and pieces left from a stop. Its pictures and captions stay.
+     */
+    private fun deleteLeftovers(id: String, files: List<String>) {
+        val keep = files.mapTo(HashSet()) { it.substringAfterLast('/') }
+        here().filter { file ->
+            val name = file.name
+            name.startsWith("$id.") && name !in keep && !name.endsWith(".jpg") && !name.endsWith(".json") && !name.endsWith(".movpkg") &&
+                SystemFileSystem.metadataOrNull(file)?.isRegularFile == true
+        }.forEach { runCatching { SystemFileSystem.delete(it, mustExist = false) } }
+    }
+
+    /**
+     * Deletes files no download in the list owns, as parts of one deleted while they were still arriving,
+     * so the room they took comes back. Run once as the downloader starts.
+     */
+    private fun sweep() {
+        val known = current.mapTo(HashSet()) { it.id }
+        val stray = here().filter { file ->
+            file.name.substringBefore('.') !in known && SystemFileSystem.metadataOrNull(file)?.isRegularFile == true
+        }
+        if (stray.isEmpty()) return
+        val bytes = stray.sumOf { sizeOf(it.toString()) }
+        // Looked at again file by file, as a download may have been asked for meanwhile.
+        stray.forEach { file -> if (current.none { it.id == file.name.substringBefore('.') }) runCatching { SystemFileSystem.delete(file, mustExist = false) } }
+        Diagnostics.info("downloads", "${stray.size} stray files deleted, ${bytes shr 20} MB")
+    }
+
+    private fun here(): Collection<Path> = runCatching { SystemFileSystem.list(Path(folder)) }.getOrDefault(emptyList())
 
     private fun exists(file: String) = SystemFileSystem.exists(Path(file))
 
@@ -611,6 +735,10 @@ class Downloads internal constructor(
 
     private companion object {
         const val KEY = "downloads"
+        const val DROPPED_KEY = "downloads.droppedPicks"
+
+        /** How many picks taken out are remembered. */
+        const val DROPPED_KEPT = 300
 
         /** Bounded pieces are served at full speed, where one open-ended request is paced. */
         const val PIECE_BYTES = 4L * 1024 * 1024

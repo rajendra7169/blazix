@@ -151,7 +151,8 @@ class ShortsQueue internal constructor(
     /** Nothing after the list, as for the short videos downloaded, with no connection. */
     private val ends: Boolean = false,
 ) {
-    var ids: List<String> by mutableStateOf(emptyList())
+    // A fixed list is known at once, so the pager can open on any short in it.
+    var ids: List<String> by mutableStateOf(fixed.orEmpty())
         private set
     var failed by mutableStateOf(false)
         private set
@@ -285,7 +286,7 @@ fun ShortsAheadLoader(navigator: Navigator) {
  * loops; the ones beside it wait as pictures. Shown on black in every theme.
  */
 @Composable
-fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = null) {
+fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = null, ends: Boolean = false) {
     val services = services
     val playback = services.playback.onThisDevice
     // Opened from the tab, each visit starts somewhere new, on the shorts got ready ahead when there are some;
@@ -295,11 +296,11 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
     val downloads = rememberDownloads()
     // From the tab, the short left playing comes back first, from where it was; the ones after it are new.
     val resumed = navigator.lastShort.takeIf { startId == null && fixed == null }
-    val queue = rememberKept("queue", startId, visit, fixed) {
+    val queue = rememberKept("queue", startId, visit, fixed, ends) {
         val library = services.library.current
         when {
             // Opened from a list, such as a sound's page, the short videos of that list first, from the one tapped.
-            fixed != null -> ShortsQueue(services.engine, startId, interestsOf(library), library, fixed = fixed)
+            fixed != null -> ShortsQueue(services.engine, startId, interestsOf(library), library, fixed = fixed, ends = ends)
             startId == null && !services.connected.value -> {
                 val saved = downloads.filter { it.isDone && it.isShort }.map { it.id }.shuffled()
                 val first = resumed?.first?.takeIf { it in saved }
@@ -314,7 +315,7 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
     val offline = remember(queue) { !online }
     LaunchedEffect(queue) { queue.start() }
     // Where the person was in the queue, and how far into each short, kept for coming back from a channel or a sound.
-    // A list opened from a channel or a sound starts on the short tapped, the ones before it a swipe back.
+    // A fixed list opens on the short tapped in it, with the ones before it a swipe back, as Offline's Shorts do.
     val at = rememberKept("at", queue) { intArrayOf(fixed?.indexOf(startId)?.coerceAtLeast(0) ?: 0) }
     val resumeAt = rememberKept("resume", queue) { mutableMapOf<String, Long>().apply { resumed?.let { (id, at) -> put(id, at) } } }
     val pager = rememberPagerState(initialPage = at[0]) { queue.ids.size }
@@ -395,7 +396,7 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
                 Item.Video(
                     video, now.title.orEmpty(), now.channelName, null, now.durationMs.takeIf { it > 0 }?.div(1000), null, null,
                     listOf(Image(picture(id!!), null, null)), isLive = false, isShort = false, badges = emptyList(),
-                ) to Screen.Shorts(id, fixed = queue.ids)
+                ) to Screen.Shorts(id, fixed = queue.ids, ends = ends)
             }
         }
         if (startId != null) navigator.shortShrinks = shrinks

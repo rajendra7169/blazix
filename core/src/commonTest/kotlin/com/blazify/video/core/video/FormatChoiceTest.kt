@@ -229,4 +229,16 @@ class FormatChoiceTest {
         assertEquals(mapOf(2160 to "2160p60 HDR"), hdrLabelsFor(all, menu))
         assertFalse(assertIs<FormatChoice.Separate>(chooseFormats(all, auto)).video.isHdr)
     }
+
+    @Test
+    fun aQualityAskedForIsTakenExactlyWhenTheVideoHasItElseTheNextOneDown() {
+        // The ladder the service gives an iPhone-friendly download: H.264 pictures, and a small one with its sound in it.
+        val h264 = listOf(1080 to 299, 720 to 298, 480 to 135, 360 to 134).map { (height, itag) -> stream(itag, StreamKind.VIDEO, "avc1.4D401F", height = height, fps = 60) }
+        val ladder = h264 + listOf(aac, combined)
+        val iphone = PlaybackWish(videoCodecs = listOf(VideoCodec.H264), audioCodecs = listOf(AudioCodec.AAC))
+        assertEquals(298, separate(chooseFormats(ladder, iphone.copy(maxHeight = 720))).video.itag, "720p, not the small one with its sound in it")
+        assertEquals(299, separate(chooseFormats(ladder, iphone.copy(maxHeight = 1080))).video.itag)
+        val no720 = ladder.filter { it.itag != 298 }
+        assertEquals(135, separate(chooseFormats(no720, iphone.copy(maxHeight = 720))).video.itag, "the best below it")
+    }
 }
