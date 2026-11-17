@@ -310,7 +310,7 @@ internal fun LazyListScope.musicShelves(shelves: List<MusicShelf>, navigator: Na
         if (shelf.cards.isNotEmpty()) {
             item("$key-cards") {
                 SideRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(shelf.cards.distinctBy { "${it.kind}:${it.id}" }, key = { "${it.kind}:${it.id}" }) { card -> MusicTile(card) { navigator.open(card) } }
+                    items(shelf.cards.distinctBy { "${it.kind}:${it.id}" }, key = { "${it.kind}:${it.id}" }) { card -> MusicTile(card) { navigator.open(card, shelf.cards, shelf.title.ifBlank { null }) } }
                 }
             }
         }

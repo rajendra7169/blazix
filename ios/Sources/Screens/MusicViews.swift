@@ -10,41 +10,26 @@ extension VideoData {
 }
 
 extension OpenAction {
-    /// Opens a music tile: an album, artist or playlist as a page, a song as a song, and a video as a video.
+    /// Opens a music tile: an album, artist or playlist as a page. A song or a video plays in the music player, as
+    /// everything on the music side does, with the other songs and videos of its `shelf` queued around it, as a
+    /// shelf's Play all has them, and the song's radio playing on once they run out. `title` names the shelf.
     @MainActor
-    func music(_ card: MusicCard, sheet: PlayerSheetModel) {
+    func music(_ card: MusicCard, sheet: PlayerSheetModel, shelf: [MusicCard] = [], title: String? = nil) {
         switch card.kind {
         case MusicKind.album: self(.musicAlbum(id: card.id, title: card.title))
         case MusicKind.artist: self(.musicArtist(id: card.id, name: card.title))
         case MusicKind.playlist: self(.musicPlaylist(id: card.id, title: card.title))
-        case MusicKind.song:
-            if let song = card.asSong() { sheet.playSongs([song]) }
-        case MusicKind.video:
-            // A video plays as a video, with its page, not as a song.
-            if let song = card.asSong() { self(.watch(VideoData(withoutSongBadge(song.toVideo())))) }
+        case MusicKind.song, MusicKind.video:
+            var seen = Set<String>()
+            let songs = shelf.compactMap { $0.asSong() }.map { VideoData($0.toVideo()) }.filter { seen.insert($0.id).inserted }
+            if let from = songs.firstIndex(where: { $0.id == card.id }) {
+                sheet.playQueue(songs, from: from, title: title)
+            } else if let song = card.asSong() {
+                sheet.playSongs([song])
+            }
         default: break
         }
     }
-}
-
-/// `video` without the mark that makes it play as a song.
-private func withoutSongBadge(_ video: ItemVideo) -> ItemVideo {
-    video.doCopy(
-        id: video.id,
-        title: video.title,
-        channelName: video.channelName,
-        channelId: video.channelId,
-        lengthSeconds: video.lengthSeconds,
-        viewsText: video.viewsText,
-        publishedText: video.publishedText,
-        thumbnails: video.thumbnails,
-        isLive: video.isLive,
-        isShort: video.isShort,
-        badges: [],
-        channelPicture: video.channelPicture,
-        upcomingSeconds: video.upcomingSeconds,
-        snippet: video.snippet
-    )
 }
 
 /// Music shelves loaded a page at a time, kept with the screen. Loading until the first
@@ -319,7 +304,7 @@ struct MusicShelvesList: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(Array(shelf.cards.enumerated()), id: \.offset) { _, card in
-                            MusicTile(card: card) { open.music(card, sheet: sheet) }
+                            MusicTile(card: card) { open.music(card, sheet: sheet, shelf: shelf.cards, title: shelfTitle(shelf)) }
                         }
                     }
                 }

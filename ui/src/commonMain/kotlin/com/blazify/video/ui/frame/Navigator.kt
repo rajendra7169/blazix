@@ -274,14 +274,25 @@ class Navigator(start: Tab = Tab.Home) {
         return true
     }
 
-    /** Opens a music tile: an album, artist or playlist as a page, a song as a song, and a video as a video. */
-    fun open(card: MusicCard) {
+    /**
+     * Opens a music tile: an album, artist or playlist as a page. A song or a video plays in the music player, as
+     * everything on the music side does, with the other songs and videos of its [shelf] queued around it, as a
+     * shelf's Play all has them, and the song's radio playing on once they run out. [title] names the shelf.
+     */
+    fun open(card: MusicCard, shelf: List<MusicCard> = emptyList(), title: String? = null) {
         when (card.kind) {
             MusicKind.Album -> open(Screen.MusicAlbum(card.id, card.title))
             MusicKind.Artist -> open(Screen.MusicArtist(card.id, card.title))
             MusicKind.Playlist -> open(Screen.MusicPlaylist(card.id, card.title))
-            MusicKind.Song -> card.asSong()?.let { player.playSongs(listOf(it)) }
-            MusicKind.Video -> card.asSong()?.let { player.open(it.toVideo().copy(badges = emptyList())) }
+            MusicKind.Song, MusicKind.Video -> {
+                val songs = shelf.mapNotNull { it.asSong() }.distinctBy { it.id }
+                val from = songs.indexOfFirst { it.id.value == card.id }
+                if (from >= 0) {
+                    player.playSongs(songs, from = from, title = title)
+                } else {
+                    card.asSong()?.let { player.playSongs(listOf(it)) }
+                }
+            }
         }
     }
 

@@ -317,10 +317,15 @@ struct HomeView: View {
                                 subscriptions = true
                             }
                         }
+                        // Music opens the music side, the same page as Explore's Music, rather than a feed of music videos.
                         ForEach(allTopics, id: \.self) { each in
                             Chip(label: each.title, selected: topic == each) {
-                                topic = each
-                                subscriptions = false
+                                if each == Topic.music {
+                                    open(.music)
+                                } else {
+                                    topic = each
+                                    subscriptions = false
+                                }
                             }
                         }
                     }

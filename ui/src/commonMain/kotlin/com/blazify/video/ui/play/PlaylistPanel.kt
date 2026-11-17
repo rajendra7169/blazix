@@ -131,6 +131,20 @@ fun PlaylistPanel(sheet: PlayerSheet, onClose: () -> Unit, modifier: Modifier = 
     var dragged by remember { mutableFloatStateOf(0f) }
     var menuFor by remember { mutableStateOf<Item.Video?>(null) }
     var listMenu by remember { mutableStateOf(false) }
+    var word by remember { mutableStateOf<QueueWord?>(null) }
+
+    LaunchedEffect(word) {
+        if (word != null) {
+            delay(word?.shownMs ?: 0L)
+            word = null
+        }
+    }
+
+    // Taken out with a swipe: gone at once, with Undo along the bottom to put it back where it was.
+    fun takeOut(video: Item.Video, index: Int) {
+        sheet.removeFromList(video.id.value)
+        word = QueueWord(if (shown.isList) "Took “${video.title}” out of the list" else "Took “${video.title}” out of the queue") { sheet.putBackInList(video, index) }
+    }
 
     fun move(from: Int, to: Int): Boolean {
         if (shown.isList) {
@@ -192,64 +206,75 @@ fun PlaylistPanel(sheet: PlayerSheet, onClose: () -> Unit, modifier: Modifier = 
             Spacer(Modifier.weight(1f))
             IconButton(BlazixIcons.DotsUpright, "More for this list", { listMenu = true })
         }
-        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = 24.dp)) {
-            itemsIndexed(shown.videos, key = { _, video -> video.id.value }) { index, video ->
-                val id = video.id.value
-                val lifted = id == dragging
-                val playing = index == shown.at
-                val handle = Modifier.pointerInput(id) {
-                    detectDragGestures(
-                        onDragStart = {
-                            dragging = id
-                            dragged = 0f
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = 24.dp)) {
+                itemsIndexed(shown.videos, key = { _, video -> video.id.value }) { index, video ->
+                    val id = video.id.value
+                    val lifted = id == dragging
+                    val playing = index == shown.at
+                    val handle = Modifier.pointerInput(id) {
+                        detectDragGestures(
+                            onDragStart = {
+                                dragging = id
+                                dragged = 0f
+                            },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                dragged += amount.y
+                                follow()
+                            },
+                            onDragEnd = {
+                                dragging = null
+                                dragged = 0f
+                            },
+                            onDragCancel = {
+                                dragging = null
+                                dragged = 0f
+                            },
+                        )
+                    }
+                    ListRow(
+                        video,
+                        playing = playing,
+                        handle = handle,
+                        liked = playing && library.isLiked(id),
+                        disliked = playing && sheet.disliked,
+                        onPlay = { sheet.playInList(id) },
+                        onMenu = { menuFor = video },
+                        onPlayNext = {
+                            sheet.playNextInList(id)
+                            word = QueueWord("“${video.title}” plays next")
                         },
-                        onDrag = { change, amount ->
-                            change.consume()
-                            dragged += amount.y
-                            follow()
+                        onTakeOut = { takeOut(video, index) },
+                        onLike = {
+                            val now = !library.isLiked(id)
+                            services.library.toggleLike(SavedVideo.from(video))
+                            if (now) sheet.disliked = false
+                            if (services.engine.signedIn) scope.launch { if (now) services.engine.actions.like(id) else services.engine.actions.unrate(id) }
                         },
-                        onDragEnd = {
-                            dragging = null
-                            dragged = 0f
+                        onDislike = {
+                            sheet.disliked = !sheet.disliked
+                            if (sheet.disliked && library.isLiked(id)) services.library.toggleLike(SavedVideo.from(video))
+                            if (services.engine.signedIn) scope.launch { if (sheet.disliked) services.engine.actions.dislike(id) else services.engine.actions.unrate(id) }
                         },
-                        onDragCancel = {
-                            dragging = null
-                            dragged = 0f
-                        },
+                        modifier = Modifier
+                            .zIndex(if (lifted) 1f else 0f)
+                            .graphicsLayer { translationY = if (lifted) dragged else 0f }
+                            .then(if (lifted) Modifier.shadow(8.dp) else Modifier.animateItem()),
                     )
                 }
-                ListRow(
-                    video,
-                    playing = playing,
-                    handle = handle,
-                    liked = playing && library.isLiked(id),
-                    disliked = playing && sheet.disliked,
-                    onPlay = { sheet.playInList(id) },
-                    onMenu = { menuFor = video },
-                    onLike = {
-                        val now = !library.isLiked(id)
-                        services.library.toggleLike(SavedVideo.from(video))
-                        if (now) sheet.disliked = false
-                        if (services.engine.signedIn) scope.launch { if (now) services.engine.actions.like(id) else services.engine.actions.unrate(id) }
-                    },
-                    onDislike = {
-                        sheet.disliked = !sheet.disliked
-                        if (sheet.disliked && library.isLiked(id)) services.library.toggleLike(SavedVideo.from(video))
-                        if (services.engine.signedIn) scope.launch { if (sheet.disliked) services.engine.actions.dislike(id) else services.engine.actions.unrate(id) }
-                    },
-                    modifier = Modifier
-                        .zIndex(if (lifted) 1f else 0f)
-                        .graphicsLayer { translationY = if (lifted) dragged else 0f }
-                        .then(if (lifted) Modifier.shadow(8.dp) else Modifier.animateItem()),
-                )
             }
+            word?.let { said -> WordBar(said, onUndo = { said.undo?.invoke(); word = null }, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)) }
         }
     }
     menuFor?.let { video -> RowMenu(video, sheet, playing = video.id == sheet.video?.id, inList = shown.isList, onClose = { menuFor = null }) }
     if (listMenu) ListMenu(sheet, onClose = { listMenu = false })
 }
 
-/** One video of the list: its handle, picture, words and menu; the one playing is lit, with like and dislike. */
+/**
+ * One video of the list: its handle, picture, words and menu; the one playing is lit, with like and dislike.
+ * Swiped to the right it plays next, swiped to the left it is taken out, the one playing excepted.
+ */
 @Composable
 private fun ListRow(
     video: Item.Video,
@@ -261,48 +286,52 @@ private fun ListRow(
     onMenu: () -> Unit,
     onLike: () -> Unit,
     onDislike: () -> Unit,
+    onPlayNext: () -> Unit,
+    onTakeOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = Blazix.colors
-    Row(
-        modifier
-            .fillMaxWidth()
-            .background(if (playing) colors.surface else colors.ground)
-            .clickable(onClick = onPlay)
-            .padding(top = 8.dp, end = 4.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(handle.size(width = 40.dp, height = 64.dp), contentAlignment = Alignment.Center) {
-            Icon(BlazixIcons.Grip, "Drag to move", tint = colors.muted, modifier = Modifier.size(20.dp))
-        }
-        Thumbnail(
-            video.picture,
-            Modifier.width(ROW_PICTURE).aspectRatio(16f / 9f),
-            shape = BlazixShapes.small,
-            corner = if (playing) null else video.lengthSeconds?.let(::durationText),
+    QueueSwipe(key = video.id, canPlayNext = !playing, canTakeOut = !playing, onPlayNext = onPlayNext, onTakeOut = onTakeOut, modifier = modifier) { swipe ->
+        Row(
+            swipe
+                .fillMaxWidth()
+                .background(if (playing) colors.surface else colors.ground)
+                .clickable(onClick = onPlay)
+                .padding(top = 8.dp, end = 4.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (playing) {
-                Box(
-                    Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(6.dp)).background(Blazix.colors.scrim).padding(4.dp),
-                ) {
-                    Icon(BlazixIcons.Playing, "Playing", tint = Blazix.colors.accent, modifier = Modifier.size(16.dp))
+            Box(handle.size(width = 40.dp, height = 64.dp), contentAlignment = Alignment.Center) {
+                Icon(BlazixIcons.Grip, "Drag to move", tint = colors.muted, modifier = Modifier.size(20.dp))
+            }
+            Thumbnail(
+                video.picture,
+                Modifier.width(ROW_PICTURE).aspectRatio(16f / 9f),
+                shape = BlazixShapes.small,
+                corner = if (playing) null else video.lengthSeconds?.let(::durationText),
+            ) {
+                if (playing) {
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(6.dp)).background(Blazix.colors.scrim).padding(4.dp),
+                    ) {
+                        Icon(BlazixIcons.Playing, "Playing", tint = Blazix.colors.accent, modifier = Modifier.size(16.dp))
+                    }
                 }
             }
-        }
-        Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(video.title, style = Blazix.type.label.copy(color = if (playing) colors.accent else colors.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            video.channelName?.let { Text(it, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            listOfNotNull(video.viewsText, video.publishedText).joinToString(" · ").takeIf { it.isNotEmpty() }?.let {
-                Text(it, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (playing) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    IconButton(if (liked) BlazixIcons.ThumbUpFilled else BlazixIcons.ThumbUp, if (liked) "Liked" else "Like", onLike, tint = if (liked) colors.accent else colors.text)
-                    IconButton(if (disliked) BlazixIcons.ThumbDownFilled else BlazixIcons.ThumbDown, if (disliked) "Disliked" else "Dislike", onDislike, tint = if (disliked) colors.accent else colors.text)
+            Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(video.title, style = Blazix.type.label.copy(color = if (playing) colors.accent else colors.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                video.channelName?.let { Text(it, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                listOfNotNull(video.viewsText, video.publishedText).joinToString(" · ").takeIf { it.isNotEmpty() }?.let {
+                    Text(it, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (playing) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        IconButton(if (liked) BlazixIcons.ThumbUpFilled else BlazixIcons.ThumbUp, if (liked) "Liked" else "Like", onLike, tint = if (liked) colors.accent else colors.text)
+                        IconButton(if (disliked) BlazixIcons.ThumbDownFilled else BlazixIcons.ThumbDown, if (disliked) "Disliked" else "Dislike", onDislike, tint = if (disliked) colors.accent else colors.text)
+                    }
                 }
             }
+            IconButton(BlazixIcons.DotsUpright, "More for this video", onMenu, tint = colors.muted)
         }
-        IconButton(BlazixIcons.DotsUpright, "More for this video", onMenu, tint = colors.muted)
     }
 }
 

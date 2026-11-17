@@ -430,7 +430,17 @@ fun HomeScreen(navigator: Navigator) {
                     if (signedIn || followed.isNotEmpty()) {
                         item { Chip("Subscriptions", subscriptions && topic == null, { topic = null; subscriptions = true }) }
                     }
-                    items(Topic.entries) { each -> Chip(each.title, topic == each, { topic = each; subscriptions = false }) }
+                    // Music opens the music side, the same page as Explore's Music, rather than a feed of music videos.
+                    items(Topic.entries) { each ->
+                        Chip(each.title, topic == each, {
+                            if (each == Topic.Music) {
+                                navigator.open(Screen.Music)
+                            } else {
+                                topic = each
+                                subscriptions = false
+                            }
+                        })
+                    }
                 }
             }
         }
