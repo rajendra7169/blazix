@@ -16,7 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import com.blazify.video.ui.blocks.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -69,6 +69,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -130,7 +132,10 @@ import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 import kotlin.math.roundToInt
 import kotlin.random.Random
+import com.blazify.video.core.net.Diagnostics
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -309,7 +314,8 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
     val offline = remember(queue) { !online }
     LaunchedEffect(queue) { queue.start() }
     // Where the person was in the queue, and how far into each short, kept for coming back from a channel or a sound.
-    val at = rememberKept("at", queue) { intArrayOf(0) }
+    // A list opened from a channel or a sound starts on the short tapped, the ones before it a swipe back.
+    val at = rememberKept("at", queue) { intArrayOf(fixed?.indexOf(startId)?.coerceAtLeast(0) ?: 0) }
     val resumeAt = rememberKept("resume", queue) { mutableMapOf<String, Long>().apply { resumed?.let { (id, at) -> put(id, at) } } }
     val pager = rememberPagerState(initialPage = at[0]) { queue.ids.size }
     LaunchedEffect(pager.settledPage) { at[0] = pager.settledPage }
@@ -336,6 +342,19 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
     }
     LaunchedEffect(queue.ids.size) {
         getReady(queue.ids, active ?: return@LaunchedEffect)
+    }
+    // The short showing that hasn't started a few seconds after it was asked for, as when finding it hung, or what was
+    // got ready ahead for it had gone stale, is found afresh once rather than spinning for ever; one never handed to
+    // the player is handed to it again.
+    LaunchedEffect(active) {
+        val id = active ?: return@LaunchedEffect
+        val started = withTimeoutOrNull(FIRST_START_MS) {
+            playback.state.first { it.id == id && (it.problem != null || it.playing || it.positionMs > 0 || !it.loading) }
+        }
+        if (started != null || !services.connected.value || navigator.player.video != null) return@LaunchedEffect
+        val handed = playback.state.value.id == id
+        Diagnostics.warn("shorts", "short $id hadn't started after ${FIRST_START_MS / 1000} s, so it was ${if (handed) "found afresh" else "handed to the player again"}")
+        if (handed) playback.retry() else playback.load(id, 0, loop = !services.preferences.current.shortsAutoAdvance)
     }
     // A short watched in the full player plays on here once that player is closed.
     val playerOpen = navigator.player.video != null
@@ -366,6 +385,22 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
     }
     // The short showing as the screen goes, not the one it opened on.
     val activeNow by rememberUpdatedState(active)
+    // Opened from a feed, Back makes the short playing small, carrying on in the mini player as a video does, and the
+    // mini player brings it back here, among the same short videos.
+    DisposableEffect(queue) {
+        val shrinks = {
+            val now = playback.state.value
+            val id = activeNow
+            VideoId.of(id.orEmpty())?.takeIf { now.id == id && now.problem == null }?.let { video ->
+                Item.Video(
+                    video, now.title.orEmpty(), now.channelName, null, now.durationMs.takeIf { it > 0 }?.div(1000), null, null,
+                    listOf(Image(picture(id!!), null, null)), isLive = false, isShort = false, badges = emptyList(),
+                ) to Screen.Shorts(id, fixed = queue.ids)
+            }
+        }
+        if (startId != null) navigator.shortShrinks = shrinks
+        onDispose { if (navigator.shortShrinks === shrinks) navigator.shortShrinks = null }
+    }
     DisposableEffect(Unit) {
         onDispose {
             playback.state.value.let { now -> if (now.id in queue.ids && now.positionMs > 0) resumeAt[now.id!!] = now.positionMs }
@@ -374,7 +409,8 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
                 val now = playback.state.value
                 navigator.lastShort = activeNow?.let { id -> id to (if (now.id == id) now.positionMs else resumeAt[id] ?: 0) }
             }
-            if (playback.state.value.id in queue.ids) playback.pause()
+            // Made small into the mini player, it plays on there.
+            if (playback.state.value.id in queue.ids && navigator.player.video?.id?.value != playback.state.value.id) playback.pause()
             playback.ready(null)
             if (navigator.shortPlaying in queue.ids) navigator.shortPlaying = null
         }
@@ -510,7 +546,17 @@ private fun ShortPage(
         if (!active) showComments = false
     }
     val chrome by animateFloatAsState(if (showComments || clean) 0f else 1f, label = "short words")
-    if (showComments && !LocalWide.current) comments?.let { list -> ShortCommentsSheet(list, onClose = { showComments = false }, onTop = { commentsTop = it }) }
+    // Where the short's picture is on the screen, shrunk or not, so a tap above the comments knows whether it was on it.
+    var pictureAt by remember { mutableStateOf(Rect.Zero) }
+    if (showComments && !LocalWide.current) comments?.let { list ->
+        ShortCommentsSheet(
+            list,
+            onClose = { showComments = false },
+            onTop = { commentsTop = it },
+            // With the comments open, a tap on the shrunk short plays or pauses it, as at full size; a tap beside it puts the comments away.
+            onTapAbove = { at -> if (pictureAt.contains(at)) { if (active) playback.toggle() } else showComments = false },
+        )
+    }
     LaunchedEffect(active, mine.title) {
         val title = mine.title
         if (active && title != null && !noted) {
@@ -626,7 +672,16 @@ private fun ShortPage(
                     layout(constraints.maxWidth, full) { picture.place((constraints.maxWidth - width) / 2, 0) }
                 },
             ) {
-                playback.PictureOf(id, Modifier.fillMaxSize(), fill = true) { Poster(id, Modifier.fillMaxSize()) }
+                Box(Modifier.fillMaxSize().onGloballyPositioned { pictureAt = Rect(it.positionOnScreen(), it.size.toSize()) }) {
+                    playback.PictureOf(id, Modifier.fillMaxSize(), fill = true) { Poster(id, Modifier.fillMaxSize()) }
+                    // Play, and the spinner while it loads, sit in the middle of the picture, shrunk above the comments too.
+                    if (!LocalPictureInPicture.current && !(active && mine.problem != null)) {
+                        if (active && !mine.loading && !mine.playing && !open) {
+                            RoundButton(BlazixIcons.Play, "Play", Modifier.align(Alignment.Center), 64) { playback.toggle() }
+                        }
+                        if (active && mine.loading) LoadingSpinner(Modifier.align(Alignment.Center))
+                    }
+                }
             }
             if (LocalPictureInPicture.current) return@Box
             if (active && mine.problem != null) {
@@ -634,8 +689,6 @@ private fun ShortPage(
                     Text(mine.problem, style = Blazix.type.body.copy(color = WHITE))
                     PrimaryButton("Try again", onClick = playback::retry)
                 }
-            } else if (active && !mine.loading && !mine.playing && !open) {
-                RoundButton(BlazixIcons.Play, "Play", Modifier.align(Alignment.Center), 64) { playback.toggle() }
             }
             hearts.forEach { heart -> key(heart) { HeartBurst(heart) { hearts.remove(heart) } } }
             if (hurried) {
@@ -655,7 +708,8 @@ private fun ShortPage(
                         .fillMaxWidth()
                         .graphicsLayer { alpha = chrome }
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = if (open) 0.85f else 0.6f))))
-                        .padding(start = 12.dp, top = 48.dp, end = SIDE_ROOM, bottom = 20.dp),
+                        // Above the seek line's room to grab it, so a finger for one never lands on the other.
+                        .padding(start = 12.dp, top = 48.dp, end = SIDE_ROOM, bottom = SEEK_ROOM - 8.dp),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -709,7 +763,7 @@ private fun ShortPage(
                 }
 
                 if (!wide) Column(
-                    Modifier.align(Alignment.BottomEnd).graphicsLayer { alpha = chrome }.padding(end = 4.dp, bottom = 22.dp),
+                    Modifier.align(Alignment.BottomEnd).graphicsLayer { alpha = chrome }.padding(end = 4.dp, bottom = SEEK_ROOM - 6.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) { actions() }
@@ -720,7 +774,6 @@ private fun ShortPage(
             if (active && mine.durationMs > 0 && !clean) {
                 ShortSeekBar(mine.positionMs, mine.durationMs, Modifier.align(Alignment.BottomStart)) { ms -> services.playback.onThisDevice.seekTo(ms) }
             }
-            if (active && mine.loading && mine.problem == null) LoadingSpinner(Modifier.align(Alignment.Center))
         }
         if (wide) {
             Column(
@@ -996,25 +1049,36 @@ private fun rememberLookAhead(): (List<String>, String) -> Unit {
 private const val PRELOAD = 2
 
 /**
- * How far a short video has played, along its foot, which can be tapped or dragged to go back or
- * on: the line thickens while held, and the time shows above it.
+ * How far a short video has played, a thin line along its foot, which can be tapped or dragged to go back or on,
+ * as the main player's bar is: the room to grab it is a finger tall above the line, the line thickens under the
+ * finger, and the time shows above it while it is dragged.
  */
 @Composable
 private fun ShortSeekBar(positionMs: Long, durationMs: Long, modifier: Modifier = Modifier, onSeek: (Long) -> Unit) {
     var dragging by remember { mutableStateOf<Float?>(null) }
+    var pressed by remember { mutableStateOf(false) }
     var width by remember { mutableStateOf(1) }
     val shown = dragging ?: (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+    val held = dragging != null || pressed
     Box(
         modifier
             .fillMaxWidth()
-            .height(28.dp)
+            .height(SEEK_ROOM)
             .onSizeChanged { width = it.width.coerceAtLeast(1) }
             .pointingHand()
             .pointerInput(durationMs) {
-                detectTapGestures { at -> onSeek(((at.x / width).coerceIn(0f, 1f) * durationMs).toLong()) }
+                detectTapGestures(
+                    onPress = {
+                        pressed = true
+                        tryAwaitRelease()
+                        pressed = false
+                    },
+                ) { at -> onSeek(((at.x / width).coerceIn(0f, 1f) * durationMs).toLong()) }
             }
+            // A drag that starts on it scrubs whichever way it goes, so a slanting one isn't taken for a swipe to
+            // the next short.
             .pointerInput(durationMs) {
-                detectHorizontalDragGestures(
+                detectDragGestures(
                     onDragStart = { at -> dragging = (at.x / width).coerceIn(0f, 1f) },
                     onDragEnd = {
                         dragging?.let { onSeek((it * durationMs).toLong()) }
@@ -1032,15 +1096,18 @@ private fun ShortSeekBar(positionMs: Long, durationMs: Long, modifier: Modifier 
             Text(
                 "${durationText((part * durationMs).toLong() / 1000)} / ${durationText(durationMs / 1000)}",
                 style = Blazix.type.label.copy(color = WHITE),
-                modifier = Modifier.align(Alignment.TopCenter).offset(y = (-34).dp).background(Color.Black.copy(alpha = 0.55f), BlazixShapes.pill).padding(horizontal = 12.dp, vertical = 4.dp),
+                modifier = Modifier.align(Alignment.TopCenter).offset(y = (-18).dp).background(Color.Black.copy(alpha = 0.55f), BlazixShapes.pill).padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
-        val thick = if (dragging != null) 6.dp else 3.dp
+        val thick = if (held) 6.dp else 3.dp
         Box(Modifier.fillMaxWidth().height(thick).background(WHITE.copy(alpha = 0.25f))) {
             Box(Modifier.fillMaxWidth(shown).height(thick).background(Blazix.colors.accent))
         }
     }
 }
+
+/** How tall the room to grab a short's seek line is, the line at its foot. */
+private val SEEK_ROOM = 44.dp
 
 /** A small white spinner over the picture while it loads, shown only after a moment, so a quick load shows nothing. */
 @Composable
@@ -1054,6 +1121,9 @@ private fun LoadingSpinner(modifier: Modifier = Modifier) {
 
 /** How long a load takes before its spinner shows. */
 private const val SPINNER_DELAY_MS = 400L
+
+/** How long a short may take to start before it is found afresh, once. */
+private const val FIRST_START_MS = 8_000L
 
 /** How long after the app opens, or a visit ends, the next visit's short videos are got ready. */
 private const val AHEAD_DELAY_MS = 3_000L

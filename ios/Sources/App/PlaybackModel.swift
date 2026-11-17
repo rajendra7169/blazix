@@ -374,12 +374,24 @@ final class PlaybackModel: NSObject, ObservableObject {
     }
 
     /// Items made ahead for what plays next, the newest last: the streams found and opened,
-    /// so a swipe to the next short video starts from an item that is already prepared.
-    private var prepared: [(id: String, item: AVPlayerItem)] = []
+    /// so a swipe to the next short video starts from an item that is already prepared; with when each was made.
+    private var prepared: [(id: String, item: AVPlayerItem, at: Date)] = []
+
+    /// The item made ahead for `id`, taken out of those kept. One made too long ago is let go instead: its
+    /// connections are likely closed, and a short started from it could wait for ever, as the first short of a
+    /// Shorts tab got ready while the app opened and visited much later did.
+    private func takePrepared(_ id: String) -> AVPlayerItem? {
+        prepared.removeAll { Date().timeIntervalSince($0.at) > Self.preparedKeptSeconds }
+        return prepared.firstIndex { $0.id == id }.map { prepared.remove(at: $0).item }
+    }
+
+    /// How long an item made ahead is kept to start from.
+    private static let preparedKeptSeconds: TimeInterval = 600
 
     /// Finds `id`'s streams and prepares its item ahead of time, for the next short videos
     /// and what autoplay starts next.
     func preload(_ id: String) {
+        prepared.removeAll { Date().timeIntervalSince($0.at) > Self.preparedKeptSeconds }
         guard self.id != id, !prepared.contains(where: { $0.id == id }) else { return }
         let search = find(id)
         Task { @MainActor in
@@ -387,7 +399,7 @@ final class PlaybackModel: NSObject, ObservableObject {
                   !prepared.contains(where: { $0.id == id }),
                   let item = try? await Self.item(for: playable.choice, userAgent: playable.userAgent, hls: hlsFor(playable), sdrOnly: hdrRefused)
             else { return }
-            prepared.append((id, item))
+            prepared.append((id, item, Date()))
             if prepared.count > 3 { prepared.removeFirst() }
         }
     }
@@ -422,7 +434,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         readying = Task { @MainActor in
             guard let playable = await search.value as? ResolutionPlayable, !Task.isCancelled, wanted == id else { return }
             // An item made ahead for it is used; otherwise one is made now. (Swift can't wait inside `??`.)
-            var made = prepared.firstIndex { $0.id == id }.map { prepared.remove(at: $0).item }
+            var made = takePrepared(id)
             if made == nil { made = try? await Self.item(for: playable.choice, userAgent: playable.userAgent, hls: hlsFor(playable), sdrOnly: hdrRefused) }
             guard let item = made, !Task.isCancelled, wanted == id else { return }
             let next = spare ?? AVPlayer()
@@ -604,7 +616,7 @@ final class PlaybackModel: NSObject, ObservableObject {
     private func start(_ playable: ResolutionPlayable, _ choice: FormatChoice, at seconds: Double, play: Bool = true, exact: Bool = false, lowStart: Bool = false) async {
         let wanted = "\(playable.info.id)"
         // An item prepared ahead for this video starts at once; otherwise one is made now.
-        var made = lowStart ? nil : prepared.firstIndex { $0.id == wanted }.map { prepared.remove(at: $0).item }
+        var made = lowStart ? nil : takePrepared(wanted)
         if made == nil { made = try? await Self.item(for: choice, userAgent: playable.userAgent, hls: hlsFor(playable), sdrOnly: hdrRefused, startAt: lowStart ? Self.lowStartHeight : nil) }
         guard !Task.isCancelled else { return }
         guard let item = made else {

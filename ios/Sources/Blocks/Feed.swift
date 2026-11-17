@@ -291,6 +291,8 @@ struct ShortTile: View {
                 .frame(width: fill ? nil : 140, height: fill ? nil : 140 * 16 / 9)
                 .frame(maxWidth: fill ? .infinity : nil)
                 .aspectRatio(9 / 16, contentMode: .fit)
+                // Kept to its own upright shape, so tiles side by side in a strip never overlap.
+                .clipShape(RoundedRectangle(cornerRadius: Corners.small, style: .continuous))
                 .overlay(alignment: .bottomLeading) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(video.title).font(TextStyle.label).foregroundStyle(colors.onScrim).lineLimit(2)
@@ -880,8 +882,8 @@ private struct PlaysAsList: ViewModifier {
     }
 }
 
-/// Plays `video` as one of `items`: a video with the list's videos after it, a short among the list's short videos
-/// from that one on. Anything not found in the list plays on its own, as a tap anywhere else does.
+/// Plays `video` as one of `items`: a video with the list's videos after it, a short among the list's short videos,
+/// on that one, the ones before it a swipe back. Anything not found in the list plays on its own, as a tap anywhere else does.
 @MainActor
 func playAsList(_ video: VideoData, among items: [any Item], title: String, owner: String? = nil, id: String? = nil, sheet: PlayerSheetModel, open: OpenAction) {
     let listed = items.compactMap { $0 as? ItemVideo }
@@ -889,8 +891,8 @@ func playAsList(_ video: VideoData, among items: [any Item], title: String, owne
     if short {
         var seen = Set<String>()
         let shorts = listed.filter { $0.isShort }.map { "\($0.id)" }.filter { seen.insert($0).inserted }
-        guard let at = shorts.firstIndex(of: video.id) else { open(.shorts(video.id)); return }
-        open(.shortsOf(start: video.id, ids: Array(shorts[at...])))
+        guard shorts.contains(video.id) else { open(.shorts(video.id)); return }
+        open(.shortsOf(start: video.id, ids: shorts))
         return
     }
     let all = listed.filter { !$0.isShort }.map(VideoData.init)

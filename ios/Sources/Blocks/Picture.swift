@@ -106,14 +106,18 @@ struct RemotePicture: View {
     }
 
     var body: some View {
-        ZStack {
-            placeholder
-            if let image {
-                Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
+        // The picture fills the room it is given and is cut to it. Laid over the placeholder rather than beside it,
+        // a picture of another shape than its room, as a square one on an upright short's tile, can't make the room
+        // grow and spill over its neighbours.
+        placeholder
+            .overlay {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
+                }
             }
-        }
-        .animation(.easeOut(duration: 0.2), value: image != nil)
-        .task(id: url) { await load() }
+            .clipped()
+            .animation(.easeOut(duration: 0.2), value: image != nil)
+            .task(id: url) { await load() }
     }
 
     private static func pixels(_ points: CGFloat) -> Int { Int((points * UIScreen.main.scale).rounded()) }

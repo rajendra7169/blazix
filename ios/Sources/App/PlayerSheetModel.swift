@@ -186,6 +186,7 @@ final class PlayerSheetModel: ObservableObject {
     /// Puts `video` in the player with a fresh page, without touching the history.
     private func show(_ video: VideoData) {
         guard video.id != self.video?.id else { return }
+        backToShorts = nil
         self.video = video
         upNext = []
         chapters = []
@@ -470,7 +471,26 @@ final class PlayerSheetModel: ObservableObject {
         if !wasOpen { expanded = false }
     }
 
-    func expand() { expanded = true }
+    func expand() {
+        // A short made small from its screen opens that screen again on it, where swiping goes on.
+        if let back = backToShorts {
+            backToShorts = nil
+            return back()
+        }
+        expanded = true
+    }
+
+    /// A short video made small from its screen opened from a feed, as Back does, as the service's app has it: the
+    /// mini player carries it on from where it was, and tapped or pulled up, opens that screen again on it, not the
+    /// usual player. Nil for anything else in the player.
+    private var backToShorts: (() -> Void)?
+
+    /// Puts `video`, a short made small from its screen, in the mini player, carrying on; `backTo` opens that screen again.
+    func openSmall(_ video: VideoData, backTo: @escaping () -> Void) {
+        open(video)
+        expanded = false
+        backToShorts = backTo
+    }
 
     func minimize() {
         if expanded { Diagnostics.shared.info(area: "screen", text: "player made small") }
@@ -485,6 +505,7 @@ final class PlayerSheetModel: ObservableObject {
         fullscreen = false
         expanded = false
         video = nil
+        backToShorts = nil
         upNext = []
         before = []
         list = nil

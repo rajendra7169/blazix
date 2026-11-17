@@ -185,8 +185,9 @@ struct ShortsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colors) private var colors
     @Environment(\.search) private var search
+    @Environment(\.open) private var open
     let startId: String?
-    /// Only these short videos, from `startId`, such as a sound's.
+    /// Only these short videos, starting on `startId` with the ones before it a swipe back, such as a sound's.
     let fixed: [String]?
     /// The current short's comments are open, so the icons along the top fade and swiping waits.
     @State private var commentsOpen = false
@@ -210,6 +211,8 @@ struct ShortsView: View {
 
     /// Sound off, kept for the whole time the app is open.
     private static var mutedInSession = false
+    /// How long a short may take to start before it is found afresh, once.
+    private static let firstStartSeconds: Double = 8
     /// The short being watched when the Shorts tab was left, and how far into it, so coming back resumes it.
     private static var lastShort: (id: String, at: Double)?
     /// A clean screen, kept for the whole time the app is open.
@@ -262,7 +265,7 @@ struct ShortsView: View {
                         Task {
                             await queue.start(interests: interests, library: library.state)
                             guard stillHere(since: visit, "the retried start") else { return }
-                            if current == nil { current = queue.ids.first }
+                            if current == nil { current = startingShort }
                             play()
                         }
                     }
@@ -317,7 +320,7 @@ struct ShortsView: View {
             let visit = front.visit
             await queue.start(interests: interests, library: library.state)
             guard !Task.isCancelled, stillHere(since: visit, "the first short") else { return }
-            if current == nil { current = queue.ids.first }
+            if current == nil { current = startingShort }
             play()
         }
         .onChange(of: current) { _, _ in
@@ -332,6 +335,19 @@ struct ShortsView: View {
                 try? await Task.sleep(nanoseconds: wait * 1_000_000_000)
                 wait = min(wait * 2, 60)
             }
+        }
+        // The short showing that hasn't started a few seconds after it was asked for, as when finding it hung, or what
+        // was got ready ahead for it had gone stale, is found afresh once rather than spinning for ever; one never
+        // handed to the player is handed to it again.
+        .task(id: "\(current ?? "")|\(showing)") {
+            guard showing, let id = current else { return }
+            try? await Task.sleep(for: .seconds(Self.firstStartSeconds))
+            guard !Task.isCancelled, showing, front.inFront, current == id, sheet.video == nil, NetworkState.shared.online else { return }
+            let started = playback.id == id && (playback.problem != nil || playback.playing || playback.position > 0 || !playback.loading)
+            guard !started else { return }
+            let handed = playback.id == id
+            Diagnostics.shared.warn(area: "shorts", text: "short \(id) hadn't started after \(Int(Self.firstStartSeconds)) s, so it was \(handed ? "found afresh" : "handed to the player again")")
+            if handed { playback.retry() } else { play() }
         }
         // A channel or a sound opened over the short videos: where the short was is kept, and coming back
         // carries on from there, on the same short.
@@ -351,7 +367,7 @@ struct ShortsView: View {
         }
         // The first short plays as soon as it is known; more found later are got ready behind it.
         .onChange(of: queue.ids.count) { _, _ in
-            if current == nil, showing, let first = queue.ids.first { current = first } else { getReady() }
+            if current == nil, showing, let first = startingShort { current = first } else { getReady() }
         }
         // With "Short videos move on", the one that ends gives way to the next; not while it is watched
         // in the full player, which moving on would close.
@@ -373,7 +389,7 @@ struct ShortsView: View {
     /// Back when opened from somewhere, and on the right sound, search and more, as in the service's app.
     private var topBar: some View {
         HStack(spacing: 0) {
-            if startId != nil && !clean { TopIcon(.back, label: "Back") { dismiss() } }
+            if startId != nil && !clean { TopIcon(.back, label: "Back") { leave() } }
             Spacer(minLength: 0)
             // A clean screen: everything over the shorts goes, until this is tapped again; it stays as shorts are
             // swiped, and only this stays, faintly, to bring the rest back.
@@ -398,10 +414,31 @@ struct ShortsView: View {
         .frame(maxWidth: .infinity, alignment: .top)
     }
 
+    /// Back. Opened from a feed, the short playing goes on in the mini player, as a video does, and the mini player
+    /// brings it back here, among the same short videos; on the Shorts tab's own screens, it just goes back.
+    private func leave() {
+        if !open.opensInShortsTab, let id = current, playback.id == id, playback.problem == nil, sheet.video == nil {
+            let picture = "https://i.ytimg.com/vi/\(id)/hqdefault.jpg"
+            let saved = SavedVideo(id: id, title: playback.title ?? "", channelName: playback.channelName, channelId: nil, lengthSeconds: nil, picture: picture, isShort: false, positionSeconds: 0, at: 0)
+            let video = saved.toItem().map(VideoData.init) ?? VideoData(id: id, title: playback.title ?? "", channel: playback.channelName, meta: "", picture: URL(string: picture), corner: nil, badge: nil)
+            let ids = queue.ids
+            let reopen = open
+            sheet.openSmall(video) { reopen(.shortsOf(start: id, ids: ids)) }
+        }
+        dismiss()
+    }
+
     /// Fewer like it: on to the next short at once.
     private func onToNext() {
         guard let current, let index = queue.ids.firstIndex(of: current), index + 1 < queue.ids.count else { return }
         withAnimation(.easeInOut(duration: 0.35)) { self.current = queue.ids[index + 1] }
+    }
+
+    /// The short to start on: the one tapped, inside a list opened from a channel or a sound, so the ones before it
+    /// are a swipe back, as they are after swiping on in the Shorts tab; else the first.
+    private var startingShort: String? {
+        if let startId, queue.ids.contains(startId) { return startId }
+        return queue.ids.first
     }
 
     /// Start from what the person watches, likes and follows, else from short videos anyone might like.
@@ -446,7 +483,8 @@ struct ShortsView: View {
     }
 
     private func pauseMine() {
-        if let id = playback.id, queue.ids.contains(id) { playback.pause() }
+        // Made small into the mini player, it plays on there.
+        if let id = playback.id, queue.ids.contains(id), sheet.video?.id != id { playback.pause() }
         playback.ready(nil)
     }
 }
@@ -531,11 +569,19 @@ struct ShortPage: View {
                     PrimaryButton(label: "Try again") { playback.retry() }
                 }
                 .padding(32)
-            } else if mine && !playback.loading && !playback.playing && !titleOpen {
-                RoundButton(.play, label: "Play", size: 64) { playback.toggle() }
-            } else if active && (!mine || playback.loading) {
-                // Loading shows as a small spinner in the middle, as in the service's app, after a moment.
-                LoadingSpinner()
+            } else {
+                // Play, and the spinner while it loads, sit in the middle of the picture, and move up with it
+                // into the middle of the shrunk short while its comments are open.
+                Group {
+                    if mine && !playback.loading && !playback.playing && !titleOpen {
+                        RoundButton(.play, label: "Play", size: 64) { playback.toggle() }
+                    } else if active && (!mine || playback.loading) {
+                        // Loading shows as a small spinner in the middle, as in the service's app, after a moment.
+                        LoadingSpinner()
+                    }
+                }
+                .offset(y: showComments ? -pageFrame.height / 2 * (1 - shrunk) : 0)
+                .animation(.spring(response: 0.35, dampingFraction: 0.9), value: showComments)
             }
             if !clean {
             VStack(spacing: 0) {
@@ -544,12 +590,13 @@ struct ShortPage: View {
                     // The words at the bottom, over a soft shade so they read on any picture, the shade running
                     // under the progress line to the very foot of the video; darker while the title is open.
                     words
-                        .padding(EdgeInsets(top: 48, leading: 12, bottom: 20, trailing: Self.sideRoom))
+                        // Above the seek line's room to grab it, so a finger for one never lands on the other.
+                        .padding(EdgeInsets(top: 48, leading: 12, bottom: shortSeekRoom - 8, trailing: Self.sideRoom))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(LinearGradient(colors: [.clear, Color.black.opacity(titleOpen ? 0.85 : 0.6)], startPoint: .top, endPoint: .bottom))
                     HStack {
                         Spacer(minLength: 0)
-                        actions.padding(.trailing, 4).padding(.bottom, 22)
+                        actions.padding(.trailing, 4).padding(.bottom, shortSeekRoom - 6)
                     }
                     // How far it has played, along the foot over the shade, staying where it is while the video
                     // catches up after a jump. The phone's own player, which short videos always use.
@@ -611,14 +658,19 @@ struct ShortPage: View {
             hearts.append(HeartTap(at: at, tilt: Double.random(in: -15...15)))
         }
         // A tap on the page closes the title when it is open, or else plays or pauses.
-        .onTapGesture {
+        .onTapGesture(count: 1, coordinateSpace: .local) { at in
             if heldJustNow {
                 heldJustNow = false
                 return
             }
-            // With the comments open, a tap on the shrunk short puts them away.
+            // With the comments open, a tap on the shrunk short plays or pauses it, as at full size; a tap
+            // beside it puts the comments away.
             if showComments {
-                showComments = false
+                if shrunkPicture.contains(at) {
+                    if mine { playback.toggle() }
+                } else {
+                    showComments = false
+                }
                 return
             }
             if titleOpen { withAnimation(.easeOut(duration: 0.2)) { titleOpen = false } } else if mine { playback.toggle() }
@@ -724,6 +776,13 @@ struct ShortPage: View {
         guard pageFrame.height > 0, window > 0 else { return 1 }
         let room = window * (1 - shortCommentsShare) - pageFrame.minY
         return min(1, max(0.1, room / pageFrame.height))
+    }
+
+    /// Where the shrunk short is on its page while the comments are open: at the top, in the middle across.
+    private var shrunkPicture: CGRect {
+        let scale = shrunk
+        let width = pageFrame.width * scale
+        return CGRect(x: (pageFrame.width - width) / 2, y: 0, width: width, height: pageFrame.height * scale)
     }
 
     /// Likes the short, here and on the account when signed in; a short already liked stays liked.
@@ -1092,8 +1151,9 @@ private struct ShortsSkeleton: View {
     }
 }
 
-/// How far a short video has played, along its foot, which can be tapped or dragged to go back or
-/// on: the line thickens while held, and the time shows above it.
+/// How far a short video has played, a thin line along its foot, which can be tapped or dragged to go back or on,
+/// as the main player's bar is: the room to grab it is a finger tall above the line, the line thickens while it is
+/// dragged, and the time shows above it.
 private struct ShortSeekBar: View {
     @Environment(\.colors) private var colors
     let position: Double
@@ -1101,6 +1161,8 @@ private struct ShortSeekBar: View {
     let onSeek: (Double) -> Void
     /// Where the finger holds it, from 0 to 1, while dragging.
     @State private var dragging: Double?
+    /// True while a finger drags it, set back by the system too when the drag is taken away.
+    @GestureState private var scrubbing = false
 
     var body: some View {
         GeometryReader { geometry in
@@ -1123,12 +1185,14 @@ private struct ShortSeekBar: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 4)
                         .background(Color.black.opacity(0.55), in: Capsule())
-                        .offset(y: -34)
+                        .offset(y: -18)
                 }
             }
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 8)
+            // Ahead of the page's own taps and holds and of the swipe to the next short, as on the main player's bar.
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 4)
+                    .updating($scrubbing) { _, now, _ in now = true }
                     .onChanged { drag in dragging = min(max(drag.location.x / width, 0), 1) }
                     .onEnded { drag in
                         onSeek(min(max(drag.location.x / width, 0), 1) * duration)
@@ -1137,7 +1201,9 @@ private struct ShortSeekBar: View {
                     .exclusively(before: SpatialTapGesture().onEnded { tap in onSeek(min(max(tap.location.x / width, 0), 1) * duration) })
             )
         }
-        .frame(height: 28)
+        .frame(height: shortSeekRoom)
+        // A drag the system took away lets go of the line, rather than leaving it thick with the time over it.
+        .onChange(of: scrubbing) { _, now in if !now { dragging = nil } }
         .accessibilityElement()
         .accessibilityLabel("Seek")
         .accessibilityValue("\(durationText(Int64(position))) of \(durationText(Int64(duration)))")
@@ -1150,6 +1216,9 @@ private struct ShortSeekBar: View {
         }
     }
 }
+
+/// How tall the room to grab a short's seek line is, the line at its foot.
+private let shortSeekRoom: CGFloat = 44
 
 /// A small white spinner over the picture while it loads, shown only after a moment, so a quick load shows nothing.
 private struct LoadingSpinner: View {

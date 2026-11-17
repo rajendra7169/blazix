@@ -61,6 +61,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -178,26 +190,52 @@ fun CommentsSheet(list: CommentList, onClose: () -> Unit, onTime: (Long) -> Unit
  * A short's comments, as the service's app shows them: a panel over the lower two thirds with nothing
  * dimmed behind it, so the short goes on playing, shrunk into the room above. [onTop] hears where the
  * panel's top edge is on the screen as it opens, is dragged and closes, and null once it has gone.
+ * [onTapAbove] hears a tap in the room above the panel, where on the screen it was, so a tap on the
+ * shrunk short still plays or pauses it; a drag there moves nothing.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ShortCommentsSheet(list: CommentList, onClose: () -> Unit, onTop: (Float?) -> Unit) {
+fun ShortCommentsSheet(list: CommentList, onClose: () -> Unit, onTop: (Float?) -> Unit, onTapAbove: (Offset) -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
+    val tapAbove by rememberUpdatedState(onTapAbove)
     DisposableEffect(Unit) { onDispose { onTop(null) } }
     ModalBottomSheet(
         onDismissRequest = onClose,
         sheetState = state,
-        containerColor = Blazix.colors.surface,
+        // The sheet reaches the top of the screen, clear above the panel, so the room over the panel is its own
+        // and a tap there reaches the short rather than closing the comments.
+        shape = RectangleShape,
+        containerColor = Color.Transparent,
         scrimColor = Color.Transparent,
         dragHandle = null,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
-        // Its own handle, so the content's top is the panel's top, which the short shrinks to meet.
-        Column(Modifier.fillMaxWidth().fillMaxHeight(SHORT_COMMENTS_HEIGHT).onGloballyPositioned { onTop(it.positionOnScreen().y) }) {
-            Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(width = 36.dp, height = 4.dp).clip(CircleShape).background(Blazix.colors.muted.copy(alpha = 0.5f)))
+        Column(Modifier.fillMaxSize()) {
+            var origin by remember { mutableStateOf(Offset.Zero) }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .onGloballyPositioned { origin = it.positionOnScreen() }
+                    .pointerInput(Unit) { detectDragGestures { change, _ -> change.consume() } }
+                    .pointerInput(Unit) { detectTapGestures { at -> tapAbove(origin + at) } },
+            )
+            // Its own handle, so the content's top is the panel's top, which the short shrinks to meet.
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(SHORT_COMMENTS_HEIGHT)
+                    .onGloballyPositioned { onTop(it.positionOnScreen().y) }
+                    .clip(BottomSheetDefaults.ExpandedShape)
+                    .background(Blazix.colors.surface)
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
+            ) {
+                Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(width = 36.dp, height = 4.dp).clip(CircleShape).background(Blazix.colors.muted.copy(alpha = 0.5f)))
+                }
+                CommentsBody(list, Modifier.fillMaxWidth().weight(1f), onClose = { scope.launch { state.hide() }.invokeOnCompletion { onClose() } }, onTime = {}, onLink = {})
             }
-            CommentsBody(list, Modifier.fillMaxWidth().weight(1f), onClose = { scope.launch { state.hide() }.invokeOnCompletion { onClose() } }, onTime = {}, onLink = {})
         }
     }
 }

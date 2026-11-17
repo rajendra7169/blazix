@@ -137,6 +137,12 @@ class Navigator(start: Tab = Tab.Home) {
     /** On a computer, the short videos across the whole screen, the window's bar and guide put away, as full screen does for a video. */
     var shortsFullscreen by mutableStateOf(false)
 
+    /**
+     * While short videos opened from a feed show: the one playing, as a video for the mini player, with the screen that
+     * brings it back, so Back makes it small rather than closing it. Null otherwise, or when nothing plays yet.
+     */
+    var shortShrinks: (() -> Pair<Item.Video, Screen.Shorts>?)? = null
+
     /** The short being watched when the Shorts tab was left, and how far into it, so coming back resumes it. */
     var lastShort: Pair<String, Long>? = null
 
@@ -286,15 +292,15 @@ class Navigator(start: Tab = Tab.Home) {
 
     /**
      * Opens [item] as one of [list], as the service's app does from a channel or a playlist: a video plays with the
-     * list's videos after it, and a short opens among the list's short videos, from that one on, with whatever the
-     * service would pick next only after them. [title] names the list in the player; [owner] says whose it is.
+     * list's videos after it, and a short opens among the list's short videos, on that one, the ones before it a swipe back and whatever
+     * the service would pick next only after them. [title] names the list in the player; [owner] says whose it is.
      */
     fun openFrom(item: Item, list: List<Item>, title: String, owner: String? = null, id: String? = null) {
         if (item !is Item.Video) return open(item)
         if (item.isShort) {
             val shorts = list.filterIsInstance<Item.Video>().filter { it.isShort }.map { it.id.value }.distinct()
             val from = shorts.indexOf(item.id.value)
-            return open(Screen.Shorts(item.id.value, fixed = if (from >= 0) shorts.drop(from) else null))
+            return open(Screen.Shorts(item.id.value, fixed = if (from >= 0) shorts else null))
         }
         val videos = list.filterIsInstance<Item.Video>().filterNot { it.isShort }.distinctBy { it.id }
         val from = videos.indexOfFirst { it.id == item.id }
@@ -308,7 +314,11 @@ class Navigator(start: Tab = Tab.Home) {
         val stack = stacks.getValue(tab)
         return when {
             stack.size > 1 -> {
+                // Short videos opened from a feed go on in the mini player, as a video does, rather than closing; on
+                // the Shorts tab they just go back, as before.
+                val shrunk = if (tab != Tab.Shorts && stack.last().screen is Screen.Shorts) shortShrinks?.invoke() else null
                 stacks = stacks + (tab to stack.dropLast(1))
+                shrunk?.let { (video, screen) -> player.openSmall(video) { open(screen) } }
                 true
             }
             tab != Tab.Home -> {

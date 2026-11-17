@@ -552,6 +552,7 @@ class PlayerSheet {
     /** Puts [video] in the player, with a fresh page, without touching the history. */
     private fun show(video: Item.Video) {
         if (video.id != this.video?.id) {
+            backToShorts = null
             this.video = video
             entry = Entry(Screen.Watch(video))
             upNext = emptyList()
@@ -570,7 +571,26 @@ class PlayerSheet {
     }
 
     fun expand() {
+        // A short made small from its screen opens that screen again on it, where swiping goes on.
+        backToShorts?.let { back ->
+            backToShorts = null
+            return back()
+        }
         expanded = true
+    }
+
+    /**
+     * A short video made small from its screen opened from a feed, as Back does, as the service's app has it: the
+     * mini player carries it on from where it was, and tapped or pulled up, opens that screen again on it, not the
+     * usual player. Null for anything else in the player.
+     */
+    private var backToShorts: (() -> Unit)? = null
+
+    /** Puts [video], a short made small from its screen, in the mini player, carrying on; [backTo] opens that screen again. */
+    fun openSmall(video: Item.Video, backTo: () -> Unit) {
+        open(video)
+        expanded = false
+        backToShorts = backTo
     }
 
     fun minimize() {
@@ -587,6 +607,7 @@ class PlayerSheet {
         fullscreen = false
         expanded = false
         video = null
+        backToShorts = null
         entry = null
         upNext = emptyList()
         before = emptyList()
