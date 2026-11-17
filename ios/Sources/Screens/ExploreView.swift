@@ -20,6 +20,8 @@ struct ExploreView: View {
     /// from the very first moment, so the topics never flash by on the way.
     @State private var opening = false
     @StateObject private var voice = VoiceSearch()
+    /// The microphone's sheet: name the song playing nearby, or search by voice.
+    @State private var soundSearch = false
     @ObservedObject private var ask = SearchAsk.shared
     @Environment(\.tabShowing) private var showing
     @Environment(\.dismiss) private var dismiss
@@ -72,8 +74,13 @@ struct ExploreView: View {
                         query = nil
                     }
                 } else {
-                    IconButton(.mic, label: voice.listening ? "Stop listening" : "Search by voice", tint: voice.listening ? colors.accent : colors.muted) {
-                        if voice.listening { voice.stop() } else { voice.start { said in search(said) } }
+                    IconButton(.mic, label: voice.listening ? "Stop listening" : "Identify a song or search by voice", tint: voice.listening ? colors.accent : colors.muted) {
+                        if voice.listening {
+                            voice.stop()
+                        } else {
+                            typing = false
+                            soundSearch = true
+                        }
                     }
                 }
             }
@@ -110,6 +117,9 @@ struct ExploreView: View {
             }
         }
         .background(colors.ground)
+        .sheet(isPresented: $soundSearch) {
+            SongSheet(search: search) { voice.start { said in search(said) } }
+        }
         // Opened from a search button elsewhere, the field takes the focus and the keyboard comes up.
         .onChange(of: ask.asked, initial: true) { _, _ in takeSearch() }
         .onChange(of: showing) { _, now in
