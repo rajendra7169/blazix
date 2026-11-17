@@ -102,7 +102,16 @@ final class BackgroundFetcher: NSObject, StreamFetcher, URLSessionDownloadDelega
             session.getAllTasks { tasks in
                 for task in tasks where Self.piece(of: task)?.id == id { task.cancel() }
             }
-            Diagnostics.shared.info(area: "downloads", text: "\(id): stopped; the pieces fetched so far stay for later")
+            // Deleted rather than paused: nothing of it stays, the pieces waiting beside its files too.
+            guard Services.downloads.state(id: id) == nil else {
+                return Diagnostics.shared.info(area: "downloads", text: "\(id): stopped; the pieces fetched so far stay for later")
+            }
+            let folder = Services.downloadsFolder
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+            for name in names where name.hasPrefix("\(id).") && name.contains(".piece-") {
+                try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+            }
+            Diagnostics.shared.info(area: "downloads", text: "\(id): stopped and deleted")
         }
     }
 
@@ -213,6 +222,11 @@ final class BackgroundFetcher: NSObject, StreamFetcher, URLSessionDownloadDelega
         // A part asked for comes back as one; the whole file only when the whole was asked for.
         guard status == 206 || (status == 200 && piece.start == 0 && piece.end < 0) else {
             Diagnostics.shared.warn(area: "downloads", text: "\(piece.id): a piece came back with HTTP \(status)")
+            return
+        }
+        // A piece of a download deleted while it was on its way is let go, so it doesn't take room for nothing.
+        guard Services.downloads.state(id: piece.id) != nil else {
+            Diagnostics.shared.info(area: "downloads", text: "\(piece.id): a piece arrived after its download was deleted; let go")
             return
         }
         // The file the system fetched to goes when this returns, so it is moved beside the download now,

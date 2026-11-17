@@ -77,7 +77,8 @@ enum OfflinePicksWork {
         let room = count - downloads.picks.count
         guard room > 0 else { return 0 }
         let candidates = (try? await Services.engine.offlineCandidates(library: library)) ?? []
-        let kept = Set(downloads.current.map(\.id)).union(skipped)
+        // Picks the person deleted are never picked again.
+        let kept = Set(downloads.current.map(\.id)).union(skipped).union(downloads.droppedPicks)
         let chosen = OfflinePicks.shared.choose(candidates: candidates, library: library, rules: prefs.feedRules(), kept: kept, room: Int32(room))
         for video in chosen { downloads.addPick(video: video, maxHeight: prefs.offlinePicksHeight) }
         return chosen.count
