@@ -84,6 +84,7 @@ struct AppFrame: View {
     @ObservedObject private var cast = CastModel.shared
     @ObservedObject private var shortsAhead = ShortsAhead.shared
     @ObservedObject private var network = NetworkState.shared
+    @ObservedObject private var keyboard = KeyboardWatch.shared
     @State private var router = TabRouter()
 
     var body: some View {
@@ -113,17 +114,20 @@ struct AppFrame: View {
                 // Room for the mini player, so it never covers the end of a list.
                 // Room for the mini player bar, so it never covers the end of a list. The floating one needs none.
                 if sheet.video != nil && prefs.current.miniPlayer == MiniPlayer.docked { Color.clear.frame(height: miniRoom) }
-                BottomBar(selected: $tab) { again in
-                    // Home tapped again while showing itself goes to its top and loads afresh; any tab with a screen
-                    // open over it goes back to its first screen.
-                    if again == .home && (stacks[.home] ?? []).isEmpty { HomeRefreshes.shared.ask() }
-                    stacks[again] = []
+                // While the keyboard is up the tabs make way for it, so none can be tapped from above it.
+                if !keyboard.up {
+                    BottomBar(selected: $tab) { again in
+                        // Home tapped again while showing itself goes to its top and loads afresh; any tab with a screen
+                        // open over it goes back to its first screen.
+                        if again == .home && (stacks[.home] ?? []).isEmpty { HomeRefreshes.shared.ask() }
+                        stacks[again] = []
+                    }
+                        .background(GeometryReader { geometry in
+                            Color.clear.onAppear { barHeight = geometry.size.height }
+                        })
                 }
-                    .background(GeometryReader { geometry in
-                        Color.clear.onAppear { barHeight = geometry.size.height }
-                    })
             }
-            PlayerOverlay(bottomInset: barHeight)
+            PlayerOverlay(bottomInset: keyboard.up ? 0 : barHeight)
                 .environment(\.open, OpenAction(router: router, tab: nil))
         }
         .background(colors.ground)
@@ -191,6 +195,8 @@ struct AppFrame: View {
             models.playback?.openChannel = sheet.video?.item?.channelId
         }
         .onAppear { SystemWatch.firstScreen() }
+        // Moving to another tab or screen puts the keyboard away, so it can never be left up over a page.
+        .onChange(of: "\(tab)|\(stacks[tab]?.count ?? 0)") { _, _ in KeyboardWatch.putAway() }
         .onChange(of: tab) { _, now in
             Diagnostics.shared.info(area: "screen", text: "\(now.title) tab")
             // Leaving Explore any other way forgets where its search came from.
@@ -546,5 +552,29 @@ private struct WatchingReporter: View {
     /// each change is passed on.
     private var watchingNow: String {
         "\(playback.id ?? "")|\(Int(playback.position))|\(playback.playing)|\(playback.muted)|\(playback.castTo ?? "")|\(prefs.current.keepsHistory)"
+    }
+}
+
+/// Whether the keyboard is up, so the tabs can make way for it, as in the service's app: a tab tapped from
+/// above the keyboard used to leave it stuck there over a page with nothing to type into.
+@MainActor
+final class KeyboardWatch: ObservableObject {
+    static let shared = KeyboardWatch()
+    @Published private(set) var up = false
+    private var watching: [NSObjectProtocol] = []
+
+    private init() {
+        let center = NotificationCenter.default
+        watching.append(center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { _ in
+            Task { @MainActor in KeyboardWatch.shared.up = true }
+        })
+        watching.append(center.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { _ in
+            Task { @MainActor in KeyboardWatch.shared.up = false }
+        })
+    }
+
+    /// Puts the keyboard away, whichever box has the typing.
+    static func putAway() {
+        _ = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.endEditing(true)
     }
 }

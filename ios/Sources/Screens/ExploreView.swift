@@ -113,10 +113,16 @@ struct ExploreView: View {
         // Opened from a search button elsewhere, the field takes the focus and the keyboard comes up.
         .onChange(of: ask.asked, initial: true) { _, _ in takeSearch() }
         .onChange(of: showing) { _, now in
-            if !now { opening = false }
+            // Out of sight, the keyboard goes with it, so it is never left up over another tab.
+            if !now {
+                typing = false
+                opening = false
+            }
             takeSearch()
         }
         .onChange(of: typing) { _, now in if now { opening = false } }
+        // A screen opened over Explore takes the keyboard away too.
+        .onDisappear { typing = false }
         .task(id: text) {
             // What was suggested for other words goes at once, as on Android.
             suggestions = []
@@ -279,7 +285,8 @@ private struct ResultsView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
         }
-        .scrollDismissesKeyboard(.interactively)
+        // Scrolling the results puts the keyboard away, so it is never left up over them.
+        .scrollDismissesKeyboard(.immediately)
         // Results with chapters show them under their card, as Home does and the service's app does in search.
         .environment(\.chapterPeek, true)
         .sheet(isPresented: $narrowing) { FiltersSheet(options: options) { options = $0 } }
