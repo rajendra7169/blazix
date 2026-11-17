@@ -52,6 +52,8 @@ internal data class ServiceBell(
     val askedAtMs: Long = 0,
     /** The service's notifications opened from here, newest last, so they show as read even before the service says. */
     val opened: List<String> = emptyList(),
+    /** Which account these counts belong to, so another account in use starts its own. */
+    val account: String? = null,
 )
 
 /**
@@ -152,6 +154,9 @@ class Inbox(settings: Settings, private val now: () -> Long) {
 
     /** Forgets everything about the account's notifications, as when the person signs out. */
     fun forgetService() = changeBell { ServiceBell() }
+
+    /** The account [id] is the one in use: counts kept for another account are forgotten, so its number never shows. */
+    fun serviceFor(id: String?) = changeBell { if (it.account == id) it else ServiceBell(account = id) }
 
     private fun changeBell(edit: (ServiceBell) -> ServiceBell) {
         bell.change(edit)

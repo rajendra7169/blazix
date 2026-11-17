@@ -118,4 +118,21 @@ class InboxTest {
         assertFalse(inbox.openedOnService("n1"))
         assertEquals(listOf(3, 0), counts)
     }
+
+    @Test
+    fun anotherAccountInUseStartsItsOwnCount() {
+        val inbox = inbox()
+        inbox.serviceFor("first")
+        assertTrue(inbox.claimServiceCheck())
+        inbox.heardUnseen(4)
+        inbox.markServiceOpened("n1")
+        // The same account again keeps what it had.
+        inbox.serviceFor("first")
+        assertEquals(4, inbox.serviceUnseenNow)
+        // Another account: nothing of the first one's shows, and the service may be asked at once.
+        inbox.serviceFor("second")
+        assertEquals(0, inbox.serviceUnseenNow)
+        assertFalse(inbox.openedOnService("n1"))
+        assertTrue(inbox.claimServiceCheck())
+    }
 }

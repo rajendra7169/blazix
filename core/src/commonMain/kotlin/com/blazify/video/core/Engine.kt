@@ -212,7 +212,9 @@ class Engine internal constructor(private val http: Http, private val account: A
      * is signed in.
      */
     suspend fun checkNotifications(inbox: Inbox) {
-        if (!signedIn || !inbox.claimServiceCheck()) return
+        if (!signedIn) return
+        inbox.serviceFor(account?.current?.id)
+        if (!inbox.claimServiceCheck()) return
         notifications.unseenCount()?.let(inbox::heardUnseen)
     }
 

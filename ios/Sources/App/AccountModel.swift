@@ -17,7 +17,12 @@ final class AccountModel: ObservableObject {
         account = store.current
         accounts = store.all
         watching = store.watch { [weak self] next in
-            Task { @MainActor in self?.account = next }
+            Task { @MainActor in
+                let switched = self?.account?.id != next?.id
+                self?.account = next
+                // Another account in use: the bell asks afresh, for that account's own count.
+                if switched { await InboxModel.shared.checkService() }
+            }
         }
         watchingAll = store.watchAccounts { [weak self] next in
             Task { @MainActor in self?.accounts = next }

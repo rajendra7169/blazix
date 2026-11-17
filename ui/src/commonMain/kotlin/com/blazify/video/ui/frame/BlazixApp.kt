@@ -187,8 +187,10 @@ fun BlazixApp(
         }
         // Signed in, the bell asks the service how many of the account's notifications are new: one light request as the
         // app opens and as it comes back to the front, never more than every quarter of an hour. Signed out, it forgets.
-        val bellSignedIn = rememberAccount() != null
-        LaunchedEffect(services, cameBack, bellSignedIn) {
+        // Switching to another account asks afresh, for that account's own count.
+        val bellAccount = rememberAccount()?.id
+        val bellSignedIn = bellAccount != null
+        LaunchedEffect(services, cameBack, bellAccount) {
             val inbox = services.inbox ?: return@LaunchedEffect
             if (bellSignedIn) services.engine.checkNotifications(inbox) else inbox.forgetService()
         }
