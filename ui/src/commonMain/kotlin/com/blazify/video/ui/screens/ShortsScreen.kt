@@ -132,7 +132,10 @@ import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 import kotlin.math.roundToInt
 import kotlin.random.Random
+import com.blazify.video.core.net.Diagnostics
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -339,6 +342,19 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
     }
     LaunchedEffect(queue.ids.size) {
         getReady(queue.ids, active ?: return@LaunchedEffect)
+    }
+    // The short showing that hasn't started a few seconds after it was asked for, as when finding it hung, or what was
+    // got ready ahead for it had gone stale, is found afresh once rather than spinning for ever; one never handed to
+    // the player is handed to it again.
+    LaunchedEffect(active) {
+        val id = active ?: return@LaunchedEffect
+        val started = withTimeoutOrNull(FIRST_START_MS) {
+            playback.state.first { it.id == id && (it.problem != null || it.playing || it.positionMs > 0 || !it.loading) }
+        }
+        if (started != null || !services.connected.value || navigator.player.video != null) return@LaunchedEffect
+        val handed = playback.state.value.id == id
+        Diagnostics.warn("shorts", "short $id hadn't started after ${FIRST_START_MS / 1000} s, so it was ${if (handed) "found afresh" else "handed to the player again"}")
+        if (handed) playback.retry() else playback.load(id, 0, loop = !services.preferences.current.shortsAutoAdvance)
     }
     // A short watched in the full player plays on here once that player is closed.
     val playerOpen = navigator.player.video != null
@@ -1088,6 +1104,9 @@ private fun LoadingSpinner(modifier: Modifier = Modifier) {
 
 /** How long a load takes before its spinner shows. */
 private const val SPINNER_DELAY_MS = 400L
+
+/** How long a short may take to start before it is found afresh, once. */
+private const val FIRST_START_MS = 8_000L
 
 /** How long after the app opens, or a visit ends, the next visit's short videos are got ready. */
 private const val AHEAD_DELAY_MS = 3_000L

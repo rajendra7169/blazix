@@ -896,6 +896,10 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     override fun retry() {
         val again = asked ?: return
         found.remove(again.id)
+        // A search still under way may be the one that hung, as it can on a connection that went quiet: tried again,
+        // the streams are searched for afresh rather than waited on with it.
+        finding.remove(again.id)
+        preloaded.remove(again.id)
         current.value = PlayerState()
         load(again.id, again.startSeconds, again.loop)
     }
