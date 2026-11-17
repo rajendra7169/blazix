@@ -452,6 +452,8 @@ class MainActivity : ComponentActivity() {
         // Back from the popup player, the video carries on in the full player too.
         if (PopupService.hide(this) && navigator.player.video != null && !placeJustAsked) navigator.player.expand()
         if (!navigator.player.onTheGo && !navigator.player.soundOnly) playback.soundOnly(false)
+        // A video paused while away, its links grown too old meanwhile, is found afresh, still paused.
+        playback.cameBack()
         // TVs and speakers on the Wi-Fi are followed while the app is in front.
         app.castFinder.start()
         Diagnostics.back()
