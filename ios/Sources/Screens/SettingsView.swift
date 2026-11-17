@@ -203,7 +203,11 @@ struct SettingsView: View {
                                 }
                             }
                             ValueRow(glyph: .quality, title: "Picks quality", value: "\(current.offlinePicksHeight)p") {
-                                picking = Picking("Picks quality", pickHeights, current.offlinePicksHeight) { h in prefs.update { $0.with(offlinePicksHeight: h) } }
+                                picking = Picking("Picks quality", pickHeights, current.offlinePicksHeight) { h in
+                                    prefs.update { $0.with(offlinePicksHeight: h) }
+                                    // Picks still on their way come at the new quality too.
+                                    Services.downloads.retargetPicks(maxHeight: h)
+                                }
                             }
                             toggle(.wifi, "Picks only on Wi-Fi", "Off lets them download on mobile data too", current.offlinePicksWifiOnly) { on in
                                 prefs.update { $0.with(offlinePicksWifiOnly: on) }
