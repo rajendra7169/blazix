@@ -107,6 +107,9 @@ import androidx.compose.foundation.rememberScrollState
 import com.blazify.video.ui.blocks.Selection
 import com.blazify.video.ui.blocks.SelectionBar
 import com.blazify.video.ui.blocks.LocalSelection
+import com.blazify.video.ui.blocks.PickedMark
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -589,8 +592,18 @@ fun OfflineScreen(navigator: Navigator) {
             val shorts = saved.filter { it.isShort }
             feed(saved.filterNot { it.isShort }, if (wide) CardLayout.Grid else layout, navigator::open, keyPrefix = "ready:", withShorts = false)
             if (shorts.isNotEmpty()) {
-                item("ready-shorts") {
-                    if (wide) WideShortsShelf(shorts, navigator::open, every = true) else ShortsGrid(shorts, navigator::open, limit = Int.MAX_VALUE)
+                // A Short tapped plays in the Shorts player over these ones only, from its files, swiped either way.
+                val ids = shorts.map { it.id.value }
+                val play: (String) -> Unit = { id -> navigator.open(Screen.Shorts(id, fixed = ids, ends = true)) }
+                if (wide) {
+                    item("ready-shorts") { WideShortsShelf(shorts, { item -> play((item as Item.Video).id.value) }, every = true) }
+                } else {
+                    items(ready.chunked(2), key = { pair -> "ready-shorts:" + pair.first().id }) { pair ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            pair.forEach { item -> OfflineShortTile(item, { play(item.id) }, Modifier.weight(1f)) }
+                            if (pair.size == 1) Box(Modifier.weight(1f))
+                        }
+                    }
                 }
             }
         }
@@ -710,6 +723,33 @@ private fun bytesPerPick(height: Int): Long = when {
 
 /** How many old downloads get their channel's picture filled in each time Offline opens online. */
 private const val CHANNELS_FILLED = 20
+
+/**
+ * A Short kept for offline, small and plain, two to a row: its upright picture, and how long and how big it is in
+ * the corner. A tap plays it, or picks it while picking; a hold starts picking.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun OfflineShortTile(item: DownloadItem, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val selection = LocalSelection.current
+    val length = item.lengthSeconds.takeIf { it > 0 }?.let(::durationText)
+    val size = (item.bytesTotal.takeIf { it > 0 } ?: item.bytesDone).takeIf { it > 0 }?.let(::sizeText)
+    Thumbnail(
+        item.pictureFile?.let { "file://$it" } ?: item.picture ?: "https://i.ytimg.com/vi/${item.id}/hqdefault.jpg",
+        modifier
+            .aspectRatio(9f / 16f)
+            .combinedClickable(
+                onClick = { if (selection?.active == true) selection.toggle(item.id) else onOpen() },
+                onLongClick = { selection?.toggle(item.id) },
+                onClickLabel = "Play",
+            ),
+        shape = BlazixShapes.small,
+        corner = listOfNotNull(length, size).joinToString(" · ").ifEmpty { null },
+        fallback = item.picture,
+    ) {
+        PickedMark(item.id)
+    }
+}
 
 /** A download under way: its picture, title, how far it is, and pause or carry on. */
 @Composable

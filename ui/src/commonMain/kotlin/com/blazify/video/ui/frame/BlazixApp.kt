@@ -397,7 +397,7 @@ private fun Route(screen: Screen, navigator: Navigator) {
             Tab.Library -> LibraryScreen(navigator)
         }
         is Screen.Watch -> Unit
-        is Screen.Shorts -> ShortsScreen(screen.startId, navigator, screen.fixed)
+        is Screen.Shorts -> ShortsScreen(screen.startId, navigator, screen.fixed, screen.ends)
         is Screen.Channel -> ChannelScreen(screen.id, screen.name, navigator, screen.startTab)
         is Screen.Sound -> SoundScreen(screen, navigator)
         Screen.SavedSounds -> SavedSoundsScreen(navigator)

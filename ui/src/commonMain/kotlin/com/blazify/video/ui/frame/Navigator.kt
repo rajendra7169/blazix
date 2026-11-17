@@ -33,7 +33,8 @@ sealed interface Screen {
     data class Watch(val video: Item.Video) : Screen
 
     /** Short videos one at a time, starting at [startId]; only those of [fixed] when it is given, such as a sound's. */
-    data class Shorts(val startId: String, val fixed: List<String>? = null) : Screen
+    /** Short videos from [startId]; with [fixed], those only, and with [ends] nothing after them, as Offline's Shorts, swiped both ways. */
+    data class Shorts(val startId: String, val fixed: List<String>? = null, val ends: Boolean = false) : Screen
 
     /** A channel's page, on its tab of [startTab] kind when given, such as its short videos. */
     data class Channel(val id: String, val name: String?, val startTab: ChannelTabKind? = null) : Screen
