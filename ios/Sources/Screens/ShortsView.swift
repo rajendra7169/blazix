@@ -185,6 +185,7 @@ struct ShortsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colors) private var colors
     @Environment(\.search) private var search
+    @Environment(\.open) private var open
     let startId: String?
     /// Only these short videos, starting on `startId` with the ones before it a swipe back, such as a sound's.
     let fixed: [String]?
@@ -388,7 +389,7 @@ struct ShortsView: View {
     /// Back when opened from somewhere, and on the right sound, search and more, as in the service's app.
     private var topBar: some View {
         HStack(spacing: 0) {
-            if startId != nil && !clean { TopIcon(.back, label: "Back") { dismiss() } }
+            if startId != nil && !clean { TopIcon(.back, label: "Back") { leave() } }
             Spacer(minLength: 0)
             // A clean screen: everything over the shorts goes, until this is tapped again; it stays as shorts are
             // swiped, and only this stays, faintly, to bring the rest back.
@@ -411,6 +412,20 @@ struct ShortsView: View {
         // As on Android: 4 points around the row, each icon in its own 44-point box.
         .padding(4)
         .frame(maxWidth: .infinity, alignment: .top)
+    }
+
+    /// Back. Opened from a feed, the short playing goes on in the mini player, as a video does, and the mini player
+    /// brings it back here, among the same short videos; on the Shorts tab's own screens, it just goes back.
+    private func leave() {
+        if !open.opensInShortsTab, let id = current, playback.id == id, playback.problem == nil, sheet.video == nil {
+            let picture = "https://i.ytimg.com/vi/\(id)/hqdefault.jpg"
+            let saved = SavedVideo(id: id, title: playback.title ?? "", channelName: playback.channelName, channelId: nil, lengthSeconds: nil, picture: picture, isShort: false, positionSeconds: 0, at: 0)
+            let video = saved.toItem().map(VideoData.init) ?? VideoData(id: id, title: playback.title ?? "", channel: playback.channelName, meta: "", picture: URL(string: picture), corner: nil, badge: nil)
+            let ids = queue.ids
+            let reopen = open
+            sheet.openSmall(video) { reopen(.shortsOf(start: id, ids: ids)) }
+        }
+        dismiss()
     }
 
     /// Fewer like it: on to the next short at once.
@@ -468,7 +483,8 @@ struct ShortsView: View {
     }
 
     private func pauseMine() {
-        if let id = playback.id, queue.ids.contains(id) { playback.pause() }
+        // Made small into the mini player, it plays on there.
+        if let id = playback.id, queue.ids.contains(id), sheet.video?.id != id { playback.pause() }
         playback.ready(nil)
     }
 }

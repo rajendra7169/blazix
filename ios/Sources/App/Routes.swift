@@ -149,6 +149,9 @@ struct OpenAction {
         if let router { router.open(route, tab) } else { go?(route) }
     }
 
+    /// Whether it opens in the Shorts tab, whose own short videos go back rather than into the mini player.
+    var opensInShortsTab: Bool { tab == .shorts }
+
     func callAsFunction(_ item: any Item) {
         if let route = Route.of(item) { self(route) }
     }
