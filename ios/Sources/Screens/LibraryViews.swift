@@ -497,6 +497,8 @@ private struct OfflineSettingsSheet: View {
                     Text("Quality").font(TextStyle.label).foregroundStyle(colors.text)
                     chips([360, 480, 720, 1080], chosen: Int(current.offlinePicksHeight), label: { "\($0)p" }) { h in
                         prefs.update { $0.with(offlinePicksHeight: Int32(h)) }
+                        // Picks still on their way come at the new quality too, not only the ones picked from now on.
+                        Services.downloads.retargetPicks(maxHeight: Int32(h))
                     }
                     Text("About \(sizeText(Int64(current.offlinePicksCount) * Self.bytesPerPick(Int(current.offlinePicksHeight)))) for \(current.offlinePicksCount) videos")
                         .font(TextStyle.caption)

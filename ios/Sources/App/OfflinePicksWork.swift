@@ -57,6 +57,8 @@ enum OfflinePicksWork {
         for pick in OfflinePicks.shared.stale(picks: downloads.picks, library: library, now: now, maxAgeMs: maxAgeMs) {
             downloads.remove(id: pick.id)
         }
+        // Picks still on their way come at the quality set now, as ones picked before it was changed.
+        downloads.retargetPicks(maxHeight: prefs.offlinePicksHeight)
         // A pick that couldn't download, such as a video the service only hands out in pieces, is let
         // go and never picked again, and another takes its place.
         let failed = downloads.picks.filter { $0.state == DownloadState.failed }
