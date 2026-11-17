@@ -140,6 +140,11 @@ final class NewVideoAlerts: NSObject, ObservableObject, UNUserNotificationCenter
             at = Double(kept["at"] ?? "") ?? 0
         }
 
+        /// The alert as the bell's list keeps it.
+        var alert: InboxAlert {
+            InboxAlert(videoId: id, title: title, channelName: channel, channelId: channelId, picture: picture, atMs: Int64(at), read: false)
+        }
+
         var kept: [String: String] {
             ["id": id, "title": title, "channel": channel ?? "", "channelId": channelId ?? "", "picture": picture ?? "", "at": "\(Int64(at))"]
         }
@@ -158,6 +163,7 @@ final class NewVideoAlerts: NSObject, ObservableObject, UNUserNotificationCenter
 
     /// One alert for `videos` that waited through quiet hours: how many, and from whom. A tap opens the app.
     private func showTogether(_ videos: [Waiting]) async {
+        InboxModel.shared.keep(videos.map(\.alert))
         let content = UNMutableNotificationContent()
         content.title = QuietHours.shared.summary(count: Int32(videos.count))
         content.body = QuietHours.shared.fromChannels(names: videos.compactMap(\.channel))
@@ -168,6 +174,7 @@ final class NewVideoAlerts: NSObject, ObservableObject, UNUserNotificationCenter
 
     /// One video's notification: the channel, the title and its picture; a tap opens it.
     private func show(_ video: Waiting) async {
+        InboxModel.shared.keep([video.alert])
         let id = video.id
         let picture = video.picture
         let content = UNMutableNotificationContent()
@@ -219,6 +226,8 @@ final class NewVideoAlerts: NSObject, ObservableObject, UNUserNotificationCenter
             let channelId = (info["channelId"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             let picture = (info["picture"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             Task { @MainActor in
+                // A new video alert tapped is read, in the bell's list too.
+                InboxModel.shared.store.markRead(videoId: id)
                 NewVideoAlerts.shared.open(id: id, title: title, channel: channel, channelId: channelId, picture: picture)
             }
         }

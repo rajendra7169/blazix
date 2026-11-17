@@ -220,6 +220,8 @@ struct AppFrame: View {
             }
             // Back in front, when each reminder's video starts is looked at again, a start put off moving it.
             if now == .active { Task { await RemindersModel.shared.refresh() } }
+            // Back in front, the bell asks how many of the account's notifications are new, at most every quarter of an hour.
+            if now == .active { Task { await InboxModel.shared.checkService() } }
             // Opened again while the video shows in the floating window: the full player opens with it, as the
             // service's app does, not the small one.
             if now == .active, models.playback?.inPictureInPicture == true, sheet.video != nil {
@@ -228,7 +230,10 @@ struct AppFrame: View {
                 Diagnostics.shared.info(area: "player", text: "back from picture in picture: the full player opens")
             }
         }
-        .task { cast.appActive(true) }
+        .task {
+            cast.appActive(true)
+            await InboxModel.shared.checkService()
+        }
         // The next visit to Shorts is got ready while the person is elsewhere, a few seconds after the app
         // opens and after each visit, so the tab opens on a short that plays at once.
         .task(id: "\(tab == .shorts)|\(network.online)|\(shortsAhead.queue == nil)") {
@@ -457,6 +462,7 @@ private struct RouteView: View {
         case .offline: OfflineView(opened: true)
         case .moments: MomentsView()
         case .reminders: RemindersView()
+        case .notifications: NotificationsView()
         case .explore: ExploreView(opened: true)
         }
     }

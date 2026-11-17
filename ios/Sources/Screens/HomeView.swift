@@ -294,6 +294,7 @@ struct HomeView: View {
                 }
                 Spacer()
                 IconButton(.search, label: "Search") { search() }
+                BellButton { open(.notifications) }
                 Button { open(.account) } label: { Avatar(account: account.account, size: 32).frame(width: 44, height: 44) }
                     .accessibilityLabel("Account")
             }
