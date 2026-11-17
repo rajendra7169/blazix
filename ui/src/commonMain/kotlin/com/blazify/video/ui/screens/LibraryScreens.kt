@@ -466,7 +466,10 @@ fun OfflineScreen(navigator: Navigator) {
     var order by rememberKept("order") { mutableStateOf(OfflineOrder.Newest) }
     var clearing by remember { mutableStateOf(false) }
     val readyAll = items.filter { it.isDone }
+    // Videos or Shorts, one kind at a time, as picked at the top.
+    var shortsShown by rememberKept("shorts") { mutableStateOf(false) }
     val ready = readyAll
+        .filter { it.isShort == shortsShown }
         .filter { item -> finding.isBlank() || listOfNotNull(item.title, item.channelName).any { it.contains(finding.trim(), ignoreCase = true) } }
         .sortedWith(order.comparator)
     // Downloads already watched to the end, as History has them, which can go together to make room.
@@ -521,6 +524,14 @@ fun OfflineScreen(navigator: Navigator) {
                 }
             }
         }
+        if (readyAll.isNotEmpty()) {
+            item("kinds") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip("Videos", !shortsShown, { shortsShown = false; selection.pickNone() })
+                    Chip("Shorts", shortsShown, { shortsShown = true; selection.pickNone() })
+                }
+            }
+        }
         if (readyAll.size >= FIND_FROM) {
             item("find") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -546,7 +557,16 @@ fun OfflineScreen(navigator: Navigator) {
             }
         }
         if (readyAll.isNotEmpty() && ready.isEmpty()) {
-            item("no-match") { Text("No downloads match \"${finding.trim()}\".", style = Blazix.type.caption) }
+            item("no-match") {
+                Text(
+                    when {
+                        finding.isNotBlank() -> "No downloads match \"${finding.trim()}\"."
+                        shortsShown -> "No Shorts saved yet. Tap Download on any Short to keep it here."
+                        else -> "No videos saved yet, only Shorts."
+                    },
+                    style = Blazix.type.caption,
+                )
+            }
         } else if (ready.isEmpty()) {
             item("empty") {
                 EmptyState(
