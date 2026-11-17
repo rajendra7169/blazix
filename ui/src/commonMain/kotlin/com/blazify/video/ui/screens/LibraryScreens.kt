@@ -524,7 +524,15 @@ fun OfflineScreen(navigator: Navigator) {
             }
         }
         if (waiting.isNotEmpty()) {
-            item("downloading") { SectionHeader("Downloading") }
+            item("downloading") {
+                // With several on their way, they pause together, or carry on together.
+                val going = waiting.any { it.isRunning }
+                if (waiting.size > 1) {
+                    SectionHeader("Downloading", action = if (going) "Pause all" else "Resume all", onAction = { if (going) downloads?.pauseAll() else downloads?.resumeAll() })
+                } else {
+                    SectionHeader("Downloading")
+                }
+            }
             items(waiting, key = { "down:" + it.id }) { item ->
                 DownloadRow(item, live[item.id] ?: item.bytesDone, onPause = { downloads?.pause(item.id) }, onResume = { downloads?.resume(item.id) }, onRemove = { removing = item })
             }

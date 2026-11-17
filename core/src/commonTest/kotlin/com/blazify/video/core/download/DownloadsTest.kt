@@ -214,6 +214,23 @@ class DownloadsTest {
     }
 
     @Test
+    fun pauseAllAndResumeAll() = runTest {
+        withContext(Dispatchers.Default) {
+            val requests = mutableListOf<String>()
+            val downloads = downloads(folder(), requests, slow = true)
+            downloads.add(id, "A test video", null, null, 0, false, 0, false)
+            downloads.add("Zz9_yX-8wV7", "Another test video", null, null, 0, false, 0, false)
+            downloads.waitForBytes(requests)
+            downloads.pauseAll()
+            assertTrue(downloads.current.all { it.state == DownloadState.Paused }, "the one under way and the one waiting")
+
+            downloads.resumeAll()
+            downloads.waitFor(id, DownloadState.Done)
+            downloads.waitFor("Zz9_yX-8wV7", DownloadState.Done)
+        }
+    }
+
+    @Test
     fun aPickIsFetchedAtTheQualityAskedEvenAboveWhatTheDecoderSaysIsSmooth() = runTest {
         withContext(Dispatchers.Default) {
             val asked = mutableListOf<PlaybackWish>()

@@ -305,6 +305,20 @@ class Downloads internal constructor(
         wake.trySend(Unit)
     }
 
+    /** Pauses every download under way or waiting, keeping what each has. */
+    fun pauseAll() {
+        kept.change { list -> list.map { if (it.isRunning) it.copy(state = DownloadState.Paused) else it } }
+        working?.cancel()
+    }
+
+    /** Carries on every paused download, and tries again the ones that failed. */
+    fun resumeAll() {
+        kept.change { list ->
+            list.map { if (it.state == DownloadState.Paused || it.state == DownloadState.Failed) it.copy(state = DownloadState.Queued, problem = null) else it }
+        }
+        wake.trySend(Unit)
+    }
+
     /**
      * Takes [id] out of the list at once, done or not, and deletes its files, partial ones too, once it has
      * stopped writing. A pick taken out is never picked again.
