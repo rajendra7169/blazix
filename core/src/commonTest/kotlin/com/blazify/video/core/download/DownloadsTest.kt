@@ -1,6 +1,7 @@
 package com.blazify.video.core.download
 
 import com.blazify.video.core.VideoId
+import com.blazify.video.core.browse.Item
 import com.blazify.video.core.net.Http
 import com.blazify.video.core.service.ClientProfiles
 import com.blazify.video.core.service.Resolution
@@ -30,6 +31,8 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -62,8 +65,9 @@ class DownloadsTest {
         attempts = emptyList(),
     )
 
-    /** Serves the two files by range, as the media server does. */
-    private fun server(requests: MutableList<String>) = Http(MockEngine { request ->
+    /** Serves the two files by range, as the media server does; [slow] takes a moment over each piece. */
+    private fun server(requests: MutableList<String>, slow: Boolean = false) = Http(MockEngine { request ->
+        if (slow) delay(300)
         val bytes = if (request.url.encodedPath.endsWith("video")) videoBytes else audioBytes
         val range = request.headers[HttpHeaders.Range]!!.removePrefix("bytes=").split('-')
         val from = range[0].toInt()
@@ -78,8 +82,27 @@ class DownloadsTest {
         return path.toString()
     }
 
-    private fun downloads(folder: String, requests: MutableList<String>, settings: MapSettings = MapSettings()) =
-        Downloads(settings, folder, server(requests), { _, _, _ -> playable }, { PlaybackWish() }, { 1L })
+    private fun downloads(
+        folder: String,
+        requests: MutableList<String>,
+        settings: MapSettings = MapSettings(),
+        slow: Boolean = false,
+        asked: MutableList<PlaybackWish> = mutableListOf(),
+        device: PlaybackWish = PlaybackWish(),
+    ) = Downloads(settings, folder, server(requests, slow), { _, wish, _ -> asked += wish; playable }, { device }, { 1L })
+
+    private val id = "Ab3_dE-6gH9"
+
+    private fun pick(videoId: String = id) = Item.Video(
+        id = VideoId.of(videoId)!!, title = "A picked video", channelName = null, channelId = null, lengthSeconds = 600, viewsText = null,
+        publishedText = null, thumbnails = emptyList(), isLive = false, isShort = false, badges = emptyList(),
+    )
+
+    private suspend fun Downloads.waitForBytes(requests: List<String>) = withTimeout(10_000) {
+        while (requests.isEmpty()) delay(20)
+    }
+
+    private fun filesOf(folder: String, videoId: String = id) = SystemFileSystem.list(Path(folder)).map { it.name }.filter { it.startsWith("$videoId.") }
 
     private suspend fun Downloads.waitFor(id: String, state: DownloadState) = withTimeout(10_000) {
         while (state(id)?.state != state) delay(20)
@@ -147,6 +170,79 @@ class DownloadsTest {
             val local = assertNotNull(downloads(after, mutableListOf(), settings).local("Ab3_dE-6gH9"))
             assertEquals(after, local.audioFile.substringBeforeLast('/'))
             assertContentEquals(audioBytes, read(local.audioFile))
+        }
+    }
+
+    @Test
+    fun pausingStopsADownloadUnderWayAndResumingFinishesIt() = runTest {
+        withContext(Dispatchers.Default) {
+            val requests = mutableListOf<String>()
+            val downloads = downloads(folder(), requests, slow = true)
+            downloads.add(id, "A test video", null, null, 0, false, 0, false)
+            downloads.waitForBytes(requests)
+            downloads.pause(id)
+            assertEquals(DownloadState.Paused, downloads.state(id)!!.state)
+            // Nothing more is fetched while it is paused, and it stays paused.
+            delay(800)
+            val asked = requests.size
+            delay(800)
+            assertEquals(asked, requests.size)
+            assertEquals(DownloadState.Paused, downloads.state(id)!!.state)
+
+            downloads.resume(id)
+            downloads.waitFor(id, DownloadState.Done)
+            assertContentEquals(videoBytes, read(downloads.local(id)!!.videoFile!!))
+        }
+    }
+
+    @Test
+    fun removingADownloadUnderWayStopsItAndDeletesItsPartialFiles() = runTest {
+        withContext(Dispatchers.Default) {
+            val folder = folder()
+            val requests = mutableListOf<String>()
+            val downloads = downloads(folder, requests, slow = true)
+            downloads.add(id, "A test video", null, null, 0, false, 0, false)
+            downloads.waitForBytes(requests)
+            downloads.remove(id)
+            assertNull(downloads.state(id), "out of the list at once")
+            // Once it has stopped writing, nothing of it is left, and it doesn't come back.
+            delay(1_500)
+            assertNull(downloads.state(id))
+            assertEquals(emptyList(), filesOf(folder))
+            assertEquals(0L, downloads.totalBytes)
+        }
+    }
+
+    @Test
+    fun aPickTakenOutIsNeverPickedAgain() = runTest {
+        withContext(Dispatchers.Default) {
+            val settings = MapSettings()
+            val downloads = downloads(folder(), mutableListOf(), settings)
+            downloads.addPick(pick(), 480)
+            downloads.waitFor(id, DownloadState.Done)
+            downloads.remove(id)
+            downloads.addPick(pick(), 480)
+            assertNull(downloads.state(id))
+            assertTrue(id in downloads.droppedPicks)
+            // Remembered after a restart too; and the person can still download it themselves.
+            val again = downloads(folder(), mutableListOf(), settings)
+            assertTrue(id in again.droppedPicks)
+            again.add(id, "A test video", null, null, 0, false, 0, false)
+            assertFalse(again.state(id) == null)
+        }
+    }
+
+    @Test
+    fun filesNoDownloadOwnsAreDeletedAtStart() = runTest {
+        withContext(Dispatchers.Default) {
+            val folder = folder()
+            // Left by a download deleted while its pieces were still arriving.
+            SystemFileSystem.sink(Path("$folder/Qq1_wE-2rT3.137.mp4.piece-0")).buffered().use { it.write(ByteArray(10)) }
+            val downloads = downloads(folder, mutableListOf())
+            downloads.add(id, "A test video", null, null, 0, false, 0, false)
+            downloads.waitFor(id, DownloadState.Done)
+            assertEquals(emptyList(), filesOf(folder, "Qq1_wE-2rT3"))
+            assertTrue(filesOf(folder).isNotEmpty())
         }
     }
 }

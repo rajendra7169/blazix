@@ -76,7 +76,8 @@ object OfflinePicksWork {
         val room = prefs.offlinePicksCount - downloads.picks.size
         if (room <= 0) return 0
         val candidates = withContext(Dispatchers.Default) { app.engine.offlineCandidates(library) }
-        val chosen = OfflinePicks.choose(candidates, library, prefs.feedRules(), downloads.current.mapTo(HashSet()) { it.id } + skipped, room)
+        // Picks the person deleted are never picked again.
+        val chosen = OfflinePicks.choose(candidates, library, prefs.feedRules(), downloads.current.mapTo(HashSet()) { it.id } + skipped + downloads.droppedPicks, room)
         chosen.forEach { downloads.addPick(it, prefs.offlinePicksHeight) }
         Log.i(LOG_TAG, "offline picks: ${candidates.size} candidates, ${chosen.size} new, ${downloads.picks.size} kept")
         return chosen.size
