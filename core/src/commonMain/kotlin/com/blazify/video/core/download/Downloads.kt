@@ -320,6 +320,35 @@ class Downloads internal constructor(
     /** The picks taken out, which Offline picks leaves out from then on. */
     val droppedPicks: Set<String> get() = dropped.value.toSet()
 
+    /**
+     * Fetches the picks not downloaded yet no taller than [maxHeight] from now on, as when the person changes
+     * the quality of Offline picks: what each fetched so far, at the old quality, is deleted and it starts
+     * again. Picks already downloaded stay as they are.
+     */
+    fun retargetPicks(maxHeight: Int) {
+        val changing = current.filter { it.picked && !it.isDone && !it.own && it.maxHeight != maxHeight }
+        if (changing.isEmpty()) return
+        val ids = changing.mapTo(HashSet()) { it.id }
+        // Held still while their files go, then on their way again unless the person paused them.
+        val going = changing.filter { it.isRunning }.mapTo(HashSet()) { it.id }
+        kept.change { list ->
+            list.map { item ->
+                if (item.id !in ids || item.isDone) return@map item
+                item.copy(
+                    maxHeight = maxHeight, height = 0, bytesDone = 0, bytesTotal = 0,
+                    state = if (item.id in going) DownloadState.Paused else item.state,
+                )
+            }
+        }
+        live.update { it - ids }
+        Diagnostics.info("downloads", "${ids.size} picks to fetch at ${maxHeight}p from now on")
+        afterStopping(workingOn?.takeIf { it in ids }) {
+            ids.forEach(::deleteFiles)
+            kept.change { list -> list.map { if (it.id in going && it.state == DownloadState.Paused) it.copy(state = DownloadState.Queued) else it } }
+            wake.trySend(Unit)
+        }
+    }
+
     /** Runs [then] at once, or when [id] is the download under way, once it has been stopped and has stopped writing. */
     private fun afterStopping(id: String?, then: () -> Unit) {
         val running = if (id != null && workingOn == id) working else null

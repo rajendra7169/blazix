@@ -640,7 +640,11 @@ private fun OfflineSettingsSheet(onClose: () -> Unit) {
                     services.refreshPicks?.invoke()
                 }
                 Text("Quality", style = Blazix.type.label)
-                ChoiceChips(listOf(360, 480, 720, 1080), prefs.offlinePicksHeight, { "${it}p" }) { h -> update { it.copy(offlinePicksHeight = h) } }
+                ChoiceChips(listOf(360, 480, 720, 1080), prefs.offlinePicksHeight, { "${it}p" }) { h ->
+                    update { it.copy(offlinePicksHeight = h) }
+                    // Picks still on their way come at the new quality too, not only the ones picked from now on.
+                    services.downloads?.retargetPicks(h)
+                }
                 Text("About ${sizeText(prefs.offlinePicksCount * bytesPerPick(prefs.offlinePicksHeight))} for ${prefs.offlinePicksCount} videos", style = Blazix.type.caption)
                 ToggleRow("Only on Wi-Fi", "Off lets them download on mobile data too", prefs.offlinePicksWifiOnly, { on ->
                     update { it.copy(offlinePicksWifiOnly = on) }

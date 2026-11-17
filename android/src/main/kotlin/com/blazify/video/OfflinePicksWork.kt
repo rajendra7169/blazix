@@ -60,6 +60,8 @@ object OfflinePicksWork {
         val downloads = app.downloads
         val library = app.library.current
         OfflinePicks.stale(downloads.picks, library, System.currentTimeMillis()).forEach { downloads.remove(it.id) }
+        // Picks still on their way come at the quality set now, as ones picked before it was changed.
+        downloads.retargetPicks(prefs.offlinePicksHeight)
         // A pick that couldn't download, such as a video made for children that the service only hands out
         // in pieces, is let go and never picked again, and another takes its place.
         val kept = context.getSharedPreferences("offline-picks", Context.MODE_PRIVATE)

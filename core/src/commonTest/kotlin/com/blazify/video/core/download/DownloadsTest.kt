@@ -214,6 +214,42 @@ class DownloadsTest {
     }
 
     @Test
+    fun aPickIsFetchedAtTheQualityAskedEvenAboveWhatTheDecoderSaysIsSmooth() = runTest {
+        withContext(Dispatchers.Default) {
+            val asked = mutableListOf<PlaybackWish>()
+            // A decoder that says it keeps up only to 480p, as a small phone's may.
+            val device = PlaybackWish(decodeLimits = mapOf(com.blazify.video.core.video.VideoCodec.VP9 to com.blazify.video.core.video.DecodeLimit(480, 480)))
+            val downloads = downloads(folder(), mutableListOf(), asked = asked, device = device)
+            downloads.addPick(pick(), 720)
+            downloads.waitFor(id, DownloadState.Done)
+            assertEquals(720, asked.first().maxHeight)
+            assertTrue(asked.first().decodeLimits.isEmpty())
+        }
+    }
+
+    @Test
+    fun changingThePicksQualityRefetchesThePicksNotDownloadedYet() = runTest {
+        withContext(Dispatchers.Default) {
+            val folder = folder()
+            val requests = mutableListOf<String>()
+            val asked = mutableListOf<PlaybackWish>()
+            val downloads = downloads(folder, requests, slow = true, asked = asked)
+            downloads.addPick(pick(), 480)
+            downloads.waitForBytes(requests)
+            downloads.retargetPicks(720)
+            assertEquals(720, downloads.state(id)!!.maxHeight)
+            downloads.waitFor(id, DownloadState.Done)
+            assertEquals(listOf(480, 720), asked.map { it.maxHeight })
+            assertContentEquals(videoBytes, read(downloads.local(id)!!.videoFile!!))
+
+            // One already downloaded stays as it is.
+            downloads.retargetPicks(1080)
+            assertEquals(720, downloads.state(id)!!.maxHeight)
+            assertEquals(DownloadState.Done, downloads.state(id)!!.state)
+        }
+    }
+
+    @Test
     fun aPickTakenOutIsNeverPickedAgain() = runTest {
         withContext(Dispatchers.Default) {
             val settings = MapSettings()
