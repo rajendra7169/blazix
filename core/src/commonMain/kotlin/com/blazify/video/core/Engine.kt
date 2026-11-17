@@ -114,6 +114,15 @@ class Engine internal constructor(private val http: Http, private val account: A
     /** The signed-in person's own playlists on the service, read and changed. Use only while someone is signed in. */
     val accountPlaylists = AccountPlaylists(web, playlists)
 
+    // Another account in use, or none: which playlists were the person's own belongs to the one before.
+    private val accountChanges = account?.let { store ->
+        var before = store.current?.id
+        store.watch { now ->
+            if (now?.id != before) accountPlaylists.forget()
+            before = now?.id
+        }
+    }
+
     /** What the signed-in person watches, told to their account so every device of theirs shows it. */
     val watching = WatchReports(web, http, cookies = { account?.current?.cookies }, now = ::nowMillis)
 
@@ -169,9 +178,11 @@ class Engine internal constructor(private val http: Http, private val account: A
     /** Asks who is signed in and keeps their name and picture with the account. Null when no one is, or the service didn't say. */
     suspend fun describeAccount(): AccountInfo? {
         val store = account ?: return null
-        if (store.current == null) return null
+        val id = store.current?.id ?: return null
         val info = accounts.info() ?: return null
-        store.describe(info.name, info.handle, info.picture)
+        // Switched to another account while the service answered: the answer was about the one before.
+        if (store.current?.id != id) return null
+        store.describe(id, info)
         return info
     }
 

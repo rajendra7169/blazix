@@ -101,7 +101,8 @@ struct HomeView: View {
     /// Not signed in, Subscriptions is the newest from the channels followed on this phone.
     private var local: Bool { subscriptions && account.account == nil && topic == nil }
 
-    private var key: String { "\(topic?.title ?? "all")|\(attempt)|\(account.account != nil)" }
+    // Switching to another account starts Home over with that account's feed.
+    private var key: String { "\(topic?.title ?? "all")|\(attempt)|\(account.account?.id ?? "")" }
 
     /// Home couldn't be reached: its feed or its shelves failed.
     private var unreachable: Bool {

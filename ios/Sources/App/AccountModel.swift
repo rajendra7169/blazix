@@ -2,28 +2,58 @@ import BlazixCore
 import SwiftUI
 import WebKit
 
-/// The person's account from the shared store, when they choose to sign in.
-/// Views redraw when it changes.
+/// The person's accounts from the shared store, when they choose to sign in: the one in use and every
+/// one kept on the phone. Views redraw when they change.
 @MainActor
 final class AccountModel: ObservableObject {
     let store = Services.accountStore
     private var watching: KotlinAutoCloseable?
+    private var watchingAll: KotlinAutoCloseable?
 
     @Published private(set) var account: Account?
+    @Published private(set) var accounts: AccountList
 
     init() {
         account = store.current
+        accounts = store.all
         watching = store.watch { [weak self] next in
             Task { @MainActor in self?.account = next }
         }
+        watchingAll = store.watchAccounts { [weak self] next in
+            Task { @MainActor in self?.accounts = next }
+        }
     }
 
-    deinit { watching?.close() }
+    deinit {
+        watching?.close()
+        watchingAll?.close()
+    }
 
     func signOut() {
         store.signOut()
         Diagnostics.shared.info(area: "account", text: "signed out")
-        // Forgets the sign-in page's cookies too, so the next sign-in starts fresh.
+        forgetSignInPage()
+    }
+
+    /// Uses the account `id` from now on, as tapping it in the list does: Home, Library and the
+    /// subscriptions follow at once, and the account's library is brought over.
+    func use(_ id: String, library: LibraryStore) {
+        guard store.current?.id != id, store.switchTo(id: id) else { return }
+        Diagnostics.shared.info(area: "account", text: "switched to another account (\(store.all.accounts.count) on this device)")
+        Task {
+            if store.current?.name == nil { _ = try? await Services.engine.describeAccount() }
+            _ = try? await Services.engine.syncAccount(library: library)
+        }
+    }
+
+    /// Forgets the account `id` on this phone; the one in use signs out.
+    func remove(_ id: String) {
+        store.remove(id: id)
+    }
+
+    /// Forgets the sign-in page's cookies, so the next sign-in starts fresh and asks which account
+    /// rather than carrying on as the last one.
+    func forgetSignInPage() {
         WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {}
     }
 }

@@ -242,6 +242,8 @@ private fun blazix(args: Array<String>) = application {
             share = { text -> Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) },
             // Signing in goes through a browser on the computer, on a profile only the app uses.
             signInPage = { onSignedIn, onCancel -> DesktopSignIn(onSignedIn, onCancel) },
+            // Adding another account starts from an empty profile, so Google asks who rather than carrying on as the last one.
+            forgetSignIn = SignInWindow::forget,
             saveFrame = playback?.let { vlc ->
                 { title ->
                     scope.launch {

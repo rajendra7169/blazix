@@ -119,12 +119,15 @@ fun HomeScreen(navigator: Navigator) {
     var refreshing by remember { mutableStateOf(false) }
     var subscriptions by rememberKept("subscriptions") { mutableStateOf(false) }
     var round by rememberKept("round") { mutableStateOf(0) }
-    val signedIn = rememberAccount() != null
+    val account = rememberAccount()
+    val signedIn = account != null
+    // Switching to another account starts Home over with that account's feed.
+    val accountId = account?.id
     // Signed in, Home is the person's own endless feed, as in the service's app, or their subscriptions.
     val own = signedIn && topic == null
     val feed = rememberPaged(
         "feed",
-        "$subscriptions|$round|$own",
+        "$subscriptions|$round|$own|$accountId",
         first = { if (!own) null else if (subscriptions) services.engine.home.subscriptions() else services.engine.home.recommended() },
         more = { services.engine.home.more(it) },
     )
@@ -138,7 +141,7 @@ fun HomeScreen(navigator: Navigator) {
     val latest = rememberLoad("followed", "$round|${followed.map { it.id }}|$local") {
         if (!local) emptyList() else services.engine.subscriptionFeed.latest(followed, shorts = true).takeIf { it.isNotEmpty() }
     }
-    val shelves = rememberLoad("shelves", "$topic|$signedIn") {
+    val shelves = rememberLoad("shelves", "$topic|$signedIn|$accountId") {
         val chosen = topic
         if (chosen == null) {
             services.engine.home.build(snapshot).takeIf { it.isNotEmpty() }

@@ -190,7 +190,7 @@ struct PlaylistsView: View {
         .background(colors.ground)
         .onChange(of: "\(order.rawValue)|\(kind.rawValue)|\(stacks)") { _, _ in Self.kept = (order, kind, stacks) }
         .newPlaylistAsk(isPresented: $naming) { problem = $0 }
-        .task(id: account.account != nil) {
+        .task(id: account.account?.id) {
             guard account.account != nil, let probe = library.state.history.first?.id ?? library.state.liked.first?.id else { return }
             _ = try? await Services.engine.accountPlaylists.forVideo(videoId: probe)
             ownRead = true
