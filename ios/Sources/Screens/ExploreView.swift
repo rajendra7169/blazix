@@ -97,7 +97,9 @@ struct ExploreView: View {
                     } else if let query {
                         ResultsView(query: query, options: $options).id("\(query)|\(options)")
                     } else {
-                        BrowseView(recent: library.state.searches, pick: search)
+                        BrowseView(recent: library.state.searches, pick: search) { library.store.forgetSearch(query: $0) } clear: {
+                            library.store.clearSearches()
+                        }
                     }
                 }
                 // A tap anywhere below the field puts the keyboard away.
@@ -360,42 +362,26 @@ private let features: [(SearchFeature, String)] = [
     (SearchFeature.vr180, "VR180"),
 ]
 
-/// Before searching: videos picked for the person, recent searches and the topic pages as tiles.
+/// Before searching: the person's recent searches, the way into music, and the topic pages as tiles.
 private struct BrowseView: View {
     @Environment(\.open) private var open
-    @EnvironmentObject private var library: LibraryModel
     let recent: [String]
     let pick: (String) -> Void
-    /// Seven videos picked for the person; nil while they are found, empty when there are none.
-    @State private var picks: [VideoData]?
+    let forget: (String) -> Void
+    let clear: () -> Void
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
+                if !recent.isEmpty {
+                    SectionHeader(title: "Recent searches", action: "Clear all", onAction: clear).padding(.top, 8)
+                    RecentSearches(recent: recent, pick: pick, forget: forget)
+                        // The rows run to the screen's edges as they slide, and start in line with the rest.
+                        .padding(.horizontal, -20)
+                }
                 MusicDoor { open(.music) }
                     .padding(.top, 8)
                     .riseIn(0)
-                if picks?.isEmpty != true {
-                    SectionHeader(title: "You may like").padding(.top, 8)
-                    if let picks {
-                        // Listed as the service's app lists notifications.
-                        ForEach(picks) { video in
-                            CompactVideoRow(video: video) { if let item = video.item { open(item) } }
-                        }
-                    } else {
-                        RowsSkeleton(rows: 7)
-                    }
-                }
-                if !recent.isEmpty {
-                    SectionHeader(title: "Recent searches").padding(.top, 8)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(Array(recent.prefix(10)), id: \.self) { words in
-                                Chip(label: words, selected: false) { pick(words) }
-                            }
-                        }
-                    }
-                }
                 SectionHeader(title: "Browse").padding(.top, 8)
                 ForEach(Array(stride(from: 0, to: allTopics.count, by: 2)), id: \.self) { start in
                     HStack(spacing: 12) {
@@ -412,13 +398,58 @@ private struct BrowseView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
         }
-        // Found again when the person has watched something new.
-        .task(id: library.state.history.first?.id) {
-            let started = Date()
-            let found = (try? await Services.engine.home.picks(library: library.state, count: 7)) ?? []
-            if found.isEmpty { noteEmpty("picks", since: started) }
-            picks = found.map { VideoData($0) }
+        .scrollDismissesKeyboard(.immediately)
+    }
+}
+
+/// Recent searches as chips in two rows that slide sideways together, so however many there are they never take
+/// more than two lines above the rest, as on Android. A tap searches again; the cross on a chip forgets that one.
+private struct RecentSearches: View {
+    @Environment(\.colors) private var colors
+    let recent: [String]
+    let pick: (String) -> Void
+    let forget: (String) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(SearchKt.recentRows(searches: recent, most: 20).enumerated()), id: \.offset) { _, row in
+                    HStack(spacing: 8) {
+                        ForEach(row, id: \.self) { words in chip(words) }
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
         }
+    }
+
+    private func chip(_ words: String) -> some View {
+        HStack(spacing: 2) {
+            Button { pick(words) } label: {
+                // A long search is cut short with an ellipsis, so one chip never runs the width of the screen.
+                Text(words.count > 32 ? String(words.prefix(31)) + "…" : words)
+                    .font(TextStyle.label)
+                    .foregroundStyle(colors.text)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.leading, 14)
+                    .frame(height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Button { forget(words) } label: {
+                LineIcon(.close, size: 14)
+                    .foregroundStyle(colors.muted)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(PressStyle(pressed: 0.9))
+            .accessibilityLabel("Forget this search")
+            .padding(.trailing, 4)
+        }
+        .frame(height: 36)
+        .background(colors.surface, in: Capsule())
+        .overlay(Capsule().stroke(colors.line, lineWidth: 1))
     }
 }
 
