@@ -389,7 +389,15 @@ struct OfflineView: View {
                 .padding(.top, opened ? 4 : 12)
                 .riseIn(0)
                 if !waiting.isEmpty {
-                    SectionHeader(title: "Downloading")
+                    // With several on their way, they pause together, or carry on together.
+                    let going = waiting.contains { $0.isRunning }
+                    if waiting.count > 1 {
+                        SectionHeader(title: "Downloading", action: going ? "Pause all" : "Resume all") {
+                            if going { downloads.downloads.pauseAll() } else { downloads.downloads.resumeAll() }
+                        }
+                    } else {
+                        SectionHeader(title: "Downloading")
+                    }
                     ForEach(waiting, id: \.id) { item in downloadRow(item) }
                 }
                 if ready.isEmpty {
