@@ -498,6 +498,14 @@ fun OfflineScreen(navigator: Navigator) {
             Column(Modifier.padding(top = 12.dp).riseIn(0), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Offline", style = Blazix.type.display, modifier = Modifier.weight(1f))
+                    // Downloads can be picked together from here as well as with a hold, to delete many at once.
+                    if (readyAll.isNotEmpty() && !selection.active) {
+                        Text(
+                            "Select",
+                            style = Blazix.type.label.copy(color = Blazix.colors.accent),
+                            modifier = Modifier.clip(BlazixShapes.pill).clickable { selection.begin() }.padding(horizontal = 10.dp, vertical = 8.dp),
+                        )
+                    }
                     IconButton(BlazixIcons.Settings, "Offline settings", { settings = true })
                 }
                 val size = sizeText(items.sumOf { live[it.id] ?: it.bytesDone })
