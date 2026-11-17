@@ -364,6 +364,15 @@ private fun Results(query: String, options: SearchOptions, onOptions: (SearchOpt
     }
     FetchPicturesAhead(results.items)
     val list = rememberKept("results-list", query, options, chip?.title) { LazyListState() }
+    // Scrolling the results puts the keyboard away, so it is never left up over them.
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    LaunchedEffect(list.isScrollInProgress) {
+        if (list.isScrollInProgress) {
+            keyboard?.hide()
+            focus.clearFocus()
+        }
+    }
     // Results with chapters show them under their card, as Home does and the service's app does in search.
     val peek: @Composable (Item.Video) -> Unit = { video ->
         ChapterPeek(video) { chapter ->
