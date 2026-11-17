@@ -55,6 +55,9 @@ struct FullscreenControls: View {
     let onSeek: (Double) -> Void
     let onMoreVideos: () -> Void
     let onChapters: () -> Void
+    /// The room the buttons keep from the Dynamic Island and the home bar. The shade behind them still
+    /// covers the whole screen, edge to edge, so no bright band is left down the sides or along the foot.
+    var room = EdgeInsets()
 
     var body: some View {
         let minimal = appearance.player == PlayerStyle.minimal
@@ -65,6 +68,7 @@ struct FullscreenControls: View {
                 PlayOrWait(loading: loading, playing: playing, size: 72, action: onToggle)
                 if !minimal, let next = actions.onNext { RoundButton(.next, label: "Next video", size: 52, action: next) }
             }
+            .padding(room)
             VStack(spacing: 0) {
                 top
                 Spacer(minLength: 0)
@@ -80,6 +84,7 @@ struct FullscreenControls: View {
                 underBar
             }
             .padding(.bottom, 8)
+            .padding(room)
         }
     }
 
@@ -170,6 +175,8 @@ struct MoreVideosPanel: View {
     let more: [VideoData]
     let onOpen: (VideoData) -> Void
     let onClose: () -> Void
+    /// The room the row keeps from the Dynamic Island and the home bar; its shade still reaches every edge.
+    var room = EdgeInsets()
 
     var body: some View {
         let card = Self.cardWidth
@@ -210,8 +217,10 @@ struct MoreVideosPanel: View {
             }
             .padding(.top, 28)
             .padding(.bottom, 12)
+            .padding(EdgeInsets(top: 0, leading: room.leading, bottom: room.bottom, trailing: room.trailing))
             .background(LinearGradient(colors: [.clear, Color.black.opacity(0.92)], startPoint: .top, endPoint: .bottom))
         }
+        .padding(.top, room.top)
     }
 
     /// A card's width: two fifths of the screen's height, so the row stays low across the foot of the picture
@@ -231,6 +240,8 @@ struct ChaptersPanel: View {
     let fallback: URL?
     let onSeek: (Double) -> Void
     let onClose: () -> Void
+    /// The room the list keeps from the Dynamic Island and the home bar; its dark side still reaches the edges.
+    var room = EdgeInsets()
 
     var body: some View {
         let current = chapters.last { Double($0.startMs) / 1000 <= position }
@@ -272,6 +283,7 @@ struct ChaptersPanel: View {
             }
             .padding(.top, 12)
             .frame(width: Self.width)
+            .padding(EdgeInsets(top: room.top, leading: 0, bottom: room.bottom, trailing: room.trailing))
             .frame(maxHeight: .infinity)
             .background(Color.black.opacity(0.88))
         }

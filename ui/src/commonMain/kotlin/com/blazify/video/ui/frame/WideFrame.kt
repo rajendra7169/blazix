@@ -88,6 +88,12 @@ val LocalWide = compositionLocalOf { false }
 /** From this width the app is laid out as on a computer. */
 val WIDE_MIN: Dp = 840.dp
 
+/**
+ * Without a mouse, the window must be this tall as well: a phone held sideways is as wide as a small computer
+ * but far shorter, and its full-screen player keeps the phone's own controls rather than the site's bar.
+ */
+val WIDE_MIN_HEIGHT: Dp = 480.dp
+
 /** From this width the guide down the left shows its words, and the channels followed under them. */
 val GUIDE_FULL_MIN: Dp = 1200.dp
 

@@ -137,6 +137,9 @@ final class PlaybackModel: NSObject, ObservableObject {
 
     private struct WeakPicture {
         weak var layer: AVPlayerLayer?
+        /// The player it showed as the app was left, and whether that was the one playing, to show again on the way back.
+        weak var held: AVPlayer?
+        var showedPlaying = false
     }
 
     // AVPlayer decodes H.264 video and AAC audio everywhere; the other codecs
@@ -515,6 +518,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         stalledAt = nil
         forgetWait()
         wantsPaused = paused
+        playAsked = false
         finding?.cancel()
         if player.status == .failed { replacePlayer() }
         if soundLost { takeSound() }
@@ -624,13 +628,14 @@ final class PlaybackModel: NSObject, ObservableObject {
             goingTo = nil
         }
         player.isMuted = muted
-        if play {
+        if play || playAsked {
             // Play sets the rate to normal, so the speed is set after it.
             player.play()
             player.rate = speed
         } else {
             player.pause()
         }
+        playAsked = false
         readPlayer()
         updateNowPlaying()
     }
@@ -694,28 +699,41 @@ final class PlaybackModel: NSObject, ObservableObject {
     func toggle() {
         if player.timeControlStatus == .playing {
             player.pause()
+            playAsked = false
         } else {
+            if reopenToPlay() { return }
             if ended || (duration > 0 && position >= duration - 0.5) { player.seek(to: .zero) }
             ended = false
             if soundLost { takeSound() }
             player.play()
             player.rate = speed
+            askedToPlay()
         }
         readPlayer()
         updateNowPlaying()
     }
 
     func play() {
+        if reopenToPlay() { return }
         if soundLost { takeSound() }
         player.play()
         player.rate = speed
+        askedToPlay()
         readPlayer()
     }
 
     func pause() {
         player.pause()
+        playAsked = false
         readPlayer()
         updateNowPlaying()
+    }
+
+    /// Play pressed while the video is being opened again paused, as on coming back to the app: it plays once it is.
+    private func askedToPlay() {
+        guard resolving || goingTo != nil else { return }
+        playAsked = true
+        wantsPaused = false
     }
 
     // MARK: Rewinding a broadcast
@@ -912,19 +930,22 @@ final class PlaybackModel: NSObject, ObservableObject {
         goingTo = at > 0 ? at : nil
         resolving = false
         player.replaceCurrentItem(with: item)
+        starting = item
         level(gain(playable.info.loudnessDb))
         Diagnostics.shared.info(area: "player", text: "\(video): playing \(variant.shortSide)p\(variant.isHDR ? " HDR" : "") from \(variant.pictureCodec) HLS")
         Task { @MainActor in
+            defer { if starting === item { starting = nil } }
             if at > 0 {
                 _ = await player.seek(to: CMTime(seconds: at, preferredTimescale: 600))
                 guard player.currentItem === item else { return }
                 goingTo = nil
             }
             player.isMuted = muted
-            if going {
+            if going || playAsked {
                 player.play()
                 player.rate = speed
             }
+            playAsked = false
             for _ in 0..<120 {
                 if item.status != .unknown { break }
                 try? await Task.sleep(for: .milliseconds(250))
@@ -945,7 +966,7 @@ final class PlaybackModel: NSObject, ObservableObject {
             pick = nil
             quality = Self.height(of: fallback)
             audioTrack = Self.track(of: fallback)
-            await start(playable, fallback, at: position > 0 ? position : at, play: going)
+            await start(playable, fallback, at: position > 0 ? position : at, play: going || player.rate != 0)
         }
         return true
     }
@@ -1043,7 +1064,9 @@ final class PlaybackModel: NSObject, ObservableObject {
     /// its files; if the files can't either, the person is told, instead of waiting on a spinner for ever.
     private func watch(_ item: AVPlayerItem, _ playable: ResolutionPlayable, _ choice: FormatChoice, from seconds: Double, play: Bool) {
         let video = "\(playable.info.id)"
+        starting = item
         Task { @MainActor in
+            defer { if starting === item { starting = nil } }
             for _ in 0..<240 {
                 if item.status != .unknown { break }
                 try? await Task.sleep(for: .milliseconds(250))
@@ -1088,23 +1111,74 @@ final class PlaybackModel: NSObject, ObservableObject {
     /// go, its connections likely closed while the iPhone held the app still, and the player is made anew, as
     /// closing and opening the app did: a video paused or waiting is opened again from where it was, so Play
     /// goes on at once rather than to a black picture and a spinner; one that played on in the background is left.
+    /// However short the time away, a paused video whose item failed meanwhile, that lost its item, or whose links
+    /// are too old to count on is opened again the same way, at the same moment and quality and still paused; one
+    /// that is fine has its picture drawn again, which the iPhone can leave black after the app was away.
     func cameBack() {
         takeSound()
         forgetWait()
-        guard let left = leftAt else { return }
+        let left = leftAt
         leftAt = nil
-        let away = Date().timeIntervalSince(left)
-        guard away >= Self.longAwaySeconds else { return }
-        mark("back after \(Int(away)) s away")
-        prepared.removeAll()
+        let away = left.map { Date().timeIntervalSince($0) } ?? 0
+        let long = away >= Self.longAwaySeconds
+        if long {
+            mark("back after \(Int(away)) s away")
+            prepared.removeAll()
+        }
         if inPictureInPicture || player.timeControlStatus == .playing {
+            guard long else { return }
             let next = wanted
             ready(nil)
             ready(next)
             return
         }
-        guard asked != nil, problem == nil, !ended else { return replacePlayer() }
-        reopen(play: resolving ? !wantsPaused : player.rate != 0, fresh: player.currentItem?.status == .failed, why: "back after \(Int(away)) s away")
+        guard let video = id, asked?.id == video, problem == nil, !ended else {
+            // Play on a video that ended opens it again from the start, should this player have no item left.
+            if long { replacePlayer() }
+            return
+        }
+        let item = player.currentItem
+        let failed = player.status == .failed || item?.status == .failed
+        let missing = item == nil && !resolving
+        let stale = !resolving && linksAreStale
+        guard long || failed || missing || stale else {
+            if left != nil { redrawPicture() }
+            return
+        }
+        let why = failed ? "its item failed while away" : missing ? "it had no item left" : stale ? "its links are too old to count on" : "back after \(Int(away)) s away"
+        reopen(play: resolving ? !wantsPaused : player.rate != 0, fresh: failed || stale, why: why)
+    }
+
+    /// Whether the links the video playing was found with are too old to count on: a video paused for hours
+    /// is found afresh before it goes on, rather than failing as it starts to fetch again.
+    private var linksAreStale: Bool {
+        guard let video = id, let playable = nowPlaying, "\(playable.info.id)" == video, let since = found[video]?.1 else { return false }
+        return LinkAgeKt.linksStale(validForSeconds: playable.info.linksValidForSeconds, ageSeconds: Int64(Date().timeIntervalSince(since)))
+    }
+
+    /// Draws the paused picture again where it stands, as a seek to the very moment does.
+    private func redrawPicture() {
+        guard let item = player.currentItem, item.status == .readyToPlay, player.rate == 0, goingTo == nil, !soundOnly else { return }
+        player.seek(to: item.currentTime(), toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    /// Play on a video that can't go on as it is: its player or item failed, it has no item any more, or its links
+    /// are too old to count on after a long pause. It is opened again from where it stands, at its quality, and plays.
+    /// False when it can go on as it is.
+    private func reopenToPlay() -> Bool {
+        guard let video = id, asked?.id == video, !resolving, problem == nil, !live else { return false }
+        let item = player.currentItem
+        let failed = player.status == .failed || item?.status == .failed
+        let stale = linksAreStale
+        guard failed || item == nil || stale else { return false }
+        if ended || (item == nil && duration > 0 && position >= duration - 0.5) {
+            // An ended video starts again from the beginning.
+            ended = false
+            position = 0
+            asked?.start = 0
+        }
+        reopen(play: true, fresh: failed || stale, why: failed ? "Play on a failed item" : item == nil ? "Play with no item" : "Play on links too old to count on")
+        return true
     }
 
     /// Finds the video asked for afresh and plays it on from where it was, or leaves it paused there, on new links
@@ -1130,6 +1204,12 @@ final class PlaybackModel: NSObject, ObservableObject {
     private var pickAgain: Int?
     /// Whether the video being found is to stay paused once it is.
     private var wantsPaused = false
+    /// Play was pressed while the video was being opened again paused: it plays once it is.
+    private var playAsked = false
+    /// The item just started, whose start looks after its failing; any other item failing is the once-a-second look's.
+    private weak var starting: AVPlayerItem?
+    /// Whether the player was going, playing or waiting to, at its last reading before its item failed.
+    private var lastGoing = false
     /// Where the item just made is being taken: until it gets there that is where the video is, not the 0 a new item reads.
     private var goingTo: Double?
     /// The sound was taken away, or couldn't be had, and is to be asked for again before anything plays.
@@ -1251,9 +1331,18 @@ final class PlaybackModel: NSObject, ObservableObject {
         if resolving {
             wait = nil
             if online && now.timeIntervalSince(askedAt) >= Self.findingLimitSeconds {
-                kick("still not found after \(Int(now.timeIntervalSince(askedAt))) s", going: !wantsPaused)
+                kick("still not found after \(Int(now.timeIntervalSince(askedAt))) s", going: !wantsPaused || playAsked)
             }
             return
+        }
+        // An item that failed once it had started, as one paused while the app was away can when its connection is
+        // closed: the player says nothing more and holds its last picture, or black, for ever, paused or not. It is
+        // opened again from the same moment, playing on or staying paused as it was.
+        if let item = player.currentItem, item.status == .failed, item !== starting {
+            wait = nil
+            guard online else { return }
+            noteFailure(item)
+            return kick("its item failed at \(Int(position)) s", going: lastGoing)
         }
         guard let item = player.currentItem, player.rate != 0 || player.timeControlStatus != .paused || goingTo != nil else {
             wait = nil
@@ -1391,6 +1480,7 @@ final class PlaybackModel: NSObject, ObservableObject {
             backgrounded = false
             // Back in the app, the picture comes back, unless on-the-go mode or Sound only plays the sound only.
             pictureOff(soundOnly)
+            showPicturesAgain()
             return
         }
         let wanted = playingWhenLeft || playing || player.rate != 0
@@ -1444,7 +1534,26 @@ final class PlaybackModel: NSObject, ObservableObject {
     /// Takes the player out of every picture now; the screens put it back when the app is in front again.
     private func letGoOfPictures() {
         pictures.removeAll { $0.layer == nil }
-        for picture in pictures { picture.layer?.player = nil }
+        for index in pictures.indices {
+            guard let layer = pictures[index].layer, let shown = layer.player else { continue }
+            pictures[index].held = shown
+            pictures[index].showedPlaying = shown === player
+            layer.player = nil
+        }
+    }
+
+    /// Back in the app, every picture let go of on leaving it shows its player again at once, the one that showed
+    /// the video playing showing the player playing now, made anew meanwhile or not. Left to the screens, a picture
+    /// not drawn again, such as one under the player, stayed black until something else changed.
+    private func showPicturesAgain() {
+        pictures.removeAll { $0.layer == nil }
+        for index in pictures.indices {
+            let picture = pictures[index]
+            pictures[index].held = nil
+            pictures[index].showedPlaying = false
+            guard !soundOnly, let layer = picture.layer, layer.player == nil else { continue }
+            if picture.showedPlaying { layer.player = player } else if let held = picture.held { layer.player = held }
+        }
     }
 
     /// Keeps track of a picture that shows a player, for letting go of them all on leaving the app.
@@ -1546,6 +1655,7 @@ final class PlaybackModel: NSObject, ObservableObject {
             }
         }
         let status = player.timeControlStatus
+        if player.currentItem?.status != .failed { lastGoing = player.rate != 0 }
         // Set only when they change: each set tells every screen observing the player, four times a second.
         let nowPlaying = status == .playing
         if playing != nowPlaying { playing = nowPlaying }

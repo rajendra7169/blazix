@@ -4,6 +4,7 @@ import com.blazify.video.core.look.MotionLevel
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.EnterTransition
 import com.blazify.video.ui.blocks.notDrawnWhile
+import com.blazify.video.ui.blocks.hasMouse
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -242,8 +243,9 @@ fun BlazixApp(
                     }
                 },
         ) {
-            // With a computer's room, the app is laid out as the service's site: see [LocalWide].
-            val wide = maxWidth >= WIDE_MIN && !pictureInPicture
+            // With a computer's room, the app is laid out as the service's site: see [LocalWide]. A phone held
+            // sideways is not one: it is too short, and its full-screen player keeps the phone's controls.
+            val wide = maxWidth >= WIDE_MIN && (hasMouse || maxHeight >= WIDE_MIN_HEIGHT) && !pictureInPicture
             SideEffect { menuWide = wide }
             var guideOpen by remember { mutableStateOf(true) }
             // Over a video's page, or where the window is too narrow for it to stay open, the guide slides in over everything.

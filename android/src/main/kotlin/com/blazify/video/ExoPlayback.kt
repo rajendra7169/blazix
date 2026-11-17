@@ -73,6 +73,7 @@ import com.blazify.video.core.video.StreamKind
 import com.blazify.video.core.video.StreamLink
 import com.blazify.video.core.video.chooseFormats
 import com.blazify.video.core.video.levelledVolume
+import com.blazify.video.core.video.linksStale
 import com.blazify.video.core.video.qualitiesFor
 import com.blazify.video.core.video.quality
 import com.blazify.video.core.video.qualityForScreen
@@ -187,6 +188,9 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     private var stalledAt = 0L
     private var playing: Resolution.Playable? = null
 
+    /** When the links [playing] plays were found, to tell when they are too old to count on. */
+    private var playingFoundAt = 0L
+
     /**
      * While a downloaded video plays from the device, its streams found online, when there is a connection,
      * so every quality is offered: picking another one goes on from the same moment by streaming it.
@@ -274,8 +278,14 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
                     retriedAt = now
                     val seconds = player.currentPosition.coerceAtLeast(0) / 1000
                     Log.w(LOG_TAG, "playing ${ask.id} failed (${error.errorCodeName}), trying again from $seconds s")
-                    current.value = PlayerState()
-                    load(ask.id, seconds, ask.loop)
+                    // Streamed, it goes on at the quality picked, and a video that was paused, as one left a while
+                    // and moved along, stays paused.
+                    if (playing != null) {
+                        reopen(play = player.playWhenReady, why = error.errorCodeName)
+                    } else {
+                        current.value = PlayerState()
+                        load(ask.id, seconds, ask.loop)
+                    }
                     return
                 }
                 current.update { it.copy(problem = "This video stopped playing.", playing = false, loading = false) }
@@ -523,6 +533,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
             when (val resolution = find(id).await()) {
                 is Resolution.Playable -> {
                     playing = resolution
+                    playingFoundAt = found[id]?.atMs ?: System.currentTimeMillis()
                     val choice = resolution.choice
                     start(resolution, choice, startSeconds * 1000)
                     val menu = menuWish()
@@ -625,6 +636,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         askedAt = 0
         swappedAt = System.currentTimeMillis()
         playing = ready.resolution
+        playingFoundAt = found[ready.id]?.atMs ?: System.currentTimeMillis()
         audioPicked = null
         val info = ready.resolution.info
         val choice = ready.resolution.choice
@@ -791,6 +803,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
             if (height == null || height == kept) return
             online?.let { found ->
                 playing = found
+                playingFoundAt = current.value.id?.let { this.found[it]?.atMs } ?: System.currentTimeMillis()
                 online = null
                 current.update { it.copy(durationMs = found.info.lengthSeconds * 1000, audioTracks = tracksOf(found.info.streams)) }
             }
@@ -809,6 +822,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     override fun toggle() {
         when {
             player.isPlaying -> player.pause()
+            linksTooOld() -> reopen(play = true, why = "Play on links too old to count on")
             player.playbackState == Player.STATE_ENDED -> {
                 player.seekTo(0)
                 player.play()
@@ -819,7 +833,55 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     }
 
     override fun play() {
+        if (linksTooOld()) return reopen(play = true, why = "Play on links too old to count on")
         player.play()
+        readPlayer()
+    }
+
+    /**
+     * Back in the app: a paused video whose links grew too old while it was away is found afresh now, at the
+     * same moment and quality and still paused, so Play goes on at once rather than failing as it fetches again.
+     */
+    fun cameBack() {
+        if (!player.playWhenReady && linksTooOld()) reopen(play = false, why = "back with links too old to count on")
+    }
+
+    /** Whether the video playing streams links too old to count on, after a long pause. */
+    private fun linksTooOld(): Boolean {
+        val now = playing ?: return false
+        if (asked == null || loading?.isActive == true || player.isCurrentMediaItemLive || current.value.problem != null) return false
+        return linksStale(now.info.linksValidForSeconds, (System.currentTimeMillis() - playingFoundAt) / 1000)
+    }
+
+    /**
+     * Opens the video playing again from where it stands, its links found afresh, at the quality picked and with
+     * the sound track picked, playing on or staying paused as told: for links gone stale or a connection that failed.
+     */
+    private fun reopen(play: Boolean, why: String) {
+        val ask = asked ?: return
+        val positionMs = player.currentPosition.coerceAtLeast(0)
+        val state = current.value
+        val picked = state.quality.takeIf { state.qualityPicked }
+        Diagnostics.info("playback", "${ask.id}: opened again at ${positionMs / 1000} s, ${if (play) "playing" else "paused"}: $why")
+        found.remove(ask.id)
+        loading?.cancel()
+        player.playWhenReady = false
+        current.update { it.copy(loading = true, playing = false) }
+        loading = scope.launch {
+            val fresh = find(ask.id).await() as? Resolution.Playable
+            if (asked?.id != ask.id) return@launch
+            if (fresh == null) {
+                current.update { it.copy(problem = "This video stopped playing.", playing = false, loading = false) }
+                return@launch
+            }
+            playing = fresh
+            playingFoundAt = found[ask.id]?.atMs ?: System.currentTimeMillis()
+            val wish = wishNow().copy(audioTrackId = audioPicked).let { if (picked != null) it.anySize().copy(maxHeight = picked, hdrCodecs = hdrDecoders) else it }
+            val choice = chooseFormats(fresh.info.streams, wish) ?: fresh.choice
+            start(fresh, choice, positionMs)
+            player.playWhenReady = play
+            current.update { it.copy(quality = choice.quality, hdr = choice.isHdr, qualityPicked = picked != null) }
+        }
         readPlayer()
     }
 
