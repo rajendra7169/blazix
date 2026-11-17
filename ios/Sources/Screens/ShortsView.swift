@@ -559,12 +559,13 @@ struct ShortPage: View {
                     // The words at the bottom, over a soft shade so they read on any picture, the shade running
                     // under the progress line to the very foot of the video; darker while the title is open.
                     words
-                        .padding(EdgeInsets(top: 48, leading: 12, bottom: 20, trailing: Self.sideRoom))
+                        // Above the seek line's room to grab it, so a finger for one never lands on the other.
+                        .padding(EdgeInsets(top: 48, leading: 12, bottom: shortSeekRoom - 8, trailing: Self.sideRoom))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(LinearGradient(colors: [.clear, Color.black.opacity(titleOpen ? 0.85 : 0.6)], startPoint: .top, endPoint: .bottom))
                     HStack {
                         Spacer(minLength: 0)
-                        actions.padding(.trailing, 4).padding(.bottom, 22)
+                        actions.padding(.trailing, 4).padding(.bottom, shortSeekRoom - 6)
                     }
                     // How far it has played, along the foot over the shade, staying where it is while the video
                     // catches up after a jump. The phone's own player, which short videos always use.
@@ -1119,8 +1120,9 @@ private struct ShortsSkeleton: View {
     }
 }
 
-/// How far a short video has played, along its foot, which can be tapped or dragged to go back or
-/// on: the line thickens while held, and the time shows above it.
+/// How far a short video has played, a thin line along its foot, which can be tapped or dragged to go back or on,
+/// as the main player's bar is: the room to grab it is a finger tall above the line, the line thickens while it is
+/// dragged, and the time shows above it.
 private struct ShortSeekBar: View {
     @Environment(\.colors) private var colors
     let position: Double
@@ -1128,6 +1130,8 @@ private struct ShortSeekBar: View {
     let onSeek: (Double) -> Void
     /// Where the finger holds it, from 0 to 1, while dragging.
     @State private var dragging: Double?
+    /// True while a finger drags it, set back by the system too when the drag is taken away.
+    @GestureState private var scrubbing = false
 
     var body: some View {
         GeometryReader { geometry in
@@ -1150,12 +1154,14 @@ private struct ShortSeekBar: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 4)
                         .background(Color.black.opacity(0.55), in: Capsule())
-                        .offset(y: -34)
+                        .offset(y: -18)
                 }
             }
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 8)
+            // Ahead of the page's own taps and holds and of the swipe to the next short, as on the main player's bar.
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 4)
+                    .updating($scrubbing) { _, now, _ in now = true }
                     .onChanged { drag in dragging = min(max(drag.location.x / width, 0), 1) }
                     .onEnded { drag in
                         onSeek(min(max(drag.location.x / width, 0), 1) * duration)
@@ -1164,7 +1170,9 @@ private struct ShortSeekBar: View {
                     .exclusively(before: SpatialTapGesture().onEnded { tap in onSeek(min(max(tap.location.x / width, 0), 1) * duration) })
             )
         }
-        .frame(height: 28)
+        .frame(height: shortSeekRoom)
+        // A drag the system took away lets go of the line, rather than leaving it thick with the time over it.
+        .onChange(of: scrubbing) { _, now in if !now { dragging = nil } }
         .accessibilityElement()
         .accessibilityLabel("Seek")
         .accessibilityValue("\(durationText(Int64(position))) of \(durationText(Int64(duration)))")
@@ -1177,6 +1185,9 @@ private struct ShortSeekBar: View {
         }
     }
 }
+
+/// How tall the room to grab a short's seek line is, the line at its foot.
+private let shortSeekRoom: CGFloat = 44
 
 /// A small white spinner over the picture while it loads, shown only after a moment, so a quick load shows nothing.
 private struct LoadingSpinner: View {
