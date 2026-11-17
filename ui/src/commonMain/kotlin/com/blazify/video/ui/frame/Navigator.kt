@@ -137,6 +137,12 @@ class Navigator(start: Tab = Tab.Home) {
     /** On a computer, the short videos across the whole screen, the window's bar and guide put away, as full screen does for a video. */
     var shortsFullscreen by mutableStateOf(false)
 
+    /**
+     * While short videos opened from a feed show: the one playing, as a video for the mini player, with the screen that
+     * brings it back, so Back makes it small rather than closing it. Null otherwise, or when nothing plays yet.
+     */
+    var shortShrinks: (() -> Pair<Item.Video, Screen.Shorts>?)? = null
+
     /** The short being watched when the Shorts tab was left, and how far into it, so coming back resumes it. */
     var lastShort: Pair<String, Long>? = null
 
@@ -308,7 +314,11 @@ class Navigator(start: Tab = Tab.Home) {
         val stack = stacks.getValue(tab)
         return when {
             stack.size > 1 -> {
+                // Short videos opened from a feed go on in the mini player, as a video does, rather than closing; on
+                // the Shorts tab they just go back, as before.
+                val shrunk = if (tab != Tab.Shorts && stack.last().screen is Screen.Shorts) shortShrinks?.invoke() else null
                 stacks = stacks + (tab to stack.dropLast(1))
+                shrunk?.let { (video, screen) -> player.openSmall(video) { open(screen) } }
                 true
             }
             tab != Tab.Home -> {

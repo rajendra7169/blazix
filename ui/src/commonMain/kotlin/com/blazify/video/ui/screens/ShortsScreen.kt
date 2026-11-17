@@ -385,6 +385,22 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
     }
     // The short showing as the screen goes, not the one it opened on.
     val activeNow by rememberUpdatedState(active)
+    // Opened from a feed, Back makes the short playing small, carrying on in the mini player as a video does, and the
+    // mini player brings it back here, among the same short videos.
+    DisposableEffect(queue) {
+        val shrinks = {
+            val now = playback.state.value
+            val id = activeNow
+            VideoId.of(id.orEmpty())?.takeIf { now.id == id && now.problem == null }?.let { video ->
+                Item.Video(
+                    video, now.title.orEmpty(), now.channelName, null, now.durationMs.takeIf { it > 0 }?.div(1000), null, null,
+                    listOf(Image(picture(id!!), null, null)), isLive = false, isShort = false, badges = emptyList(),
+                ) to Screen.Shorts(id, fixed = queue.ids)
+            }
+        }
+        if (startId != null) navigator.shortShrinks = shrinks
+        onDispose { if (navigator.shortShrinks === shrinks) navigator.shortShrinks = null }
+    }
     DisposableEffect(Unit) {
         onDispose {
             playback.state.value.let { now -> if (now.id in queue.ids && now.positionMs > 0) resumeAt[now.id!!] = now.positionMs }
@@ -393,7 +409,8 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
                 val now = playback.state.value
                 navigator.lastShort = activeNow?.let { id -> id to (if (now.id == id) now.positionMs else resumeAt[id] ?: 0) }
             }
-            if (playback.state.value.id in queue.ids) playback.pause()
+            // Made small into the mini player, it plays on there.
+            if (playback.state.value.id in queue.ids && navigator.player.video?.id?.value != playback.state.value.id) playback.pause()
             playback.ready(null)
             if (navigator.shortPlaying in queue.ids) navigator.shortPlaying = null
         }
