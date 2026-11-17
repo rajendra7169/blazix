@@ -291,6 +291,8 @@ struct ShortTile: View {
                 .frame(width: fill ? nil : 140, height: fill ? nil : 140 * 16 / 9)
                 .frame(maxWidth: fill ? .infinity : nil)
                 .aspectRatio(9 / 16, contentMode: .fit)
+                // Kept to its own upright shape, so tiles side by side in a strip never overlap.
+                .clipShape(RoundedRectangle(cornerRadius: Corners.small, style: .continuous))
                 .overlay(alignment: .bottomLeading) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(video.title).font(TextStyle.label).foregroundStyle(colors.onScrim).lineLimit(2)
