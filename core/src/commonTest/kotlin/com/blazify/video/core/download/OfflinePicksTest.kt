@@ -30,6 +30,23 @@ class OfflinePicksTest {
     }
 
     @Test
+    fun shortPicksAreShortsOnlyNotWatchedNotLiveAndNotKept() {
+        val library = LibraryState(history = listOf(SavedVideo("eeeeeeeeee1", "Seen", isShort = true)))
+        val candidates = listOf(
+            video("eeeeeeeeee1", minutes = 1, short = true),
+            video("eeeeeeeeee2", minutes = 10),
+            video("eeeeeeeeee3", minutes = 1, short = true, live = true),
+            video("eeeeeeeeee4", minutes = 1, short = true),
+            video("eeeeeeeeee5", minutes = null, short = true),
+            video("eeeeeeeeee6", minutes = 5, short = true),
+            video("eeeeeeeeee7", minutes = 1, short = true),
+        )
+        val picked = OfflinePicks.chooseShorts(candidates, library, FeedRules(), kept = setOf("eeeeeeeeee7"), room = 5)
+        assertEquals(listOf("eeeeeeeeee4", "eeeeeeeeee5"), picked.map { it.id.value }, "a length not known yet, as from the endless feed, is let in")
+        assertEquals(1, OfflinePicks.chooseShorts(candidates, LibraryState(), FeedRules(), emptySet(), room = 1).size)
+    }
+
+    @Test
     fun takesNoMoreThanThereIsRoomFor() {
         val candidates = (1..9).map { video("bbbbbbbbbb$it") }
         assertEquals(3, OfflinePicks.choose(candidates, LibraryState(), FeedRules(), emptySet(), room = 3).size)

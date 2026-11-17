@@ -147,6 +147,30 @@ class Engine internal constructor(private val http: Http, private val account: A
         OfflinePicks.inTurn(followed.await(), own.await(), built.await())
     }
 
+    /**
+     * Shorts picked for the person, best first, for Offline picks to download: the newest Shorts of the channels
+     * they follow, the Shorts in their own feed when signed in, and the endless Shorts feed started from the first
+     * of those, taken in turn. Those from the endless feed are known by id alone; the downloader fills in the rest.
+     */
+    suspend fun offlineShortCandidates(library: LibraryState): List<Item.Video> = coroutineScope {
+        val followed = async {
+            runCatching { subscriptionFeed.latest(library.subscriptions.shuffled().take(FOLLOWED_FOR_PICKS), shorts = true).filter { it.isShort } }.getOrDefault(emptyList())
+        }
+        val own = async { runCatching { home.recommended()?.items.orEmpty().filterIsInstance<Item.Video>().filter { it.isShort } }.getOrDefault(emptyList()) }
+        val known = OfflinePicks.inTurn(followed.await(), own.await())
+        val seed = known.firstOrNull()?.id?.value
+            ?: library.history.firstOrNull { it.isShort }?.id
+        val feed = seed?.let { start -> runCatching { shorts.after(start)?.ids.orEmpty() }.getOrDefault(emptyList()) }.orEmpty()
+            .mapNotNull { id -> VideoId.of(id) }
+            .map { id ->
+                Item.Video(
+                    id = id, title = "", channelName = null, channelId = null, lengthSeconds = null, viewsText = null, publishedText = null,
+                    thumbnails = emptyList(), isLive = false, isShort = true, badges = emptyList(),
+                )
+            }
+        OfflinePicks.inTurn(known, feed)
+    }
+
     /** Whether someone is signed in right now. */
     val signedIn: Boolean get() = account?.current != null
 

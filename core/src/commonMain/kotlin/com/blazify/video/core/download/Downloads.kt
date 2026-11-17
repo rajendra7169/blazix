@@ -235,6 +235,12 @@ class Downloads internal constructor(
     /** The downloads Offline picks made. */
     val picks: List<DownloadItem> get() = current.filter { it.picked }
 
+    /** The videos Offline picks made, counted apart from the Shorts. */
+    val videoPicks: List<DownloadItem> get() = picks.filter { !it.isShort }
+
+    /** The Shorts Offline picks made. */
+    val shortPicks: List<DownloadItem> get() = picks.filter { it.isShort }
+
     /**
      * Whether a download may fetch now, such as Offline picks only on Wi-Fi; one that may not waits,
      * keeping what it has, until [nudge] is called when that changes.

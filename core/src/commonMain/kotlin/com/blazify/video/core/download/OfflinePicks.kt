@@ -33,6 +33,25 @@ object OfflinePicks {
     }
 
     /**
+     * The Shorts from [candidates], in their order, worth downloading as picks: not watched, not hidden or blocked,
+     * not live, no longer than Shorts run, not downloaded already, at most [room].
+     */
+    fun chooseShorts(candidates: List<Item.Video>, library: LibraryState, rules: FeedRules, kept: Set<String>, room: Int): List<Item.Video> {
+        if (room <= 0) return emptyList()
+        val seen = library.history.mapTo(HashSet()) { it.id }
+        return candidates
+            .asSequence()
+            .distinctBy { it.id }
+            .filter { video ->
+                val id = video.id.value
+                id !in kept && id !in seen && !video.isLive && video.isShort && (video.lengthSeconds ?: 0) <= MAX_SHORT_SECONDS &&
+                    !library.isHidden(id, video.channelId) && rules.allows(video)
+            }
+            .take(room)
+            .toList()
+    }
+
+    /**
      * The picks to let go: ones watched to the end, or nearly; and ones nobody started that have
      * waited longer than [maxAgeMs], so the set stays fresh.
      */
@@ -59,6 +78,9 @@ object OfflinePicks {
     /** Videos shorter than a minute aren't worth a download, and ones longer than 45 minutes take too much room. */
     private const val MIN_SECONDS = 60L
     private const val MAX_SECONDS = 45 * 60L
+
+    /** Shorts run up to three minutes. */
+    private const val MAX_SHORT_SECONDS = 3 * 60L
 
     /** A pick watched this far is done. */
     private const val FINISHED_SHARE = 0.9

@@ -9,6 +9,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.util.Log
 import com.blazify.video.core.browse.feedRules
+import com.blazify.video.core.download.DownloadItem
 import com.blazify.video.core.download.DownloadState
 import com.blazify.video.core.download.OfflinePicks
 import kotlinx.coroutines.CancellationException
@@ -56,7 +57,7 @@ object OfflinePicksWork {
     suspend fun refresh(context: Context): Int = refreshing.withLock {
         val app = context.app
         val prefs = app.preferences.current
-        if (!prefs.offlinePicks) return 0
+        if (!prefs.anyOfflinePicks) return 0
         val downloads = app.downloads
         val library = app.library.current
         OfflinePicks.stale(downloads.picks, library, System.currentTimeMillis()).forEach { downloads.remove(it.id) }
@@ -73,16 +74,37 @@ object OfflinePicksWork {
         }
         val skipped = kept.getStringSet(SKIPPED, emptySet()).orEmpty()
         // More picks than wanted, as after the count is lowered: the ones not downloaded yet go first, then the oldest.
-        val extra = downloads.picks.size - prefs.offlinePicksCount
-        if (extra > 0) downloads.picks.sortedWith(compareBy({ it.isDone }, { it.at })).take(extra).forEach { downloads.remove(it.id) }
-        val room = prefs.offlinePicksCount - downloads.picks.size
-        if (room <= 0) return 0
-        val candidates = withContext(Dispatchers.Default) { app.engine.offlineCandidates(library) }
+        fun trim(picks: List<DownloadItem>, count: Int) {
+            val extra = picks.size - count
+            if (extra > 0) picks.sortedWith(compareBy({ it.isDone }, { it.at })).take(extra).forEach { downloads.remove(it.id) }
+        }
         // Picks the person deleted are never picked again.
-        val chosen = OfflinePicks.choose(candidates, library, prefs.feedRules(), downloads.current.mapTo(HashSet()) { it.id } + skipped + downloads.droppedPicks, room)
-        chosen.forEach { downloads.addPick(it, prefs.offlinePicksHeight) }
-        Log.i(LOG_TAG, "offline picks: ${candidates.size} candidates, ${chosen.size} new, ${downloads.picks.size} kept")
-        return chosen.size
+        fun kept() = downloads.current.mapTo(HashSet()) { it.id } + skipped + downloads.droppedPicks
+        var added = 0
+        if (prefs.offlinePicks) {
+            trim(downloads.videoPicks, prefs.offlinePicksCount)
+            val room = prefs.offlinePicksCount - downloads.videoPicks.size
+            if (room > 0) {
+                val candidates = withContext(Dispatchers.Default) { app.engine.offlineCandidates(library) }
+                val chosen = OfflinePicks.choose(candidates, library, prefs.feedRules(), kept(), room)
+                chosen.forEach { downloads.addPick(it, prefs.offlinePicksHeight) }
+                added += chosen.size
+                Log.i(LOG_TAG, "offline picks: ${candidates.size} candidates, ${chosen.size} new, ${downloads.videoPicks.size} kept")
+            }
+        }
+        // Shorts the same way, counted apart, at the same quality.
+        if (prefs.offlineShortPicks) {
+            trim(downloads.shortPicks, prefs.offlineShortPicksCount)
+            val room = prefs.offlineShortPicksCount - downloads.shortPicks.size
+            if (room > 0) {
+                val candidates = withContext(Dispatchers.Default) { app.engine.offlineShortCandidates(library) }
+                val chosen = OfflinePicks.chooseShorts(candidates, library, prefs.feedRules(), kept(), room)
+                chosen.forEach { downloads.addPick(it, prefs.offlinePicksHeight) }
+                added += chosen.size
+                Log.i(LOG_TAG, "offline Shorts: ${candidates.size} candidates, ${chosen.size} new, ${downloads.shortPicks.size} kept")
+            }
+        }
+        return added
     }
 
     /** Whether a download may fetch now: picks wait for Wi-Fi when the person wants that. */

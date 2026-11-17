@@ -103,6 +103,7 @@ import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import com.blazify.video.ui.blocks.Selection
 import com.blazify.video.ui.blocks.SelectionBar
@@ -663,7 +664,7 @@ private fun OfflineSettingsSheet(onClose: () -> Unit) {
     val prefs = rememberPreferences()
     fun update(change: (Preferences) -> Preferences) = services.preferences.update(change)
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Saved for offline", style = Blazix.type.heading)
             Text("Show videos as", style = Blazix.type.label)
             ChoiceChips(listOf(false, true), prefs.offlineList, { if (it) "List" else "Cards" }) { list -> update { it.copy(offlineList = list) } }
@@ -678,7 +679,7 @@ private fun OfflineSettingsSheet(onClose: () -> Unit) {
                 prefs.offlinePicks,
                 { on ->
                     update { it.copy(offlinePicks = on) }
-                    picks(on)
+                    picks(on || prefs.offlineShortPicks)
                 },
                 icon = BlazixIcons.Sparkle,
             )
@@ -688,18 +689,38 @@ private fun OfflineSettingsSheet(onClose: () -> Unit) {
                     update { it.copy(offlinePicksCount = n) }
                     services.refreshPicks?.invoke()
                 }
+            }
+            ToggleRow(
+                "Offline Shorts",
+                "Shorts picked for you that you haven't watched, downloaded ahead to swipe through with no connection",
+                prefs.offlineShortPicks,
+                { on ->
+                    update { it.copy(offlineShortPicks = on) }
+                    picks(on || prefs.offlinePicks)
+                },
+                icon = BlazixIcons.Shorts,
+            )
+            if (prefs.offlineShortPicks) {
+                Text("How many Shorts", style = Blazix.type.label)
+                ChoiceChips(SHORT_PICK_COUNTS, prefs.offlineShortPicksCount, { "$it" }) { n ->
+                    update { it.copy(offlineShortPicksCount = n) }
+                    services.refreshPicks?.invoke()
+                }
+            }
+            // Videos and Shorts come at one quality, and on the same networks.
+            if (prefs.anyOfflinePicks) {
                 Text("Quality", style = Blazix.type.label)
                 ChoiceChips(listOf(360, 480, 720, 1080), prefs.offlinePicksHeight, { "${it}p" }) { h ->
                     update { it.copy(offlinePicksHeight = h) }
                     // Picks still on their way come at the new quality too, not only the ones picked from now on.
                     services.downloads?.retargetPicks(h)
                 }
-                Text("About ${sizeText(prefs.offlinePicksCount * bytesPerPick(prefs.offlinePicksHeight))} for ${prefs.offlinePicksCount} videos", style = Blazix.type.caption)
+                Text(picksSizeText(prefs), style = Blazix.type.caption)
                 ToggleRow("Only on Wi-Fi", "Off lets them download on mobile data too", prefs.offlinePicksWifiOnly, { on ->
                     update { it.copy(offlinePicksWifiOnly = on) }
                     picks(true)
                 }, icon = BlazixIcons.Wifi)
-                PrimaryButton("Pick new videos now", { services.refreshPicks?.invoke(); onClose() })
+                PrimaryButton(if (prefs.offlinePicks) "Pick new videos now" else "Pick new Shorts now", { services.refreshPicks?.invoke(); onClose() })
             }
         }
     }
@@ -712,6 +733,21 @@ private fun <T> ChoiceChips(values: List<T>, chosen: T, label: (T) -> String, on
         values.forEach { value -> Chip(label(value), value == chosen, { onPick(value) }) }
     }
 }
+
+/** How many picked Shorts can be kept ready. */
+private val SHORT_PICK_COUNTS = listOf(10, 20, 30, 50)
+
+/** Roughly how much room the picks take at their quality, the videos and the Shorts as they are on. */
+private fun picksSizeText(prefs: Preferences): String {
+    val videos = if (prefs.offlinePicks) prefs.offlinePicksCount else 0
+    val shorts = if (prefs.offlineShortPicks) prefs.offlineShortPicksCount else 0
+    val bytes = videos * bytesPerPick(prefs.offlinePicksHeight) + shorts * bytesPerPick(prefs.offlinePicksHeight) / SHORT_SHARE
+    val what = listOfNotNull(videos.takeIf { it > 0 }?.let { videosText(it) }, shorts.takeIf { it > 0 }?.let { "$it Shorts" }).joinToString(" and ")
+    return "About ${sizeText(bytes)} for $what"
+}
+
+/** A Short of about a minute takes a tenth of the room of a ten-minute pick. */
+private const val SHORT_SHARE = 10
 
 /** Roughly how big one pick of about ten minutes is at [height]. */
 private fun bytesPerPick(height: Int): Long = when {
