@@ -9,7 +9,7 @@ enum Route: Hashable {
     case channel(id: String, name: String?)
     /// A channel's page on one of its tabs, such as its short videos, from a short's maker.
     case channelTab(id: String, name: String?, tab: ChannelTabKind)
-    /// Short videos from `start`, only those of `ids`, such as a sound's.
+    /// Short videos of `ids`, such as a sound's, starting on `start`, the ones before it a swipe back.
     case shortsOf(start: String, ids: [String])
     /// A sound of short videos, with every short made with it; `fromShort` is where it was found.
     case sound(key: String, title: String, picture: String?, fromShort: String)

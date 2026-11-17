@@ -103,8 +103,8 @@ struct SoundView: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
                     ForEach(videos) { short in
                         ShortTile(video: short, fill: true) {
-                            // Only the short videos made with this sound, from the one tapped.
-                            open(.shortsOf(start: short.id, ids: Array(ids.drop { $0 != short.id })))
+                            // Only the short videos made with this sound, on the one tapped, the ones before it a swipe back.
+                            open(.shortsOf(start: short.id, ids: ids))
                         }
                         .onAppear {
                             if short.id == ids.last, model.hasMore { Task { await model.loadMore() } }

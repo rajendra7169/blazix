@@ -186,7 +186,7 @@ struct ShortsView: View {
     @Environment(\.colors) private var colors
     @Environment(\.search) private var search
     let startId: String?
-    /// Only these short videos, from `startId`, such as a sound's.
+    /// Only these short videos, starting on `startId` with the ones before it a swipe back, such as a sound's.
     let fixed: [String]?
     /// The current short's comments are open, so the icons along the top fade and swiping waits.
     @State private var commentsOpen = false
@@ -262,7 +262,7 @@ struct ShortsView: View {
                         Task {
                             await queue.start(interests: interests, library: library.state)
                             guard stillHere(since: visit, "the retried start") else { return }
-                            if current == nil { current = queue.ids.first }
+                            if current == nil { current = startingShort }
                             play()
                         }
                     }
@@ -317,7 +317,7 @@ struct ShortsView: View {
             let visit = front.visit
             await queue.start(interests: interests, library: library.state)
             guard !Task.isCancelled, stillHere(since: visit, "the first short") else { return }
-            if current == nil { current = queue.ids.first }
+            if current == nil { current = startingShort }
             play()
         }
         .onChange(of: current) { _, _ in
@@ -351,7 +351,7 @@ struct ShortsView: View {
         }
         // The first short plays as soon as it is known; more found later are got ready behind it.
         .onChange(of: queue.ids.count) { _, _ in
-            if current == nil, showing, let first = queue.ids.first { current = first } else { getReady() }
+            if current == nil, showing, let first = startingShort { current = first } else { getReady() }
         }
         // With "Short videos move on", the one that ends gives way to the next; not while it is watched
         // in the full player, which moving on would close.
@@ -402,6 +402,13 @@ struct ShortsView: View {
     private func onToNext() {
         guard let current, let index = queue.ids.firstIndex(of: current), index + 1 < queue.ids.count else { return }
         withAnimation(.easeInOut(duration: 0.35)) { self.current = queue.ids[index + 1] }
+    }
+
+    /// The short to start on: the one tapped, inside a list opened from a channel or a sound, so the ones before it
+    /// are a swipe back, as they are after swiping on in the Shorts tab; else the first.
+    private var startingShort: String? {
+        if let startId, queue.ids.contains(startId) { return startId }
+        return queue.ids.first
     }
 
     /// Start from what the person watches, likes and follows, else from short videos anyone might like.
