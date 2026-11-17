@@ -531,11 +531,19 @@ struct ShortPage: View {
                     PrimaryButton(label: "Try again") { playback.retry() }
                 }
                 .padding(32)
-            } else if mine && !playback.loading && !playback.playing && !titleOpen {
-                RoundButton(.play, label: "Play", size: 64) { playback.toggle() }
-            } else if active && (!mine || playback.loading) {
-                // Loading shows as a small spinner in the middle, as in the service's app, after a moment.
-                LoadingSpinner()
+            } else {
+                // Play, and the spinner while it loads, sit in the middle of the picture, and move up with it
+                // into the middle of the shrunk short while its comments are open.
+                Group {
+                    if mine && !playback.loading && !playback.playing && !titleOpen {
+                        RoundButton(.play, label: "Play", size: 64) { playback.toggle() }
+                    } else if active && (!mine || playback.loading) {
+                        // Loading shows as a small spinner in the middle, as in the service's app, after a moment.
+                        LoadingSpinner()
+                    }
+                }
+                .offset(y: showComments ? -pageFrame.height / 2 * (1 - shrunk) : 0)
+                .animation(.spring(response: 0.35, dampingFraction: 0.9), value: showComments)
             }
             if !clean {
             VStack(spacing: 0) {
@@ -611,14 +619,19 @@ struct ShortPage: View {
             hearts.append(HeartTap(at: at, tilt: Double.random(in: -15...15)))
         }
         // A tap on the page closes the title when it is open, or else plays or pauses.
-        .onTapGesture {
+        .onTapGesture(count: 1, coordinateSpace: .local) { at in
             if heldJustNow {
                 heldJustNow = false
                 return
             }
-            // With the comments open, a tap on the shrunk short puts them away.
+            // With the comments open, a tap on the shrunk short plays or pauses it, as at full size; a tap
+            // beside it puts the comments away.
             if showComments {
-                showComments = false
+                if shrunkPicture.contains(at) {
+                    if mine { playback.toggle() }
+                } else {
+                    showComments = false
+                }
                 return
             }
             if titleOpen { withAnimation(.easeOut(duration: 0.2)) { titleOpen = false } } else if mine { playback.toggle() }
@@ -724,6 +737,13 @@ struct ShortPage: View {
         guard pageFrame.height > 0, window > 0 else { return 1 }
         let room = window * (1 - shortCommentsShare) - pageFrame.minY
         return min(1, max(0.1, room / pageFrame.height))
+    }
+
+    /// Where the shrunk short is on its page while the comments are open: at the top, in the middle across.
+    private var shrunkPicture: CGRect {
+        let scale = shrunk
+        let width = pageFrame.width * scale
+        return CGRect(x: (pageFrame.width - width) / 2, y: 0, width: width, height: pageFrame.height * scale)
     }
 
     /// Likes the short, here and on the account when signed in; a short already liked stays liked.
