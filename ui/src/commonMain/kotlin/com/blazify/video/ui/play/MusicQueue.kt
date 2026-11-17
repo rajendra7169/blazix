@@ -86,9 +86,6 @@ import com.blazify.video.ui.theme.BlazixShapes
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** A word along the bottom of the queue for a moment, such as a song taken out, with [undo] to put it back where there is one. */
-private class QueueWord(val text: String, val undo: (() -> Unit)? = null)
-
 /**
  * The music player's queue, as a music app shows it, in Blazix's own look: where the songs come from, how many
  * there are and how long they last together, and a lock; then every song, those played above the one playing,
@@ -124,7 +121,7 @@ internal fun MusicQueueSheet(sheet: PlayerSheet, navigator: Navigator, onClose: 
 
     LaunchedEffect(word) {
         if (word != null) {
-            delay(WORD_MS)
+            delay(word?.shownMs ?: 0L)
             word = null
         }
     }
@@ -391,14 +388,14 @@ private fun QueueHeading(title: String, about: String, locked: Boolean, onLock: 
             Text(title, style = Blazix.type.heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(about, style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        // The lock as a key whose state shows: lit while open, when songs can be dragged and swiped out.
+        // The lock as a key whose state shows: lit while open, when songs can be dragged to new places.
         Box(
             Modifier.size(40.dp).clip(CircleShape).background(if (locked) colors.raised else colors.accent.copy(alpha = 0.18f)).clickable(onClick = onLock),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 if (locked) BlazixIcons.Lock else BlazixIcons.Unlock,
-                if (locked) "Unlock the queue, to move and take out songs" else "Lock the queue",
+                if (locked) "Unlock the queue, to move songs" else "Lock the queue",
                 tint = if (locked) colors.muted else colors.accent,
                 modifier = Modifier.size(20.dp),
             )
@@ -422,7 +419,7 @@ private fun PickedBar(count: Int, all: Boolean, onStop: () -> Unit, onAll: () ->
 /**
  * One song of the queue: its picture, lit with the playing mark when it is the one playing, its name and artist
  * and length, and its menu, with the handle to drag it while the queue is unlocked, or, while picking, a tick.
- * Swiped to the right it plays next, the one playing excepted; swiped to the left, unlocked, it is taken out.
+ * Swiped to the right it plays next and swiped to the left it is taken out, locked or not, the one playing excepted.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -442,64 +439,19 @@ private fun QueueRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = Blazix.colors
-    val scope = rememberCoroutineScope()
-    // The swipe outlives a move of the row in the list, so it reaches for what the row says now.
-    val playNext by rememberUpdatedState(onPlayNext)
-    val takeOut by rememberUpdatedState(onTakeOut)
-    val offset = remember { Animatable(0f) }
-    var width by remember { mutableIntStateOf(1) }
-    val canPlayNext = !playing && !picking
-    val canTakeOut = !playing && !picking && !locked
-    Box(modifier.fillMaxWidth().onSizeChanged { width = it.width.coerceAtLeast(1) }) {
-        // What the swipe does shows under the row as it moves: play next from the left, take out from the right.
-        if (offset.value != 0f) {
-            val next = offset.value > 0f
-            val ink = if (next) colors.accent else colors.text
-            Row(
-                Modifier.matchParentSize().background(if (next) colors.accent.copy(alpha = 0.16f) else colors.raised).padding(horizontal = 24.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = if (next) Arrangement.Start else Arrangement.End,
-            ) {
-                Icon(if (next) BlazixIcons.Queue else BlazixIcons.Trash, null, tint = ink, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(10.dp))
-                Text(if (next) "Play next" else "Take out", style = Blazix.type.label.copy(color = ink))
-            }
-        }
+    QueueSwipe(
+        key = song.id,
+        canPlayNext = !playing && !picking,
+        canTakeOut = !playing && !picking,
+        onPlayNext = onPlayNext,
+        onTakeOut = onTakeOut,
+        modifier = modifier,
+    ) { swipe ->
         Row(
-            Modifier
+            swipe
                 .fillMaxWidth()
-                .graphicsLayer { translationX = offset.value }
                 .background(colors.surface)
                 .background(if (playing) colors.accent.copy(alpha = 0.10f) else Color.Transparent)
-                .pointerInput(song.id, canPlayNext, canTakeOut) {
-                    detectHorizontalDragGestures(
-                        onDragEnd = {
-                            val moved = offset.value
-                            scope.launch {
-                                when {
-                                    moved > width * SWIPE_SHARE && canPlayNext -> {
-                                        playNext()
-                                        offset.animateTo(0f)
-                                    }
-                                    moved < -width * SWIPE_SHARE && canTakeOut -> {
-                                        offset.animateTo(-width.toFloat(), tween(160))
-                                        takeOut()
-                                        offset.snapTo(0f)
-                                    }
-                                    else -> offset.animateTo(0f)
-                                }
-                            }
-                        },
-                        onDragCancel = { scope.launch { offset.animateTo(0f) } },
-                        onHorizontalDrag = { change, amount ->
-                            val target = (offset.value + amount).coerceIn(if (canTakeOut) -width.toFloat() else 0f, if (canPlayNext) width.toFloat() else 0f)
-                            if (target != offset.value) {
-                                change.consume()
-                                scope.launch { offset.snapTo(target) }
-                            }
-                        },
-                    )
-                }
                 .combinedClickable(onClick = onTap, onLongClick = onHold)
                 .padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -560,21 +512,6 @@ private fun RadioRow(song: Item.Video, onPlay: () -> Unit, onNext: () -> Unit, o
         }
         IconButton(BlazixIcons.Queue, "Play next", onNext, tint = colors.muted)
         IconButton(BlazixIcons.QueueAdd, "Add to queue", onAdd, tint = colors.muted)
-    }
-}
-
-/** For a moment along the bottom of the queue: what was just done, with Undo where it can be put back. */
-@Composable
-private fun WordBar(word: QueueWord, onUndo: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = Blazix.colors
-    Row(
-        modifier.padding(horizontal = 20.dp).fillMaxWidth().shadow(6.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(colors.raised).padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(word.text, style = Blazix.type.label, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
-        if (word.undo != null) {
-            Text("Undo", style = Blazix.type.label.copy(color = colors.accent), modifier = Modifier.clip(BlazixShapes.pill).clickable(onClick = onUndo).padding(horizontal = 12.dp, vertical = 8.dp))
-        }
     }
 }
 
@@ -709,12 +646,6 @@ private fun MenuEntry(icon: ImageVector, title: String, close: () -> Unit, actio
         action()
     }
 }
-
-/** How long a word along the bottom of the queue stays. */
-private const val WORD_MS = 4000L
-
-/** How far across a swipe goes, as a share of the row, before it plays the song next or takes it out. */
-private const val SWIPE_SHARE = 0.4f
 
 /** Keys of the queue's own songs and of the radio's, apart, so a song is only dragged among the queue's. */
 private const val SONG_KEY = "song:"

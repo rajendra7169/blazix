@@ -171,4 +171,51 @@ class PlayerSheetTest {
         assertTrue(sheet.sleep.stopsAtEnd)
         assertTrue(sheet.playedThrough())
     }
+
+    private fun videos(count: Int) = (1..count).map { video("hhhhhhhhhh$it") }
+
+    private fun ids(list: List<Item.Video>?) = list.orEmpty().map { it.id.value.takeLast(1) }
+
+    @Test
+    fun aSwipeToTheRightPlaysAListsVideoNext() {
+        val sheet = PlayerSheet()
+        sheet.playList(PlayingList("A list", videos(5)), from = 1)
+        sheet.playNextInList("hhhhhhhhhh5")
+        assertEquals(listOf("1", "2", "5", "3", "4"), ids(sheet.list?.videos))
+        assertEquals("hhhhhhhhhh5", sheet.next?.id?.value)
+        // One already played, above the one playing, comes down to play next as well.
+        sheet.playNextInList("hhhhhhhhhh1")
+        assertEquals(listOf("2", "1", "5", "3", "4"), ids(sheet.list?.videos))
+        assertEquals("hhhhhhhhhh1", sheet.next?.id?.value)
+    }
+
+    @Test
+    fun aVideoTakenOutOfAListGoesBackWhereItWas() {
+        val sheet = PlayerSheet()
+        sheet.playList(PlayingList("A list", videos(4)))
+        val gone = sheet.list!!.videos[2]
+        sheet.removeFromList(gone.id.value)
+        assertEquals(listOf("1", "2", "4"), ids(sheet.list?.videos))
+        sheet.putBackInList(gone, 2)
+        assertEquals(listOf("1", "2", "3", "4"), ids(sheet.list?.videos))
+        assertEquals(listOf("2", "3", "4"), ids(sheet.queue))
+        // Undo twice puts it back once.
+        sheet.putBackInList(gone, 2)
+        assertEquals(4, sheet.list?.videos?.size)
+    }
+
+    @Test
+    fun aQueuedVideoSwipesToNextAndBackAfterBeingTakenOut() {
+        val sheet = PlayerSheet()
+        sheet.open(video("iiiiiiiiii0"))
+        (1..3).forEach { sheet.addToQueue(video("iiiiiiiiii$it")) }
+        sheet.playNextInList("iiiiiiiiii3")
+        assertEquals(listOf("3", "1", "2"), ids(sheet.queue))
+        // The panel shows the one playing first, so the queue's second video is the panel's third row.
+        val gone = sheet.queue[1]
+        sheet.removeFromList(gone.id.value)
+        assertEquals(listOf("3", "2"), ids(sheet.queue))
+        sheet.putBackInList(gone, 2)
+        assertEquals(listOf("3", "1", "2"), ids(sheet.queue))
+    }
 }

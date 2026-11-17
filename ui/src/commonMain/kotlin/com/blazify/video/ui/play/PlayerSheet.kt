@@ -200,7 +200,7 @@ class PlayerSheet {
         songsTitle = null
     }
 
-    /** The music player's queue locked, as it opens: songs can't be dragged or swiped out until it is unlocked. */
+    /** The music player's queue locked, as it opens: songs can't be dragged to new places until it is unlocked. */
     var songsLocked by mutableStateOf(true)
 
     /** The repeat key: off, the whole queue, this song, and off again. */
@@ -249,6 +249,43 @@ class PlayerSheet {
         if (id == video?.id?.value) return
         list = now.copy(videos = now.videos.filter { it.id.value != id })
         queueRestOfList()
+    }
+
+    /**
+     * Moves the list's or the queue's video [id] to play straight after the one playing, as a swipe to the right
+     * in the list panel does; with a song playing, in the music player's queue.
+     */
+    fun playNextInList(id: String) {
+        val now = list
+        if (now == null) {
+            if (songsOn) return songs.ids.indexOf(id).takeIf { it >= 0 }?.let(::playSongNext) ?: Unit
+            val from = queue.indexOfFirst { it.id.value == id }
+            if (from > 0) queue = listOf(queue[from]) + queue.filterIndexed { at, _ -> at != from }
+            return
+        }
+        val from = now.videos.indexOfFirst { it.id.value == id }
+        val at = now.videos.indexOfFirst { it.id == video?.id }
+        if (from < 0 || from == at) return
+        // One played above the one playing leaves a gap when it moves, so right after is one place sooner.
+        moveInList(from, if (from > at) at + 1 else at)
+    }
+
+    /**
+     * Puts back [video], taken out of the list or the queue a moment ago, at [index] of the list panel: the list's
+     * own place, or in the queue, the place under the one playing.
+     */
+    fun putBackInList(video: Item.Video, index: Int) {
+        val now = list
+        if (now != null) {
+            if (now.videos.any { it.id == video.id }) return
+            val at = index.coerceIn(0, now.videos.size)
+            list = now.copy(videos = now.videos.take(at) + video + now.videos.drop(at))
+            return queueRestOfList()
+        }
+        if (songsOn) return putBackSong(video, songs.at + index)
+        if (queue.any { it.id == video.id }) return
+        val at = (index - 1).coerceIn(0, queue.size)
+        queue = queue.take(at) + video + queue.drop(at)
     }
 
     /** Mixes the list's videos after the one playing into a random order. */
