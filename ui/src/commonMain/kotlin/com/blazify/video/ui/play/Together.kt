@@ -1,6 +1,6 @@
 package com.blazify.video.ui.play
 
-import com.blazify.video.ui.blocks.Spinner
+import com.blazify.video.ui.blocks.LogoLoader
 import com.blazify.video.ui.blocks.keepsTypedKeys
 import androidx.compose.foundation.background
 import com.blazify.video.ui.blocks.clickable
@@ -299,7 +299,7 @@ private fun MemberRow(person: TogetherMember, room: TogetherState.InRoom) {
 @Composable
 private fun Waiting(words: String, help: String, onCancel: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Spinner(size = 22.dp, stroke = 2.dp)
+        LogoLoader(size = 22.dp)
         Column(Modifier.weight(1f)) {
             Text(words, style = Blazix.type.title)
             Text(help, style = Blazix.type.caption)

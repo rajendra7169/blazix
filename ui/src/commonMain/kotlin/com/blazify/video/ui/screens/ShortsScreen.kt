@@ -1,6 +1,6 @@
 package com.blazify.video.ui.screens
 
-import com.blazify.video.ui.blocks.PictureSpinner
+import com.blazify.video.ui.blocks.PictureLoader
 import com.blazify.video.ui.play.ShortCommentsPanel
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.draw.clipToBounds
@@ -1049,7 +1049,7 @@ private fun LoadingSpinner(modifier: Modifier = Modifier) {
         delay(SPINNER_DELAY_MS)
         value = true
     }
-    if (shown) PictureSpinner(modifier)
+    if (shown) PictureLoader(modifier)
 }
 
 /** How long a load takes before its spinner shows. */

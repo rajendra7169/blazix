@@ -1,5 +1,6 @@
 package com.blazify.video.ui.screens
 
+import com.blazify.video.ui.blocks.MoreLoader
 import com.blazify.video.ui.blocks.SideRow
 import com.blazify.video.ui.blocks.keepsTypedKeys
 import com.blazify.video.ui.blocks.durationText
@@ -611,7 +612,7 @@ private fun LazyListScope.shortsGrid(content: com.blazify.video.ui.blocks.Paged,
         when {
             content.failed -> ProblemState(onRetry = { scope.launch { content.retry() } })
             content.loading && content.items.isEmpty() -> ShortsGridSkeleton()
-            content.loading || content.hasMore -> Shimmer(Modifier.fillMaxWidth().height(6.dp).clip(BlazixShapes.pill))
+            content.loading || content.hasMore -> MoreLoader()
             content.items.isEmpty() -> EmptyState(BlazixIcons.Shorts, "No short videos", "This channel hasn't made any yet.")
         }
     }
@@ -690,7 +691,7 @@ private fun LazyListScope.postList(list: PostList, navigator: Navigator) {
         when {
             list.failed -> ProblemState(onRetry = { scope.launch { list.retry() } })
             list.loading && list.posts.isEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { repeat(2) { PostSkeleton() } }
-            list.loading || list.hasMore -> Shimmer(Modifier.fillMaxWidth().height(6.dp).clip(BlazixShapes.pill))
+            list.loading || list.hasMore -> MoreLoader()
             list.posts.isEmpty() -> EmptyState(BlazixIcons.Comment, "No posts", "This channel hasn't posted anything yet.")
         }
     }

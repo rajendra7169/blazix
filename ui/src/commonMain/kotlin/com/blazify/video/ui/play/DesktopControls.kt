@@ -1,6 +1,6 @@
 package com.blazify.video.ui.play
 
-import com.blazify.video.ui.blocks.LatePictureSpinner
+import com.blazify.video.ui.blocks.LatePictureLoader
 import kotlin.math.roundToInt
 import com.blazify.video.ui.blocks.pointingHand
 import kotlinx.coroutines.delay
@@ -127,7 +127,7 @@ internal fun DesktopControls(
             }
         }
         if (state.loading) {
-            LatePictureSpinner(Modifier.align(Alignment.Center))
+            LatePictureLoader(Modifier.align(Alignment.Center))
         }
         PlayPauseBezel(state, Modifier.align(Alignment.Center))
         Column(

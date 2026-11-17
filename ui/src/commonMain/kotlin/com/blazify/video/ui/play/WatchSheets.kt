@@ -1,6 +1,6 @@
 package com.blazify.video.ui.play
 
-import com.blazify.video.ui.blocks.Spinner
+import com.blazify.video.ui.blocks.LogoLoader
 import com.blazify.video.ui.blocks.keepsTypedKeys
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.blazify.video.ui.frame.LocalWide
@@ -802,7 +802,7 @@ private fun WriteField(hint: String, picture: String?, onSend: (String, (Boolean
         )
         if (text.isNotBlank()) {
             if (sending) {
-                Spinner(size = 20.dp, stroke = 2.dp)
+                LogoLoader(size = 20.dp)
             } else {
                 IconButton(BlazixIcons.Forward, "Post", {
                     sending = true

@@ -1,8 +1,8 @@
 package com.blazify.video.ui.play
 
-import com.blazify.video.ui.blocks.Spinner
-import com.blazify.video.ui.blocks.LatePictureSpinner
-import com.blazify.video.ui.blocks.PictureSpinner
+import com.blazify.video.ui.blocks.LogoLoader
+import com.blazify.video.ui.blocks.LatePictureLoader
+import com.blazify.video.ui.blocks.PictureLoader
 import androidx.compose.ui.input.pointer.PointerEventType
 import com.blazify.video.ui.blocks.pointingHand
 import com.blazify.video.ui.frame.LocalWide
@@ -495,7 +495,7 @@ fun PlayerBox(
         }
         if (bare) {
             if (state.loading && state.problem == null) {
-                PictureSpinner(Modifier.align(Alignment.Center), size = 24.dp, stroke = 2.dp)
+                PictureLoader(Modifier.align(Alignment.Center), size = 24.dp)
             }
             return@Box
         }
@@ -515,7 +515,7 @@ fun PlayerBox(
             // With the controls up the play button's own circle shows the wait, so it isn't drawn twice.
             val style = Blazix.appearance.player
             val slotShown = controls && upNext == null && !showMore && !showChapters && (style != PlayerStyle.Cinema || (fullscreen && extras != null))
-            if (!slotShown) PictureSpinner(Modifier.align(Alignment.Center))
+            if (!slotShown) PictureLoader(Modifier.align(Alignment.Center))
         }
         AnimatedVisibility(
             visible = hurried != null,
@@ -544,7 +544,7 @@ fun PlayerBox(
         if (!showMore) upNext?.let { card -> UpNext(card, compact = !fullscreen) }
         // On a computer the controls hide while the mouse rests, but a video still loading always says so.
         if (wide && !bare && state.loading && !controls && state.problem == null) {
-            LatePictureSpinner(Modifier.align(Alignment.Center))
+            LatePictureLoader(Modifier.align(Alignment.Center))
         }
         AnimatedVisibility(
             visible = controls && !locked && state.problem == null && upNext == null && !showMore && !showChapters,
@@ -661,7 +661,7 @@ internal fun ControlsLayer(
                 Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (state.loading) {
                         Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                            Spinner(size = 20.dp, stroke = 2.dp)
+                            LogoLoader(size = 20.dp)
                         }
                     } else {
                         Glyph(playIcon, playLabel, onToggle)
@@ -1061,7 +1061,7 @@ fun RoundButton(icon: ImageVector, label: String, modifier: Modifier, size: Int,
 fun PlayOrWait(loading: Boolean, icon: ImageVector, label: String, modifier: Modifier, size: Int, onClick: () -> Unit) {
     if (!loading) return RoundButton(icon, label, modifier, size, onClick)
     Box(modifier.size(size.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
-        Spinner(size = (size * 0.5f).dp, color = Color.White)
+        LogoLoader(size = (size * 0.5f).dp, color = Color.White)
     }
 }
 

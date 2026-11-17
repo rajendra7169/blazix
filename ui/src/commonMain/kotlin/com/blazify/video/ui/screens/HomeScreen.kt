@@ -1,6 +1,7 @@
 package com.blazify.video.ui.screens
 
 import androidx.compose.runtime.snapshotFlow
+import com.blazify.video.ui.blocks.PullLoader
 import com.blazify.video.ui.blocks.SideRow
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.mutableStateMapOf
@@ -204,7 +205,13 @@ fun HomeScreen(navigator: Navigator) {
         },
         modifier = Modifier.fillMaxSize(),
         state = pull,
-        indicator = { if (!wide) PullToRefreshDefaults.Indicator(state = pull, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter)) },
+        indicator = {
+            if (!wide) {
+                PullToRefreshDefaults.IndicatorBox(state = pull, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter), containerColor = Blazix.colors.raised) {
+                    PullLoader(pulled = { pull.distanceFraction }, loading = refreshing)
+                }
+            }
+        },
     ) {
     val hiddenTabs = Blazix.appearance.hiddenTabs
     val online = rememberConnected()

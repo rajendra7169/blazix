@@ -1,6 +1,6 @@
 package com.blazify.video.ui.play
 
-import com.blazify.video.ui.blocks.Spinner
+import com.blazify.video.ui.blocks.LogoLoader
 import com.blazify.video.ui.blocks.keepsTypedKeys
 import androidx.compose.foundation.background
 import com.blazify.video.ui.blocks.pointingHand
@@ -129,7 +129,7 @@ fun CastSheet(casting: Casting, onClose: () -> Unit) {
                             style = Blazix.type.caption.copy(color = colors.muted),
                         )
                     }
-                    if (up.link != CastLink.Connected) Spinner(size = 20.dp, stroke = 2.dp)
+                    if (up.link != CastLink.Connected) LogoLoader(size = 20.dp)
                 }
                 up.problem?.let { Text(it, style = Blazix.type.caption.copy(color = colors.muted)) }
                 var level by remember { mutableFloatStateOf(up.state.volume.toFloat()) }
@@ -158,7 +158,7 @@ fun CastSheet(casting: Casting, onClose: () -> Unit) {
             now?.problem?.let { Text(it, style = Blazix.type.caption.copy(color = colors.accent), modifier = Modifier.padding(bottom = 6.dp)) }
             if (targets.isEmpty()) {
                 Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Spinner(size = 18.dp, stroke = 2.dp)
+                    LogoLoader(size = 18.dp)
                     Text("Looking for TVs and speakers on this Wi-Fi…", style = Blazix.type.body.copy(color = colors.muted))
                 }
             }
@@ -293,7 +293,7 @@ private fun TvCodeDialog(casting: Casting, onLinked: (String) -> Unit, onDismiss
             )
             problem?.let { Text(it, style = Blazix.type.caption.copy(color = colors.accent)) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                if (busy) Spinner(size = 20.dp, stroke = 2.dp)
+                if (busy) LogoLoader(size = 20.dp)
                 Text("Cancel", style = Blazix.type.label.copy(color = colors.muted), modifier = Modifier.clip(BlazixShapes.pill).clickable(onClick = onDismiss).padding(14.dp, 10.dp))
                 PrimaryButton("Link", onClick = ::link)
             }

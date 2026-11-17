@@ -1,6 +1,6 @@
 package com.blazify.video.desktop.signin
 
-import com.blazify.video.ui.blocks.Spinner
+import com.blazify.video.ui.blocks.LogoLoader
 import androidx.compose.foundation.background
 import com.blazify.video.ui.blocks.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -88,7 +88,7 @@ fun DesktopSignIn(onSignedIn: (cookies: String) -> Unit, onCancel: () -> Unit) {
             )
             if (waiting) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Spinner(size = 20.dp, stroke = 2.dp)
+                    LogoLoader(size = 20.dp)
                     Text(
                         when (stage) {
                             SignInWindow.Stage.SignedIn, SignInWindow.Stage.Collecting -> "Signed in. Taking it from the window…"

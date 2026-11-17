@@ -1,6 +1,6 @@
 package com.blazify.video.ui.play
 
-import com.blazify.video.ui.blocks.Spinner
+import com.blazify.video.ui.blocks.LogoLoader
 import androidx.compose.foundation.background
 import com.blazify.video.ui.blocks.pointingHand
 import com.blazify.video.ui.blocks.clickable
@@ -107,7 +107,7 @@ fun OnTheGo(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (state.loading) {
-                        Spinner(size = 52.dp, stroke = 4.dp, color = colors.onAccent)
+                        LogoLoader(size = 52.dp, color = colors.onAccent)
                     } else {
                         Icon(if (state.playing) BlazixIcons.Pause else BlazixIcons.Play, if (state.playing) "Pause" else "Play", tint = colors.onAccent, modifier = Modifier.size(56.dp))
                     }
