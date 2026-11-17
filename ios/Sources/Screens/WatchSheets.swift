@@ -644,7 +644,7 @@ private struct WriteField: View {
                 .background(colors.raised, in: RoundedRectangle(cornerRadius: Corners.small, style: .continuous))
             if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 if sending {
-                    Spinner(size: 22, line: 2).frame(width: 44, height: 44)
+                    LogoLoader(size: 22).frame(width: 44, height: 44)
                 } else {
                     IconButton(.forward, label: "Post", tint: colors.accent) {
                         sending = true

@@ -134,7 +134,7 @@ struct HomeView: View {
             Color.clear.frame(height: 0).id(Self.top)
             LazyVStack(alignment: .leading, spacing: 18) {
                 if refreshing {
-                    Spinner(size: 28, line: 2.5)
+                    LogoLoader(size: 28)
                         .frame(maxWidth: .infinity)
                         .transition(.opacity)
                 }
@@ -652,7 +652,7 @@ private struct OwnFeed: View {
             } else if model.loading && model.items.isEmpty {
                 FeedSkeleton()
             } else if model.hasMore || model.loading {
-                Shimmer().frame(height: 6).clipShape(Capsule())
+                MoreLoader()
             }
         }
         .task { await model.start() }

@@ -81,7 +81,7 @@ struct OnTheGoView: View {
                         ZStack {
                             Circle().fill(colors.accent)
                             if !mine || playback.loading {
-                                Spinner(size: 52, line: 4, tint: colors.onAccent)
+                                LogoLoader(size: 52, tint: colors.onAccent)
                             } else {
                                 LineIcon(playback.playing ? .pause : .play, size: 56).foregroundStyle(colors.onAccent)
                             }

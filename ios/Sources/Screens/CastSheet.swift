@@ -110,7 +110,7 @@ struct CastSheet: View {
                 Text(status(up)).font(TextStyle.caption).foregroundStyle(colors.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if up.link != CastLink.connected { Spinner(size: 20, line: 2) }
+            if up.link != CastLink.connected { LogoLoader(size: 20) }
         }
         if let problem = up.problem {
             Text(problem).font(TextStyle.caption).foregroundStyle(colors.muted)
@@ -177,7 +177,7 @@ struct CastSheet: View {
         }
         if cast.targets.isEmpty {
             HStack(spacing: 12) {
-                Spinner(size: 20, line: 2)
+                LogoLoader(size: 20)
                 Text("Looking for TVs and speakers on this Wi-Fi…").font(TextStyle.body).foregroundStyle(colors.muted)
             }
             .padding(.vertical, 10)
@@ -292,7 +292,7 @@ private struct TvCodeDialog: View {
                 }
                 HStack(spacing: 8) {
                     Spacer(minLength: 0)
-                    if busy { Spinner(size: 20, line: 2) }
+                    if busy { LogoLoader(size: 20) }
                     Button(action: onCancel) {
                         Text("Cancel")
                             .font(TextStyle.label)

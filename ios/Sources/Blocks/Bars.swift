@@ -128,57 +128,26 @@ struct SheetHeader: View {
     }
 }
 
-/// The app's spinner, the same as on Android and a computer: a thin ring with a bright round head whose tail fades
-/// away behind it. It turns a little faster and slower on each lap, so it reads as moving rather than as a wheel going round.
+/// The name the old round spinner went by, kept so that anything still asking for a spinner shows the loading mark,
+/// `LogoLoader`, instead. The mark sets its own line width from its size, so `line` is not used.
 struct Spinner: View {
-    @Environment(\.colors) private var colors
     var size: CGFloat = 40
     var line: CGFloat = 3
     /// Its colour; the accent colour unless given.
     var tint: Color?
 
     var body: some View {
-        let ink = tint ?? colors.accent
-        TimelineView(.animation) { context in
-            let lap = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.lapSeconds) / Self.lapSeconds
-            let turn = lap + Self.sway * sin(2 * .pi * lap)
-            ZStack {
-                Circle().stroke(ink.opacity(Self.track), lineWidth: line)
-                Circle()
-                    .trim(from: 0, to: Self.tail)
-                    .stroke(
-                        AngularGradient(stops: [.init(color: ink.opacity(0), location: 0), .init(color: ink, location: Self.tail)], center: .center, angle: .zero),
-                        style: StrokeStyle(lineWidth: line, lineCap: .butt)
-                    )
-                Circle()
-                    .fill(ink)
-                    .frame(width: line, height: line)
-                    .offset(x: size / 2)
-                    .rotationEffect(.degrees(Self.tail * 360))
-            }
-            .rotationEffect(.degrees(turn * 360))
-        }
-        .frame(width: size, height: size)
-        .accessibilityLabel("Loading")
+        LogoLoader(size: size, tint: tint)
     }
-
-    /// How long a lap takes, how much of the ring the tail covers, how bright the ring is under it, and how much of a
-    /// lap the turn runs ahead and behind steady time.
-    private static let lapSeconds = 1.0
-    private static let tail: CGFloat = 290.0 / 360.0
-    private static let track = 0.14
-    private static let sway = 0.045
 }
 
-/// The spinner over a video: white on a soft dark circle, so it shows on a bright picture and a black one alike.
+/// The loading mark over a video, by the old spinner's name: see `PictureLoader`.
 struct PictureSpinner: View {
     var size: CGFloat = 40
     var line: CGFloat = 3
 
     var body: some View {
-        Spinner(size: size, line: line, tint: .white)
-            .frame(width: size * 1.7, height: size * 1.7)
-            .background(Color.black.opacity(0.35), in: Circle())
+        PictureLoader(size: size)
     }
 }
 
@@ -192,7 +161,7 @@ struct PlayOrWait: View {
 
     var body: some View {
         if loading {
-            Spinner(size: size * 0.5, line: 3, tint: .white)
+            LogoLoader(size: size * 0.5, tint: .white)
                 .frame(width: size, height: size)
                 .background(Color.black.opacity(0.45), in: Circle())
         } else {

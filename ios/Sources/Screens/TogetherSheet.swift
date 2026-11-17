@@ -230,7 +230,7 @@ private struct Waiting: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                Spinner(size: 22, line: 2)
+                LogoLoader(size: 22)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(words).font(TextStyle.title).foregroundStyle(colors.text)
                     Text(help).font(TextStyle.caption).foregroundStyle(colors.muted)

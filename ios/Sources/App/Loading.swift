@@ -132,7 +132,7 @@ struct PagedFeed<Empty: View>: View {
             } else if model.loading && model.items.isEmpty {
                 FeedSkeleton()
             } else if model.hasMore || model.loading {
-                Shimmer().frame(height: 6).clipShape(Capsule())
+                MoreLoader()
             } else if model.items.isEmpty {
                 empty()
             }

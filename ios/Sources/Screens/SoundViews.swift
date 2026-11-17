@@ -118,7 +118,7 @@ struct SoundView: View {
                     }
                     .padding(24)
                 } else if model.loading && model.items.isEmpty {
-                    Spinner(size: 28, line: 2.5).padding(24)
+                    LogoLoader(size: 28).padding(24)
                 }
             }
             .padding(.bottom, 24)

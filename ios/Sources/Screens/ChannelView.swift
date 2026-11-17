@@ -441,7 +441,7 @@ private struct ShortsGrid: View {
                     }
                 }
             } else if model.hasMore || model.loading {
-                Shimmer().frame(height: 6).clipShape(Capsule())
+                MoreLoader()
             } else if model.items.isEmpty {
                 EmptyStateView(glyph: .shorts, title: "No short videos", help: "This channel hasn't made any yet.")
             }
@@ -520,7 +520,7 @@ private struct ChannelPosts: View {
             } else if model.loading && model.posts.isEmpty {
                 ForEach(0..<2, id: \.self) { _ in PostSkeleton() }
             } else if model.hasMore || model.loading {
-                Shimmer().frame(height: 6).clipShape(Capsule())
+                MoreLoader()
             } else if model.posts.isEmpty {
                 EmptyStateView(glyph: .comment, title: "No posts", help: "This channel hasn't posted anything yet.")
             }
