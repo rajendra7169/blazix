@@ -61,6 +61,11 @@ class AccountPlaylists internal constructor(private val api: WebApi, private val
         return found.filter { it.id != WATCH_LATER }
     }
 
+    /** Forgets which playlists were the person's own, as when another account is used. */
+    internal fun forget() {
+        owned = emptyMap()
+    }
+
     /** Whether the playlist [id] is the signed-in person's own, as far as the app has seen. */
     fun isOwn(id: String): Boolean = id in owned
 
