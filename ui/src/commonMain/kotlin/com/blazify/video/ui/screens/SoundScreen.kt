@@ -162,7 +162,7 @@ fun SoundScreen(screen: Screen.Sound, navigator: Navigator) {
         }
         val ids = shorts.items.filterIsInstance<Item.Video>().map { it.id.value }
         items(shorts.items.filterIsInstance<Item.Video>(), key = { it.id.value }) { short ->
-            ShortTile(short, { navigator.open(Screen.Shorts(short.id.value, fixed = ids.dropWhile { it != short.id.value })) }, fill = true)
+            ShortTile(short, { navigator.open(Screen.Shorts(short.id.value, fixed = ids)) }, fill = true)
             if (short.id.value == ids.lastOrNull() && shorts.hasMore) LaunchedEffect(Unit) { shorts.loadMore() }
         }
         if (shorts.failed && shorts.items.isEmpty()) {

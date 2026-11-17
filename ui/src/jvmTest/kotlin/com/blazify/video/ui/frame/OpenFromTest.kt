@@ -27,10 +27,17 @@ class OpenFromTest {
     }
 
     @Test
-    fun aShortOpensAmongTheListsShortsFromItOn() {
+    fun aShortOpensAmongTheListsShortsOnIt() {
         val navigator = Navigator()
         navigator.openFrom(list[1], list, "Shorts from A channel")
         assertEquals(Screen.Shorts("bbbbbbbbbb2", fixed = listOf("bbbbbbbbbb2", "dddddddddd4")), navigator.current.screen)
         assertNull(navigator.player.video)
+    }
+
+    @Test
+    fun aShortTappedPartwayKeepsTheOnesBeforeItASwipeBack() {
+        val navigator = Navigator()
+        navigator.openFrom(list[3], list, "Shorts from A channel")
+        assertEquals(Screen.Shorts("dddddddddd4", fixed = listOf("bbbbbbbbbb2", "dddddddddd4")), navigator.current.screen)
     }
 }

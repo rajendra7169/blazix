@@ -311,7 +311,8 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
     val offline = remember(queue) { !online }
     LaunchedEffect(queue) { queue.start() }
     // Where the person was in the queue, and how far into each short, kept for coming back from a channel or a sound.
-    val at = rememberKept("at", queue) { intArrayOf(0) }
+    // A list opened from a channel or a sound starts on the short tapped, the ones before it a swipe back.
+    val at = rememberKept("at", queue) { intArrayOf(fixed?.indexOf(startId)?.coerceAtLeast(0) ?: 0) }
     val resumeAt = rememberKept("resume", queue) { mutableMapOf<String, Long>().apply { resumed?.let { (id, at) -> put(id, at) } } }
     val pager = rememberPagerState(initialPage = at[0]) { queue.ids.size }
     LaunchedEffect(pager.settledPage) { at[0] = pager.settledPage }
