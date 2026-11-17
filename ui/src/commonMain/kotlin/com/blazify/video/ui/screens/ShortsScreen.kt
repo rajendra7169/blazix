@@ -69,6 +69,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -510,7 +512,17 @@ private fun ShortPage(
         if (!active) showComments = false
     }
     val chrome by animateFloatAsState(if (showComments || clean) 0f else 1f, label = "short words")
-    if (showComments && !LocalWide.current) comments?.let { list -> ShortCommentsSheet(list, onClose = { showComments = false }, onTop = { commentsTop = it }) }
+    // Where the short's picture is on the screen, shrunk or not, so a tap above the comments knows whether it was on it.
+    var pictureAt by remember { mutableStateOf(Rect.Zero) }
+    if (showComments && !LocalWide.current) comments?.let { list ->
+        ShortCommentsSheet(
+            list,
+            onClose = { showComments = false },
+            onTop = { commentsTop = it },
+            // With the comments open, a tap on the shrunk short plays or pauses it, as at full size; a tap beside it puts the comments away.
+            onTapAbove = { at -> if (pictureAt.contains(at)) { if (active) playback.toggle() } else showComments = false },
+        )
+    }
     LaunchedEffect(active, mine.title) {
         val title = mine.title
         if (active && title != null && !noted) {
@@ -626,7 +638,16 @@ private fun ShortPage(
                     layout(constraints.maxWidth, full) { picture.place((constraints.maxWidth - width) / 2, 0) }
                 },
             ) {
-                playback.PictureOf(id, Modifier.fillMaxSize(), fill = true) { Poster(id, Modifier.fillMaxSize()) }
+                Box(Modifier.fillMaxSize().onGloballyPositioned { pictureAt = Rect(it.positionOnScreen(), it.size.toSize()) }) {
+                    playback.PictureOf(id, Modifier.fillMaxSize(), fill = true) { Poster(id, Modifier.fillMaxSize()) }
+                    // Play, and the spinner while it loads, sit in the middle of the picture, shrunk above the comments too.
+                    if (!LocalPictureInPicture.current && !(active && mine.problem != null)) {
+                        if (active && !mine.loading && !mine.playing && !open) {
+                            RoundButton(BlazixIcons.Play, "Play", Modifier.align(Alignment.Center), 64) { playback.toggle() }
+                        }
+                        if (active && mine.loading) LoadingSpinner(Modifier.align(Alignment.Center))
+                    }
+                }
             }
             if (LocalPictureInPicture.current) return@Box
             if (active && mine.problem != null) {
@@ -634,8 +655,6 @@ private fun ShortPage(
                     Text(mine.problem, style = Blazix.type.body.copy(color = WHITE))
                     PrimaryButton("Try again", onClick = playback::retry)
                 }
-            } else if (active && !mine.loading && !mine.playing && !open) {
-                RoundButton(BlazixIcons.Play, "Play", Modifier.align(Alignment.Center), 64) { playback.toggle() }
             }
             hearts.forEach { heart -> key(heart) { HeartBurst(heart) { hearts.remove(heart) } } }
             if (hurried) {
@@ -720,7 +739,6 @@ private fun ShortPage(
             if (active && mine.durationMs > 0 && !clean) {
                 ShortSeekBar(mine.positionMs, mine.durationMs, Modifier.align(Alignment.BottomStart)) { ms -> services.playback.onThisDevice.seekTo(ms) }
             }
-            if (active && mine.loading && mine.problem == null) LoadingSpinner(Modifier.align(Alignment.Center))
         }
         if (wide) {
             Column(
