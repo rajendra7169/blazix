@@ -323,6 +323,7 @@ struct OfflineView: View {
         VStack(spacing: 0) {
             if opened {
                 ScreenHeader("Offline") {
+                    selectButton(ready)
                     IconButton(.settings, label: "Offline settings") { settings = true }
                 }
             }
@@ -381,6 +382,7 @@ struct OfflineView: View {
                         HStack {
                             Text("Offline").font(TextStyle.display).foregroundStyle(colors.text)
                             Spacer(minLength: 0)
+                            selectButton(ready)
                             IconButton(.settings, label: "Offline settings") { settings = true }
                         }
                     }
@@ -427,6 +429,20 @@ struct OfflineView: View {
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
+        }
+    }
+
+    /// Downloads can be picked together from here as well as with a hold, to delete many at once.
+    @ViewBuilder
+    private func selectButton(_ ready: [DownloadItem]) -> some View {
+        if !ready.isEmpty && !selection.active {
+            Button { selection.begin() } label: {
+                Text("Select").font(TextStyle.label).foregroundStyle(colors.accent)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(PressStyle())
         }
     }
 

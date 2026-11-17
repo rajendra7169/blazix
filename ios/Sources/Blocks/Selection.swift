@@ -7,8 +7,16 @@ import SwiftUI
 @MainActor
 final class Selection: ObservableObject {
     @Published private(set) var ids: [String] = []
+    /// Picking was started with a Select button: it goes on with none picked, until it is stopped.
+    @Published private(set) var choosing = false
 
-    var active: Bool { !ids.isEmpty }
+    var active: Bool { choosing || !ids.isEmpty }
+
+    /// Starts picking with none picked yet, every video showing its empty ring.
+    func begin() { choosing = true }
+
+    /// Lets go of every picked video, still picking.
+    func pickNone() { ids = [] }
 
     func toggle(_ id: String) {
         if let index = ids.firstIndex(of: id) { ids.remove(at: index) } else { ids.append(id) }
@@ -16,7 +24,10 @@ final class Selection: ObservableObject {
 
     func pick(_ all: [String]) { ids = all }
 
-    func clear() { ids = [] }
+    func clear() {
+        ids = []
+        choosing = false
+    }
 }
 
 private struct SelectionKey: EnvironmentKey {
@@ -100,7 +111,7 @@ struct SelectionBar: View {
                 .padding(.leading, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
             IconButton(.check, label: all ? "Pick none" : "Pick all") {
-                if all { selection.clear() } else { selection.pick(videos.map(\.id)) }
+                if all { selection.pickNone() } else { selection.pick(videos.map(\.id)) }
             }
             IconButton(.play, label: "Play these") {
                 if !picked.isEmpty { sheet.playList(PlayingList(title: "Picked videos", videos: picked)) }
@@ -124,6 +135,7 @@ struct SelectionBar: View {
             }
             if let onRemove {
                 IconButton(.trash, label: removeLabel) {
+                    guard !picked.isEmpty else { return }
                     onRemove(picked)
                     selection.clear()
                 }
