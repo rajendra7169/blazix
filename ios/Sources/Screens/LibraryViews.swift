@@ -314,12 +314,15 @@ struct OfflineView: View {
     @StateObject private var selection = Selection()
     /// The picked downloads to delete, once asked.
     @State private var deletingPicked: [VideoData] = []
+    /// Videos or Shorts, one kind at a time, as picked at the top; kept between visits.
+    @AppStorage("offline.shortsShown") private var shortsShown = false
     /// Opened from the Library, with the Offline tab out of the bar: it has a way back in place of the tab's title.
     var opened = false
 
     var body: some View {
-        // Everything ready, newest first; the person's own downloads still coming, with their progress.
-        let ready = downloads.items.filter { $0.isDone }.sorted { $0.at > $1.at }
+        // Everything ready, newest first, of the kind picked; the person's own downloads still coming, with their progress.
+        let readyAll = downloads.items.filter { $0.isDone }.sorted { $0.at > $1.at }
+        let ready = readyAll.filter { $0.isShort == shortsShown }
         VStack(spacing: 0) {
             if opened {
                 ScreenHeader("Offline") {
@@ -327,13 +330,13 @@ struct OfflineView: View {
                     IconButton(.settings, label: "Offline settings") { settings = true }
                 }
             }
-            list(ready)
+            list(ready, readyAll: readyAll)
         }
         .background(colors.ground)
         // Downloads made before channels were kept get their channel's picture once, while online.
-        .task(id: "\(network.online)|\(ready.count)") {
+        .task(id: "\(network.online)|\(readyAll.count)") {
             guard network.online else { return }
-            for item in ready.filter({ $0.channelPicture == nil }).prefix(Self.channelsFilled) {
+            for item in readyAll.filter({ $0.channelPicture == nil }).prefix(Self.channelsFilled) {
                 guard let channel = ((try? await Services.engine.videoPage(id: item.id)) ?? nil)?.channel else { continue }
                 if Task.isCancelled { return }
                 downloads.downloads.describeChannel(id: item.id, channelId: channel.id, picture: channel.thumbnails.last?.url)
@@ -370,7 +373,7 @@ struct OfflineView: View {
         }
     }
 
-    private func list(_ ready: [DownloadItem]) -> some View {
+    private func list(_ ready: [DownloadItem], readyAll: [DownloadItem]) -> some View {
         // Everything still coming shows with its progress, the picks too, so it's clear what is on its way.
         let waiting = downloads.items.filter { !$0.isDone }
         let current = prefs.current
@@ -386,10 +389,22 @@ struct OfflineView: View {
                             IconButton(.settings, label: "Offline settings") { settings = true }
                         }
                     }
-                    Text("\(videosText(ready.count)) · \(size)").font(TextStyle.caption).foregroundStyle(colors.muted)
+                    Text("\(videosText(readyAll.count)) · \(size)").font(TextStyle.caption).foregroundStyle(colors.muted)
                 }
                 .padding(.top, opened ? 4 : 12)
                 .riseIn(0)
+                if !readyAll.isEmpty {
+                    HStack(spacing: 8) {
+                        Chip(label: "Videos", selected: !shortsShown) {
+                            shortsShown = false
+                            selection.pickNone()
+                        }
+                        Chip(label: "Shorts", selected: shortsShown) {
+                            shortsShown = true
+                            selection.pickNone()
+                        }
+                    }
+                }
                 if !waiting.isEmpty {
                     // With several on their way, they pause together, or carry on together.
                     let going = waiting.contains { $0.isRunning }
@@ -402,7 +417,11 @@ struct OfflineView: View {
                     }
                     ForEach(waiting, id: \.id) { item in downloadRow(item) }
                 }
-                if ready.isEmpty {
+                if ready.isEmpty && !readyAll.isEmpty {
+                    Text(shortsShown ? "No Shorts saved yet. Tap Download on any Short to keep it here." : "No videos saved yet, only Shorts.")
+                        .font(TextStyle.caption)
+                        .foregroundStyle(colors.muted)
+                } else if ready.isEmpty {
                     EmptyStateView(
                         glyph: .offline,
                         title: "Nothing saved for offline yet",
