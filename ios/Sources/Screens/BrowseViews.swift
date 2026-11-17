@@ -57,7 +57,7 @@ struct PlaylistView: View {
             // The whole playlist: its later pages are read first, up to a few hundred videos.
             DownloadManySheet(name: page.value?.title ?? title ?? "this playlist") { await allVideos() }
         }
-        .task(id: "\(page.value?.id ?? "")|\(account.account != nil)") { await askWhetherOwn() }
+        .task(id: "\(page.value?.id ?? "")|\(account.account?.id ?? "")") { await askWhetherOwn() }
         .task(id: problem) {
             guard problem != nil else { return }
             try? await Task.sleep(for: .seconds(3.5))
