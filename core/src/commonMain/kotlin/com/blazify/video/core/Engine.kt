@@ -1,6 +1,7 @@
 package com.blazify.video.core
 
 import com.blazify.video.core.account.AccountActions
+import com.blazify.video.core.account.AccountNotifications
 import com.blazify.video.core.settings.appSettings
 import com.blazify.video.core.account.AccountPlaylists
 import com.blazify.video.core.account.WatchReports
@@ -29,6 +30,7 @@ import com.blazify.video.core.download.Downloads
 import com.blazify.video.core.download.OfflinePicks
 import com.blazify.video.core.home.HomeFeed
 import com.blazify.video.core.home.SubscriptionFeed
+import com.blazify.video.core.library.Inbox
 import com.blazify.video.core.library.LibraryState
 import com.blazify.video.core.library.LibraryStore
 import com.blazify.video.core.library.FromLinks
@@ -117,6 +119,9 @@ class Engine internal constructor(private val http: Http, private val account: A
     /** What the signed-in person watches, told to their account so every device of theirs shows it. */
     val watching = WatchReports(web, http, cookies = { account?.current?.cookies }, now = ::nowMillis)
 
+    /** The signed-in account's own notifications on the service, for the bell's page. Use only while someone is signed in. */
+    val notifications = AccountNotifications(web)
+
     /**
      * Does the one-time set-up the first video would otherwise wait for, such
      * as getting a visitor id, so the first video starts sooner. Call it once
@@ -164,6 +169,16 @@ class Engine internal constructor(private val http: Http, private val account: A
         val theirs = actions.library() ?: return false
         library.mergeAccount(theirs)
         return true
+    }
+
+    /**
+     * Asks the service how many of the account's notifications are unseen and keeps the count in [inbox], for the
+     * bell: one light request, at most every quarter of an hour however often it is called. Nothing while no one
+     * is signed in.
+     */
+    suspend fun checkNotifications(inbox: Inbox) {
+        if (!signedIn || !inbox.claimServiceCheck()) return
+        notifications.unseenCount()?.let(inbox::heardUnseen)
     }
 
     /** Asks who is signed in and keeps their name and picture with the account. Null when no one is, or the service didn't say. */
