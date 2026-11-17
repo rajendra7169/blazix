@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import com.blazify.video.core.Engine
 import com.blazify.video.core.account.AccountStore
+import com.blazify.video.core.library.Inbox
 import com.blazify.video.core.library.LibraryStore
 import com.blazify.video.core.library.ReminderStore
 import com.blazify.video.core.look.AppearanceStore
@@ -50,6 +51,9 @@ class BlazixApplication : Application() {
 
     /** The premieres and live broadcasts the person asked to be told about, each with its alarm. */
     val reminders by lazy { ReminderStore() }
+
+    /** The bell on Home: every new video alert posted, kept to read again, and the account's unseen notification count. */
+    val inbox by lazy { Inbox() }
     val preferences by lazy { PreferencesStore() }
     val playback by lazy { ExoPlayback(this, engine, preferences) }
 

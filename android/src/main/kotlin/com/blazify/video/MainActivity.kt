@@ -226,6 +226,7 @@ class MainActivity : ComponentActivity() {
                             together = app.together,
                             uploadAlerts = ::uploadAlerts,
                             reminders = app.reminders,
+                            inbox = app.inbox,
                             askToNotify = ::askToNotifyIfNeeded,
                             outputPicker = ::pickOutput,
                             casting = app.casting,
@@ -307,6 +308,8 @@ class MainActivity : ComponentActivity() {
      * or one of the app's own places, from a shortcut or widget on the home screen.
      */
     private fun openLinkIn(intent: Intent?) {
+        // A new video alert tapped is read, in the bell's list too.
+        intent?.getStringExtra(UploadAlerts.FROM_ALERT)?.let(app.inbox::markRead)
         val text = when (intent?.action) {
             Intent.ACTION_VIEW -> intent.dataString
             Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)

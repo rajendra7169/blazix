@@ -78,6 +78,7 @@ import com.blazify.video.ui.blocks.Initial
 import com.blazify.video.ui.blocks.Wordmark
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.screens.AvatarButton
+import com.blazify.video.ui.screens.BellButton
 import com.blazify.video.ui.theme.Blazix
 import com.blazify.video.ui.theme.BlazixShapes
 
@@ -110,7 +111,7 @@ val WIDE_CARD_MIN: Dp = 300.dp
 /**
  * The bar across the top of a wide window, as the service's site has it: the guide's button and the name on the
  * left; in the middle a search box to type into, its search button joined to its end, and the microphone where
- * there is one; on the right the reminders and the account.
+ * there is one; on the right the bell and the account.
  */
 @Composable
 fun WideTopBar(navigator: Navigator, onGuide: () -> Unit) {
@@ -194,7 +195,13 @@ fun WideTopBar(navigator: Navigator, onGuide: () -> Unit) {
                 ) { Icon(BlazixIcons.Mic, "Search by voice", tint = Blazix.colors.text, modifier = Modifier.size(20.dp)) }
             }
         }
-        IconButton(BlazixIcons.Bell, "Reminders", { navigator.leavePage(); navigator.open(Screen.Reminders) })
+        // The bell: the new video alerts kept here, the reminders and the account's own notifications; where the
+        // platform keeps no alerts, the reminders alone.
+        if (services.inbox != null) {
+            BellButton { navigator.leavePage(); navigator.open(Screen.Notifications) }
+        } else {
+            IconButton(BlazixIcons.Bell, "Reminders", { navigator.leavePage(); navigator.open(Screen.Reminders) })
+        }
         Spacer(Modifier.width(8.dp))
         // As the service's site has it: signed out, the dots for the menu and a Sign in pill; signed in, the
         // account's picture, which opens the same menu with who is signed in at its top.

@@ -236,6 +236,9 @@ struct EmptyStateView: View {
     let glyph: Glyph
     let title: String
     let help: String
+    /// A button under the words, such as the way to turn something on, as on Android.
+    var actionLabel: String? = nil
+    var action: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 10) {
@@ -245,6 +248,9 @@ struct EmptyStateView: View {
                 .background(colors.accent.opacity(0.14), in: Circle())
             Text(title).font(TextStyle.heading).foregroundStyle(colors.text).multilineTextAlignment(.center)
             Text(help).font(TextStyle.caption).foregroundStyle(colors.muted).multilineTextAlignment(.center)
+            if let actionLabel, let action {
+                PrimaryButton(label: actionLabel, action: action).padding(.top, 6)
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 32)

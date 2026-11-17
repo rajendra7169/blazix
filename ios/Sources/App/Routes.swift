@@ -45,6 +45,8 @@ enum Route: Hashable {
     case moments
     /// The premieres and live broadcasts the person asked to be told about.
     case reminders
+    /// The bell's page: the new video alerts kept on this phone, and the account's own notifications on the service.
+    case notifications
     /// Explore and its search, opened from Home when the Explore tab is out of the bar.
     case explore
 
@@ -77,6 +79,7 @@ enum Route: Hashable {
         case .offline, .explore: "Root"
         case .moments: "Moments"
         case .reminders: "Reminders"
+        case .notifications: "Notifications"
         }
     }
 

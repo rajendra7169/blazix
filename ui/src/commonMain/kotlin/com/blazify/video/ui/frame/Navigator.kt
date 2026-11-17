@@ -87,6 +87,9 @@ sealed interface Screen {
     /** The premieres and live broadcasts the person asked to be told about. */
     data object Reminders : Screen
 
+    /** The bell's page: the new video alerts kept on this device, and the account's own notifications on the service. */
+    data object Notifications : Screen
+
     data class MusicAlbum(val id: String, val title: String?) : Screen
 
     data class MusicArtist(val id: String, val name: String?) : Screen
