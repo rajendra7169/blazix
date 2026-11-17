@@ -103,7 +103,9 @@ extension Preferences {
         originalTitles: Bool? = nil,
         sponsorMinSeconds: Int32? = nil,
         togetherName: String? = nil,
-        hdrVideo: Bool? = nil
+        hdrVideo: Bool? = nil,
+        offlineShortPicks: Bool? = nil,
+        offlineShortPicksCount: Int32? = nil
     ) -> Preferences {
         doCopy(
             autoplay: autoplay ?? self.autoplay,
@@ -170,7 +172,9 @@ extension Preferences {
             originalTitles: originalTitles ?? self.originalTitles,
             sponsorMinSeconds: sponsorMinSeconds ?? self.sponsorMinSeconds,
             togetherName: togetherName ?? self.togetherName,
-            hdrVideo: hdrVideo ?? self.hdrVideo
+            hdrVideo: hdrVideo ?? self.hdrVideo,
+            offlineShortPicks: offlineShortPicks ?? self.offlineShortPicks,
+            offlineShortPicksCount: offlineShortPicksCount ?? self.offlineShortPicksCount
         )
     }
 }

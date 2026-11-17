@@ -544,7 +544,7 @@ private struct OfflineSettingsSheet: View {
                     help: "Videos picked for you that you haven't watched, downloaded ahead so there's always something to watch with no connection",
                     isOn: Binding(get: { current.offlinePicks }, set: { on in
                         prefs.update { $0.with(offlinePicks: on) }
-                        OfflinePicksWork.turn(on: on)
+                        OfflinePicksWork.turn(on: on || current.offlineShortPicks)
                     }),
                     glyph: .sparkle
                 )
@@ -555,13 +555,33 @@ private struct OfflineSettingsSheet: View {
                         prefs.update { $0.with(offlinePicksCount: Int32(n)) }
                         Task { await OfflinePicksWork.refresh() }
                     }
+                }
+                ToggleRow(
+                    title: "Offline Shorts",
+                    help: "Shorts picked for you that you haven't watched, downloaded ahead to swipe through with no connection",
+                    isOn: Binding(get: { current.offlineShortPicks }, set: { on in
+                        prefs.update { $0.with(offlineShortPicks: on) }
+                        OfflinePicksWork.turn(on: on || current.offlinePicks)
+                    }),
+                    glyph: .shorts
+                )
+                .padding(.horizontal, -14)
+                if current.offlineShortPicks {
+                    Text("How many Shorts").font(TextStyle.label).foregroundStyle(colors.text)
+                    chips(Self.shortCounts, chosen: Int(current.offlineShortPicksCount), label: { "\($0)" }) { n in
+                        prefs.update { $0.with(offlineShortPicksCount: Int32(n)) }
+                        Task { await OfflinePicksWork.refresh() }
+                    }
+                }
+                // Videos and Shorts come at one quality, and on the same networks.
+                if current.anyOfflinePicks {
                     Text("Quality").font(TextStyle.label).foregroundStyle(colors.text)
                     chips([360, 480, 720, 1080], chosen: Int(current.offlinePicksHeight), label: { "\($0)p" }) { h in
                         prefs.update { $0.with(offlinePicksHeight: Int32(h)) }
                         // Picks still on their way come at the new quality too, not only the ones picked from now on.
                         Services.downloads.retargetPicks(maxHeight: Int32(h))
                     }
-                    Text("About \(sizeText(Int64(current.offlinePicksCount) * Self.bytesPerPick(Int(current.offlinePicksHeight)))) for \(current.offlinePicksCount) videos")
+                    Text(Self.sizeWords(current))
                         .font(TextStyle.caption)
                         .foregroundStyle(colors.muted)
                     ToggleRow(
@@ -575,7 +595,7 @@ private struct OfflineSettingsSheet: View {
                         glyph: .wifi
                     )
                     .padding(.horizontal, -14)
-                    PrimaryButton(label: "Pick new videos now") {
+                    PrimaryButton(label: current.offlinePicks ? "Pick new videos now" : "Pick new Shorts now") {
                         Task { await OfflinePicksWork.refresh() }
                         dismiss()
                     }
@@ -596,6 +616,20 @@ private struct OfflineSettingsSheet: View {
                 Chip(label: label(value), selected: value == chosen) { onPick(value) }
             }
         }
+    }
+
+    /// How many picked Shorts can be kept ready.
+    private static let shortCounts = [10, 20, 30, 50]
+
+    /// Roughly how much room the picks take at their quality, the videos and the Shorts as they are on; a Short of
+    /// about a minute takes a tenth of the room of a ten-minute pick.
+    private static func sizeWords(_ current: Preferences) -> String {
+        let videos = current.offlinePicks ? Int(current.offlinePicksCount) : 0
+        let shorts = current.offlineShortPicks ? Int(current.offlineShortPicksCount) : 0
+        let each = bytesPerPick(Int(current.offlinePicksHeight))
+        let bytes = Int64(videos) * each + Int64(shorts) * each / 10
+        let what = [videos > 0 ? videosText(videos) : nil, shorts > 0 ? "\(shorts) Shorts" : nil].compactMap { $0 }.joined(separator: " and ")
+        return "About \(sizeText(bytes)) for \(what)"
     }
 
     /// Roughly how big one pick of about ten minutes is at `height`.
