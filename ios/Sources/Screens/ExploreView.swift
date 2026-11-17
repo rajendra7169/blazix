@@ -16,6 +16,9 @@ struct ExploreView: View {
     @State private var options = SearchOptions(kind: .all, sort: .relevance, uploaded: .anytime, length: .anylength, features: [])
     @State private var suggestions: [String] = []
     @FocusState private var typing: Bool
+    /// A search button was pressed elsewhere and the field is about to take the focus: the search screen shows
+    /// from the very first moment, so the topics never flash by on the way.
+    @State private var opening = false
     @StateObject private var voice = VoiceSearch()
     @ObservedObject private var ask = SearchAsk.shared
     @Environment(\.tabShowing) private var showing
@@ -28,7 +31,7 @@ struct ExploreView: View {
             if opened { ScreenHeader("Explore") }
             HStack(spacing: 10) {
                 // While typing or on results, the magnifier gives way to the way back, as in the service's app.
-                if typing || query != nil {
+                if typing || opening || query != nil {
                     Button(action: leave) {
                         LineIcon(.back, size: 22)
                             .foregroundStyle(colors.text)
@@ -92,7 +95,7 @@ struct ExploreView: View {
                 .padding(32)
             } else {
                 Group {
-                    if typing && text.trimmingCharacters(in: .whitespaces) != query {
+                    if asked || (typing && text.trimmingCharacters(in: .whitespaces) != query) {
                         suggestionList
                     } else if let query {
                         ResultsView(query: query, options: $options).id("\(query)|\(options)")
@@ -109,7 +112,11 @@ struct ExploreView: View {
         .background(colors.ground)
         // Opened from a search button elsewhere, the field takes the focus and the keyboard comes up.
         .onChange(of: ask.asked, initial: true) { _, _ in takeSearch() }
-        .onChange(of: showing) { _, _ in takeSearch() }
+        .onChange(of: showing) { _, now in
+            if !now { opening = false }
+            takeSearch()
+        }
+        .onChange(of: typing) { _, now in if now { opening = false } }
         .task(id: text) {
             // What was suggested for other words goes at once, as on Android.
             suggestions = []
@@ -119,10 +126,18 @@ struct ExploreView: View {
         }
     }
 
-    /// Takes a search asked for elsewhere, once, on the Explore in sight.
+    /// The search screen is showing for a search button pressed elsewhere: from the moment it was asked for,
+    /// before the field has had time to take the focus.
+    private var asked: Bool { opening || (showing && ask.asked != ask.handled) }
+
+    /// Takes a search asked for elsewhere, once, on the Explore in sight: an empty field, the recent searches
+    /// under it and the keyboard up.
     private func takeSearch() {
         guard showing, ask.asked != ask.handled else { return }
         ask.handled = ask.asked
+        opening = true
+        text = ""
+        query = nil
         Task { @MainActor in
             // After the tab or the screen has come into view, so the field can take the focus.
             try? await Task.sleep(for: .milliseconds(350))
@@ -149,8 +164,9 @@ struct ExploreView: View {
     /// The way out of searching, as in the service's app: while typing, the keyboard goes, and with nothing
     /// searched yet the screen or tab before comes back; on results, back to Explore's pages.
     private func leave() {
-        if typing {
+        if typing || opening {
             typing = false
+            opening = false
             if query == nil && text.trimmingCharacters(in: .whitespaces).isEmpty { goBack() }
         } else if query != nil {
             query = nil
@@ -192,6 +208,7 @@ struct ExploreView: View {
         text = trimmed
         query = trimmed
         typing = false
+        opening = false
         // Kept only while Keep searches is on and incognito is off.
         if prefs.current.keepsSearches { library.store.searched(query: trimmed) }
     }
