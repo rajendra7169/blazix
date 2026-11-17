@@ -10,6 +10,9 @@ import com.blazify.video.core.look.ThemeMode
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.ui.window.Dialog
 import com.blazify.video.ui.screens.Avatar
+import com.blazify.video.ui.screens.useAccount
+import com.blazify.video.core.account.Account
+import androidx.compose.runtime.rememberCoroutineScope
 import com.blazify.video.core.browse.Topic
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
@@ -351,6 +354,8 @@ private fun GuideLine(icon: ImageVector, label: String, chosen: Boolean = false,
 private fun AccountMenu(open: Boolean, navigator: Navigator, onClose: () -> Unit) {
     val services = services
     val account = rememberAccount()
+    val accounts by services.account.accounts.collectAsState()
+    val scope = rememberCoroutineScope()
     val prefs = rememberPreferences()
     val look by services.appearance.appearance.collectAsState()
     // The theme's own page inside the menu, as the service's site opens Appearance in place.
@@ -388,12 +393,31 @@ private fun AccountMenu(open: Boolean, navigator: Navigator, onClose: () -> Unit
                 }
             }
             HorizontalDivider(color = Blazix.colors.line)
+            // The other accounts kept here, each a click away, then adding one more.
+            for (other in accounts.accounts.filter { it.id != account.id }) {
+                OtherAccountLine(other) {
+                    onClose()
+                    services.useAccount(other.id, scope)
+                }
+            }
+            MenuLine(BlazixIcons.Plus, "Add another account") {
+                services.forgetSignIn()
+                go(Screen.SignIn)
+            }
             MenuLine(BlazixIcons.Person, "Account") { go(Screen.Account) }
             MenuLine(BlazixIcons.Back, "Sign out") {
                 onClose()
                 services.account.signOut()
+                services.forgetSignIn()
             }
         } else {
+            // Accounts signed out of but kept here, to use again with a click.
+            for (kept in accounts.accounts) {
+                OtherAccountLine(kept) {
+                    onClose()
+                    services.useAccount(kept.id, scope)
+                }
+            }
             MenuLine(BlazixIcons.Person, "Sign in") { go(Screen.Account) }
         }
         HorizontalDivider(color = Blazix.colors.line)
@@ -411,6 +435,19 @@ private fun AccountMenu(open: Boolean, navigator: Navigator, onClose: () -> Unit
         HorizontalDivider(color = Blazix.colors.line)
         MenuLine(BlazixIcons.Settings, "Settings") { go(Screen.Settings) }
         MenuLine(BlazixIcons.Info, "Help and report a problem") { go(Screen.Settings) }
+    }
+}
+
+/** Another account kept on this computer, in the account menu: its picture and name, used on a click. */
+@Composable
+private fun OtherAccountLine(account: Account, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Avatar(account, 24)
+        Text(account.name ?: account.handle ?: "Signed in", style = Blazix.type.body.copy(color = Blazix.colors.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

@@ -125,7 +125,7 @@ fun PlaylistScreen(id: String, title: String?, navigator: Navigator) {
     // The person's own playlist: its page says so, or the account's list of playlists does, asked once when
     // the page doesn't, as an empty one's can't. Asked with a video of its own, or one the person watched.
     var ownSeen by remember { mutableStateOf(false) }
-    LaunchedEffect(loaded?.id, account != null) {
+    LaunchedEffect(loaded?.id, account?.id) {
         val playlist = loaded ?: return@LaunchedEffect
         if (account == null || !id.startsWith("PL") || playlist.editable || services.engine.accountPlaylists.isOwn(id)) return@LaunchedEffect
         val probe = videos.items.firstNotNullOfOrNull { (it as? Item.Video)?.id?.value }

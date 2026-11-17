@@ -177,7 +177,7 @@ fun PlaylistsScreen(navigator: Navigator) {
     if (naming) NewPlaylistAsk(navigator, scope, onClose = { naming = false }, onProblem = { problem = it })
     // Signed in, which saved playlists are the person's own is asked of the account once, so Yours holds them.
     var ownRead by remember { mutableStateOf(false) }
-    LaunchedEffect(account != null) {
+    LaunchedEffect(account?.id) {
         if (account == null) return@LaunchedEffect
         val probe = library.history.firstOrNull()?.id ?: library.liked.firstOrNull()?.id ?: return@LaunchedEffect
         offScreen { services.engine.accountPlaylists.forVideo(probe) }
