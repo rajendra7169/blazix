@@ -1,5 +1,7 @@
 package com.blazify.video.core.account
 
+import com.blazify.video.core.VideoId
+import com.blazify.video.core.browse.Item
 import com.blazify.video.core.net.Diagnostics
 import com.blazify.video.core.net.arr
 import com.blazify.video.core.net.bool
@@ -8,6 +10,7 @@ import com.blazify.video.core.net.obj
 import com.blazify.video.core.net.str
 import com.blazify.video.core.net.text
 import com.blazify.video.core.service.WebApi
+import com.blazify.video.core.video.Image
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
@@ -39,7 +42,18 @@ data class ServiceNotification(
     val channelId: String?,
     /** Whether the video is a short one. */
     val isShort: Boolean,
-)
+) {
+    /**
+     * The video a tap opens, to show in the player while its page loads, titled with what the message says
+     * after its colon, such as the title after "<channel> uploaded:"; null when it leads to no video.
+     */
+    fun toVideo(): Item.Video? = videoId?.let { VideoId.of(it) }?.let { id ->
+        Item.Video(
+            id, text.substringAfter(": ", text).trim(), null, null, null, null, null, listOfNotNull(videoPicture?.let { Image(it, null, null) }),
+            isLive = false, isShort = isShort, badges = emptyList(),
+        )
+    }
+}
 
 /** A page of the account's notifications, newest first, and the key to the next page when there is one. */
 data class NotificationPage(val items: List<ServiceNotification>, val next: String?)

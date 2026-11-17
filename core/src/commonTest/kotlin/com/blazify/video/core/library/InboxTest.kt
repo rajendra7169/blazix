@@ -66,6 +66,15 @@ class InboxTest {
     }
 
     @Test
+    fun anAlertOpensItsVideo() {
+        val video = InboxAlert("AAAAAAAAAAA", "A title", "Test Channel", "UC_test", "https://i.ytimg.com/vi/AAAAAAAAAAA/mqdefault.jpg", nowMs, read = false).toItem()
+        assertEquals("AAAAAAAAAAA", video?.id?.value)
+        assertEquals("Test Channel", video?.channelName)
+        assertEquals(1, video?.thumbnails?.size)
+        assertEquals(null, InboxAlert("not an id", "A title", null, null, null, nowMs, read = false).toItem())
+    }
+
+    @Test
     fun theServiceIsAskedAtMostEveryQuarterOfAnHour() {
         val inbox = inbox()
         assertTrue(inbox.claimServiceCheck())

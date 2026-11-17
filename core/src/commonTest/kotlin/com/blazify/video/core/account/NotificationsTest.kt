@@ -76,6 +76,17 @@ class NotificationsTest {
     }
 
     @Test
+    fun theVideoOpensTitledWithWhatFollowsTheColon() {
+        val items = readNotifications(Json.parseToJsonElement(first)).items
+        val video = items[0].toVideo()
+        assertEquals("AAAAAAAAAAA", video?.id?.value)
+        assertEquals("A longword title", video?.title)
+        assertEquals("https://i.ytimg.com/vi/AAAAAAAAAAA/hqdefault.jpg", video?.thumbnails?.single()?.url)
+        assertTrue(items[3].toVideo()?.isShort == true)
+        assertNull(items[2].toVideo())
+    }
+
+    @Test
     fun aReplyOpensItsVideoAtTheComment() {
         val reply = readNotifications(Json.parseToJsonElement(first)).items[1]
         assertEquals("Someone replied to you: thanks!", reply.text)

@@ -1,6 +1,9 @@
 package com.blazify.video.core.library
 
+import com.blazify.video.core.VideoId
+import com.blazify.video.core.browse.Item
 import com.blazify.video.core.home.ago
+import com.blazify.video.core.video.Image
 import com.blazify.video.core.settings.Kept
 import com.blazify.video.core.settings.appSettings
 import com.russhwolf.settings.Settings
@@ -28,6 +31,14 @@ data class InboxAlert(
 ) {
     /** How long ago the video came out, such as "3 hours ago". */
     fun agoText(nowMs: Long): String = ago(atMs, nowMs)
+
+    /** The video, to open in the player; null when its id isn't one. */
+    fun toItem(): Item.Video? = VideoId.of(videoId)?.let { id ->
+        Item.Video(
+            id, title, channelName, channelId, null, null, null, listOfNotNull(picture?.let { Image(it, null, null) }),
+            isLive = false, isShort = false, badges = emptyList(),
+        )
+    }
 }
 
 /** What the bell knows of the account's own notifications on the service: how many are new, and which were opened here. */
