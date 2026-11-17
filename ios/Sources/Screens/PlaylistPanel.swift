@@ -96,13 +96,28 @@ struct PlaylistPanel: View {
     @State private var listMenu = false
     /// A link to share once the menu that asked for it has gone, so the share sheet isn't put away with it.
     @State private var sharing: String?
+    /// What a swipe just did, along the bottom for a moment, with Undo to put back a video taken out.
+    @State private var word: QueueWord?
 
     var body: some View {
         if let shown = shownOf(sheet) {
             VStack(alignment: .leading, spacing: 0) {
                 header(shown)
                 controls(shown)
-                rows(shown)
+                ZStack(alignment: .bottom) {
+                    rows(shown)
+                    if let word {
+                        QueueWordBar(word: word) { withAnimation(.easeOut(duration: 0.2)) { self.word = nil } }
+                            .padding(.bottom, 12)
+                            .transition(.opacity)
+                    }
+                }
+                .frame(maxHeight: .infinity)
+            }
+            .task(id: word?.id) {
+                guard let shown = word else { return }
+                try? await Task.sleep(for: .seconds(shown.seconds))
+                if !Task.isCancelled { withAnimation(.easeOut(duration: 0.2)) { word = nil } }
             }
             .sheet(item: $menuFor, onDismiss: shareWaiting) { video in
                 PlaylistRowMenu(video: video, playing: video.id == sheet.video?.id, inList: shown.isList) { link in
@@ -199,19 +214,30 @@ struct PlaylistPanel: View {
     private func row(_ video: VideoData, index: Int, shown: Shown) -> some View {
         let lifted = video.id == dragging
         let playing = index == shown.at
-        return ListVideoRow(
-            video: video,
-            playing: playing,
-            liked: playing && liked,
-            disliked: playing && sheet.disliked,
-            onPlay: { sheet.playInList(video.id) },
-            onMenu: { menuFor = video },
-            onLike: onLike,
-            onDislike: onDislike,
-            grip: grip(video.id),
-            onMoveUp: index > 0 ? { stepMove(video.id, by: -1) } : nil,
-            onMoveDown: index < shown.videos.count - 1 ? { stepMove(video.id, by: 1) } : nil
-        )
+        return QueueSwipe(
+            canPlayNext: !playing,
+            canTakeOut: !playing,
+            background: playing ? colors.surface : colors.ground,
+            onPlayNext: {
+                withAnimation(appearance.moving(Motion.quick)) { sheet.playNextInList(video.id) }
+                say("\u{201c}\(video.title)\u{201d} plays next")
+            },
+            onTakeOut: { takeOut(video, index: index, inList: shown.isList) }
+        ) {
+            ListVideoRow(
+                video: video,
+                playing: playing,
+                liked: playing && liked,
+                disliked: playing && sheet.disliked,
+                onPlay: { sheet.playInList(video.id) },
+                onMenu: { menuFor = video },
+                onLike: onLike,
+                onDislike: onDislike,
+                grip: grip(video.id),
+                onMoveUp: index > 0 ? { stepMove(video.id, by: -1) } : nil,
+                onMoveDown: index < shown.videos.count - 1 ? { stepMove(video.id, by: 1) } : nil
+            )
+        }
         .background(GeometryReader { box in
             Color.clear
                 .onAppear { heights[video.id] = box.size.height }
@@ -296,6 +322,18 @@ struct PlaylistPanel: View {
 
     private func height(_ id: String) -> CGFloat { heights[id] ?? Self.rowGuess }
 
+    private func say(_ text: String, undo: (() -> Void)? = nil) {
+        withAnimation(.easeOut(duration: 0.2)) { word = QueueWord(text: text, undo: undo) }
+    }
+
+    /// Taken out with a swipe: gone at once, with Undo along the bottom to put it back where it was.
+    private func takeOut(_ video: VideoData, index: Int, inList: Bool) {
+        withAnimation(appearance.moving(Motion.quick)) { sheet.removeFromList(video.id) }
+        say(inList ? "Took \u{201c}\(video.title)\u{201d} out of the list" : "Took \u{201c}\(video.title)\u{201d} out of the queue") {
+            withAnimation(appearance.moving(Motion.quick)) { sheet.putBackInList(video, at: index) }
+        }
+    }
+
     private func shareWaiting() {
         guard let link = sharing else { return }
         sharing = nil
@@ -310,6 +348,7 @@ struct PlaylistPanel: View {
 }
 
 /// One video of the list: its handle, picture, words and menu; the one playing is lit, with like and dislike.
+/// The panel lets it swipe: to the right it plays next, to the left it is taken out, the one playing excepted.
 private struct ListVideoRow<Grip: Gesture>: View {
     @Environment(\.colors) private var colors
     let video: VideoData

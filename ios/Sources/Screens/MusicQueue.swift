@@ -2,13 +2,6 @@ import BlazixCore
 import SwiftUI
 import UIKit
 
-/// A word along the bottom of the queue for a moment, such as a song taken out, with `undo` to put it back where there is one.
-private struct QueueWord {
-    let id = UUID()
-    let text: String
-    var undo: (() -> Void)? = nil
-}
-
 /// What the repeat key says it does, for those who can't see it lit.
 func repeatWords(_ mode: RepeatMode) -> String {
     if mode == RepeatMode.all { return "Repeating the queue" }
@@ -68,7 +61,7 @@ struct MusicQueueSheet: View {
                     .frame(height: 24)
                     .allowsHitTesting(false)
                 if let word {
-                    wordBar(word)
+                    QueueWordBar(word: word) { withAnimation(.easeOut(duration: 0.2)) { self.word = nil } }
                         .padding(.bottom, 12)
                         .transition(.opacity)
                 }
@@ -82,8 +75,8 @@ struct MusicQueueSheet: View {
         .presentationBackground(colors.surface)
         .presentationDragIndicator(.visible)
         .task(id: word?.id) {
-            guard word != nil else { return }
-            try? await Task.sleep(for: .seconds(4))
+            guard let shown = word else { return }
+            try? await Task.sleep(for: .seconds(shown.seconds))
             if !Task.isCancelled { withAnimation(.easeOut(duration: 0.2)) { word = nil } }
         }
         // A song gone from the queue is no longer picked.
@@ -158,7 +151,7 @@ struct MusicQueueSheet: View {
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            // The lock as a key whose state shows: lit while open, when songs can be dragged and swiped out.
+            // The lock as a key whose state shows: lit while open, when songs can be dragged to new places.
             Button { sheet.songsLocked.toggle() } label: {
                 LineIcon(locked ? .lock : .unlock, size: 20)
                     .foregroundStyle(locked ? colors.muted : colors.accent)
@@ -167,7 +160,7 @@ struct MusicQueueSheet: View {
                     .contentShape(Circle())
             }
             .buttonStyle(PressStyle(pressed: 0.9))
-            .accessibilityLabel(locked ? "Unlock the queue, to move and take out songs" : "Lock the queue")
+            .accessibilityLabel(locked ? "Unlock the queue, to move songs" : "Lock the queue")
             IconButton(.dotsUpright, label: "More for the queue") { queueMenu = true }
         }
         .padding(.leading, 20)
@@ -394,38 +387,6 @@ struct MusicQueueSheet: View {
         .padding(.bottom, 8)
     }
 
-    /// For a moment along the bottom of the queue: what was just done, with Undo where it can be put back.
-    private func wordBar(_ said: QueueWord) -> some View {
-        HStack(spacing: 0) {
-            Text(said.text)
-                .font(TextStyle.label)
-                .foregroundStyle(colors.text)
-                .lineLimit(2)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if let undo = said.undo {
-                Button {
-                    undo()
-                    withAnimation(.easeOut(duration: 0.2)) { word = nil }
-                } label: {
-                    Text("Undo")
-                        .font(TextStyle.label)
-                        .foregroundStyle(colors.accent)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(PressStyle())
-            }
-        }
-        .padding(.leading, 16)
-        .padding(.trailing, 6)
-        .padding(.vertical, 6)
-        .background(colors.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .shadow(color: .black.opacity(0.3), radius: 6, y: 2)
-        .padding(.horizontal, 20)
-    }
-
     // MARK: Doing
 
     private func say(_ text: String, undo: (() -> Void)? = nil) {
@@ -504,7 +465,7 @@ private struct QueueKey: View {
 
 /// One song of the queue: its picture, lit with the playing mark when it is the one playing, its name and artist
 /// and length, and its menu, with the handle to drag it while the queue is unlocked, or, while picking, a tick.
-/// Swiped to the right it plays next, the one playing excepted; swiped to the left, unlocked, it is taken out.
+/// Swiped to the right it plays next and swiped to the left it is taken out, locked or not, the one playing excepted.
 private struct QueueRow<Grip: Gesture>: View {
     @Environment(\.colors) private var colors
     let song: VideoData
@@ -520,62 +481,16 @@ private struct QueueRow<Grip: Gesture>: View {
     let onPlayNext: () -> Void
     let onTakeOut: () -> Void
 
-    /// How far the row is swiped, and whether the finger moved sideways, once that is known.
-    @State private var offset: CGFloat = 0
-    @State private var sideways: Bool?
-    @State private var width: CGFloat = 1
-
     var body: some View {
-        let canPlayNext = !playing && !picking
-        let canTakeOut = !playing && !picking && !locked
-        ZStack {
-            // What the swipe does shows under the row as it moves: play next from the left, take out from the right.
-            if offset != 0 {
-                let next = offset > 0
-                HStack(spacing: 10) {
-                    if !next { Spacer(minLength: 0) }
-                    LineIcon(next ? .queue : .trash, size: 20)
-                    Text(next ? "Play next" : "Take out").font(TextStyle.label)
-                    if next { Spacer(minLength: 0) }
-                }
-                .foregroundStyle(next ? colors.accent : colors.text)
-                .padding(.horizontal, 24)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(next ? colors.accent.opacity(0.16) : colors.raised)
-            }
+        QueueSwipe(
+            canPlayNext: !playing && !picking,
+            canTakeOut: !playing && !picking,
+            background: colors.surface,
+            onPlayNext: onPlayNext,
+            onTakeOut: onTakeOut
+        ) {
             content
-                .background(colors.surface)
-                .offset(x: offset)
         }
-        .background(GeometryReader { box in
-            Color.clear
-                .onAppear { width = max(box.size.width, 1) }
-                .onChange(of: box.size.width) { _, now in width = max(now, 1) }
-        })
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 14)
-                .onChanged { value in
-                    if sideways == nil { sideways = abs(value.translation.width) > abs(value.translation.height) }
-                    guard sideways == true else { return }
-                    offset = min(max(value.translation.width, canTakeOut ? -width : 0), canPlayNext ? width : 0)
-                }
-                .onEnded { _ in
-                    defer { sideways = nil }
-                    guard sideways == true else { return }
-                    if offset > width * Self.share && canPlayNext {
-                        onPlayNext()
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { offset = 0 }
-                    } else if offset < -width * Self.share && canTakeOut {
-                        withAnimation(.easeOut(duration: 0.16)) { offset = -width }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
-                            onTakeOut()
-                            offset = 0
-                        }
-                    } else {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { offset = 0 }
-                    }
-                }
-        )
     }
 
     private var content: some View {
@@ -631,9 +546,6 @@ private struct QueueRow<Grip: Gesture>: View {
             onHold()
         }
     }
-
-    /// How far across a swipe goes, as a share of the row, before it plays the song next or takes it out.
-    private static var share: CGFloat { 0.4 }
 }
 
 /// A song's artist and length, where they are known.

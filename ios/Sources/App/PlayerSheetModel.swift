@@ -220,7 +220,7 @@ final class PlayerSheetModel: ObservableObject {
     @Published private(set) var songsTitle: String?
     /// Goes up each time the song playing is to start again from the top, as when the whole queue repeats and it is the only song.
     @Published private(set) var startsOver = 0
-    /// The music player's queue locked, as it opens: songs can't be dragged or swiped out until it is unlocked.
+    /// The music player's queue locked, as it opens: songs can't be dragged to new places until it is unlocked.
     @Published var songsLocked = true
 
     /// Every song of the music player's queue, in the order they play.
@@ -331,6 +331,43 @@ final class PlayerSheetModel: ObservableObject {
         now.videos.removeAll { $0.id == id }
         list = now
         queueRestOfList()
+    }
+
+    /// Moves the list's or the queue's video `id` to play straight after the one playing, as a swipe to the right
+    /// in the list panel does; with a song playing, in the music player's queue.
+    func playNextInList(_ id: String) {
+        guard let now = list else {
+            if songsOn {
+                if let index = songs.ids.firstIndex(of: id) { playSongNext(index) }
+                return
+            }
+            guard let from = queue.firstIndex(where: { $0.id == id }), from > 0 else { return }
+            var moved = queue
+            moved.insert(moved.remove(at: from), at: 0)
+            queue = moved
+            return
+        }
+        guard let from = now.videos.firstIndex(where: { $0.id == id }) else { return }
+        let at = now.videos.firstIndex { $0.id == video?.id } ?? -1
+        guard from != at else { return }
+        // One played above the one playing leaves a gap when it moves, so right after is one place sooner.
+        moveInList(from: from, to: from > at ? at + 1 : at)
+    }
+
+    /// Puts back `video`, taken out of the list or the queue a moment ago, at `index` of the list panel: the list's
+    /// own place, or in the queue, the place under the one playing.
+    func putBackInList(_ video: VideoData, at index: Int) {
+        if var now = list {
+            guard !now.videos.contains(where: { $0.id == video.id }) else { return }
+            now.videos.insert(video, at: min(max(index, 0), now.videos.count))
+            list = now
+            return queueRestOfList()
+        }
+        if songsOn { return putBackSong(video, at: Int(songs.at) + index) }
+        guard !queue.contains(where: { $0.id == video.id }) else { return }
+        var put = queue
+        put.insert(video, at: min(max(index - 1, 0), put.count))
+        queue = put
     }
 
     /// Mixes the list's videos after the one playing into a random order.
