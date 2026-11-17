@@ -440,7 +440,7 @@ struct OfflineView: View {
                     Group {
                         DeviceFeed(items: saved.filter { !$0.isShort }, layout: current.offlineList ? CardLayout.list : nil)
                         if !shorts.isEmpty {
-                            FeedShortsGrid(videos: shorts.map(VideoData.init), limit: .max)
+                            offlineShorts(ready.filter(\.isShort))
                         }
                     }
                     .environment(\.selection, selection)
@@ -448,6 +448,24 @@ struct OfflineView: View {
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
+        }
+    }
+
+    /// The Shorts kept for offline, small and plain, two to a row. One tapped plays in the Shorts player over these
+    /// ones only, from their files, swiped either way.
+    private func offlineShorts(_ items: [DownloadItem]) -> some View {
+        let ids = items.map(\.id)
+        return VStack(spacing: 10) {
+            ForEach(Array(stride(from: 0, to: items.count, by: 2)), id: \.self) { start in
+                HStack(alignment: .top, spacing: 10) {
+                    OfflineShortTile(item: items[start]) { open(.shortsOf(start: items[start].id, ids: ids, ends: true)) }
+                    if start + 1 < items.count {
+                        OfflineShortTile(item: items[start + 1]) { open(.shortsOf(start: items[start + 1].id, ids: ids, ends: true)) }
+                    } else {
+                        Color.clear.frame(maxWidth: .infinity)
+                    }
+                }
+            }
         }
     }
 
@@ -1005,6 +1023,32 @@ struct ChannelGroupsSheet: View {
         .confirmDialog("Delete this group?", isPresented: $deleting, message: "The channels stay followed; only the group goes.", confirm: "Delete") {
             if let group { library.store.deleteGroup(id: group.id) }
             open = nil
+        }
+    }
+}
+
+/// A Short kept for offline, small and plain: its upright picture, and how long and how big it is in the corner.
+/// A tap plays it, or picks it while picking; a hold starts picking, or opens its menu where nothing is picked.
+private struct OfflineShortTile: View {
+    let item: DownloadItem
+    let onOpen: () -> Void
+    @State private var menuOpen = false
+
+    var body: some View {
+        let length = item.lengthSeconds > 0 ? durationText(item.lengthSeconds) : nil
+        let bytes = item.bytesTotal > 0 ? item.bytesTotal : item.bytesDone
+        let corner = [length, bytes > 0 ? sizeText(bytes) : nil].compactMap { $0 }.joined(separator: " · ")
+        let picture = item.pictureFile.map { URL(fileURLWithPath: $0) } ?? URL(string: item.picture ?? "https://i.ytimg.com/vi/\(item.id)/hqdefault.jpg")
+        let tile = Button { if !menuOpen { onOpen() } } label: {
+            Thumbnail(url: picture, corner: corner.isEmpty ? nil : corner, radius: Corners.small, points: 240, pickId: item.id, fallback: item.picture.flatMap(URL.init(string:)))
+                .frame(maxWidth: .infinity)
+                .aspectRatio(9 / 16, contentMode: .fit)
+        }
+        .buttonStyle(PressStyle())
+        if let video = item.toItem() {
+            tile.holdsMenu(for: VideoData(video), open: $menuOpen)
+        } else {
+            tile
         }
     }
 }
