@@ -754,16 +754,14 @@ struct PlayerBox: View {
                     MoreVideosPanel(more: extras.more, onOpen: { video in
                         withAnimation(.easeOut(duration: 0.2)) { showMore = false }
                         extras.onOpen(video)
-                    }, onClose: { withAnimation(.easeOut(duration: 0.2)) { showMore = false } })
-                    .padding(fullscreenRoom)
+                    }, onClose: { withAnimation(.easeOut(duration: 0.2)) { showMore = false } }, room: fullscreenRoom)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 if showChapters {
                     ChaptersPanel(chapters: chapters, position: playback.position, fallback: URL(string: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg"), onSeek: { seconds in
                         playback.seek(to: seconds)
                         withAnimation(.easeOut(duration: 0.2)) { showChapters = false }
-                    }, onClose: { withAnimation(.easeOut(duration: 0.2)) { showChapters = false } })
-                    .padding(fullscreenRoom)
+                    }, onClose: { withAnimation(.easeOut(duration: 0.2)) { showChapters = false } }, room: fullscreenRoom)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
             }
@@ -933,10 +931,10 @@ struct PlayerBox: View {
                 onChapters: {
                     withAnimation(.easeOut(duration: 0.25)) { showChapters = true }
                     controls = false
-                }
+                },
+                // The buttons keep clear of the Dynamic Island and the home bar; the shade and picture behind go edge to edge.
+                room: fullscreenRoom
             )
-            // The buttons keep clear of the Dynamic Island and the home bar; the picture behind goes edge to edge.
-            .padding(fullscreenRoom)
         } else {
             PlayerControls(
                 position: mine ? playback.barPosition : 0,
