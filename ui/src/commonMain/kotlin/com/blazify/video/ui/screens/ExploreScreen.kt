@@ -213,6 +213,12 @@ fun ExploreScreen(navigator: Navigator) {
         search(words)
     }
     val searching = typing || opening || query != null
+    // The microphone's sheet: name the song playing nearby, or search by voice.
+    var soundSearch by remember { mutableStateOf(false) }
+    LaunchedEffect(soundSearch) { if (soundSearch) keyboard?.hide() }
+    if (soundSearch) {
+        SongSheet(navigator, onSearch = ::search, onClose = { soundSearch = false })
+    }
     Column(Modifier.fillMaxSize()) {
         if (!wide) SearchField(
             text,
@@ -227,7 +233,7 @@ fun ExploreScreen(navigator: Navigator) {
                 query = null
             },
             Modifier.padding(20.dp, 12.dp, 20.dp, 8.dp),
-            onHeard = ::search,
+            onMic = { soundSearch = true },
             focus = field,
             onBack = if (searching) ::leave else null,
         )
@@ -249,7 +255,7 @@ private fun SearchField(
     onFocus: (Boolean) -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
-    onHeard: (String) -> Unit = {},
+    onMic: () -> Unit = {},
     focus: FocusRequester = remember { FocusRequester() },
     onBack: (() -> Unit)? = null,
 ) {
@@ -289,7 +295,7 @@ private fun SearchField(
         if (text.isNotEmpty()) {
             IconButton(BlazixIcons.Close, "Clear", onClear, tint = colors.muted)
         } else {
-            services.listen?.let { listen -> IconButton(BlazixIcons.Mic, "Search by voice", { listen(onHeard) }, tint = colors.muted) }
+            if (services.listen != null || services.identifySong != null) IconButton(BlazixIcons.Mic, "Identify a song or search by voice", onMic, tint = colors.muted)
         }
     }
 }

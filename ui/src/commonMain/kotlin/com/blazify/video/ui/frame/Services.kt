@@ -1,5 +1,6 @@
 package com.blazify.video.ui.frame
 
+import com.blazify.video.core.music.SongAnswer
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.blazify.video.core.together.WatchTogether
 import androidx.compose.runtime.Composable
@@ -91,6 +92,8 @@ class Services(
     val downloads: Downloads? = null,
     /** Listens for spoken words and hands back what was said, where the platform can. */
     val listen: ((onHeard: (String) -> Unit) -> Unit)? = null,
+    /** Listens through the microphone for the song playing nearby and names it, where the platform can; null where it can't. */
+    val identifySong: (suspend () -> SongAnswer)? = null,
     /** Changes the screen's brightness by a fraction and gives back the new level, 0 to 1, where the platform allows it. */
     val brightness: ((change: Float) -> Float)? = null,
     /** Changes the volume by a fraction and gives back the new level, 0 to 1, where the platform allows it. */

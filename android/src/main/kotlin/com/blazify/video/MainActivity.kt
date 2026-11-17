@@ -5,6 +5,10 @@ import com.blazify.video.ui.frame.YOUTUBE_ICON
 import com.blazify.video.ui.frame.AppFront
 import com.blazify.video.core.net.Diagnostics
 import android.Manifest
+import com.blazify.video.core.music.SongAnswer
+import com.blazify.video.core.music.SongOutcome
+import com.blazify.video.recognition.SongListener
+import kotlinx.coroutines.CompletableDeferred
 import android.app.PictureInPictureParams
 import com.blazify.video.ui.frame.AppLock
 import android.os.CancellationSignal
@@ -202,6 +206,7 @@ class MainActivity : ComponentActivity() {
                             downloads = app.downloads,
                             dataUsage = app.dataUsage,
                             listen = ::listen,
+                            identifySong = ::identifySong,
                             brightness = ::changeBrightness,
                             volume = ::changeVolume,
                             linkSettings = ::openLinkSettings.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.S },
@@ -690,6 +695,23 @@ class MainActivity : ComponentActivity() {
     private var heard: ((String) -> Unit)? = null
     private val speech = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { words -> heard?.invoke(words) }
+    }
+
+    private var microphoneAnswer: CompletableDeferred<Boolean>? = null
+    private val askMicrophone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        microphoneAnswer?.complete(granted)
+    }
+
+    /** Names the song playing nearby through the microphone, asking first for the microphone when it isn't allowed yet. */
+    private suspend fun identifySong(): SongAnswer {
+        val allowed = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED || run {
+            val answer = CompletableDeferred<Boolean>()
+            microphoneAnswer = answer
+            runCatching { askMicrophone.launch(Manifest.permission.RECORD_AUDIO) }.onFailure { answer.complete(false) }
+            answer.await()
+        }
+        if (!allowed) return SongAnswer(SongOutcome.Unheard)
+        return SongListener(app.engine.songs).listen()
     }
 
     /** The system's own speech recogniser, for searching by voice. */

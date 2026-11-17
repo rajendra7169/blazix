@@ -106,6 +106,8 @@ class Engine internal constructor(private val http: Http, private val account: A
     val dearrow = DeArrow(http, ::nowMillis)
 
     /** The music side: home shelves, charts, moods, albums, artists, music search, radio and lyrics. */
+    /** Names songs heard through the microphone, from a fingerprint of them. */
+    val songs = com.blazify.video.core.music.SongFinder(http)
     val music = Music(MusicApi(http, visitor, country = feedCountry, cookies = { account?.current?.cookies }), http)
 
     /** The signed-in person's actions, sent to their account. Use only while someone is signed in. */
