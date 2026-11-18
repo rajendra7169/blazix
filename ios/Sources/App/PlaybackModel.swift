@@ -73,6 +73,9 @@ final class PlaybackModel: NSObject, ObservableObject {
     @Published private(set) var title: String?
     @Published private(set) var channelName: String?
     @Published private(set) var playing = false
+    /// The picture a paused video stood on, kept as a still: after time in another app the system may have let the
+    /// video's own picture go, and it would show black until it plays again; the still shows in its place meanwhile.
+    @Published private(set) var still: PausedStill?
     @Published private(set) var loading = false
     /// Seconds. As it moves on, four times a second, it ticks `PlaybackClock` rather than the player
     /// itself, so only what shows where the video is gets drawn again.
@@ -712,6 +715,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         if player.timeControlStatus == .playing {
             player.pause()
             playAsked = false
+            defer { keepStill() }
         } else {
             if reopenToPlay() { return }
             if ended || (duration > 0 && position >= duration - 0.5) { player.seek(to: .zero) }
@@ -739,6 +743,18 @@ final class PlaybackModel: NSObject, ObservableObject {
         playAsked = false
         readPlayer()
         updateNowPlaying()
+        keepStill()
+    }
+
+    /// Keeps the picture the paused video stands on, for showing in its place should the player's own go black.
+    private func keepStill() {
+        guard let video = id, !soundOnly, !live, CastModel.shared.live == nil else { return }
+        if let kept = still, kept.id == video, abs(kept.at - position) < 0.5 { return }
+        let at = position
+        Task { @MainActor in
+            guard let frame = await self.currentFrame(), self.id == video, self.player.rate == 0, abs(self.position - at) < 0.5 else { return }
+            self.still = PausedStill(id: video, at: at, image: UIImage(cgImage: frame))
+        }
     }
 
     /// Play pressed while the video is being opened again paused, as on coming back to the app: it plays once it is.
@@ -791,6 +807,8 @@ final class PlaybackModel: NSObject, ObservableObject {
 
     func seek(to seconds: Double) {
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
+        // Moved elsewhere, the still is of the wrong moment; the seek draws the new one.
+        if still != nil, seconds != position { still = nil }
         position = seconds
         ended = false
         updateNowPlaying()
@@ -1496,6 +1514,8 @@ final class PlaybackModel: NSObject, ObservableObject {
             return
         }
         let wanted = playingWhenLeft || playing || player.rate != 0
+        // Left paused: its picture is kept as a still, should the system let the player's own go while away.
+        if !wanted, id != nil { keepStill() }
         guard wanted, id != nil else { return }
         if leave == LeaveAction.pause {
             pause()
@@ -2084,6 +2104,13 @@ extension PlaybackWish {
             hdrCodecs: hdrCodecs
         )
     }
+}
+
+/// The picture a paused video stood on, at `at` seconds into the video `id`.
+struct PausedStill {
+    let id: String
+    let at: Double
+    let image: UIImage
 }
 
 /// The moving picture of what the player has loaded. The main one also hands

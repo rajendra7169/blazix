@@ -692,6 +692,16 @@ struct PlayerBox: View {
             } else {
                 // Always the same picture, so it never goes black as the player changes form.
                 VideoSurface(player: playback.player, fill: fill || (fullscreen && zoomed && !inWindow), main: true)
+                    .overlay {
+                        // Paused, the moment it stands on, kept as a still: back from another app the player's own
+                        // picture can be black until it plays, and the still shows instead of the black.
+                        if let still = playback.local.still, still.id == playback.local.id, !playback.local.playing, !inWindow {
+                            Image(uiImage: still.image)
+                                .resizable()
+                                .aspectRatio(contentMode: fill || (fullscreen && zoomed) ? .fill : .fit)
+                                .allowsHitTesting(false)
+                        }
+                    }
                     .scaleEffect(zooming ? zoom : 1)
                     .offset(x: zooming ? shift.width * width : 0, y: zooming ? shift.height * height : 0)
                     .clipped()
