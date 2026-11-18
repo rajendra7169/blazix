@@ -94,6 +94,9 @@ struct WatchPage: View {
                     }
                     Section {
                         upNextList
+                            // A short tapped under the video opens over it: the player steps down to its small form
+                            // first, as for the channel, else the short would open behind it and nothing would seem to happen.
+                            .environment(\.shortTap) { short in openShort(short) }
                     } header: {
                         nextChips
                     }
@@ -415,6 +418,15 @@ struct WatchPage: View {
     }
 
     // MARK: Up next chips
+
+    /// Opens `short` among the short videos the list shows, with the player down to its small form.
+    private func openShort(_ short: VideoData) {
+        let shown: [any Item] = chip == .all ? related.items : (chosen ?? [])
+        var seen = Set<String>()
+        let shorts = shown.compactMap { $0 as? ItemVideo }.filter { $0.isShort }.map { "\($0.id)" }.filter { seen.insert($0).inserted }
+        sheet.minimize()
+        open(shorts.contains(short.id) ? .shortsOf(start: short.id, ids: shorts) : .shorts(short.id))
+    }
 
     /// The related videos read so far, without this one.
     private var relatedVideos: [ItemVideo] {
