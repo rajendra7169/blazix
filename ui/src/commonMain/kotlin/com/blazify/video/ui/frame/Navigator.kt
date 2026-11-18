@@ -296,10 +296,19 @@ class Navigator(start: Tab = Tab.Home) {
         }
     }
 
+    /**
+     * Opens short videos. A short tapped under a video playing opens over it: the full player steps down to its small
+     * form first, else the short would open behind it and nothing would seem to happen.
+     */
+    private fun openShorts(screen: Screen.Shorts) {
+        if (player.expanded) player.minimize()
+        open(screen)
+    }
+
     /** Opens whatever [item] is: a video (short ones in the short-video player), a channel or a playlist. */
     fun open(item: Item) {
         when (item) {
-            is Item.Video -> if (item.isShort) open(Screen.Shorts(item.id.value)) else player.open(item)
+            is Item.Video -> if (item.isShort) openShorts(Screen.Shorts(item.id.value)) else player.open(item)
             is Item.Channel -> open(Screen.Channel(item.id, item.name))
             is Item.Playlist -> open(Screen.Playlist(item.id, item.title))
         }
@@ -315,7 +324,7 @@ class Navigator(start: Tab = Tab.Home) {
         if (item.isShort) {
             val shorts = list.filterIsInstance<Item.Video>().filter { it.isShort }.map { it.id.value }.distinct()
             val from = shorts.indexOf(item.id.value)
-            return open(Screen.Shorts(item.id.value, fixed = if (from >= 0) shorts else null))
+            return openShorts(Screen.Shorts(item.id.value, fixed = if (from >= 0) shorts else null))
         }
         val videos = list.filterIsInstance<Item.Video>().filterNot { it.isShort }.distinctBy { it.id }
         val from = videos.indexOfFirst { it.id == item.id }
