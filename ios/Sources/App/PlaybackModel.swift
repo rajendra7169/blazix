@@ -1690,6 +1690,9 @@ final class PlaybackModel: NSObject, ObservableObject {
         if player.currentItem?.status != .failed { lastGoing = player.rate != 0 }
         // Set only when they change: each set tells every screen observing the player, four times a second.
         let nowPlaying = status == .playing
+        // Stopped however it stopped (a call, another app's sound, headphones taken out, the system), the
+        // moment it stands on is kept as a still too, not only after Pause was pressed.
+        if playing && !nowPlaying && status == .paused { keepStill() }
         if playing != nowPlaying { playing = nowPlaying }
         // Started: the player keeps as much ahead as it judges best from here on.
         if playing, let item = player.currentItem, item.preferredForwardBufferDuration != 0 { item.preferredForwardBufferDuration = 0 }
