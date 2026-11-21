@@ -334,7 +334,10 @@ private final class ServicePages: ObservableObject {
 /// The account's own notifications on the service, newest first; a tap opens the video, its comments, or the channel.
 private struct ServiceList: View {
     @StateObject private var pages = ServicePages()
-    @EnvironmentObject private var sheet: PlayerSheetModel
+    /// The player, only handed videos to play: read without observing it, so this isn't drawn again each time the
+    /// player changes, many times a second while the small player is dragged.
+    @Environment(\.models) private var models
+    private var sheet: PlayerSheetModel { models.sheet! }
     @Environment(\.open) private var open
 
     var body: some View {

@@ -180,7 +180,10 @@ private struct ChannelHead: View {
 
 /// Play the channel's videos from the newest, or all of them in a mixed order.
 private struct PlayUploads: View {
-    @EnvironmentObject private var sheet: PlayerSheetModel
+    /// The player, only handed videos to play: read without observing it, so this isn't drawn again each time the
+    /// player changes, many times a second while the small player is dragged.
+    @Environment(\.models) private var models
+    private var sheet: PlayerSheetModel { models.sheet! }
     let id: String
     let name: String
     @State private var busy = false
@@ -536,7 +539,10 @@ private struct ChannelPosts: View {
 private struct PostCard: View {
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
-    @EnvironmentObject private var sheet: PlayerSheetModel
+    /// The player, only handed videos to play: read without observing it, so this isn't drawn again each time the
+    /// player changes, many times a second while the small player is dragged.
+    @Environment(\.models) private var models
+    private var sheet: PlayerSheetModel { models.sheet! }
     let post: ChannelPost
     @State private var whole = false
 

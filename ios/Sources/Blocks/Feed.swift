@@ -857,7 +857,10 @@ extension View {
 
 @MainActor
 private struct PlaysAsList: ViewModifier {
-    @EnvironmentObject private var sheet: PlayerSheetModel
+    /// The player, only handed videos to play: read without observing it, so this isn't drawn again each time the
+    /// player changes, many times a second while the small player is dragged.
+    @Environment(\.models) private var models
+    private var sheet: PlayerSheetModel { models.sheet! }
     @Environment(\.open) private var open
     @Environment(\.videoTap) private var outerVideoTap
     let items: [any Item]

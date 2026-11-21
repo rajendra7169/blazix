@@ -7,7 +7,10 @@ import SwiftUI
 /// their account can be renamed, made public, unlisted or private, and deleted here, and a video's menu takes
 /// it out of the playlist.
 struct PlaylistView: View {
-    @EnvironmentObject private var sheet: PlayerSheetModel
+    /// The player, only handed videos to play: read without observing it, so this isn't drawn again each time the
+    /// player changes, many times a second while the small player is dragged.
+    @Environment(\.models) private var models
+    private var sheet: PlayerSheetModel { models.sheet! }
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var account: AccountModel
     @Environment(\.colors) private var colors

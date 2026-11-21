@@ -287,7 +287,10 @@ private let songsOnShelf = 6
 /// else as a row of tiles. Each part goes straight into the page's list, so its rows are
 /// spaced as the page's are.
 struct MusicShelvesList: View {
-    @EnvironmentObject private var sheet: PlayerSheetModel
+    /// The player, only handed videos to play: read without observing it, so this isn't drawn again each time the
+    /// player changes, many times a second while the small player is dragged.
+    @Environment(\.models) private var models
+    private var sheet: PlayerSheetModel { models.sheet! }
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
     let shelves: [MusicShelf]
@@ -447,7 +450,10 @@ struct MusicTile: View {
 
 /// An album's page: its picture, name and artists, Play, Shuffle and Download all, and its songs in order.
 struct MusicAlbumView: View {
-    @EnvironmentObject private var sheet: PlayerSheetModel
+    /// The player, only handed videos to play: read without observing it, so this isn't drawn again each time the
+    /// player changes, many times a second while the small player is dragged.
+    @Environment(\.models) private var models
+    private var sheet: PlayerSheetModel { models.sheet! }
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
     let id: String
@@ -553,7 +559,10 @@ final class PlaylistSongs: ObservableObject {
 
 /// A playlist's page: its picture, name and who made it, Play, Shuffle and Download all, and its songs, part after part.
 struct MusicPlaylistView: View {
-    @EnvironmentObject private var sheet: PlayerSheetModel
+    /// The player, only handed videos to play: read without observing it, so this isn't drawn again each time the
+    /// player changes, many times a second while the small player is dragged.
+    @Environment(\.models) private var models
+    private var sheet: PlayerSheetModel { models.sheet! }
     @Environment(\.colors) private var colors
     let id: String
     let title: String?
@@ -611,7 +620,10 @@ struct MusicPlaylistView: View {
 /// An artist's page: their picture and following, Play, Shuffle, Download all and all their songs, their
 /// top songs, and shelves of their music.
 struct MusicArtistView: View {
-    @EnvironmentObject private var sheet: PlayerSheetModel
+    /// The player, only handed videos to play: read without observing it, so this isn't drawn again each time the
+    /// player changes, many times a second while the small player is dragged.
+    @Environment(\.models) private var models
+    private var sheet: PlayerSheetModel { models.sheet! }
     @Environment(\.colors) private var colors
     @Environment(\.open) private var open
     let id: String

@@ -87,7 +87,10 @@ struct PickTap: View {
 /// The bar over a list while videos are picked: how many, and what to do with them all at once: play, download,
 /// add to a playlist or take out of the list, with all picked or none in a tap.
 struct SelectionBar: View {
-    @EnvironmentObject private var sheet: PlayerSheetModel
+    /// The player, only handed videos to play: read without observing it, so this isn't drawn again each time the
+    /// player changes, many times a second while the small player is dragged.
+    @Environment(\.models) private var models
+    private var sheet: PlayerSheetModel { models.sheet! }
     @EnvironmentObject private var downloads: DownloadsModel
     @EnvironmentObject private var prefs: PreferencesModel
     @Environment(\.colors) private var colors
