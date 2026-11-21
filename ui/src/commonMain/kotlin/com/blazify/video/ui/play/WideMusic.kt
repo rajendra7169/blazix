@@ -60,7 +60,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -502,7 +501,8 @@ private fun RecordPlayer(picture: String?, playing: Boolean, side: Dp) {
     }
     val arm by animateFloatAsState(if (playing) 0f else -22f, tween(700))
     Box(Modifier.size(side * 1.12f, side), contentAlignment = Alignment.CenterStart) {
-        Box(Modifier.size(side).shadow(30.dp, CircleShape).clip(CircleShape).rotate(turn.value)) {
+        // The turn is read as the disc is drawn, not while composing, so it spins without building the player again each frame.
+        Box(Modifier.size(side).shadow(30.dp, CircleShape).clip(CircleShape).graphicsLayer { rotationZ = turn.value }) {
             Canvas(Modifier.fillMaxSize()) {
                 val centre = Offset(size.width / 2, size.height / 2)
                 val radius = size.minDimension / 2
