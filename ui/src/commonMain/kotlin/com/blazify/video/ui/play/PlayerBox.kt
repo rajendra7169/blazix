@@ -777,11 +777,13 @@ fun SeekBar(
     val look = SeekLook.of(style)
     // The wave rolls on while the video plays and lies flat while it is paused.
     val swell by animateFloatAsState(if (style == SeekBarStyle.Wave && state.playing && !active) 1f else 0f, tween(400))
+    // Read only while drawing the wave, so its rolling redraws the bar without composing it again each frame,
+    // and a paused video's flat bar isn't touched by it at all.
     val roll = if (style == SeekBarStyle.Wave) {
         val wave = rememberInfiniteTransition(label = "wave")
-        wave.animateFloat(0f, 1f, infiniteRepeatable(tween(WAVE_MS, easing = LinearEasing)), label = "roll").value
+        wave.animateFloat(0f, 1f, infiniteRepeatable(tween(WAVE_MS, easing = LinearEasing)), label = "roll")
     } else {
-        0f
+        null
     }
     BoxWithConstraints(modifier.fillMaxWidth().height(28.dp)) {
     val inset = if (onPage) 0.dp else 14.dp
@@ -886,14 +888,15 @@ fun SeekBar(
                     val middle = size.height / 2
                     val height = WAVE_HEIGHT.toPx() * swell
                     val length = WAVE_LENGTH.toPx()
+                    val rolled = roll?.value ?: 0f
                     val wave = Path().apply {
                         moveTo(0f, middle)
                         var x = 0f
                         while (x < played) {
-                            lineTo(x, middle + height * kotlin.math.sin((x / length + roll) * 2 * kotlin.math.PI).toFloat())
+                            lineTo(x, middle + height * kotlin.math.sin((x / length + rolled) * 2 * kotlin.math.PI).toFloat())
                             x += 2f
                         }
-                        lineTo(played, middle + height * kotlin.math.sin((played / length + roll) * 2 * kotlin.math.PI).toFloat())
+                        lineTo(played, middle + height * kotlin.math.sin((played / length + rolled) * 2 * kotlin.math.PI).toFloat())
                     }
                     drawPath(wave, accent, style = Stroke(width = thickness, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 } else {
