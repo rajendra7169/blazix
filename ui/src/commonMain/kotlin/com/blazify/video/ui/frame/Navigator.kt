@@ -16,8 +16,12 @@ import com.blazify.video.core.music.MusicCard
 import com.blazify.video.core.music.MusicKind
 import com.blazify.video.core.music.asSong
 import com.blazify.video.core.net.Diagnostics
+import com.blazify.video.ui.blocks.boxHasTheKeys
 import com.blazify.video.ui.play.PlayerSheet
 import com.blazify.video.ui.play.PlayingList
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 
 /** The five places the bottom bar leads to. */
 enum class Tab { Home, Shorts, Explore, Offline, Library }
@@ -140,6 +144,26 @@ class Navigator(start: Tab = Tab.Home) {
 
     /** On a computer, the short videos across the whole screen, the window's bar and guide put away, as full screen does for a video. */
     var shortsFullscreen by mutableStateOf(false)
+
+    /** On a computer, whether short videos show that ↑ and ↓ move through: set by their screen while it is there. */
+    var shortsTakeArrows = false
+
+    /**
+     * ↑ and ↓ over the short videos, as -1 for the previous one and 1 for the next, for their screen to act on. Handed
+     * over without waiting, from the window's keys: the screen itself drops those that come while it rests after a step.
+     */
+    private val arrowSteps = MutableSharedFlow<Int>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val shortsArrowSteps: SharedFlow<Int> get() = arrowSteps
+
+    /**
+     * Hands ↑ (-1) or ↓ (1) to the short videos showing: true when they take it. A box to type in that has the keys
+     * keeps them, as its own arrows move in what was typed.
+     */
+    fun arrowToShorts(by: Int): Boolean {
+        if (!shortsTakeArrows || boxHasTheKeys) return false
+        arrowSteps.tryEmit(by)
+        return true
+    }
 
     /**
      * While short videos opened from a feed show: the one playing, as a video for the mini player, with the screen that

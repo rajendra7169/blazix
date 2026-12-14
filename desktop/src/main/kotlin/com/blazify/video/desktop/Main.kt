@@ -642,8 +642,9 @@ private fun usable(width: Int, height: Int) = width >= SMALLEST_WIDTH && height 
  * the arrows jump five seconds and J and L ten, Ctrl with the arrows to the chapter before or after, , and . a
  * picture at a time, < and > the speed, 0 to 9 a share of the way through, Home and End, ↑ and ↓ the sound, F full
  * screen, T theater mode, I the small player, C captions, M sound off, Shift with N or P the next or the one before,
- * and the keyboard's own media keys. / goes to the search and ? lists the keys; Escape leaves full screen, or
- * steps back. A key typed into a box stays there: see keepsTypedKeys.
+ * and the keyboard's own media keys. On the Shorts screen ↑ and ↓ move to the previous short and the next. / goes to
+ * the search and ? lists the keys; Escape leaves full screen, or steps back. A key typed into a box stays there: see
+ * keepsTypedKeys.
  */
 private fun keys(event: KeyEvent, navigator: Navigator, playback: Playback): Boolean {
     val sheet = navigator.player
@@ -658,6 +659,12 @@ private fun keys(event: KeyEvent, navigator: Navigator, playback: Playback): Boo
         key == Key.F && navigator.shortPlaying != null && !sheet.expanded -> navigator.shortsFullscreen = !navigator.shortsFullscreen
         else -> null
     }?.let { return true }
+    // Over the short videos, with no video open on top of them, ↑ and ↓ go to the previous short and the next.
+    if ((key == Key.DirectionUp || key == Key.DirectionDown) && !sheet.expanded && !sheet.fullscreen &&
+        navigator.arrowToShorts(if (key == Key.DirectionUp) -1 else 1)
+    ) {
+        return true
+    }
     if (sheet.video == null) return false
     val now = playback.state.value
     val length = now.durationMs

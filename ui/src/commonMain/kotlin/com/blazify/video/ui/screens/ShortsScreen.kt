@@ -429,6 +429,30 @@ fun ShortsScreen(startId: String?, navigator: Navigator, fixed: List<String>? = 
     // Full screen on a computer: the short alone on black, as tall as the screen; leaving the shorts leaves it.
     val full = wide && navigator.shortsFullscreen
     DisposableEffect(Unit) { onDispose { navigator.shortsFullscreen = false } }
+    // On a computer ↑ and ↓ move to the previous short and the next, as the arrows at the side do. A step is counted
+    // from the short the last one was heading for, so one pressed while the slide is still under way goes one further
+    // rather than to the same short again. After each step the keys rest a moment: a key held down repeats some thirty
+    // times a second, and moves on only a few times.
+    if (wide) {
+        DisposableEffect(navigator) {
+            navigator.shortsTakeArrows = true
+            onDispose { navigator.shortsTakeArrows = false }
+        }
+        LaunchedEffect(navigator, pager) {
+            var resting = false
+            navigator.shortsArrowSteps.collect { by ->
+                if (resting) return@collect
+                val to = (pager.targetPage + by).coerceIn(0, (pager.pageCount - 1).coerceAtLeast(0))
+                if (to == pager.targetPage) return@collect
+                launch { pager.animateScrollToPage(to) }
+                resting = true
+                launch {
+                    delay(ARROW_REST_MS)
+                    resting = false
+                }
+            }
+        }
+    }
     // On a computer a short's comments open beside it, as on the service's site, the short moving aside for them.
     val panel by animateDpAsState(if (wide && commentsOpen) COMMENTS_WIDTH + COMMENTS_GAP else 0.dp, label = "comments room")
     BoxWithConstraints(Modifier.fillMaxSize().background(if (wide && !full) Blazix.colors.ground else Color.Black)) {
@@ -1024,6 +1048,9 @@ private const val LOAD_MORE_WITHIN = 4
 
 private const val MORE_AGAIN_MS = 5_000L
 private const val MORE_AGAIN_MOST_MS = 60_000L
+
+/** How long ↑ and ↓ rest after moving to another short: a key held down goes through about four a second. */
+private const val ARROW_REST_MS = 250L
 
 /** How many short videos ahead are found while one plays. */
 private const val PREFETCH = 3
