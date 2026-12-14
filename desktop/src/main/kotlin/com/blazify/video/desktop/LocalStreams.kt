@@ -79,7 +79,7 @@ object LocalStreams {
     /** How many of VLC's stops are under way. */
     private val stopping = AtomicInteger()
     private val lists = ConcurrentHashMap<String, String>()
-    private val fetched = ConcurrentHashMap<String, String>()
+    private val fetched = Recent<String>(FOUND_LISTS_KEPT)
     private val counter = AtomicLong()
 
     /** A list served here: its [address], and the tallest picture it holds by its shorter side. */
@@ -507,10 +507,7 @@ object LocalStreams {
     /** Fetches the list at [url] ahead, as the pointer rests on a video, so it starts without waiting for it. */
     fun fetchAhead(url: String, userAgent: String) {
         if (fetched.containsKey(url)) return
-        fetch(url, userAgent)?.let {
-            if (fetched.size >= KEPT) fetched.clear()
-            fetched[url] = it
-        }
+        fetch(url, userAgent)?.let { fetched[url] = it }
     }
 
     private fun fetch(url: String, userAgent: String): String? =
@@ -627,6 +624,8 @@ object LocalStreams {
     private const val CONNECTIONS_KEPT = 8
     /** How many pieces past the one VLC asked for are fetched before it asks. */
     private const val PIECES_AHEAD = 2
+    /** How many videos' lists of qualities are kept: those found ahead, as for the next shorts and the cards pointed at. */
+    private const val FOUND_LISTS_KEPT = 64
     private const val BAD_GATEWAY = 502
     private const val UNAVAILABLE = 503
     /** BLAZIX_PLAY_LOG=1 tells of each piece the service refused or took this long to answer for. */
@@ -717,4 +716,30 @@ private object KeptPieces {
 
     private const val MOST_BYTES = 2L * 1024 * 1024 * 1024
     private const val LEAST_ROOM_BYTES = 256L * 1024 * 1024
+}
+
+/**
+ * The last [most] things put here by name, the one put here longest ago let go first. Lists found ahead are kept this
+ * way, rather than all dropped together once there are enough: that could drop the next short's list a moment before
+ * it was swiped to, and it waited to be fetched again.
+ */
+private class Recent<V : Any>(private val most: Int) {
+    private val kept = LinkedHashMap<String, V>()
+
+    @Synchronized
+    operator fun get(name: String): V? = kept[name]
+
+    @Synchronized
+    operator fun set(name: String, value: V) {
+        kept.remove(name)
+        kept[name] = value
+        val names = kept.keys.iterator()
+        while (kept.size > most && names.hasNext()) {
+            names.next()
+            names.remove()
+        }
+    }
+
+    @Synchronized
+    fun containsKey(name: String): Boolean = name in kept
 }
