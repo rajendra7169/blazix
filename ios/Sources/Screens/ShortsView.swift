@@ -736,7 +736,7 @@ struct ShortPage: View {
                 Button { openSound(sound) } label: {
                     HStack(spacing: 6) {
                         LineIcon(.music, size: 14).foregroundStyle(.white)
-                        Marquee(text: sound.title)
+                        Marquee(text: sound.title, moving: active)
                     }
                     .contentShape(Rectangle())
                 }
@@ -997,6 +997,9 @@ struct TopIcon: View {
 /// name does under a short video; it stands still when it fits.
 struct Marquee: View {
     let text: String
+    /// Whether it may move: only on the short in front. The ones beside it, and any left in a tab out of sight, keep
+    /// still rather than drawing the screen again on every frame for words no one sees.
+    var moving = true
     @State private var textWidth: CGFloat = 0
     @State private var began = Date()
 
@@ -1017,7 +1020,8 @@ struct Marquee: View {
             .overlay(alignment: .leading) {
                 GeometryReader { box in
                     let room = box.size.width
-                    TimelineView(.animation(paused: textWidth <= room)) { context in
+                    // Words moving at 30 points a second look no smoother at 120 frames a second than at 60.
+                    TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !moving || textWidth <= room)) { context in
                         let travel = textWidth + Self.gap
                         let moving = textWidth > room
                         let seconds = max(context.date.timeIntervalSince(began) - Self.pause, 0)
