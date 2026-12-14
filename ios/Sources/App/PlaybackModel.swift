@@ -2212,6 +2212,8 @@ extension PlaybackModel: AVPictureInPictureControllerDelegate {
 @MainActor
 final class PlaybackClock: ObservableObject {
     static let shared = PlaybackClock()
+    /// A clock that never ticks, for what shows none of the time but is sometimes handed one.
+    static let still = PlaybackClock()
 
     func moved() { objectWillChange.send() }
 }

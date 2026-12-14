@@ -610,8 +610,9 @@ struct PlayerActions {
 /// the bottom. A double tap on the right half jumps on, on the left half back.
 /// Black in every theme, as films are.
 struct PlayerBox: View {
-    /// Where the video is, ticking as it plays, for what this shows of the time.
-    @ObservedObject private var clock = PlaybackClock.shared
+    /// Where the video is, ticking as it plays, for what this shows of the time. The small player shows nothing of
+    /// the time, so it is handed `PlaybackClock.still`, and isn't drawn again four times a second while a list scrolls.
+    @ObservedObject var clock: PlaybackClock = PlaybackClock.shared
     @EnvironmentObject private var playback: PagePlayer
     @EnvironmentObject private var prefs: PreferencesModel
     @Environment(\.colors) private var colors

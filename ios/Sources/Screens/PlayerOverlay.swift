@@ -289,6 +289,7 @@ struct PlayerOverlay: View {
             }
             // The video: the same one in every form.
             PlayerBox(
+                clock: small ? PlaybackClock.still : PlaybackClock.shared,
                 id: video.id, actions: actions, fullscreen: whole, segments: skip.segments(of: video.id) + loopSegment + momentSegments(video.id), seekSeconds: Int(prefs.current.seekSeconds),
                 captions: lines, chapters: sheet.chapters, replays: sheet.replays, mostReplayed: sheet.mostReplayed,
                 bare: small, fill: small, storyboard: storyboard, hideControls: countdown != nil,
