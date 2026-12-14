@@ -26,11 +26,8 @@ Settled choices, newest last. Change one only on purpose, and note why here.
   never one platform first. Desktop follows as closely as it can.
 - **Repository:** this one repo for every platform, private on GitHub while
   being built, made public at the first beta.
-- **No CI workflows.**
-  - The Windows installer is built in a VM.
-  - The `.deb` and other Linux packages are built locally.
-  - No `.exe`, and no link to one, ever goes to GitHub.
-  - Downloads are offered through links on the website.
+- **No CI workflows.** Every package is built on our own machines, and
+  downloads are offered from the website.
 - **Keeping clear of takedowns:**
   - No copyrighted songs, artists or videos in tests, screenshots or docs.
   - No video service logos or colours.
