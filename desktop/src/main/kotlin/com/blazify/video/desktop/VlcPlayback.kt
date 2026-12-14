@@ -473,7 +473,7 @@ class VlcPlayback private constructor(
         // The video's list of short pieces, cut to the quality wanted, plays the picture and the sound as one, so
         // jumps land at once; should it fail to come, the files play instead.
         val wish = wishNow()
-        val most = picked ?: wish.maxHeight ?: Int.MAX_VALUE
+        val most = picked ?: listMost(resolution, wish)
         val codecs = wish.videoCodecs.map { HLS_CODECS.getValue(it) }
         loading = scope.launch {
             val listing = withContext(Dispatchers.IO) { runCatching { LocalStreams.list(manifest, resolution.userAgent, most, codecs, atMs) }.getOrNull() }
@@ -610,6 +610,25 @@ class VlcPlayback private constructor(
         if (retried == ask.id) return fail("This video stopped playing. Try again.")
         retried = ask.id
         find(ask.id, current.value.positionMs, fresh = true)
+    }
+
+    /**
+     * The sharpest picture in [resolution]'s list of pieces worth playing, by its shorter side, as [wish] allows. An
+     * upright video, a short, never shows wider than it is at the screen's full height, so it is held to the quality
+     * that fills that: each picture VLC decodes is copied and drawn on its way to the screen, and a short sent 1080 wide
+     * shows some 600 wide on a screen 1080 tall, more than twice the work for nothing to see. A quality chosen in
+     * Settings is played as chosen.
+     */
+    private fun listMost(resolution: Resolution.Playable, wish: PlaybackWish): Int {
+        val most = wish.maxHeight ?: Int.MAX_VALUE
+        if (preferences.current.qualityOnWifi.maxHeight != null) return most
+        val picture = resolution.info.streams.filter { it.kind == StreamKind.VIDEO }.maxByOrNull { it.height ?: 0 } ?: return most
+        val wide = picture.width ?: return most
+        val tall = picture.height ?: return most
+        if (tall <= wide) return most
+        val screen = runCatching { GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.displayMode }.getOrNull() ?: return most
+        val shownWide = minOf(screen.width.toLong(), screen.height.toLong() * wide / tall).toInt()
+        return minOf(most, qualityForScreen(shownWide))
     }
 
     /** What the settings ask for: as sharp as this screen shows, at most, unless a quality is chosen in Settings. */
