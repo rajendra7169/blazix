@@ -93,6 +93,16 @@ interface Playback {
     /** Plays [id] from [startSeconds]. Loading the video already loaded keeps it playing. [loop] repeats it, for short videos. */
     fun load(id: String, startSeconds: Long, loop: Boolean)
 
+    /**
+     * Plays [id] silently from its start as a preview in a feed. Unlike a video watched, it never shows on the
+     * lock screen, in the notification or in the system's media controls; [load] of the same video, as when the
+     * preview is opened, makes it a video watched, which does.
+     */
+    fun preview(id: String) {
+        setMuted(true)
+        load(id, 0, loop = false)
+    }
+
     fun toggle()
 
     fun play()

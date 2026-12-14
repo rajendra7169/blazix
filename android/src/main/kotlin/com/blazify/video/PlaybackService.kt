@@ -5,6 +5,8 @@ import android.content.Intent
 import androidx.annotation.OptIn
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
+import androidx.media3.common.SimpleBasePlayer
+import android.os.Looper
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
@@ -35,12 +37,11 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         session = MediaSession.Builder(this, Skipping(app.playback.player)).setSessionActivity(openApp).setCallback(Buttons()).build()
+        showPlayer()
         // When the short video got ready ahead is played, its player takes over: the controls follow it.
-        scope.launch {
-            app.playback.players.collect { now ->
-                session?.takeIf { (it.player as? Skipping)?.wrappedPlayer !== now }?.player = Skipping(now)
-            }
-        }
+        scope.launch { app.playback.players.collect { showPlayer() } }
+        // A silent preview in a feed is not shown outside the app: no notification, nothing on the lock screen.
+        app.playback.onPreviewChanged = follow
         // Next and Previous show outside the app when the player has somewhere to go.
         scope.launch { app.playback.skips.collect { (session?.player as? Skipping)?.skipsChanged() } }
         // The app's own mark in the status bar, not the player library's music note.
@@ -50,6 +51,30 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+
+    private val follow: () -> Unit = { showPlayer() }
+
+    /** What the session stands for while a preview plays: nothing, so the system has nothing to show or control. */
+    private val nothing by lazy { NothingPlaying() }
+
+    /**
+     * Shows the system the player playing now, or, while a silent preview in a feed plays in it, nothing at all,
+     * so the preview never takes over the notification, the lock screen or the foreground.
+     */
+    private fun showPlayer() {
+        val now = session ?: return
+        val playback = app.playback
+        if (playback.isPreviewing) {
+            if (now.player !== nothing) now.player = nothing
+        } else if ((now.player as? Skipping)?.wrappedPlayer !== playback.player) {
+            now.player = Skipping(playback.player)
+        }
+    }
+
+    /** An empty player with nothing in it and nothing it can be asked to do. */
+    private class NothingPlaying : SimpleBasePlayer(Looper.getMainLooper()) {
+        override fun getState(): State = State.Builder().setAvailableCommands(Player.Commands.EMPTY).build()
+    }
 
     /**
      * The player as the system sees it, with Next and Previous going to the app's own queue,
@@ -136,6 +161,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        if (app.playback.onPreviewChanged === follow) app.playback.onPreviewChanged = null
         scope.cancel()
         session?.release()
         session = null

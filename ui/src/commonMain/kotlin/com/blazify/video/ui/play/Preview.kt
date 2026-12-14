@@ -111,9 +111,8 @@ fun rememberPreview(list: LazyListState, navigator: Navigator): String? {
             return@LaunchedEffect
         }
         started = id
-        // Silent from its first moment: muted before it loads, not after it starts.
-        playback.setMuted(true)
-        playback.load(id, 0, loop = false)
+        // Silent from its first moment, muted before it loads, and never shown outside the app as playing.
+        playback.preview(id)
     }
     return preview
 }
@@ -144,9 +143,8 @@ fun HoverPreviews(navigator: Navigator) {
             return@LaunchedEffect
         }
         started = id
-        // Silent from its first moment: muted before it loads, not after it starts.
-        playback.setMuted(true)
-        playback.load(id, 0, loop = false)
+        // Silent from its first moment, muted before it loads, and never shown outside the app as playing.
+        playback.preview(id)
     }
 }
 

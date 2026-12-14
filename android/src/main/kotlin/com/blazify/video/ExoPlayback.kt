@@ -309,7 +309,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
                         reopen(play = player.playWhenReady, why = error.errorCodeName)
                     } else {
                         current.value = PlayerState()
-                        load(ask.id, seconds, ask.loop)
+                        open(ask.id, seconds, ask.loop, preview = isPreviewing)
                     }
                     return
                 }
@@ -514,7 +514,31 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         }
     }
 
-    override fun load(id: String, startSeconds: Long, loop: Boolean) {
+    override fun load(id: String, startSeconds: Long, loop: Boolean) = open(id, startSeconds, loop, preview = false)
+
+    // A preview is told apart from a video watched before anything changes in the player, so the lock screen,
+    // the notification and the system's media controls never see it, not even for a moment.
+    override fun preview(id: String) {
+        previewing(true)
+        setMuted(true)
+        open(id, 0, loop = false, preview = true)
+    }
+
+    /** True while what plays is a silent preview in a feed rather than a video watched. */
+    var isPreviewing = false
+        private set
+
+    /** Told at once as a preview starts, or a video watched takes its place, for the media session to follow. */
+    var onPreviewChanged: (() -> Unit)? = null
+
+    private fun previewing(on: Boolean) {
+        if (on == isPreviewing) return
+        isPreviewing = on
+        onPreviewChanged?.invoke()
+    }
+
+    private fun open(id: String, startSeconds: Long, loop: Boolean, preview: Boolean) {
+        previewing(preview)
         val now = current.value
         if (now.id == id && now.problem == null) {
             player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
@@ -652,6 +676,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
 
     /** Plays the short video standing by: the two players change places, the one that played left to stand by next. */
     private fun swapIn(ready: Standby, loop: Boolean) {
+        previewing(false)
         val before = current.value
         val gone = player
         loading?.cancel()
@@ -1002,6 +1027,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     }
 
     override fun stop() {
+        previewing(false)
         loading?.cancel()
         player.stop()
         player.clearMediaItems()
