@@ -59,6 +59,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -68,6 +69,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.swing.Swing
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ImageInfo
@@ -98,6 +100,9 @@ class VlcPlayback private constructor(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Swing)
     private val watching = Executors.newSingleThreadExecutor { work -> Thread(work, "vlc-watch").apply { isDaemon = true } }.asCoroutineDispatcher()
+
+    /** Told when a video is loaded, moved or starts playing, so a watch slowed while paused reads it again at once. */
+    private val wake = Channel<Unit>(Channel.CONFLATED)
     private val current = MutableStateFlow(PlayerState())
     override val state: StateFlow<PlayerState> = current.asStateFlow()
 
@@ -286,15 +291,21 @@ class VlcPlayback private constructor(
             // The sound server gives each new stream the last volume and mute it had, so the video's own are set
             // again the moment its sound starts: a muted preview otherwise began aloud for a moment.
             override fun playing(mediaPlayer: MediaPlayer) {
+                wake.trySend(Unit)
                 mediaPlayer.submit { applySound() }
             }
         })
         // Where it is, read four times a second while something is loaded. On a thread of its own: VLC answers nothing
         // about where it is while it is stopping, which froze the window as a preview gave way, for seconds at a time.
+        // Paused, or with nothing loaded, once a second, until playing, a move or a new video wakes it.
         scope.launch(watching) {
+            var idle = false
             while (isActive) {
-                delay(TICK_MS)
-                if (asked == null) continue
+                if (idle) withTimeoutOrNull(IDLE_TICK_MS) { wake.receive() } else delay(TICK_MS)
+                if (asked == null) {
+                    idle = true
+                    continue
+                }
                 val status = player.status()
                 val nowPlaying = status.isPlaying
                 // The sound of a video on this computer, put back in step with its picture when it drifts.
@@ -365,12 +376,14 @@ class VlcPlayback private constructor(
                         durationMs = if (length > 0) length else it.durationMs,
                     )
                 }
+                idle = !nowPlaying && !current.value.loading && jumpingTo == null && switchingTo == null
             }
         }
     }
 
     override fun load(id: String, startSeconds: Long, loop: Boolean) {
         looping = loop
+        wake.trySend(Unit)
         if (asked?.id == id && current.value.problem == null) {
             player.controls().setRepeat(loop)
             play()
@@ -659,6 +672,7 @@ class VlcPlayback private constructor(
     override fun toggle() = if (player.status().isPlaying) pause() else play()
 
     override fun play() {
+        wake.trySend(Unit)
         val now = current.value
         if (now.ended) {
             seekTo(0)
@@ -680,6 +694,7 @@ class VlcPlayback private constructor(
     override fun seekTo(positionMs: Long) {
         jumpingTo = positionMs.coerceAtLeast(0)
         jumpedAt = System.currentTimeMillis()
+        wake.trySend(Unit)
         onVlc {
             player.controls().setTime(positionMs.coerceAtLeast(0))
             alsoSound { it.controls().setTime(positionMs.coerceAtLeast(0)) }
@@ -1106,6 +1121,7 @@ class VlcPlayback private constructor(
         }
 
         private const val TICK_MS = 250L
+        private const val IDLE_TICK_MS = 1_000L
         /** The most a weak computer plays by itself. A quality picked by hand still plays as picked. */
         private const val WEAK_QUALITY = 720
         private val STEPS_DOWN = listOf(1080, 720, 480, 360)
