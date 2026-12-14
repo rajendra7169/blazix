@@ -139,6 +139,9 @@ class BlazixApplication : Application() {
         ReminderAlarms.follow(this)
         // The look for new videos is made sure of, as stopping the app from the system's settings cancels it.
         MainScope().launch(Dispatchers.Default) {
+            // The app keeps an icon in the launcher, should the one chosen before an update be gone from it. The
+            // update itself starts the app, for its reminders, so this runs before the person looks for it.
+            runCatching { appIcons.keepOneOn() }.onFailure { Diagnostics.warn("look", "the app's icon couldn't be checked: ${it.message}") }
             if (preferences.current.uploadAlerts) UploadAlerts.schedule(this@BlazixApplication, true)
             if (preferences.current.anyOfflinePicks) OfflinePicksWork.schedule(this@BlazixApplication, true, again = false)
             if (preferences.current.autoBackupDays > 0) AutoBackupWork.schedule(this@BlazixApplication, true)

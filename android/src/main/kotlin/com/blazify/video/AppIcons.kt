@@ -27,14 +27,25 @@ class AppIcons(private val context: Context) : AppIcon {
 
     /** The look the home screen has now. */
     private val shown: String
-        get() = APP_ICONS.firstOrNull { name ->
-            when (packages.getComponentEnabledSetting(entry(name))) {
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
-                // Untouched, an entry is as the manifest says: only Classic is on.
-                PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> name == APP_ICONS.first()
-                else -> false
-            }
-        } ?: APP_ICONS.first()
+        get() = APP_ICONS.firstOrNull(::isOn) ?: APP_ICONS.first()
+
+    /** Whether the launcher entry for [name] is on. */
+    private fun isOn(name: String): Boolean = when (packages.getComponentEnabledSetting(entry(name))) {
+        PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+        // Untouched, an entry is as the manifest says: only Classic is on.
+        PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> name == APP_ICONS.first()
+        else -> false
+    }
+
+    /**
+     * Turns Classic back on when no look's entry is on, so the app always has an icon in the launcher.
+     * An icon chosen in an older version and since taken out of the app leaves every remaining entry
+     * off after the update, and the app would otherwise be missing from the home screen and app drawer.
+     */
+    fun keepOneOn() {
+        if (chosen != null || APP_ICONS.any(::isOn)) return
+        packages.setComponentEnabledSetting(entry(APP_ICONS.first()), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+    }
 
     override fun use(name: String) {
         if (name in APP_ICONS) chosen = name.takeIf { it != shown }

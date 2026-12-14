@@ -125,20 +125,6 @@
             </intent-filter>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity-alias>
-        <activity-alias
-            android:name=".icon.YouTube"
-            android:targetActivity=".MainActivity"
-            android:enabled="false"
-            android:exported="true"
-            android:label="YouTube"
-            android:icon="@mipmap/ic_launcher_youtube"
-            android:roundIcon="@mipmap/ic_launcher_youtube">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
-        </activity-alias>
 
         <!-- The home screen widgets: Continue watching, and Quick actions. -->
         <receiver
