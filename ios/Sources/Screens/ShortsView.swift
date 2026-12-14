@@ -511,8 +511,6 @@ struct ShortRef: Identifiable {
 /// made it with Subscribe, its title on one line that opens in full, and its sound, at the bottom; plain
 /// white buttons down the right, with the sound's picture at their foot.
 struct ShortPage: View {
-    /// Where the video is, ticking as it plays, for what this shows of the time.
-    @ObservedObject private var clock = PlaybackClock.shared
     @EnvironmentObject private var downloads: DownloadsModel
     @EnvironmentObject private var prefs: PreferencesModel
     @EnvironmentObject private var playback: PlaybackModel
@@ -604,7 +602,7 @@ struct ShortPage: View {
                     // How far it has played, along the foot over the shade, staying where it is while the video
                     // catches up after a jump. The phone's own player, which short videos always use.
                     if mine && playback.duration > 0 {
-                        ShortSeekBar(position: playback.position, duration: playback.duration) { playback.seek(to: $0) }
+                        ShortPlayedLine()
                     }
                 }
             }
@@ -1157,6 +1155,17 @@ private struct ShortsSkeleton: View {
 /// How far a short video has played, a thin line along its foot, which can be tapped or dragged to go back or on,
 /// as the main player's bar is: the room to grab it is a finger tall above the line, the line thickens while it is
 /// dragged, and the time shows above it.
+/// The seek line of the short playing. It observes the playback clock itself, so only the line is drawn again as the
+/// short plays, not its whole page, with its words and buttons, four times a second.
+private struct ShortPlayedLine: View {
+    @ObservedObject private var clock = PlaybackClock.shared
+    @EnvironmentObject private var playback: PlaybackModel
+
+    var body: some View {
+        ShortSeekBar(position: playback.position, duration: playback.duration) { playback.seek(to: $0) }
+    }
+}
+
 private struct ShortSeekBar: View {
     @Environment(\.colors) private var colors
     let position: Double
