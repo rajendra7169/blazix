@@ -257,6 +257,7 @@ struct PlayerOverlay: View {
         let small = !whole && p > 0.5
         let moving = floating && !whole && p > 0.98
         let shift = moving ? nudge : .zero
+        let corner: CGFloat = whole ? 0 : lerp(0, floating ? 14 : 8, p)
         return ZStack(alignment: .topLeading) {
             if whole {
                 Color.black.ignoresSafeArea()
@@ -297,8 +298,11 @@ struct PlayerOverlay: View {
             .overlay { if !small { upNextCard(compact: !whole) } }
             .overlay { if moving { floatControls } }
             .frame(width: spot.width, height: spot.height)
-            .clipShape(RoundedRectangle(cornerRadius: whole ? 0 : lerp(0, floating ? 14 : 8, p), style: .continuous))
-            .shadow(color: .black.opacity(floating && small ? 0.35 : 0), radius: 10, y: 4)
+            .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+            // The floating window's shadow comes from its outline alone, behind it. Cast by the video itself it
+            // was worked out again from the moving picture for every frame drawn, which made a list scrolled
+            // under the window stutter.
+            .background { if floating && small { WindowShadow(corner: corner) } }
             .offset(x: spot.minX + shift.width, y: spot.minY + shift.height)
             // Alongside the picture's own gestures, so a swipe on the open video is never lost: up goes full
             // screen, down puts the player away, as on Android and in the service's app. A tap still reaches
@@ -796,4 +800,35 @@ let floatGap: CGFloat = 8
 /// The key window's safe-area insets: the status bar or Dynamic Island, and the home indicator.
 @MainActor func windowInsets() -> UIEdgeInsets {
     UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets ?? .zero
+}
+
+/// The floating window's shadow, drawn by the system from the window's rounded outline alone, so it costs
+/// nothing however often the picture over it changes or the screen under it moves.
+private struct WindowShadow: UIViewRepresentable {
+    let corner: CGFloat
+
+    func makeUIView(context: Context) -> Plate {
+        let plate = Plate()
+        plate.backgroundColor = .clear
+        plate.isUserInteractionEnabled = false
+        plate.layer.shadowColor = UIColor.black.cgColor
+        plate.layer.shadowOpacity = 0.35
+        plate.layer.shadowRadius = 10
+        plate.layer.shadowOffset = CGSize(width: 0, height: 4)
+        plate.corner = corner
+        return plate
+    }
+
+    func updateUIView(_ plate: Plate, context: Context) { plate.corner = corner }
+
+    final class Plate: UIView {
+        var corner: CGFloat = 0 {
+            didSet { if corner != oldValue { setNeedsLayout() } }
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: corner).cgPath
+        }
+    }
 }
