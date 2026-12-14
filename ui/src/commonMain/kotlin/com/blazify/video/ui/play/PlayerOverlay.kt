@@ -93,7 +93,7 @@ import com.blazify.video.ui.blocks.IconButton
 import com.blazify.video.ui.blocks.offScreen
 import com.blazify.video.ui.frame.LocalEntry
 import com.blazify.video.ui.frame.Navigator
-import com.blazify.video.ui.frame.rememberLibrary
+import com.blazify.video.ui.frame.rememberLibraryPart
 import com.blazify.video.ui.frame.rememberPreferences
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
@@ -277,7 +277,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
     }
     val loopPart = sheet.loopFromMs?.let { from -> Segment(from, sheet.loopToMs ?: from, LOOP_PART) }
     // The moments marked in this video, as small dots over the seek bar.
-    val moments = rememberLibrary().momentsOf(id).map { Segment(it.atMs, it.atMs, MOMENT_PART) }
+    val moments by rememberLibraryPart(id) { library -> library.momentsOf(id).map { Segment(it.atMs, it.atMs, MOMENT_PART) } }
 
     // Captions, read once per video while they are on.
     val language = sheet.captionLanguage ?: prefs.captionLanguage ?: Locale.current.language
@@ -327,17 +327,17 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
 
     // Full screen has the video's own buttons too, as in the service's app: like, dislike, comments,
     // save, share and more, with autoplay along the top and more videos to go on to.
-    val library = rememberLibrary()
     val itemMenu = LocalItemMenu.current
     var fullSaving by remember { mutableStateOf(false) }
     val page by produceState<VideoPage?>(null, id, sheet.fullscreen) { if (sheet.fullscreen) value = offScreen { services.engine.videoPage(id) } }
-    val liked = library.isLiked(id)
+    val liked by rememberLibraryPart(id) { it.isLiked(id) }
+    val savedHere by rememberLibraryPart(id) { library -> library.isInWatchLater(id) || library.myPlaylists.any { list -> list.videos.any { it.id == id } } }
     val extras = if (!sheet.fullscreen) null else FullscreenExtras(
         title = video.title,
         channel = video.channelName ?: page?.channel?.name,
         liked = liked,
         disliked = sheet.disliked,
-        saved = library.isInWatchLater(id) || library.myPlaylists.any { list -> list.videos.any { it.id == id } },
+        saved = savedHere,
         autoplay = prefs.autoplay,
         onLike = {
             val now = !liked

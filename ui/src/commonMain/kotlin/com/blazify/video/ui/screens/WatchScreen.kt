@@ -122,7 +122,7 @@ import com.blazify.video.ui.blocks.rememberPress
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Screen
 import com.blazify.video.ui.frame.rememberKept
-import com.blazify.video.ui.frame.rememberLibrary
+import com.blazify.video.ui.frame.rememberLibraryPart
 import com.blazify.video.ui.frame.rememberPreferences
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
@@ -169,7 +169,11 @@ fun WatchPage(
 ) {
     val services = services
     val id = video.id.value
-    val library = rememberLibrary()
+    // Only the parts of the library this page shows, so it isn't built again each time the playing video is noted.
+    val seenIds by rememberLibraryPart { library -> library.history.mapTo(HashSet()) { it.id } }
+    val followedIds by rememberLibraryPart { library -> library.subscriptions.mapTo(HashSet()) { it.id } }
+    val liked by rememberLibraryPart(id) { it.isLiked(id) }
+    val keptHere by rememberLibraryPart(id) { library -> library.isInWatchLater(id) || library.myPlaylists.any { it.has(id) } }
     val prefs = rememberPreferences()
     val layout = Blazix.appearance.cards
     val scope = rememberCoroutineScope()
@@ -212,7 +216,6 @@ fun WatchPage(
     // from others, picks for the person, recent uploads, and the related ones already watched.
     var chip by remember(id) { mutableStateOf(NextChip.All) }
     val relatedVideos = related.items.filterIsInstance<Item.Video>().filter { it.id != video.id }
-    val seenIds = library.history.mapTo(HashSet()) { it.id }
     val channelId = loaded?.channel?.id ?: video.channelId
     val chips = NextChip.entries.filter { each ->
         when (each) {
@@ -292,7 +295,6 @@ fun WatchPage(
     var more by remember { mutableStateOf(false) }
     val saved = SavedVideo.from(video)
     val list = rememberKept("list") { LazyListState() }
-    val liked = library.isLiked(id)
 
     fun like() {
         val now = !liked
@@ -359,7 +361,7 @@ fun WatchPage(
                 } else if (owner == null) {
                     Shimmer(Modifier.fillMaxWidth(0.5f).height(40.dp).clip(BlazixShapes.pill))
                 } else {
-                    val followed = library.isSubscribed(owner.id)
+                    val followed = owner.id in followedIds
                     val likes = votes?.let { compactCount(it.likes) } ?: loaded.likesText
                     WideChannelRow(
                         owner,
@@ -376,7 +378,7 @@ fun WatchPage(
                             val (label, lit) = downloadLabel(id)
                             RoundAction(if (lit) BlazixIcons.Check else BlazixIcons.Offline, label, { downloading = true }, on = lit)
                         }
-                        val kept = library.isInWatchLater(id) || library.myPlaylists.any { it.has(id) }
+                        val kept = keptHere
                         RoundAction(if (kept) BlazixIcons.SaveFilled else BlazixIcons.Save, if (kept) "Saved" else "Save", { saving = true }, on = kept)
                         Box {
                             MorePill { more = true }
@@ -428,7 +430,7 @@ fun WatchPage(
             if (owner == null) {
                 Shimmer(Modifier.fillMaxWidth().height(40.dp).clip(BlazixShapes.small))
             } else {
-                val followed = library.isSubscribed(owner.id)
+                val followed = owner.id in followedIds
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         Modifier.size(38.dp).clip(CircleShape).clickable { navigator.open(Screen.Channel(owner.id, owner.name)); sheet.minimize() },
@@ -645,7 +647,7 @@ fun WatchPage(
     }
     if (downloading) DownloadSheet(video, onClose = { downloading = false })
     if (more && !wide) {
-        val kept = library.isInWatchLater(id) || library.myPlaylists.any { it.has(id) }
+        val kept = keptHere
         MoreSheet(
             kept = kept,
             canRead = !video.isLive && !liveNow && upcoming == null,

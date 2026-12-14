@@ -62,8 +62,26 @@ internal val hiddenChannels = mutableStateOf(emptySet<String>())
 /** What the settings leave out of feeds: blocked words and members-only videos. Kept in step by the app frame. */
 internal val feedRules = mutableStateOf(FeedRules())
 
-/** How far each video in the history has been watched, from 0 to 1, for the bar under its picture. Kept in step by the app frame. */
+/**
+ * How far each video in the history has been watched, from 0 to 1 to the nearest hundredth, for the bar under its
+ * picture. Kept in step by the app frame.
+ */
 internal val watchedProgress = mutableStateOf(emptyMap<String, Float>())
+
+/** The videos in the history watched far enough to count as seen, for feeds that leave them out. Kept in step by the app frame. */
+internal val watchedThrough = mutableStateOf(emptySet<String>())
+
+/** [watchedProgress] and [watchedThrough] for [history]. */
+internal fun watchedParts(history: List<SavedVideo>): Pair<Map<String, Float>, Set<String>> {
+    val parts = HashMap<String, Float>(history.size * 2)
+    val through = HashSet<String>()
+    for (saved in history) {
+        val progress = saved.progress ?: continue
+        parts[saved.id] = (kotlin.math.round(progress * 100) / 100).toFloat()
+        if (progress >= WATCHED) through += saved.id
+    }
+    return parts to through
+}
 
 /** Leave videos watched to the end out of feeds. Kept in step with the settings by the app frame. */
 internal val hideWatched = mutableStateOf(false)
@@ -74,7 +92,7 @@ internal fun watchedPart(id: String): Float? = watchedProgress.value[id]?.takeIf
 /** Whether a feed should leave [item] out. */
 internal fun isHidden(item: Item): Boolean =
     (item is Item.Video && (item.id.value in hiddenVideos.value || item.channelId?.let { it in hiddenChannels.value } == true)) ||
-        (item is Item.Video && hideWatched.value && (watchedProgress.value[item.id.value] ?: 0f) >= WATCHED) ||
+        (item is Item.Video && hideWatched.value && item.id.value in watchedThrough.value) ||
         !feedRules.value.allows(item)
 
 /** Watched this far, a video counts as seen. */

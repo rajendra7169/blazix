@@ -5,6 +5,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.blazify.video.core.together.WatchTogether
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -187,6 +190,17 @@ val services: Services @Composable get() = LocalServices.current
 fun rememberLibrary(): LibraryState {
     val library by services.library.library.collectAsState()
     return library
+}
+
+/**
+ * One part of the library, worked out by [part], redrawing whatever reads it only when that part changes: the
+ * library changes every few seconds while a video plays, as where it is gets noted, and a screen that read all of
+ * it was built again each time. Give as [keys] whatever [part] uses besides the library, such as a video's id.
+ */
+@Composable
+fun <T> rememberLibraryPart(vararg keys: Any?, part: (LibraryState) -> T): State<T> {
+    val library = services.library.library.collectAsState()
+    return remember(*keys) { derivedStateOf { part(library.value) } }
 }
 
 /** The signed-in account, or null, redrawing whatever reads it when it changes. */

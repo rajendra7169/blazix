@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -90,7 +91,6 @@ import com.blazify.video.ui.frame.rememberAccount
 import com.blazify.video.ui.frame.rememberConnected
 import com.blazify.video.ui.frame.rememberDownloads
 import com.blazify.video.ui.frame.rememberKept
-import com.blazify.video.ui.frame.rememberLibrary
 import com.blazify.video.ui.frame.rememberPreferences
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
@@ -112,7 +112,13 @@ import androidx.compose.animation.fadeOut
 @Composable
 fun HomeScreen(navigator: Navigator) {
     val services = services
-    val library = rememberLibrary()
+    // Only the parts of the library Home shows are followed, each on its own, so noting where a video is, every
+    // few seconds as it plays, doesn't build the whole page again.
+    val libraryNow = services.library.library.collectAsState()
+    val groups by remember { derivedStateOf { libraryNow.value.groups } }
+    val followedChannels by remember { derivedStateOf { libraryNow.value.subscriptions } }
+    val unfinished by remember { derivedStateOf { libraryNow.value.unfinished.take(CONTINUE_SHOWN) } }
+    val anyUnfinished by remember { derivedStateOf { unfinished.isNotEmpty() } }
     var topic by rememberKept("topic") { mutableStateOf<Topic?>(null) }
     // Built once from the library as it was when Home opened, so liking a video doesn't reshuffle the page.
     var snapshot by rememberKept("library") { mutableStateOf(services.library.current) }
@@ -135,8 +141,8 @@ fun HomeScreen(navigator: Navigator) {
     // Not signed in, Subscriptions is the newest from the channels followed on this device, or from
     // one group of them.
     var group by rememberKept("group") { mutableStateOf<String?>(null) }
-    val chosenGroup = library.groups.firstOrNull { it.id == group }
-    val followed = chosenGroup?.let { picked -> library.subscriptions.filter { it.id in picked.channelIds } } ?: library.subscriptions
+    val chosenGroup = groups.firstOrNull { it.id == group }
+    val followed = chosenGroup?.let { picked -> followedChannels.filter { it.id in picked.channelIds } } ?: followedChannels
     val local = subscriptions && !signedIn && topic == null
     val latest = rememberLoad("followed", "$round|${followed.map { it.id }}|$local") {
         if (!local) emptyList() else services.engine.subscriptionFeed.latest(followed, shorts = true).takeIf { it.isNotEmpty() }
@@ -345,17 +351,17 @@ fun HomeScreen(navigator: Navigator) {
                 }
                 return@LazyColumn
             }
-            if (topic == null && !subscriptions && prefs.homeContinueWatching && library.unfinished.isNotEmpty()) {
+            if (topic == null && !subscriptions && prefs.homeContinueWatching && anyUnfinished) {
                 item("continue") {
-                    ContinueRail(library.unfinished.take(12), { saved -> saved.toItem()?.let(navigator::open) }, Modifier.riseIn(2))
+                    ContinueRail(unfinished, { saved -> saved.toItem()?.let(navigator::open) }, Modifier.riseIn(2))
                 }
             }
             if (local) {
-                if (library.groups.isNotEmpty()) {
+                if (groups.isNotEmpty()) {
                     item("groups") {
                         SideRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             item { Chip("All", chosenGroup == null, { group = null }) }
-                            items(library.groups, key = { it.id }) { each -> Chip(each.name, each.id == group, { group = each.id }) }
+                            items(groups, key = { it.id }) { each -> Chip(each.name, each.id == group, { group = each.id }) }
                         }
                     }
                 }
@@ -516,6 +522,9 @@ private const val SHORTS_SHELF_MIN = 4
 
 /** How many of Home's first videos are looked up ahead. */
 private const val PREFETCH = 2
+
+/** How many videos to pick up again Continue watching shows. */
+private const val CONTINUE_SHOWN = 12
 
 /** How long Home says it is back online. */
 private const val BACK_ONLINE_MS = 2_500L

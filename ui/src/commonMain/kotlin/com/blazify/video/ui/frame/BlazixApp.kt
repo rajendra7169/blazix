@@ -51,7 +51,12 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -70,7 +75,9 @@ import com.blazify.video.ui.blocks.feedRules
 import com.blazify.video.ui.blocks.hiddenChannels
 import com.blazify.video.ui.blocks.hiddenVideos
 import com.blazify.video.ui.blocks.hideWatched
+import com.blazify.video.ui.blocks.watchedParts
 import com.blazify.video.ui.blocks.watchedProgress
+import com.blazify.video.ui.blocks.watchedThrough
 import com.blazify.video.ui.looks.LookAndFeel
 import com.blazify.video.ui.play.MiniRoom
 import com.blazify.video.ui.play.PlayerOverlay
@@ -136,19 +143,27 @@ fun BlazixApp(
             services.notes?.notesFor = { id -> id == navigator.player.video?.id?.value }
             services.autoSpeed?.speedsIn = { id -> navigator.player.video?.let { it.id.value == id && !it.isSong } == true }
         }
-        // Feeds leave out what the person hid; the lists follow the library.
-        val library = rememberLibrary()
-        LaunchedEffect(library.hiddenVideos, library.hiddenChannels) {
-            hiddenVideos.value = library.hiddenVideos.toSet()
-            hiddenChannels.value = library.hiddenChannels.toSet()
+        // Feeds leave out what the person hid; the lists follow the library. Only the parts read here are
+        // followed, so noting where a video is, every few seconds as it plays, doesn't redraw the whole app.
+        LaunchedEffect(services) {
+            services.library.library.map { it.hiddenVideos to it.hiddenChannels }.distinctUntilChanged().collect { (videos, channels) ->
+                hiddenVideos.value = videos.toSet()
+                hiddenChannels.value = channels.toSet()
+            }
         }
         val prefs = rememberPreferences()
         LaunchedEffect(prefs.blockedWords, prefs.hideMembersOnly) { feedRules.value = prefs.feedRules() }
         LaunchedEffect(prefs.hideWatched) { hideWatched.value = prefs.hideWatched }
         LaunchedEffect(prefs.hideCounts) { countsHidden.value = prefs.hideCounts }
         LaunchedEffect(prefs.thumbnails) { picturesBlurred.value = prefs.thumbnails == "blur" }
-        LaunchedEffect(library.history) {
-            watchedProgress.value = library.history.mapNotNull { saved -> saved.progress?.let { saved.id to it.toFloat() } }.toMap()
+        // How far each video was watched, worked out away from the screen's thread and to the nearest hundredth, so
+        // the cards are drawn again only when a bar would show a change, not each time the playing video is noted.
+        LaunchedEffect(services) {
+            services.library.library.map { it.history }.distinctUntilChanged { a, b -> a === b }.collectLatest { history ->
+                val (parts, through) = withContext(Dispatchers.Default) { watchedParts(history) }
+                watchedProgress.value = parts
+                watchedThrough.value = through
+            }
         }
         WatchTime(navigator)
         com.blazify.video.ui.play.TogetherRunner(navigator)
