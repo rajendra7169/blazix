@@ -22,7 +22,9 @@ struct LogoLoader: View {
         let under = track ?? ink.opacity(Self.trackShade)
         let line = min(max(size * Self.lineShare, Self.minLine), Self.maxLine)
         let still = appearance.motion != MotionLevel.full
-        TimelineView(.animation) { context in
+        // Thirty frames a second are smooth enough for a mark this small, and half the work of a fast screen's sixty
+        // or more while something loads; it needs no more than that to read as running round.
+        TimelineView(.animation(minimumInterval: Self.frameSeconds)) { context in
             let seconds = context.date.timeIntervalSinceReferenceDate
             if still {
                 let breath = seconds.truncatingRemainder(dividingBy: Self.pulseSeconds) / Self.pulseSeconds
@@ -58,6 +60,8 @@ struct LogoLoader: View {
 
     /// How long two laps take, and how long one breath takes when the mark only breathes.
     private static let cycleSeconds = 3.2
+    /// The shortest time between two of its frames.
+    private static let frameSeconds: Double = 1.0 / 30
     private static let pulseSeconds = 1.6
     /// How faint the breathing outline gets, and how faint the outline under the running stretch is.
     private static let pulseLow = 0.3
