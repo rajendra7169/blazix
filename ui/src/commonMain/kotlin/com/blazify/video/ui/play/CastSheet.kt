@@ -38,6 +38,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -105,9 +107,16 @@ fun CastSheet(casting: Casting, onClose: () -> Unit) {
     val targets by casting.targets.collectAsState()
     val now by casting.connection.collectAsState()
     var linking by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+    // Each look around the Wi-Fi, and whether it has gone on long enough to say nothing answered; a TV that
+    // answers later still shows.
+    var round by remember { mutableIntStateOf(0) }
+    var gaveUp by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { casting.checkLinked() }
+    LaunchedEffect(round) {
+        gaveUp = false
         services.searchCast?.invoke()
-        casting.checkLinked()
+        delay(LOOKING_MS)
+        gaveUp = true
     }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface) {
         Column(
@@ -156,10 +165,19 @@ fun CastSheet(casting: Casting, onClose: () -> Unit) {
                 Text("Play on a TV or speaker", style = Blazix.type.heading)
             }
             now?.problem?.let { Text(it, style = Blazix.type.caption.copy(color = colors.accent), modifier = Modifier.padding(bottom = 6.dp)) }
-            if (targets.isEmpty()) {
+            if (targets.isEmpty() && !gaveUp) {
                 Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     LogoLoader(size = 18.dp)
                     Text("Looking for TVs and speakers on this Wi-Fi…", style = Blazix.type.body.copy(color = colors.muted))
+                }
+            } else if (targets.isEmpty()) {
+                Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("No TV or speaker found", style = Blazix.type.title)
+                    Text(
+                        "Check that it's switched on and on the same Wi-Fi as this phone, then look again.",
+                        style = Blazix.type.caption.copy(color = colors.muted),
+                    )
+                    CastPill("Look again", Modifier.fillMaxWidth().padding(top = 8.dp)) { round++ }
                 }
             }
             targets.forEach { target ->
@@ -181,6 +199,9 @@ fun CastSheet(casting: Casting, onClose: () -> Unit) {
         }, onDismiss = { linking = false })
     }
 }
+
+/** How long the sheet looks before it says no TV or speaker answered. */
+private const val LOOKING_MS = 9_000L
 
 @Composable
 private fun TargetRow(target: CastTarget, onPick: () -> Unit, onForget: (() -> Unit)?) {
