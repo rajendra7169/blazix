@@ -1,8 +1,5 @@
 package com.blazify.video.ui.looks
 
-import com.blazify.video.ui.frame.YOUTUBE_ICON
-import com.blazify.video.ui.frame.chosenAppIcon
-import com.blazify.video.ui.resources.yt_play
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.runtime.key
 import androidx.compose.ui.layout.onSizeChanged
@@ -314,7 +311,6 @@ private fun AppIconChoices(icon: AppIcon) {
                     Modifier.weight(1f).clip(BlazixShapes.small).clickable {
                         icon.use(name)
                         chosen = name
-                        chosenAppIcon.value = name
                     }.padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -329,11 +325,7 @@ private fun AppIconChoices(icon: AppIcon) {
                 }
             }
         }
-        Text(
-            if (chosen == YOUTUBE_ICON) "The new icon and the name YouTube show on the home screen once you leave the app; the app's header says YouTube too."
-            else "The new icon shows on the home screen once you leave the app.",
-            style = Blazix.type.caption,
-        )
+        Text("The new icon shows on the home screen once you leave the app.", style = Blazix.type.caption)
     }
 }
 
@@ -347,10 +339,6 @@ private fun IconTile(name: String, modifier: Modifier) {
         else -> Modifier.background(Color.White)
     }
     Box(modifier.clip(ICON_SHAPE).then(ground), contentAlignment = Alignment.Center) {
-        if (name == YOUTUBE_ICON) {
-            Image(painterResource(Res.drawable.yt_play), contentDescription = "$name icon", modifier = Modifier.fillMaxSize(0.62f))
-            return@Box
-        }
         Image(
             painterResource(if (name == "Ember" || name == "Mono") Res.drawable.icon_glyph_white else Res.drawable.icon_glyph),
             contentDescription = "$name icon",

@@ -1,7 +1,5 @@
 package com.blazify.video
 
-import android.app.ActivityManager
-import com.blazify.video.ui.frame.YOUTUBE_ICON
 import com.blazify.video.ui.frame.AppFront
 import com.blazify.video.core.net.Diagnostics
 import android.Manifest
@@ -332,9 +330,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // With the YouTube icon chosen, the list of recent apps names the app YouTube too.
-        @Suppress("DEPRECATION")
-        setTaskDescription(ActivityManager.TaskDescription(if (app.appIcons.current == YOUTUBE_ICON) "YouTube" else getString(R.string.app_name)))
         // With the lock on, the list of recent apps shows the app blank rather than what was on screen.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(!app.preferences.current.appLock)
         // Back in the app, all of it shows again, should a window it asked for never have opened.

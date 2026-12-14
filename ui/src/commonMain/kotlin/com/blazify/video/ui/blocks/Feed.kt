@@ -6,16 +6,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.BoxWithConstraints
 import com.blazify.video.ui.frame.LocalWide
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.height
-import com.blazify.video.ui.frame.YOUTUBE_ICON
-import com.blazify.video.ui.frame.chosenAppIcon
 import com.blazify.video.ui.resources.Res
 import com.blazify.video.ui.resources.icon_glyph
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import com.blazify.video.ui.resources.yt_logo_dark
-import com.blazify.video.ui.resources.yt_logo_light
 import org.jetbrains.compose.resources.imageResource
 import com.blazify.video.ui.blocks.combinedClickable
 import androidx.compose.foundation.background
@@ -331,18 +326,9 @@ fun ShelfHeader(reason: String?, title: String, modifier: Modifier = Modifier, o
     }
 }
 
-/** The flame and play, then the name with its accent dot; with the YouTube icon chosen, the service's own logo and name. */
+/** The flame and play, then the name with its accent dot. */
 @Composable
 fun Wordmark(modifier: Modifier = Modifier) {
-    if (chosenAppIcon.value == YOUTUBE_ICON) {
-        Image(
-            imageResource(if (Blazix.colors.isDark) Res.drawable.yt_logo_dark else Res.drawable.yt_logo_light),
-            contentDescription = "YouTube",
-            modifier = modifier.height(22.dp).aspectRatio(YOUTUBE_LOGO_RATIO),
-            filterQuality = FilterQuality.Medium,
-        )
-        return
-    }
     val style = Blazix.type.display
     // Sized from the letters, so a bigger text size grows the flame too, and centred on their height.
     val density = LocalDensity.current
@@ -362,9 +348,6 @@ fun Wordmark(modifier: Modifier = Modifier) {
         Box(Modifier.padding(start = 2.dp, bottom = 9.dp).size(8.dp).clip(CircleShape).background(Blazix.colors.accent))
     }
 }
-
-/** How much wider than tall the service's logo with its name is. */
-private const val YOUTUBE_LOGO_RATIO = 4.895f
 
 /** How much wider than tall the flame is, how tall beside the name and how tall the name's letters, for each unit of its text size. */
 private const val LOGO_RATIO = 1.367f
