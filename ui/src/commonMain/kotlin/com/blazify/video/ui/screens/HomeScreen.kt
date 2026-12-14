@@ -222,7 +222,6 @@ fun HomeScreen(navigator: Navigator) {
             }
         },
     ) {
-    val hiddenTabs = Blazix.appearance.hiddenTabs
     val online = rememberConnected()
     // Home couldn't be reached: its feed failed, as when Wi-Fi has just gone and the phone hasn't said so yet.
     val unreachable = (own && feed.failed && feed.items.isEmpty()) || (!own && !local && shelves.state is Load.Failed)
@@ -417,7 +416,7 @@ fun HomeScreen(navigator: Navigator) {
                 }
                 Spacer(Modifier.weight(1f))
                 // Search lives in Explore; with Explore out of the bar, it opens here instead.
-                IconButton(BlazixIcons.Search, "Search", { navigator.openSearch(Tab.Explore.name in hiddenTabs) })
+                IconButton(BlazixIcons.Search, "Search", { navigator.openSearchHere() })
                 if (services.inbox != null) BellButton { navigator.open(Screen.Notifications) }
                 AvatarButton { navigator.open(Screen.Account) }
             }

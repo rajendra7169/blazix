@@ -229,6 +229,19 @@ class Navigator(start: Tab = Tab.Home) {
         if (exploreHidden) open(Screen.Root(Tab.Explore)) else select(Tab.Explore)
     }
 
+    /**
+     * Opens search with the keyboard up over the tab showing, as Home's search button does, so that tab stays lit in
+     * the bar and Back comes back to it; in Explore, Explore's own search.
+     */
+    fun openSearchHere() {
+        searchAsked++
+        when {
+            tab == Tab.Explore -> select(Tab.Explore)
+            (stacks.getValue(tab).last().screen as? Screen.Root)?.tab == Tab.Explore -> Unit
+            else -> open(Screen.Root(Tab.Explore))
+        }
+    }
+
     /** Opens [tab]. Opening the tab that is already showing returns it to its root. */
     fun select(tab: Tab) {
         if (tab == this.tab) {
