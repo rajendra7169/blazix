@@ -519,6 +519,11 @@ final class PlaybackModel: NSObject, ObservableObject {
                 seek(to: start)
                 pause()
             } else {
+                // Opened again after it played to its end, it starts again from the top rather than ending at once.
+                if ended || (duration > 0 && position >= duration - 0.5) {
+                    player.seek(to: .zero)
+                    ended = false
+                }
                 player.play()
             }
             if wasPreview { updateNowPlaying() }
@@ -572,7 +577,7 @@ final class PlaybackModel: NSObject, ObservableObject {
 
         // Downloaded videos play from the phone, with no connection.
         if let local = downloads?.local(id: id) {
-            playLocal(id, local, start: start, paused: paused)
+            playLocal(id, local, start: Self.startAt(start, length: Double(downloads?.state(id: id)?.lengthSeconds ?? 0)), paused: paused)
             findOnline(id)
             return
         }
@@ -594,7 +599,7 @@ final class PlaybackModel: NSObject, ObservableObject {
                 audioTracks = Self.tracks(of: playable.info)
                 audioTrack = Self.track(of: playable.choice)
                 readStream(playable)
-                await self.start(playable, playable.choice, at: start, play: !paused)
+                await self.start(playable, playable.choice, at: Self.startAt(start, length: Double(playable.info.lengthSeconds)), play: !paused)
                 // Found afresh with a quality picked, it goes back to that quality.
                 if let height = pickAgain {
                     pickAgain = nil
@@ -618,6 +623,15 @@ final class PlaybackModel: NSObject, ObservableObject {
             }
         }
     }
+
+    /// `start`, or the very start when that falls in the video's last seconds, where it would end as soon as it
+    /// started and move on to the next.
+    private static func startAt(_ start: Double, length: Double) -> Double {
+        start > 0 && length > 0 && start >= length - nearEndSeconds ? 0 : start
+    }
+
+    /// Asked to start this close to its end, a video starts from the top instead.
+    private static let nearEndSeconds: Double = 10
 
     /// Plays `choice` of what was found from `seconds`; or, when `play` is false, leaves it paused there.
     /// With `exact`, it lands on that very moment, for a video opened again from where it was; with `lowStart`, it
