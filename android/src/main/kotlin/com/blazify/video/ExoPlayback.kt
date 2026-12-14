@@ -166,6 +166,9 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
             .setLoadControl(rules)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true)
+            // Only while playing: the phone and its Wi-Fi stay awake, so a video heard with the screen off doesn't
+            // stall as the Wi-Fi dozes. Paused or stopped, the player lets go.
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
             .also { made ->
                 loadRules[made] = rules
