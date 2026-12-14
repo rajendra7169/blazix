@@ -901,7 +901,15 @@ class VlcPlayback private constructor(
     }
 
     @Composable
-    override fun Picture(modifier: Modifier, fill: Boolean) {
+    override fun Picture(modifier: Modifier, fill: Boolean) = Drawn(modifier, fill, standIns = true)
+
+    /**
+     * The moving picture, and with [standIns] the video's own pictures in its place until its first frame comes. A short
+     * lays its cover over the picture until then, so there they would be fetched and read at full size, from the network
+     * and on the processor the short needs to start, for nothing anyone sees.
+     */
+    @Composable
+    private fun Drawn(modifier: Modifier, fill: Boolean, standIns: Boolean) {
         // Each new picture VLC draws is taken up at the screen's next frame.
         // Only when there is one: asking for each of the screen's frames to look kept the whole window being drawn
         // again some 65 times a second, while paused too, which held most of a laptop's graphics chip busy.
@@ -924,7 +932,7 @@ class VlcPlayback private constructor(
             // picture first shown in the small floating player stayed that small when the player grew, stretched
             // into blocks with dotted edges.
             val id = state.collectAsState().value.id
-            if (frame.value == null && id != null && !soundOnly) {
+            if (standIns && frame.value == null && id != null && !soundOnly) {
                 val context = LocalPlatformContext.current
                 val crop = if (fill) ContentScale.Crop else ContentScale.Fit
                 val card = cover?.takeIf { it.first == id }?.second
@@ -966,7 +974,7 @@ class VlcPlayback private constructor(
         val now by state.collectAsState()
         if (now.id != id) return cover()
         Box(modifier) {
-            Picture(Modifier.fillMaxSize(), fill)
+            Drawn(Modifier.fillMaxSize(), fill, standIns = false)
             if (frame.value == null) cover()
         }
     }
