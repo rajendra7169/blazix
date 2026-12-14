@@ -621,7 +621,8 @@ struct PlayerBox: View {
     var fullscreen = false
     var segments: [Segment] = []
     var seekSeconds = 10
-    var caption: String?
+    /// The captions read for the video; the line showing is picked here, where the time is observed.
+    var captions: [CaptionLine] = []
     var chapters: [Chapter] = []
     var replays: [Float] = []
     /// The moments viewers replay most, in seconds, for the jump button.
@@ -684,6 +685,8 @@ struct PlayerBox: View {
         let inWindow = playback.local.inPictureInPicture
         // The zoom shows only in full screen: never in the small player or the system's floating window.
         let zooming = fullscreen && zoomed && zoom > 1 && !bare && !inWindow
+        let position = playback.position
+        let caption = bare ? nil : captions.last { Double($0.startMs) / 1000 <= position && position < Double($0.startMs + $0.durationMs) / 1000 }?.text
         ZStack {
             Color.black
             if let tv = playback.onTv {

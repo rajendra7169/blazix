@@ -13,8 +13,9 @@ let miniRoom: CGFloat = miniHeight + 12
 /// swiping down comes back.
 struct PlayerOverlay: View {
     @Environment(\.appearance) private var appearance
-    /// Where the video is, ticking as it plays, for what this shows of the time.
-    @ObservedObject private var clock = PlaybackClock.shared
+    // Not the playback clock: what shows the time observes it itself (the player box, the small player's
+    // line, the watch below), so the whole player, the video's page with it, isn't made again four times a
+    // second while a video plays, which made lists scrolled under the small player stutter.
     @EnvironmentObject private var sheet: PlayerSheetModel
     @EnvironmentObject private var playback: PagePlayer
     @EnvironmentObject private var library: LibraryModel
@@ -101,10 +102,10 @@ struct PlayerOverlay: View {
                 }
                 // Autoplay turned off while it counts down: the next video waits.
                 .onChange(of: prefs.current.autoplay) { _, on in if !on { stopCountdown() } }
-                .onChange(of: playback.position) { _, seconds in
+                .background(PositionWatch { seconds in
                     tick(video, seconds)
                     practise(video, seconds)
-                }
+                })
                 .task(id: sheet.sleepStarts) {
                     guard let minutes = sheet.sleep.minutes else { return }
                     try? await Task.sleep(for: .seconds(max(Double(minutes) * 60 - Self.sleepFadeSeconds, 0)))
@@ -169,9 +170,8 @@ struct PlayerOverlay: View {
             onCaptions: { sheet.captions.toggle() },
             captionsOn: sheet.captions
         )
-        let caption = lines.last { Double($0.startMs) / 1000 <= playback.position && playback.position < Double($0.startMs + $0.durationMs) / 1000 }?.text
         GeometryReader { geometry in
-            stage(video, geometry, actions, caption)
+            stage(video, geometry, actions)
         }
         // Full screen reaches every edge, beside the Dynamic Island and under the home bar too, as the
         // service's app does, so the picture and its fill and zoom go edge to edge; the buttons keep clear.
@@ -240,7 +240,7 @@ struct PlayerOverlay: View {
     /// The player in whichever form it takes: the open page with the video on top, full
     /// screen, or put away as a floating window or a bar over the tabs. The video is one
     /// and the same throughout, only moved and resized, so it never goes black.
-    private func stage(_ video: VideoData, _ geometry: GeometryProxy, _ actions: PlayerActions, _ caption: String?) -> some View {
+    private func stage(_ video: VideoData, _ geometry: GeometryProxy, _ actions: PlayerActions) -> some View {
         let p = sheet.collapse
         let whole = sheet.fullscreen
         let floating = prefs.current.miniPlayer == MiniPlayer.floating
@@ -290,7 +290,7 @@ struct PlayerOverlay: View {
             // The video: the same one in every form.
             PlayerBox(
                 id: video.id, actions: actions, fullscreen: whole, segments: skip.segments(of: video.id) + loopSegment + momentSegments(video.id), seekSeconds: Int(prefs.current.seekSeconds),
-                caption: caption, chapters: sheet.chapters, replays: sheet.replays, mostReplayed: sheet.mostReplayed,
+                captions: lines, chapters: sheet.chapters, replays: sheet.replays, mostReplayed: sheet.mostReplayed,
                 bare: small, fill: small, storyboard: storyboard, hideControls: countdown != nil,
                 extras: whole ? fullscreenExtras(video) : nil,
                 locked: sheet.locked && whole, onUnlock: { sheet.locked = false }, soundOnly: sheet.soundOnly
@@ -413,13 +413,7 @@ struct PlayerOverlay: View {
             if playback.duration > 0 {
                 VStack {
                     Spacer()
-                    GeometryReader { bar in
-                        ZStack(alignment: .leading) {
-                            Rectangle().fill(Color.white.opacity(0.3))
-                            Rectangle().fill(colors.accent).frame(width: bar.size.width * min(max(playback.position / playback.duration, 0), 1))
-                        }
-                    }
-                    .frame(height: 2)
+                    PlayedLine(track: Color.white.opacity(0.3))
                 }
             }
         }
@@ -444,15 +438,7 @@ struct PlayerOverlay: View {
                 }
             }
             .padding(.leading, miniHeight * 16 / 9)
-            if playback.duration > 0 {
-                GeometryReader { bar in
-                    ZStack(alignment: .leading) {
-                        Rectangle().fill(colors.line)
-                        Rectangle().fill(colors.accent).frame(width: bar.size.width * min(max(playback.position / playback.duration, 0), 1))
-                    }
-                }
-                .frame(height: 2)
-            }
+            if playback.duration > 0 { PlayedLine(track: colors.line) }
         }
         .contentShape(Rectangle())
         .onTapGesture { sheet.expand() }
@@ -830,5 +816,43 @@ private struct WindowShadow: UIViewRepresentable {
             super.layoutSubviews()
             layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: corner).cgPath
         }
+    }
+}
+
+/// How far the video has played, as a thin line along the small player's foot. It observes the playback clock
+/// itself, so only this line is drawn again as the video plays.
+private struct PlayedLine: View {
+    @ObservedObject private var clock = PlaybackClock.shared
+    @EnvironmentObject private var playback: PagePlayer
+    @Environment(\.colors) private var colors
+    let track: Color
+
+    var body: some View {
+        GeometryReader { bar in
+            ZStack(alignment: .leading) {
+                Rectangle().fill(track)
+                Rectangle().fill(colors.accent).frame(width: bar.size.width * played)
+            }
+        }
+        .frame(height: 2)
+    }
+
+    private var played: CGFloat {
+        guard playback.duration > 0 else { return 0 }
+        return CGFloat(min(max(playback.position / playback.duration, 0), 1))
+    }
+}
+
+/// Tells `moved` each time the video playing moves on, about four times a second. It observes the playback
+/// clock itself, so the player around it isn't made again with every tick.
+private struct PositionWatch: View {
+    @ObservedObject private var clock = PlaybackClock.shared
+    @EnvironmentObject private var playback: PagePlayer
+    let moved: (Double) -> Void
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .onChange(of: playback.position) { _, seconds in moved(seconds) }
     }
 }
