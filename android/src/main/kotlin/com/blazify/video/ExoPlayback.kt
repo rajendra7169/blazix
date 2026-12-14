@@ -99,6 +99,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -135,6 +137,10 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
 
     // Each player's own loading rules, so the one standing by can be held to a few seconds.
     private val loadRules = mutableMapOf<ExoPlayer, StandbyLoading>()
+
+    /** Told when the player starts, stops or changes what it holds, to read it at once while it ticks slowly. */
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+
     private var holders by mutableStateOf(Holders(newPlayer(), null, null))
     private val fronts = MutableStateFlow(holders.front)
 
@@ -250,6 +256,22 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
                 }
             }
 
+            override fun onEvents(changed: Player, events: Player.Events) {
+                if (made !== player) return
+                if (events.containsAny(
+                        Player.EVENT_IS_PLAYING_CHANGED,
+                        Player.EVENT_PLAYBACK_STATE_CHANGED,
+                        Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                        Player.EVENT_MEDIA_ITEM_TRANSITION,
+                        Player.EVENT_TIMELINE_CHANGED,
+                        Player.EVENT_POSITION_DISCONTINUITY,
+                        Player.EVENT_PLAYER_ERROR,
+                    )
+                ) {
+                    wake.trySend(Unit)
+                }
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (made !== player || !isPlaying || swappedAt == 0L) return
                 Log.i(LOG_TAG, "playing ${holders.frontId} after ${System.currentTimeMillis() - swappedAt} ms, got ready ahead")
@@ -306,10 +328,17 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
                 player.playbackParameters = PlaybackParameters(player.playbackParameters.speed, pitchAt(player.playbackParameters.speed))
             }
         }
+        // Read four times a second while a video plays or loads; paused or with nothing open, once a second, or at
+        // once when the player says something changed, such as playing started from the notification.
         scope.launch {
             while (isActive) {
                 readPlayer()
-                delay(TICK_MS)
+                val now = current.value
+                if (now.playing || now.loading || player.playWhenReady) {
+                    delay(TICK_MS)
+                } else {
+                    withTimeoutOrNull(IDLE_TICK_MS) { wake.receive() }
+                }
             }
         }
     }
@@ -1034,6 +1063,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         /** With the battery saver on, videos play at this at most. */
         private const val BATTERY_SAVING_HEIGHT = 720
         const val TICK_MS = 250L
+        const val IDLE_TICK_MS = 1_000L
 
         // Playback starts after one second of buffer instead of the default two and a half.
         const val MIN_BUFFER_MS = 20_000

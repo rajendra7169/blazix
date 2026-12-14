@@ -116,6 +116,9 @@ class BlazixApplication : Application() {
         // Everything that goes wrong is noted from here on, for Settings, Report a problem.
         Diagnostics.keepIn(filesDir.path, "Blazix ${versionName()} on Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}")
         val main = Handler(Looper.getMainLooper())
+        // Only while the app is in front: started by the system for a job, as looking for new videos, the
+        // screen isn't asked after every second. The window coming to the front says so, the first time too.
+        Diagnostics.startsUnseen()
         Diagnostics.watchFreezes { main.post(it) }
         // A test build also writes each note to the system log, for phones that keep the app's files closed.
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {

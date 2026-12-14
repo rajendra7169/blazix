@@ -32,6 +32,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /**
  * The player the video's page uses: the phone's own, or, while a TV or speaker is connected, that
@@ -73,11 +76,14 @@ class CastPlayback(
                 refresh()
             }
         }
-        // The TV only says where it is when something changes, so the position counts on here between.
+        // The TV only says where it is when something changes, so the position counts on here between; only while
+        // one is connected, so the phone isn't woken twice a second for nothing the rest of the time.
         scope.launch {
-            while (true) {
-                delay(TICK_MS)
-                if (onTv() != null) refresh()
+            casting.connection.map { it != null && it.link != CastLink.Gone }.distinctUntilChanged().collectLatest { up ->
+                while (up) {
+                    delay(TICK_MS)
+                    if (onTv() != null) refresh()
+                }
             }
         }
     }

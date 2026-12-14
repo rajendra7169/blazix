@@ -92,6 +92,15 @@ object Diagnostics {
         add(AREA_APP, Level.Info, "came back to the front")
     }
 
+    /**
+     * Says the app started with nothing on screen, as when the system starts it for a job of its own, so the
+     * screen isn't checked for freezes until [back] says it is in front. Call it before [watchFreezes], on a
+     * platform that calls [back] each time the app comes to the front, the first time too.
+     */
+    fun startsUnseen() {
+        inFront = false
+    }
+
     /** Whether the app is in front, and how many times it went and came back, so a pause in the background isn't taken for a freeze. */
     private var inFront = true
     private var turns = 0
