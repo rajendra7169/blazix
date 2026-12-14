@@ -1,6 +1,7 @@
 import BlazixCore
 import ImageIO
 import SwiftUI
+import UIKit
 
 /// Ambient mode, as on Android: the video's colours glow softly around the open player, as light from a
 /// screen would. Three colours from the video's picture as it opens, then, while it plays, from the frame
@@ -68,6 +69,8 @@ struct AmbientGlow: View {
         guard appearance.moving(Motion.change) != nil, let storyboard else { return }
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(Self.everySeconds))
+            // In the background, as the sound plays on with the phone locked, no one sees the glow: nothing is fetched for it.
+            guard UIApplication.shared.applicationState == .active else { continue }
             guard let playback = models.playback, playback.id == id, playback.playing, playback.duration > 0, !Task.isCancelled else { continue }
             let frame = storyboard.frameAt(positionMs: Int64(playback.position * 1000), durationMs: Int64(playback.duration * 1000))
             guard let sheet = URL(string: frame.url) else { continue }
