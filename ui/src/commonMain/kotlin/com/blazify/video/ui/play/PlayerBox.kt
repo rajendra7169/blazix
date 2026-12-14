@@ -70,6 +70,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -776,10 +777,14 @@ fun SeekBar(
     val active = dragging != null || hovering != null
     val look = SeekLook.of(style)
     // The wave rolls on while the video plays and lies flat while it is paused.
-    val swell by animateFloatAsState(if (style == SeekBarStyle.Wave && state.playing && !active) 1f else 0f, tween(400))
-    // Read only while drawing the wave, so its rolling redraws the bar without composing it again each frame,
-    // and a paused video's flat bar isn't touched by it at all.
-    val roll = if (style == SeekBarStyle.Wave) {
+    val swells = style == SeekBarStyle.Wave && state.playing && !active
+    val swellState = animateFloatAsState(if (swells) 1f else 0f, tween(400))
+    val swell by swellState
+    // Whether any wave shows, as it flattens too; read as a yes or no, so its flattening composes nothing.
+    val waving by remember { derivedStateOf { swellState.value > 0f } }
+    // Read only while drawing the wave, so its rolling redraws the bar without composing it again each frame.
+    // It rolls only while a wave shows: once a paused video's bar lies flat, nothing runs for it at all.
+    val roll = if (style == SeekBarStyle.Wave && (swells || waving)) {
         val wave = rememberInfiniteTransition(label = "wave")
         wave.animateFloat(0f, 1f, infiniteRepeatable(tween(WAVE_MS, easing = LinearEasing)), label = "roll")
     } else {
