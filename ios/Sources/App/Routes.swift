@@ -161,6 +161,15 @@ struct OpenAction {
     }
 }
 
+extension OpenAction: Equatable {
+    /// The same through the same router to the same tab, said outright rather than left to SwiftUI's own
+    /// guess, so every card reading it is never drawn again because the frame was. One with its own way to
+    /// open is never the same as another, as its way can't be compared.
+    static func == (a: OpenAction, b: OpenAction) -> Bool {
+        a.go == nil && b.go == nil && a.router === b.router && a.tab == b.tab
+    }
+}
+
 /// A search button was pressed somewhere: Explore's field takes the focus and the keyboard comes up.
 /// A count, so each ask is seen once.
 @MainActor
@@ -200,6 +209,13 @@ struct SearchAction {
 
     func callAsFunction() {
         if let router { router.search(tab) } else { go?() }
+    }
+}
+
+extension SearchAction: Equatable {
+    /// The same through the same router from the same tab, as `OpenAction` is.
+    static func == (a: SearchAction, b: SearchAction) -> Bool {
+        a.go == nil && b.go == nil && a.router === b.router && a.tab == b.tab
     }
 }
 
@@ -246,10 +262,17 @@ final class ScreenFront {
 /// The app's lasting models, for code that acts on them but draws nothing from them: reading them from
 /// here doesn't draw a view again each time they change, as observing them does, many times a second
 /// while a video plays.
-struct AppModels {
+struct AppModels: Equatable {
     var sheet: PlayerSheetModel?
     var playback: PlaybackModel?
     var page: PagePlayer?
+
+    /// The same models are the same: made afresh each time the app's root is drawn, which is each time any of
+    /// them changes, they must never count as changed, or every view reading them, every card in a feed among
+    /// them, would be drawn again many times a second while a video plays.
+    static func == (a: AppModels, b: AppModels) -> Bool {
+        a.sheet === b.sheet && a.playback === b.playback && a.page === b.page
+    }
 }
 
 private struct AppModelsKey: EnvironmentKey {
