@@ -222,8 +222,10 @@ final class NetworkState: ObservableObject {
                     Diagnostics.shared.info(area: "network", text: online ? "connection back (\(expensive ? "mobile data or metered" : "Wi-Fi or unmetered"))" : "connection lost")
                 }
                 state.heard = true
-                state.online = online
-                state.expensive = expensive
+                // Set only when they change: each set draws Home and the app's frame again, and the phone can say
+                // the same thing over and over.
+                if state.online != online { state.online = online }
+                if state.expensive != expensive { state.expensive = expensive }
                 // A pick that waited for Wi-Fi carries on once the phone is on it.
                 Services.downloads.nudge()
             }
