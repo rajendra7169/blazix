@@ -37,12 +37,18 @@ final class PagedModel: ObservableObject {
     @Published private(set) var failed = false
     private var next: String?
     private var started = false
+    /// How many pages have been read, so a list's foot asks for the next even when one brought nothing new to show.
+    @Published private(set) var pagesRead = 0
+    /// Pages in a row that brought nothing new; past a few, the list is taken to have ended.
+    private var quietPages = 0
     private let first: () async -> Page?
     private let more: (String) async -> Page?
     /// The screen's name for the list, for the problem report when it couldn't load.
     private let name: String
 
     var hasMore: Bool { next != nil }
+
+    private static let quietPagesMost = 3
 
     init(name: String = "list", first: @escaping () async -> Page?, more: @escaping (String) async -> Page?) {
         self.name = name
@@ -53,7 +59,7 @@ final class PagedModel: ObservableObject {
     func start() async {
         guard !started else { return }
         started = true
-        await load(first)
+        await load(nil, first)
     }
 
     /// Starts from a page already loaded, such as the related videos on a video's page.
@@ -68,7 +74,7 @@ final class PagedModel: ObservableObject {
 
     func loadMore() async {
         guard let key = next, !loading else { return }
-        await load { await self.more(key) }
+        await load(key) { await self.more(key) }
     }
 
     /// Takes the video `videoId` out of the list as shown, as when it was taken out of the playlist: it and
@@ -92,10 +98,13 @@ final class PagedModel: ObservableObject {
         }
     }
 
-    private func load(_ fetch: () async -> Page?) async {
+    private func load(_ key: String? = nil, _ fetch: () async -> Page?) async {
         loading = true
         failed = false
-        defer { loading = false }
+        defer {
+            loading = false
+            pagesRead += 1
+        }
         let started = Date()
         guard let page = await fetch() else {
             failed = true
@@ -105,7 +114,10 @@ final class PagedModel: ObservableObject {
         let known = Set(items.map { $0.key })
         let fresh = page.items.filter { !known.contains($0.key) }
         items += fresh
-        next = page.next
+        // A page of nothing new, as a channel's list sometimes sends, is followed by the next, a few at most, and never
+        // the same one again: without that the loading mark ran at the list's foot for good.
+        quietPages = fresh.isEmpty ? quietPages + 1 : 0
+        next = page.next.flatMap { $0 != key && quietPages < Self.quietPagesMost ? $0 : nil }
         // The new page's pictures are fetched ahead, so they are there by the time its cards are reached.
         PicturesAhead.fetch(fresh)
     }
@@ -138,7 +150,7 @@ struct PagedFeed<Empty: View>: View {
             }
         }
         .task { await model.start() }
-        .task(id: model.items.count) {
+        .task(id: model.pagesRead) {
             if model.hasMore && !model.failed { await model.loadMore() }
         }
     }

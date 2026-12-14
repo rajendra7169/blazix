@@ -450,7 +450,7 @@ private struct ShortsGrid: View {
             }
         }
         .task { await model.start() }
-        .task(id: model.items.count) {
+        .task(id: model.pagesRead) {
             if model.hasMore && !model.failed { await model.loadMore() }
         }
     }
