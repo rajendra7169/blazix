@@ -9,18 +9,15 @@ import java.io.File
 /**
  * A browser window this app opened, on a profile only this app uses.
  *
- * Borrowing the session out of somebody's everyday browser turned out to be
- * borrowing something that doesn't hold still: the site rotates it every few
- * minutes, keeps the new values in the running browser's memory, and refuses
- * the ones left on disk. There is no arrangement of instructions that fixes
- * that, because the browser is doing exactly what it should.
+ * The app never reads somebody's everyday browser. It asks for a window of its
+ * own instead: a real browser, the one already on the machine, showing Google's
+ * real sign-in page, with no page and no password anywhere near this
+ * application. What's different is the profile: it belongs to the app, nothing
+ * else opens it, and it is thrown away on signing out.
  *
- * So the app asks for a window of its own. It is a real browser — the one
- * already on the machine — showing Google's real sign-in page, with no page
- * and no password anywhere near this application. What's different is the
- * profile: it belongs to the app, nothing else opens it, and so the session
- * written into it when the window closes is still the current one when it is
- * read a second later.
+ * The session is then taken from that profile without unlocking anything:
+ * Firefox keeps it in a plain file, and a Chromium browser is asked for it
+ * through its own developer tools ([BrowserTalk]).
  */
 object SignInWindow {
 
@@ -35,8 +32,6 @@ object SignInWindow {
         val label: String,
         val program: String,
         val kind: BrowserSession.Kind,
-        /** What it files its cookie key under in the desktop's password store. */
-        val keyring: String = "chromium",
     )
 
     /**
@@ -56,15 +51,15 @@ object SignInWindow {
         Opener("Zen", "zen-browser", BrowserSession.Kind.Firefox),
         Opener("Waterfox", "waterfox", BrowserSession.Kind.Firefox),
         Opener("Floorp", "floorp", BrowserSession.Kind.Firefox),
-        Opener("Brave", "brave-browser", BrowserSession.Kind.Chromium, "brave"),
-        Opener("Brave", "brave", BrowserSession.Kind.Chromium, "brave"),
-        Opener("Chrome", "google-chrome-stable", BrowserSession.Kind.Chromium, "chrome"),
-        Opener("Chrome", "google-chrome", BrowserSession.Kind.Chromium, "chrome"),
-        Opener("Chromium", "chromium", BrowserSession.Kind.Chromium, "chromium"),
-        Opener("Chromium", "chromium-browser", BrowserSession.Kind.Chromium, "chromium"),
-        Opener("Edge", "microsoft-edge", BrowserSession.Kind.Chromium, "chromium"),
-        Opener("Vivaldi", "vivaldi", BrowserSession.Kind.Chromium, "vivaldi"),
-        Opener("Opera", "opera", BrowserSession.Kind.Chromium, "opera"),
+        Opener("Brave", "brave-browser", BrowserSession.Kind.Chromium),
+        Opener("Brave", "brave", BrowserSession.Kind.Chromium),
+        Opener("Chrome", "google-chrome-stable", BrowserSession.Kind.Chromium),
+        Opener("Chrome", "google-chrome", BrowserSession.Kind.Chromium),
+        Opener("Chromium", "chromium", BrowserSession.Kind.Chromium),
+        Opener("Chromium", "chromium-browser", BrowserSession.Kind.Chromium),
+        Opener("Edge", "microsoft-edge", BrowserSession.Kind.Chromium),
+        Opener("Vivaldi", "vivaldi", BrowserSession.Kind.Chromium),
+        Opener("Opera", "opera", BrowserSession.Kind.Chromium),
     )
 
     /**
@@ -77,7 +72,6 @@ object SignInWindow {
     private data class Known(
         val label: String,
         val kind: BrowserSession.Kind,
-        val keyring: String = "chromium",
     )
 
     private val WINDOWS_KNOWN = linkedMapOf(
@@ -86,12 +80,12 @@ object SignInWindow {
         "zen.exe" to Known("Zen", BrowserSession.Kind.Firefox),
         "waterfox.exe" to Known("Waterfox", BrowserSession.Kind.Firefox),
         "floorp.exe" to Known("Floorp", BrowserSession.Kind.Firefox),
-        "brave.exe" to Known("Brave", BrowserSession.Kind.Chromium, "brave"),
-        "chrome.exe" to Known("Chrome", BrowserSession.Kind.Chromium, "chrome"),
+        "brave.exe" to Known("Brave", BrowserSession.Kind.Chromium),
+        "chrome.exe" to Known("Chrome", BrowserSession.Kind.Chromium),
         "chromium.exe" to Known("Chromium", BrowserSession.Kind.Chromium),
         "msedge.exe" to Known("Edge", BrowserSession.Kind.Chromium),
-        "vivaldi.exe" to Known("Vivaldi", BrowserSession.Kind.Chromium, "vivaldi"),
-        "opera.exe" to Known("Opera", BrowserSession.Kind.Chromium, "opera"),
+        "vivaldi.exe" to Known("Vivaldi", BrowserSession.Kind.Chromium),
+        "opera.exe" to Known("Opera", BrowserSession.Kind.Chromium),
     )
 
     /**
@@ -156,7 +150,7 @@ object SignInWindow {
             // The same program reached by two routes is still one browser.
             found.putIfAbsent(
                 file.absolutePath.lowercase(),
-                Opener(known.label, file.absolutePath, known.kind, known.keyring),
+                Opener(known.label, file.absolutePath, known.kind),
             )
         }
 
@@ -371,10 +365,10 @@ object SignInWindow {
             kotlinx.coroutines.delay(1000)
 
             // Firefox keeps its cookies in a plain file, so there is something
-            // to read while the window stands open. Chromium's are sealed until
-            // the browser itself is asked, and asking has to wait until the
-            // sign-in is over — so for those there is nothing to do here but
-            // watch for the landing.
+            // to read while the window stands open. Chromium's are locked, and
+            // only the browser itself is asked for them, once the sign-in is
+            // over — so for those there is nothing to do here but watch for
+            // the landing.
             if (opener.kind == BrowserSession.Kind.Firefox) {
                 val held = read(opener)?.getOrNull()?.takeIf { "SAPISID" in it }
                 if (held != null && verify(held)) {
@@ -420,23 +414,22 @@ object SignInWindow {
             collect(opener, verify)?.let { return Attempt.Signed(it) }
         }
 
-        // Closed by hand, perhaps after signing in — a browser writes its
+        // Closed by hand, perhaps after signing in — Firefox writes its
         // cookies out as it quits, so that is worth one more look.
         val last = read(opener)?.getOrNull()?.takeIf { "SAPISID" in it }
         if (last != null && verify(last)) return Attempt.Signed(last)
 
-        // What the browser said when it was asked, rather than a guess. On
-        // Windows this is where "Chrome keeps its cookies in a form only it can
-        // read" comes from — the difference between somebody being told what
-        // happened and somebody watching a sign-in they completed do nothing.
+        // What Firefox's store said, rather than a guess: the difference between
+        // somebody being told what happened and somebody watching a sign-in
+        // they completed do nothing.
         val why = read(opener)?.exceptionOrNull()?.message
 
         return Attempt.Nothing(
             when {
                 why != null && arrived != 0L -> "You signed in, but $why"
                 arrived != 0L ->
-                    "You signed in, but ${opener.label} didn't hand the session over. " +
-                        "Paste it by hand instead — the button below does it in one step."
+                    "You signed in, but ${opener.label} didn't hand the session over. Try again; " +
+                        "if it keeps happening, install Firefox, which Blazix signs in through first."
                 else -> "The ${opener.label} window was closed before signing in"
             },
         )
@@ -576,20 +569,14 @@ object SignInWindow {
         return BrowserSession.hasCookie(store, "LOGIN_INFO", "youtube.com")
     }
 
-    /** The cookies that window has written down so far, if it has written any. */
+    /**
+     * The session a Firefox window has written down so far, if it has written any. A Chromium window's
+     * cookies are locked, so they are never read from its files: [collect] asks the browser for them.
+     */
     private suspend fun read(opener: Opener): Result<String>? {
-        val store = when (opener.kind) {
-            BrowserSession.Kind.Firefox ->
-                profile.walkTopDown().maxDepth(2).firstOrNull { it.name == "cookies.sqlite" }
-            BrowserSession.Kind.Chromium -> listOf(
-                File(profile, "Default/Network/Cookies"),
-                File(profile, "Default/Cookies"),
-            ).firstOrNull { it.isFile }
-        } ?: return null
-
-        return BrowserSession.sessionFrom(
-            BrowserSession.Browser(opener.label, store, opener.kind, opener.keyring),
-        )
+        if (opener.kind != BrowserSession.Kind.Firefox) return null
+        val store = profile.walkTopDown().maxDepth(2).firstOrNull { it.name == "cookies.sqlite" } ?: return null
+        return BrowserSession.firefoxSession(store, opener.label)
     }
 
     /**

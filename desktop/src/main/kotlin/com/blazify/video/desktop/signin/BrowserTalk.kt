@@ -19,29 +19,19 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 
 /**
- * Asking the browser for the session instead of reading its files.
+ * Asking the sign-in window's Chromium browser for its session.
  *
- * Reading the files was never the point, it was the only way in — and it has
- * stopped being a way at all. Chrome, Edge and Brave from version 127 keep
- * their cookies under a key a Windows service hands back only to the browser
- * that asked for it, so what is on disk is unreadable to anything else. That
- * left signing in on Windows to people willing to copy a header out of the
- * developer tools, which is not a thing to ask of somebody who wants to watch
- * a video.
+ * A Chromium browser locks the cookies it keeps on disk, and this app doesn't
+ * unlock them. It asks the browser instead, through the developer-tools port
+ * every Chromium browser has for its own tooling, and the browser answers with
+ * the cookies as it holds them. No key and no storage format to keep up with,
+ * and the same on every platform.
  *
- * A browser will simply tell you, though, if you open the door it already has
- * for its own tooling. It answers with the cookies decrypted, because it is
- * the one thing that can decrypt them. No key, no scheme, no version to keep
- * up with, and the same on every platform.
- *
- * Two things fall out of it that matter as much. There is nothing to wait for
- * — the cookies do not have to be committed to disk first, which is the
- * half-minute the window used to sit there for. And a browser that changes how
- * it stores things tomorrow changes nothing here.
- *
- * The door is open only for the seconds it takes, only on this machine's own
- * loopback, and only on the profile this application made. Nothing else is
- * asked and nothing else is listening.
+ * The port is opened only on the profile this application made for its
+ * sign-in window, only on this machine's own loopback, and only for the
+ * seconds it takes, after the sign-in itself is over (see
+ * [SignInWindow]). Only the catalogue's and the sign-in's own cookies are
+ * taken; nothing else is asked.
  */
 object BrowserTalk {
 
