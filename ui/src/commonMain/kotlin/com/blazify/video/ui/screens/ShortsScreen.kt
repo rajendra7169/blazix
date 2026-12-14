@@ -54,6 +54,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -118,7 +120,7 @@ import com.blazify.video.ui.frame.note
 import com.blazify.video.ui.frame.rememberConnected
 import com.blazify.video.ui.frame.rememberDownloads
 import com.blazify.video.ui.frame.rememberKept
-import com.blazify.video.ui.frame.rememberLibrary
+import com.blazify.video.ui.frame.rememberLibraryPart
 import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.play.CommentList
@@ -544,10 +546,13 @@ private fun ShortPage(
     onComments: (Boolean) -> Unit = {},
 ) {
     val services = services
-    val library = rememberLibrary()
     val scope = rememberCoroutineScope()
-    val state by playback.state.collectAsState()
-    val mine = state.takeIf { it.id == id } ?: PlayerState(id = id, loading = true)
+    // What plays, read without where it is, which moves four times a second: only the seek bar follows that,
+    // so the short's page isn't built again on every tick. The library likewise, only the parts shown.
+    val playerNow = playback.state.collectAsState()
+    val mine by remember(id) { derivedStateOf { (playerNow.value.takeIf { it.id == id } ?: PlayerState(id = id, loading = true)).copy(positionMs = 0, bufferedMs = 0) } }
+    val liked by rememberLibraryPart(id) { it.isLiked(id) }
+    val followedIds by rememberLibraryPart { library -> library.subscriptions.mapTo(HashSet()) { it.id } }
     var noted by remember { mutableStateOf(false) }
     var showComments by remember { mutableStateOf(false) }
     // Tapping the title opens it in full with the description; tapping again, or anywhere, closes it.
@@ -604,7 +609,6 @@ private fun ShortPage(
     }
 
     val saved = SavedVideo(id, title.orEmpty(), channelName, isShort = true, picture = picture(id))
-    val liked = library.isLiked(id)
     var disliked by remember(id) { mutableStateOf(false) }
     fun setLiked(now: Boolean) {
         if (now == liked) return
@@ -711,7 +715,7 @@ private fun ShortPage(
             if (LocalPictureInPicture.current) return@Box
             if (active && mine.problem != null) {
                 Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(mine.problem, style = Blazix.type.body.copy(color = WHITE))
+                    Text(mine.problem.orEmpty(), style = Blazix.type.body.copy(color = WHITE))
                     PrimaryButton("Try again", onClick = playback::retry)
                 }
             }
@@ -744,7 +748,7 @@ private fun ShortPage(
                                 Text(name, style = Blazix.type.label.copy(color = WHITE, shadow = SHADE), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).then(toChannel))
                             }
                             channelId?.let { channel ->
-                                val following = library.isSubscribed(channel)
+                                val following = channel in followedIds
                                 Text(
                                     if (following) "Subscribed" else "Subscribe",
                                     style = Blazix.type.label.copy(color = if (following) WHITE else Color.Black, fontSize = 13.sp),
@@ -797,7 +801,7 @@ private fun ShortPage(
             // How far it has played, along the foot, staying where it is while the video catches up after a jump;
             // loading shows as a small spinner in the middle instead, as in the service's app.
             if (active && mine.durationMs > 0 && !clean) {
-                ShortSeekBar(mine.positionMs, mine.durationMs, Modifier.align(Alignment.BottomStart)) { ms -> services.playback.onThisDevice.seekTo(ms) }
+                ShortSeekBarFor(playerNow, id, mine.durationMs, Modifier.align(Alignment.BottomStart)) { ms -> services.playback.onThisDevice.seekTo(ms) }
             }
         }
         if (wide) {
@@ -875,8 +879,10 @@ private fun TopIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
 @Composable
 private fun ShortMenu(id: String, navigator: Navigator, onFewer: () -> Unit, onClose: () -> Unit) {
     val services = services
-    val library = rememberLibrary()
-    val state by services.playback.onThisDevice.state.collectAsState()
+    // What plays, read without where it is, so the menu isn't built again four times a second.
+    val playerNow = services.playback.onThisDevice.state.collectAsState()
+    val state by remember { derivedStateOf { playerNow.value.copy(positionMs = 0, bufferedMs = 0) } }
+    val later by rememberLibraryPart(id) { it.isInWatchLater(id) }
     val page by produceState<VideoPage?>(null, id) { value = offScreen { services.engine.videoPage(id) } }
     val details by produceState<ShortDetails?>(null, id) { value = offScreen { services.engine.shorts.details(id) } }
     val title = details?.title ?: page?.title ?: state.title?.takeIf { state.id == id }.orEmpty()
@@ -897,7 +903,6 @@ private fun ShortMenu(id: String, navigator: Navigator, onFewer: () -> Unit, onC
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
             if (title.isNotEmpty()) Text(title, style = Blazix.type.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
             MenuRow(BlazixIcons.Save, "Save to a playlist") { saving = true }
-            val later = library.isInWatchLater(id)
             MenuRow(if (later) BlazixIcons.Check else BlazixIcons.Later, if (later) "Remove from Watch later" else "Save to Watch later") {
                 services.library.toggleWatchLater(saved)
                 onClose()
@@ -1081,6 +1086,13 @@ private const val PRELOAD = 2
  * as the main player's bar is: the room to grab it is a finger tall above the line, the line thickens under the
  * finger, and the time shows above it while it is dragged.
  */
+@Composable
+private fun ShortSeekBarFor(state: State<PlayerState>, id: String, durationMs: Long, modifier: Modifier = Modifier, onSeek: (Long) -> Unit) {
+    // Read here, so only the seek bar follows the short as it plays.
+    val positionMs = state.value.takeIf { it.id == id }?.positionMs ?: 0L
+    ShortSeekBar(positionMs, durationMs, modifier, onSeek)
+}
+
 @Composable
 private fun ShortSeekBar(positionMs: Long, durationMs: Long, modifier: Modifier = Modifier, onSeek: (Long) -> Unit) {
     var dragging by remember { mutableStateOf<Float?>(null) }
