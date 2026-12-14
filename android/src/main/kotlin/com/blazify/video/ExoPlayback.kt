@@ -557,10 +557,13 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         if (!again && startSeconds > 0 && lengthSeconds != null && lengthSeconds > 0 && startSeconds >= lengthSeconds - NEAR_END_S) 0 else startSeconds
 
     private fun open(id: String, startSeconds: Long, loop: Boolean, preview: Boolean, again: Boolean = false) {
-        previewing(preview)
+        // A preview is hidden from the system before the player takes it; a video watched is shown once the one
+        // before it has gone, so a preview being replaced never shows either.
+        if (preview) previewing(true)
         if (!again) wantsPlay = true
         val now = current.value
         if (now.id == id && now.problem == null) {
+            previewing(preview)
             player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             // Opened again after it played to its end, it starts again from the top rather than ending at once.
             if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
@@ -582,6 +585,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         loading?.cancel()
         player.stop()
         player.clearMediaItems()
+        previewing(preview)
         playing = null
         audioPicked = null
         holders = Holders(player, id, holders.standby)
@@ -698,7 +702,6 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
 
     /** Plays the short video standing by: the two players change places, the one that played left to stand by next. */
     private fun swapIn(ready: Standby, loop: Boolean) {
-        previewing(false)
         wantsPlay = true
         val before = current.value
         val gone = player
@@ -712,6 +715,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         spare = gone
         holders = Holders(ready.player, ready.id, null)
         fronts.value = ready.player
+        previewing(false)
         asked = Ask(ready.id, 0, loop)
         askedAt = 0
         swappedAt = System.currentTimeMillis()
@@ -1054,10 +1058,10 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     }
 
     override fun stop() {
-        previewing(false)
         loading?.cancel()
         player.stop()
         player.clearMediaItems()
+        previewing(false)
         playing = null
         asked = null
         holders = Holders(player, null, holders.standby)
