@@ -94,7 +94,8 @@ object AutoBackupWork {
         val today = LocalDate.now().toEpochDay()
         val kept = kept(context)
         if (every <= 0 || folder == null || (!now && !AutoBackups.isDue(kept.getLong(LAST_DAY, -1), today, every))) return false
-        val text = Backups.export(app.library, app.preferences, app.appearance, System.currentTimeMillis())
+        // The whole library as text, made away from the screen's thread whoever asks for the backup.
+        val text = withContext(Dispatchers.Default) { Backups.export(app.library, app.preferences, app.appearance, System.currentTimeMillis()) }
         val written = withContext(Dispatchers.IO) { runCatching { write(context, folder, AutoBackups.fileName(today), text) }.getOrDefault(false) }
         Log.i(LOG_TAG, if (written) "backed up by itself" else "backing up by itself failed: the folder couldn't be reached")
         kept.edit().apply { if (written) putLong(LAST_DAY, today) }.putBoolean(UNREACHABLE, !written).apply()

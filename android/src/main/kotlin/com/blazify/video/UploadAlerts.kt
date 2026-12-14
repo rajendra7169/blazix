@@ -44,11 +44,16 @@ object UploadAlerts {
             jobs.cancel(JOB)
             return
         }
-        if (jobs.getPendingJob(JOB) != null) return
-        kept(context).edit().putLong(ON_SINCE, System.currentTimeMillis()).remove(LOOKED_AT).remove(TOLD).remove(HELD).apply()
+        val pending = jobs.getPendingJob(JOB)
+        if (pending != null && pending.isRequireBatteryNotLow) return
+        // Looking afresh starts from now; a look already set up from before it waited out a low battery is only
+        // set up again with that wait, keeping what it already told.
+        if (pending == null) kept(context).edit().putLong(ON_SINCE, System.currentTimeMillis()).remove(LOOKED_AT).remove(TOLD).remove(HELD).apply()
         jobs.schedule(
             JobInfo.Builder(JOB, ComponentName(context, UploadAlertJob::class.java))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                // Not while the battery is low: new videos can wait for the next hour the phone has charge to spare.
+                .setRequiresBatteryNotLow(true)
                 .setPeriodic(LOOK_EVERY_MS)
                 .setPersisted(true)
                 .build(),
