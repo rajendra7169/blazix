@@ -1636,7 +1636,8 @@ final class PlaybackModel: NSObject, ObservableObject {
         let whole = Int64(position)
         guard kept.id != id || abs(whole - kept.seconds) >= Self.keepEverySeconds else { return }
         kept = (id, whole)
-        library.progress(id: id, positionSeconds: whole, lengthSeconds: Int64(duration))
+        let length = Int64(duration)
+        LibraryWrites.run { library.progress(id: id, positionSeconds: whole, lengthSeconds: length) }
     }
 
     private static let keepEverySeconds: Int64 = 5

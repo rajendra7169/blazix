@@ -608,7 +608,10 @@ struct PlayerOverlay: View {
             let whole = Int64(seconds)
             if noted.id != video.id || abs(whole - noted.seconds) >= 5 {
                 noted = (video.id, whole)
-                library.store.progress(id: video.id, positionSeconds: whole, lengthSeconds: Int64(playback.duration))
+                let store = library.store
+                let id = video.id
+                let length = Int64(playback.duration)
+                LibraryWrites.run { store.progress(id: id, positionSeconds: whole, lengthSeconds: length) }
             }
         }
     }

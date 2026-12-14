@@ -27,9 +27,13 @@ final class LibraryModel: ObservableObject {
         state = store.current
         watched = Self.progress(of: store.current)
         hiddenKey = Self.hiddenKey(of: store.current, watched: watched)
-        watching = store.watch { [weak self] next in
+        watching = store.watch { [weak self] _ in
+            // Told from whichever thread made the change, so the newest is read here rather than the one
+            // told: two changes from two threads can't then arrive in the wrong order.
             Task { @MainActor in
-                guard let self, self.state != next else { return }
+                guard let self else { return }
+                let next = self.store.current
+                guard self.state != next else { return }
                 self.state = next
             }
         }
@@ -62,6 +66,15 @@ final class LibraryModel: ObservableObject {
     }
 
     deinit { watching?.close() }
+}
+
+/// Changes to the library that come again and again while a video plays, such as where it is or the time
+/// watched: each saves the whole library, written out in full, which took long enough on the main thread to
+/// make a list scrolled meanwhile stutter every few seconds. They are made here, one after another, instead.
+enum LibraryWrites {
+    private static let queue = DispatchQueue(label: "library-writes", qos: .utility)
+
+    static func run(_ change: @escaping () -> Void) { queue.async(execute: change) }
 }
 
 /// Brings the signed-in account's library to the phone's, as Android does: the whole of it as the app

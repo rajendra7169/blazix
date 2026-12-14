@@ -362,7 +362,9 @@ struct AppFrame: View {
             guard let playback = models.page, playback.playing, !playback.muted else { continue }
             let day = localDay()
             let hour = localHour()
-            library.store.countWatching(day: day, hour: Int32(hour), seconds: Self.tickSeconds, short: shortPlaying())
+            let store = library.store
+            let short = shortPlaying()
+            LibraryWrites.run { store.countWatching(day: day, hour: Int32(hour), seconds: Self.tickSeconds, short: short) }
             sinceBreak += Self.tickSeconds
             let current = prefs.current
             let night = nightOf(day: day, hour: hour, bedtime: Int(current.bedtime))
