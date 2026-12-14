@@ -621,9 +621,16 @@ class MainActivity : ComponentActivity() {
             } else {
                 playback.soundOnly(true)
             }
+        } else if (!isChangingConfigurations && !isInPictureInPictureMode && !PopupService.open && !screenOn()) {
+            // The screen turned off or locked over the app's own player, with no small window to show the picture
+            // either: only the sound is fetched until the app is seen again, as [onStart] turns the picture back on.
+            playback.soundOnly(true)
         }
         super.onStop()
     }
+
+    /** Whether the screen is on, as opposed to turned off or gone to sleep. */
+    private fun screenOn(): Boolean = getSystemService(android.os.PowerManager::class.java)?.isInteractive != false
 
     /** Whether the sound goes to headphones, a car, a speaker or another device, rather than the phone's own speaker. */
     private fun listeningPrivately(): Boolean {

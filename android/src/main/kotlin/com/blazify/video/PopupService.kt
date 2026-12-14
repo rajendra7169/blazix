@@ -5,8 +5,10 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.os.Build
@@ -21,6 +23,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistry
@@ -53,6 +56,29 @@ class PopupService : LifecycleService(), SavedStateRegistryOwner {
     private val round get() = shape == PopupStyle.Circle
 
     private fun heightFor(width: Int) = if (round) width else width * 9 / 16
+
+    /** The picture was turned off as the screen went off, to be turned on again as it comes back on. */
+    private var pictureOffForScreen = false
+
+    /**
+     * With the screen off nobody sees the popup, so only the sound is fetched until the screen comes back on;
+     * a picture already turned off for another reason is left so.
+     */
+    private val screenWatch = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val playback = app.playback
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> if (!playback.soundOnlyNow) {
+                    playback.soundOnly(true)
+                    pictureOffForScreen = true
+                }
+                Intent.ACTION_SCREEN_ON -> if (pictureOffForScreen) {
+                    playback.soundOnly(false)
+                    pictureOffForScreen = false
+                }
+            }
+        }
+    }
 
     override fun onCreate() {
         savedState.performAttach()
@@ -103,6 +129,11 @@ class PopupService : LifecycleService(), SavedStateRegistryOwner {
         frame.addView(compose)
         view = frame
         windows.addView(frame, params)
+        val screenChanges = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        ContextCompat.registerReceiver(this, screenWatch, screenChanges, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     private fun place(x: Int, y: Int) {
@@ -194,6 +225,8 @@ class PopupService : LifecycleService(), SavedStateRegistryOwner {
     }
 
     override fun onDestroy() {
+        open = false
+        runCatching { unregisterReceiver(screenWatch) }
         view?.let { windows.removeView(it) }
         view = null
         super.onDestroy()
@@ -211,8 +244,19 @@ class PopupService : LifecycleService(), SavedStateRegistryOwner {
         /** True when the person has allowed Blazix to show over other apps. */
         fun allowed(context: Context): Boolean = Settings.canDrawOverlays(context)
 
-        fun show(context: Context) = context.startForegroundService(Intent(context, PopupService::class.java))
+        /** Whether the popup player is open, or asked to open, showing the picture outside the app. */
+        @Volatile
+        var open = false
+            private set
 
-        fun hide(context: Context) = context.stopService(Intent(context, PopupService::class.java))
+        fun show(context: Context) {
+            open = true
+            context.startForegroundService(Intent(context, PopupService::class.java))
+        }
+
+        fun hide(context: Context): Boolean {
+            open = false
+            return context.stopService(Intent(context, PopupService::class.java))
+        }
     }
 }

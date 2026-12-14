@@ -730,6 +730,9 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
      */
     override fun setSoundOnly(on: Boolean) = soundOnly(on)
 
+    /** Whether only the sound is fetched and played now, the picture turned off. */
+    val soundOnlyNow: Boolean get() = player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO)
+
     fun soundOnly(on: Boolean) {
         val now = player.trackSelectionParameters
         if (now.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO) == on) return
