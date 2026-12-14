@@ -330,8 +330,10 @@ struct ShortsView: View {
             play()
         }
         // Asked again while near the end, less and less often, as the asking can fail on a bad connection and then
-        // nothing would come next until the person moved.
-        .task(id: "\(current ?? "") \(queue.ids.count)") {
+        // nothing would come next until the person moved. Only while Shorts shows: left in another tab, it asked on
+        // every minute for as long as the app was open.
+        .task(id: "\(current ?? "") \(queue.ids.count) \(showing)") {
+            guard showing else { return }
             var wait: UInt64 = 5
             while !Task.isCancelled, let current, let index = queue.ids.firstIndex(of: current), queue.ids.count - index <= 4 {
                 await queue.more()
