@@ -545,6 +545,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         forgetWait()
         wantsPaused = paused
         playAsked = false
+        pauseAsked = false
         finding?.cancel()
         if player.status == .failed { replacePlayer() }
         if soundLost { takeSound() }
@@ -663,7 +664,8 @@ final class PlaybackModel: NSObject, ObservableObject {
             goingTo = nil
         }
         player.isMuted = muted
-        if play || playAsked {
+        // Paused meanwhile, from anywhere, it stays paused.
+        if (play && !pauseAsked) || playAsked {
             // Play sets the rate to normal, so the speed is set after it.
             player.play()
             player.rate = speed
@@ -671,6 +673,7 @@ final class PlaybackModel: NSObject, ObservableObject {
             player.pause()
         }
         playAsked = false
+        pauseAsked = false
         readPlayer()
         updateNowPlaying()
     }
@@ -734,7 +737,7 @@ final class PlaybackModel: NSObject, ObservableObject {
     func toggle() {
         if player.timeControlStatus == .playing {
             player.pause()
-            playAsked = false
+            askedToPause()
             defer { keepStill() }
         } else {
             if reopenToPlay() { return }
@@ -760,7 +763,7 @@ final class PlaybackModel: NSObject, ObservableObject {
 
     func pause() {
         player.pause()
-        playAsked = false
+        askedToPause()
         readPlayer()
         updateNowPlaying()
         keepStill()
@@ -781,7 +784,17 @@ final class PlaybackModel: NSObject, ObservableObject {
     private func askedToPlay() {
         guard resolving || goingTo != nil else { return }
         playAsked = true
+        pauseAsked = false
         wantsPaused = false
+    }
+
+    /// Pause pressed, in the app, on the lock screen or on headphones: while the video is being found or opened again
+    /// it stays paused once it is, rather than playing as it was going to.
+    private func askedToPause() {
+        playAsked = false
+        guard resolving || goingTo != nil else { return }
+        pauseAsked = true
+        wantsPaused = true
     }
 
     // MARK: Rewinding a broadcast
@@ -1005,11 +1018,12 @@ final class PlaybackModel: NSObject, ObservableObject {
                 goingTo = nil
             }
             player.isMuted = muted
-            if going || playAsked {
+            if (going && !pauseAsked) || playAsked {
                 player.play()
                 player.rate = speed
             }
             playAsked = false
+            pauseAsked = false
             for _ in 0..<120 {
                 if item.status != .unknown { break }
                 try? await Task.sleep(for: .milliseconds(250))
@@ -1270,6 +1284,8 @@ final class PlaybackModel: NSObject, ObservableObject {
     private var wantsPaused = false
     /// Play was pressed while the video was being opened again paused: it plays once it is.
     private var playAsked = false
+    /// Pause was pressed while the video was being found or opened again playing: it stays paused once it is.
+    private var pauseAsked = false
     /// The item just started, whose start looks after its failing; any other item failing is the once-a-second look's.
     private weak var starting: AVPlayerItem?
     /// Whether the player was going, playing or waiting to, at its last reading before its item failed.
@@ -1384,7 +1400,8 @@ final class PlaybackModel: NSObject, ObservableObject {
         guard id != nil else { return }
         if player.status == .failed {
             let error = player.error as NSError?
-            return kick("the player itself failed: \(error?.domain ?? "?") \(error?.code ?? 0)", going: player.rate != 0 || !wantsPaused)
+            // Opened again playing only if it was going, or, while being found, was to: a video paused stays paused.
+            return kick("the player itself failed: \(error?.domain ?? "?") \(error?.code ?? 0)", going: resolving ? !wantsPaused : (player.rate != 0 || lastGoing))
         }
         guard problem == nil, !ended else {
             wait = nil
