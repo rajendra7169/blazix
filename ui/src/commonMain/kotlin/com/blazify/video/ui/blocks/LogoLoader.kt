@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,12 +60,18 @@ fun LogoLoader(
 ) {
     val still = Blazix.motion != MotionLevel.Full
     val going = rememberInfiniteTransition(label = "loader")
-    val time by going.animateFloat(
+    val cycle = if (still) PULSE_MS else CYCLE_MS
+    val running = going.animateFloat(
         0f,
         1f,
-        infiniteRepeatable(tween(if (still) PULSE_MS else CYCLE_MS, easing = LinearEasing)),
+        infiniteRepeatable(tween(cycle, easing = LinearEasing)),
         label = "time",
     )
+    // Drawn thirty times a second at most: smooth enough for a mark this small, and half the work of sixty, as each
+    // frame strokes nine fresh pieces of the outline, which a slower phone's graphics chip takes long over. The time
+    // steps on only as often, so the frames between draw nothing.
+    val steps = cycle / FRAME_MS
+    val time by remember(steps) { derivedStateOf { floor(running.value * steps) / steps } }
     Spacer(
         modifier.size(size).semantics { contentDescription = "Loading" }.drawWithCache {
             val mark = Outline(this.size, lineFor(this.size.width))
@@ -202,6 +209,9 @@ private fun androidx.compose.ui.unit.Density.lineFor(width: Float): Float = (wid
 /** How long two laps take, and how long one breath takes when the mark only breathes. */
 private const val CYCLE_MS = 3200
 private const val PULSE_MS = 1600
+
+/** The shortest time between two of its frames, about a thirtieth of a second. */
+private const val FRAME_MS = 33
 
 /** How faint the breathing outline gets, and how faint the outline under the running stretch is. */
 private const val PULSE_LOW = 0.3f
