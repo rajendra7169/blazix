@@ -50,8 +50,9 @@ struct Thumbnail: View {
         // A still placeholder while the picture loads: a quickly scrolled feed has many at
         // once, and a moving sheen on each costs frames for little.
         RemotePicture(url: url, points: points, placeholder: colors.surface, fallback: fallback)
-        // Blurred when Focus asks, its edges kept, soft enough that the title is read first.
-        .blur(radius: blurred ? 18 : 0, opaque: true)
+        // Blurred when Focus asks, its edges kept, soft enough that the title is read first. Only then: a blur of
+        // nothing still made every picture in a feed be drawn apart and filtered on every frame of a scroll.
+        .modifier(PictureBlur(on: blurred))
         .overlay(alignment: .bottomTrailing) {
             if watchedId == nil, let corner { PictureLabel(corner).padding(.trailing, 8).padding(.bottom, progress == nil ? 8 : 12) }
         }
@@ -67,6 +68,15 @@ struct Thumbnail: View {
         }
         .overlay { if let selection, let id = pickId ?? watchedId { PickedMark(selection: selection, id: id) } }
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+    }
+}
+
+/// Focus's blur over a picture, put on only while it is asked for.
+private struct PictureBlur: ViewModifier {
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        if on { content.blur(radius: 18, opaque: true) } else { content }
     }
 }
 
