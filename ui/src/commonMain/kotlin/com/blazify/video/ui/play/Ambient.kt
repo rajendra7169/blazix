@@ -27,7 +27,9 @@ import com.blazify.video.ui.blocks.SAMPLE_WIDTH
 import com.blazify.video.ui.blocks.pixelsIn
 import com.blazify.video.ui.blocks.pixelsOf
 import com.blazify.video.ui.theme.Blazix
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * Ambient mode: the video's colours glowing softly around it on the watch page, as light from a
@@ -53,8 +55,11 @@ internal fun AmbientGlow(
     suspend fun read(url: String, left: Float = 0f, top: Float = 0f, right: Float = 1f, bottom: Float = 1f): List<Int>? {
         val answer = SingletonImageLoader.get(context).execute(ImageRequest.Builder(context).data(url).build())
         val image = (answer as? SuccessResult)?.image ?: return null
-        val pixels = runCatching { if (left == 0f && top == 0f && right == 1f && bottom == 1f) pixelsOf(image) else pixelsIn(image, left, top, right, bottom) }.getOrNull()
-        return pixels?.let { Palettes.ambientFrom(it, SAMPLE_WIDTH, dark) }?.takeIf { it.size == 3 }
+        // A whole sheet of small pictures is copied and shrunk here: done away from the screen's thread, every few seconds.
+        return withContext(Dispatchers.Default) {
+            val pixels = runCatching { if (left == 0f && top == 0f && right == 1f && bottom == 1f) pixelsOf(image) else pixelsIn(image, left, top, right, bottom) }.getOrNull()
+            pixels?.let { Palettes.ambientFrom(it, SAMPLE_WIDTH, dark) }?.takeIf { it.size == 3 }
+        }
     }
 
     LaunchedEffect(id, dark) {
