@@ -195,7 +195,7 @@ struct WatchPage: View {
         }
         .sheet(isPresented: $describing) {
             if let loaded = page.value {
-                DescriptionSheet(page: loaded, likes: votes.map { CommunityKt.compactCount(count: $0.likes) })
+                DescriptionSheet(page: loaded, likes: shownLikes(loaded.likesText, votes), dislikes: votes.map { CommunityKt.compactCount(count: $0.dislikes) })
                     .followsLinks(playback: playback, open: open, sheet: sheet) { describing = false }
             }
         }
@@ -227,10 +227,12 @@ struct WatchPage: View {
             return Text([video.channel ?? "", video.meta].filter { !$0.isEmpty }.joined(separator: " · ")).foregroundColor(colors.muted)
                 + Text(spaced + "more").foregroundColor(colors.text)
         }
-        let likes = votes.map { CommunityKt.compactCount(count: $0.likes) } ?? loaded.likesText
+        let likes = shownLikes(loaded.likesText, votes)
+        // How many disliked, as the open project estimates it, beside the likes.
+        let dislikes = votes.map { CommunityKt.compactCount(count: $0.dislikes) }
         // No likes or views while Focus hides counts.
         let counts = !prefs.current.hideCounts
-        let parts = [counts ? likes.map { "\($0) likes" } : nil, counts ? loaded.viewsText.map(shortViews) : nil, loaded.relativeDateText].compactMap { $0 }
+        let parts = [counts ? likes.map { "\($0) likes" } : nil, counts ? dislikes.map { "\($0) dislikes" } : nil, counts ? loaded.viewsText.map(shortViews) : nil, loaded.relativeDateText].compactMap { $0 }
         var line = Text("")
         if let who = loaded.channel?.handle ?? loaded.channel?.name {
             line = Text(who).foregroundColor(colors.text) + Text(spaced)

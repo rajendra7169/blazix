@@ -531,6 +531,8 @@ struct ShortPage: View {
     @State private var showComments = false
     /// The short's page: how many liked it and commented, and the way to its comments.
     @State private var page: VideoPage?
+    /// How many liked and disliked it, as the open project estimates it, when dislike counts are on.
+    @State private var votes: Votes?
     /// Who made it, with their picture, and its sound, as the service shows them over the short.
     @State private var details: ShortDetails?
     /// The title open in full with the description.
@@ -688,6 +690,10 @@ struct ShortPage: View {
         // The ones beside it are read too, so the counts are there before a swipe.
         .task(id: id) { page = (try? await Services.engine.videoPage(id: id)) ?? nil }
         .task(id: id) { details = (try? await Services.engine.shorts.details(id: id)) ?? nil }
+        .task(id: "\(id)|\(prefs.current.dislikes)") {
+            guard prefs.current.dislikes else { votes = nil; return }
+            votes = (try? await Services.engine.community.votes(videoId: id)) ?? nil
+        }
         .sheet(isPresented: $showComments) { if let comments { ShortCommentsSheet(list: comments, height: windowHeight() * shortCommentsShare) } }
         .onChange(of: showComments) { _, open in onComments(open) }
         .onChange(of: playback.title) { _, title in
@@ -808,13 +814,13 @@ struct ShortPage: View {
     private var actions: some View {
         VStack(spacing: 10) {
             let liked = library.state.isLiked(id: id)
-            ShortAction(glyph: liked ? .heartFilled : .heart, label: liked ? "Liked" : "Like", under: prefs.current.hideCounts ? "Like" : page?.likesText ?? "Like", lit: liked) {
+            ShortAction(glyph: liked ? .heartFilled : .heart, label: liked ? "Liked" : "Like", under: prefs.current.hideCounts ? "Like" : shownLikes(page?.likesText, votes) ?? "Like", lit: liked) {
                 let now = !liked
                 library.store.toggleLike(video: saved)
                 if now { disliked = false }
                 if Services.engine.signedIn { Task { _ = try? await (now ? Services.engine.actions.like(videoId: id) : Services.engine.actions.unrate(videoId: id)) } }
             }
-            ShortAction(glyph: disliked ? .thumbDownFilled : .thumbDown, label: disliked ? "Disliked" : "Dislike", under: "Dislike") {
+            ShortAction(glyph: disliked ? .thumbDownFilled : .thumbDown, label: disliked ? "Disliked" : "Dislike", under: prefs.current.hideCounts ? "Dislike" : votes.map { CommunityKt.compactCount(count: $0.dislikes) } ?? "Dislike") {
                 disliked.toggle()
                 if disliked && liked { library.store.toggleLike(video: saved) }
                 let now = disliked

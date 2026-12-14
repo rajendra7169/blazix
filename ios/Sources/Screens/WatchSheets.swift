@@ -698,6 +698,8 @@ struct DescriptionSheet: View {
     @Environment(\.colors) private var colors
     let page: VideoPage
     let likes: String?
+    /// How many disliked, as the open project estimates it, when that is shown.
+    var dislikes: String? = nil
 
     var body: some View {
         FitScroll {
@@ -707,6 +709,7 @@ struct DescriptionSheet: View {
                     // No likes or views while Focus hides counts.
                     if !Focus.countsHidden {
                         stat(likes ?? page.likesText ?? "–", "Likes")
+                        if let dislikes { stat(dislikes, "Dislikes") }
                         stat(page.viewsText?.components(separatedBy: " ").first ?? "–", "Views")
                     }
                     stat((page.dateText ?? page.relativeDateText).map { $0.replacingOccurrences(of: "Premiered ", with: "").replacingOccurrences(of: "Streamed live on ", with: "") } ?? "–", "Published")
@@ -732,6 +735,13 @@ struct DescriptionSheet: View {
         }
         .frame(maxWidth: .infinity)
     }
+}
+
+/// How many liked a video: the service's own count when it gives one, and the open project's estimate only when it
+/// gives none, as that estimate lags behind and showed a fresh video with 0 likes.
+func shownLikes(_ likesText: String?, _ votes: Votes?) -> String? {
+    if let text = likesText, text.contains(where: \.isNumber) { return text }
+    return votes.map { CommunityKt.compactCount(count: $0.likes) } ?? likesText
 }
 
 /// Everything said in the video, line by line with its time, in the captions' language: searchable,
