@@ -87,32 +87,43 @@ struct AppFrame: View {
     @ObservedObject private var keyboard = KeyboardWatch.shared
     @State private var router = TabRouter()
 
+    /// While the floating mini player rests at the foot, the room the pages of `tab` leave for it after their end, so the
+    /// last of a list can be scrolled out from under it. None in Shorts, whose pages fill the screen and which puts it away.
+    private func floatRoom(on tab: AppTab) -> CGFloat {
+        guard tab != .shorts, sheet.video != nil, prefs.current.miniPlayer == MiniPlayer.floating, !sheet.floatAtTop else { return 0 }
+        return floatingRoom(windowWidth())
+    }
+
+    /// One tab with the screens opened over it, shown only while it is the one picked.
+    @ViewBuilder private func tabStack(_ each: AppTab) -> some View {
+        let showing = each == tab
+        NavigationStack(path: path(each)) {
+            TabRoot(tab: each)
+                .toolbar(.hidden, for: .navigationBar)
+                // Every screen opened on top draws its own header, as on Android, in place of the system's bar.
+                .navigationDestination(for: Route.self) { RouteView(route: $0).toolbar(.hidden, for: .navigationBar) }
+        }
+        .environment(\.open, OpenAction(router: router, tab: each))
+        .environment(\.search, SearchAction(router: router, tab: each))
+        .environment(\.tabShowing, showing)
+        // Clear and untouchable, the room only moves where a list may end; it scrolls on under the window.
+        .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: floatRoom(on: each)).allowsHitTesting(false) }
+        .opacity(showing ? 1 : 0)
+        .offset(y: showing || appearance.motion != MotionLevel.full ? 0 : 12)
+        .allowsHitTesting(showing)
+        .accessibilityHidden(!showing)
+    }
+
     var body: some View {
         let _ = wire()
         ZStack {
             VStack(spacing: 0) {
                 ZStack {
-                    ForEach(AppTab.allCases, id: \.self) { each in
-                        let showing = each == tab
-                        NavigationStack(path: path(each)) {
-                            TabRoot(tab: each)
-                                .toolbar(.hidden, for: .navigationBar)
-                                // Every screen opened on top draws its own header, as on Android, in place of the system's bar.
-                                .navigationDestination(for: Route.self) { RouteView(route: $0).toolbar(.hidden, for: .navigationBar) }
-                        }
-                        .environment(\.open, OpenAction(router: router, tab: each))
-                        .environment(\.search, SearchAction(router: router, tab: each))
-                        .environment(\.tabShowing, showing)
-                        .opacity(showing ? 1 : 0)
-                        .offset(y: showing || appearance.motion != MotionLevel.full ? 0 : 12)
-                        .allowsHitTesting(showing)
-                        .accessibilityHidden(!showing)
-                    }
+                    ForEach(AppTab.allCases, id: \.self) { each in tabStack(each) }
                 }
                 .animates(Motion.enter, value: tab)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // Room for the mini player, so it never covers the end of a list.
-                // Room for the mini player bar, so it never covers the end of a list. The floating one needs none.
+                // Room for the mini player bar, so it never covers the end of a list; the floating one's is above.
                 if sheet.video != nil && prefs.current.miniPlayer == MiniPlayer.docked { Color.clear.frame(height: miniRoom) }
                 // While the keyboard is up the tabs make way for it, so none can be tapped from above it.
                 if !keyboard.up {

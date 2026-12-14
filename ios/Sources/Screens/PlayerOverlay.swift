@@ -328,7 +328,7 @@ struct PlayerOverlay: View {
     /// Where the floating mini player rests: a corner, clear of the status bar, the Dynamic Island,
     /// the tabs and the home indicator.
     private func floatSpot(width: CGFloat, height: CGFloat, top: CGFloat) -> CGRect {
-        let floatWidth = min(max(width * 0.46, 150), 280)
+        let floatWidth = floatingWidth(width)
         let floatHeight = floatWidth * 9 / 16
         return CGRect(
             x: sheet.floatAtStart ? floatMargin : width - floatWidth - floatMargin,
@@ -784,6 +784,13 @@ let floatMargin: CGFloat = 12
 
 /// The gap between the floating mini player and the safe area above or below it.
 let floatGap: CGFloat = 8
+
+/// How wide the floating mini player is on a screen `width` across.
+func floatingWidth(_ width: CGFloat) -> CGFloat { min(max(width * 0.46, 150), 280) }
+
+/// How much of a page's foot the floating mini player covers while it rests at the bottom of a screen `width`
+/// across: its height and the gap under it, so a page can leave that much room after its end.
+func floatingRoom(_ width: CGFloat) -> CGFloat { floatingWidth(width) * 9 / 16 + floatGap }
 
 /// The key window's safe-area insets: the status bar or Dynamic Island, and the home indicator.
 @MainActor func windowInsets() -> UIEdgeInsets {

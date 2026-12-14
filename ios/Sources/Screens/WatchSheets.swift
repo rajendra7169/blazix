@@ -163,6 +163,11 @@ let shortCommentsShare: CGFloat = 0.66
     UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.bounds.height ?? 0
 }
 
+/// The key window's width, or 0 before there is one.
+@MainActor func windowWidth() -> CGFloat {
+    UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.bounds.width ?? 0
+}
+
 /// The comments themselves: their count, the orders the service offers (Top and Newest), a field to
 /// find comments by their words, a box to write one when signed in, and the list, read page after page as it scrolls. In a sheet over
 /// short videos; on a video's page, in the page under the video, with a cross that puts them away.
