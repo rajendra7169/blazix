@@ -69,7 +69,9 @@ final class PlaybackModel: NSObject, ObservableObject {
     /// The place last kept, so it is kept every few seconds rather than at every reading.
     private var kept: (id: String, seconds: Int64) = ("", -1)
 
-    @Published private(set) var id: String?
+    @Published private(set) var id: String? {
+        didSet { if (id == nil) != (oldValue == nil) { lookWhileOpen() } }
+    }
     @Published private(set) var title: String?
     @Published private(set) var channelName: String?
     @Published private(set) var playing = false
@@ -217,13 +219,6 @@ final class PlaybackModel: NSObject, ObservableObject {
                 guard let self else { return }
                 Diagnostics.shared.warn(area: "playback", text: "the system restarted its media services")
                 self.reopen(play: self.player.rate != 0 || self.playingWhenLeft, why: "the system restarted its media services")
-            }
-        }
-        lookingAtPlayer = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(Self.lookEverySeconds))
-                guard let self else { return }
-                self.lookAtPlayer()
             }
         }
         network.pathUpdateHandler = { [weak self] path in
@@ -1417,6 +1412,24 @@ final class PlaybackModel: NSObject, ObservableObject {
     }
 
     private static let lookEverySeconds: Double = 1
+
+    /// The look once a second runs only while a video is open in the player: with none, it has nothing to look
+    /// at, and waking the app every second for nothing costs battery.
+    private func lookWhileOpen() {
+        guard id != nil else {
+            lookingAtPlayer?.cancel()
+            lookingAtPlayer = nil
+            return
+        }
+        guard lookingAtPlayer == nil else { return }
+        lookingAtPlayer = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(Self.lookEverySeconds))
+                guard let self, !Task.isCancelled else { return }
+                self.lookAtPlayer()
+            }
+        }
+    }
     /// Past this with nothing fetched, or with plenty fetched and the time still standing, a video is taken as stuck.
     private static let stuckSeconds: TimeInterval = 8
     private static let stuckWithDataSeconds: TimeInterval = 6
