@@ -10,6 +10,7 @@ import com.blazify.video.core.net.text
 import com.blazify.video.core.service.WebApi
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -208,7 +209,7 @@ private fun readComment(
         author = author.str("displayName").orEmpty(),
         authorPicture = author.str("avatarThumbnailUrl"),
         authorChannelId = author.str("channelId"),
-        text = properties.str("content", "content").orEmpty(),
+        text = attributedWords(properties.obj("content")),
         published = properties.str("publishedTime"),
         likes = likes,
         replies = toolbar.str("replyCount")?.trim()?.takeIf { it.isNotEmpty() && it != "0" },
@@ -228,6 +229,64 @@ private fun readComment(
 }
 
 /**
+ * A comment's words as the table gives them, with each emoji drawn as a picture put back where its place in the words
+ * is empty: a channel's own emoji, or a reply of a sticker alone, would otherwise leave the comment blank.
+ */
+internal fun attributedWords(content: JsonObject?): String {
+    val text = content.str("content").orEmpty()
+    val pictures = content.arr("attachmentRuns").orEmpty().mapNotNull { run ->
+        val start = (run.obj()?.get("startIndex") as? JsonPrimitive)?.content?.toIntOrNull() ?: return@mapNotNull null
+        val length = (run.obj()?.get("length") as? JsonPrimitive)?.content?.toIntOrNull() ?: 0
+        val label = run.str("element", "properties", "accessibilityProperties", "label")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        Triple(start, start + length.coerceAtLeast(0), emojiWords(label))
+    }.sortedBy { it.first }
+    if (pictures.isEmpty()) return text
+    val words = StringBuilder()
+    var at = 0
+    for ((start, end, label) in pictures) {
+        if (start < at) continue
+        if (start >= text.length) {
+            words.append(text, at, text.length)
+            at = text.length
+            words.append(label)
+            continue
+        }
+        val until = end.coerceAtMost(text.length)
+        words.append(text, at, start)
+        val held = text.substring(start, until)
+        words.append(if (held.all { it.isWhitespace() || it in HOLDERS }) label else held)
+        at = until
+    }
+    words.append(text, at, text.length)
+    return words.toString()
+}
+
+/**
+ * A comment's words from its runs, as the older shape has them: an emoji anyone can type as its own character, and a
+ * channel's own as its shortcut, such as ":hello:", where reading only the words left a reply of emoji alone blank.
+ */
+internal fun runWords(node: JsonObject?): String? {
+    node.str("simpleText")?.let { return it }
+    node.str("content")?.let { return it }
+    return node.arr("runs")?.mapNotNull { run ->
+        run.str("text") ?: run.obj("emoji")?.let { emoji ->
+            (if (emoji.bool("isCustomEmoji") == true) null else emoji.str("emojiId"))
+                ?: emoji.arr("shortcuts")?.firstOrNull()?.let { (it as? JsonPrimitive)?.content }
+                ?: emoji.str("image", "accessibility", "accessibilityData", "label")?.let(::emojiWords)
+        }
+    }?.joinToString("")?.takeIf { it.isNotEmpty() }
+}
+
+/** A picture's label as words: an emoji's own character as it is, a name such as "face-blue-smiling" as ":face-blue-smiling:". */
+private fun emojiWords(label: String): String {
+    val name = label.trim()
+    return if (name.all { it.isLetterOrDigit() || it == '-' || it == '_' }) ":${name.trim(':')}:" else name
+}
+
+/** What the words may hold in a picture's place: nothing to see, or the sign for something put there. */
+private val HOLDERS = setOf('\uFFFC', '\u200B', '\uFEFF')
+
+/**
  * The shape comments came in before the table, which some answers still use. Its count holds the
  * person's own like when they gave one, and its like button carries the keys to like and unlike.
  */
@@ -241,7 +300,7 @@ private fun readOlderComment(node: JsonObject, repliesKey: String?): Comment {
         author = node.obj("authorText").text().orEmpty(),
         authorPicture = readImages(node.arr("authorThumbnail", "thumbnails")).firstOrNull()?.url,
         authorChannelId = node.str("authorEndpoint", "browseEndpoint", "browseId"),
-        text = node.obj("contentText").text().orEmpty(),
+        text = runWords(node.obj("contentText")).orEmpty(),
         published = node.obj("publishedTimeText").text(),
         likes = if (liked) stepCount(count, -1) else count,
         replies = node.str("replyCount"),

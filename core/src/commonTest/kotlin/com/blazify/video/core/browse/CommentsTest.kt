@@ -186,4 +186,31 @@ class CommentsTest {
         assertEquals(emptyList(), page.comments)
         assertNull(page.next)
     }
+
+    @Test
+    fun aReplyOfEmojiAloneKeepsItsEmoji() {
+        // The older shape: an emoji anyone can type, and a channel's own, each a run with no words.
+        val runs = Json.parseToJsonElement(
+            """{"runs":[{"emoji":{"emojiId":"\uD83D\uDE02","shortcuts":[":joy:"]}},
+               {"emoji":{"emojiId":"UCx/abc","shortcuts":[":hello:"],"isCustomEmoji":true}}]}""",
+        ) as kotlinx.serialization.json.JsonObject
+        assertEquals("\uD83D\uDE02:hello:", runWords(runs))
+        // The table's shape: the words already hold an emoji anyone can type; a picture over nothing gets its name.
+        val typed = Json.parseToJsonElement(
+            """{"content":"\uD83D\uDC4D","attachmentRuns":[{"startIndex":0,"length":2,
+               "element":{"properties":{"accessibilityProperties":{"label":"\uD83D\uDC4D"}}}}]}""",
+        ) as kotlinx.serialization.json.JsonObject
+        assertEquals("\uD83D\uDC4D", attributedWords(typed))
+        val sticker = Json.parseToJsonElement(
+            """{"content":"","attachmentRuns":[{"startIndex":0,"length":1,
+               "element":{"properties":{"accessibilityProperties":{"label":"face-blue-smiling"}}}}]}""",
+        ) as kotlinx.serialization.json.JsonObject
+        assertEquals(":face-blue-smiling:", attributedWords(sticker))
+        val held = Json.parseToJsonElement(
+            """{"content":"hi \uFFFC!","attachmentRuns":[{"startIndex":3,"length":1,
+               "element":{"properties":{"accessibilityProperties":{"label":"wave"}}}}]}""",
+        ) as kotlinx.serialization.json.JsonObject
+        assertEquals("hi :wave:!", attributedWords(held))
+        assertEquals("plain", attributedWords(Json.parseToJsonElement("""{"content":"plain"}""") as kotlinx.serialization.json.JsonObject))
+    }
 }
