@@ -1576,6 +1576,22 @@ final class PlaybackModel: NSObject, ObservableObject {
         }
     }
 
+    /// The floating window was closed while the app stays in the background and the sound plays on: the picture is
+    /// switched off, as leaving without the window does, so the video's picture isn't fetched and decoded for no one.
+    /// Back in the app, it comes back as it does after any time away.
+    private func windowClosedAway() {
+        let leaving = leavings
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard self.leavings == leaving, !self.inPictureInPicture, !self.backgrounded, self.player.rate != 0,
+                  UIApplication.shared.applicationState == .background else { return }
+            self.backgrounded = true
+            self.letGoOfPictures()
+            self.pictureOff(true)
+            Diagnostics.shared.info(area: "player", text: "the floating window closed in the background: only the sound plays on")
+        }
+    }
+
     /// Takes the player out of every picture now; the screens put it back when the app is in front again.
     private func letGoOfPictures() {
         pictures.removeAll { $0.layer == nil }
@@ -2169,7 +2185,10 @@ extension PlaybackModel: AVPictureInPictureControllerDelegate {
     }
 
     nonisolated func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
-        Task { @MainActor in self.inPictureInPicture = false }
+        Task { @MainActor in
+            self.inPictureInPicture = false
+            self.windowClosedAway()
+        }
     }
 
     nonisolated func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error) {
