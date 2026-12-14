@@ -451,8 +451,8 @@ struct HomeView: View {
         if let id {
             // Looked at again here: a preview never takes the player from a video opened meanwhile, or off Home.
             guard front.inFront, models.sheet?.video == nil else { return }
-            playback.load(id)
-            playback.setMuted(true)
+            // Silent, and never shown on the lock screen as playing.
+            playback.preview(id)
         } else if models.sheet?.video == nil && playback.muted && playback.id != nil {
             // A preview that ended without being opened lets go of the player.
             playback.stop()

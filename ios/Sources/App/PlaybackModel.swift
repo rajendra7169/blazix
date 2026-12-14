@@ -511,6 +511,9 @@ final class PlaybackModel: NSObject, ObservableObject {
     /// the video back. Loading the video already loaded keeps it playing.
     func load(_ id: String, start: Double = 0, loop: Bool = false, paused: Bool = false) {
         self.loop = loop
+        // Loaded to be watched, a preview opened among them: from now on the lock screen shows it.
+        let wasPreview = previewing
+        previewing = false
         if self.id == id && problem == nil {
             if paused {
                 seek(to: start)
@@ -518,6 +521,7 @@ final class PlaybackModel: NSObject, ObservableObject {
             } else {
                 player.play()
             }
+            if wasPreview { updateNowPlaying() }
             return
         }
         if let ready = standby, ready.id == id, start == 0, !paused {
@@ -844,6 +848,18 @@ final class PlaybackModel: NSObject, ObservableObject {
             self.readPlayer()
         }
     }
+
+    /// Plays `id` silently from its start as a preview in a feed. Unlike a video watched, it never shows on the lock
+    /// screen or in Control Center; loading the same video, as opening the preview does, makes it one watched.
+    func preview(_ id: String) {
+        load(id)
+        previewing = true
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        setMuted(true)
+    }
+
+    /// True while what plays is a silent preview in a feed, which the lock screen never shows.
+    private(set) var previewing = false
 
     func setMuted(_ value: Bool) {
         muted = value
@@ -1457,6 +1473,7 @@ final class PlaybackModel: NSObject, ObservableObject {
 
     /// Stops and lets go of the video, as when the player is closed.
     func stop() {
+        previewing = false
         finding?.cancel()
         findingOnline?.cancel()
         online = nil
@@ -1868,6 +1885,10 @@ final class PlaybackModel: NSObject, ObservableObject {
     }
 
     private func updateNowPlaying() {
+        if previewing {
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            return
+        }
         guard let title else { return }
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: title,
