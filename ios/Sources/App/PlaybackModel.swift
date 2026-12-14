@@ -922,8 +922,10 @@ final class PlaybackModel: NSObject, ObservableObject {
             for height in heights {
                 guard let variant = HLSMaster.variant(for: height, in: found.variants, hdr: hdr) else { continue }
                 if HLSMaster.mayStutter(variant) { notes[height] = "May not play smoothly on this phone" }
-                if hdr && variant.isHDR {
-                    labels[height] = FormatChoiceKt.qualityLabel(height: Int32(height), fps: Int32(variant.frameRate.rounded()), hdr: true)
+                // Named past its height when it says more: HDR, or a frame rate past 30, as "1080p60".
+                let fps = Int32(variant.frameRate.rounded())
+                if (hdr && variant.isHDR) || fps > 30 {
+                    labels[height] = FormatChoiceKt.qualityLabel(height: Int32(height), fps: fps, hdr: hdr && variant.isHDR)
                 }
             }
             qualityNotes = notes
