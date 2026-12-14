@@ -540,11 +540,15 @@ struct ShortPage: View {
     @State private var heldJustNow = false
     /// The hearts double taps left, each rising from where its finger was.
     @State private var hearts: [HeartTap] = []
-    /// Where the page is on the screen, so the short knows the room above its comments.
-    @State private var pageFrame: CGRect = .zero
+    /// Where the page is on the screen, so the short knows the room above its comments. It moves on every frame of a
+    /// swipe, so it is kept where setting it draws nothing; only while the comments are open does a move draw the page again.
+    @State private var place = PagePlace()
+    @State private var placeWhileOpen: CGRect = .zero
 
     var body: some View {
         let mine = active && playback.id == id
+        // Read, so the page follows a move made while its comments are open.
+        let _ = placeWhileOpen
         ZStack {
             ZStack {
                 // Its own upright picture until the video starts, or its wide one where it has none.
@@ -581,7 +585,7 @@ struct ShortPage: View {
                         LoadingSpinner()
                     }
                 }
-                .offset(y: showComments ? -pageFrame.height / 2 * (1 - shrunk) : 0)
+                .offset(y: showComments ? -place.frame.height / 2 * (1 - shrunk) : 0)
                 .animation(.spring(response: 0.35, dampingFraction: 0.9), value: showComments)
             }
             if !clean {
@@ -616,8 +620,11 @@ struct ShortPage: View {
         .animation(.easeOut(duration: 0.2), value: clean)
         .background(GeometryReader { box in
             Color.clear
-                .onAppear { pageFrame = box.frame(in: .global) }
-                .onChange(of: box.frame(in: .global)) { _, frame in pageFrame = frame }
+                .onAppear { place.frame = box.frame(in: .global) }
+                .onChange(of: box.frame(in: .global)) { _, frame in
+                    place.frame = frame
+                    if showComments, placeWhileOpen != frame { placeWhileOpen = frame }
+                }
         })
         .overlay(alignment: .top) {
             if hurried {
@@ -774,16 +781,16 @@ struct ShortPage: View {
     /// How small the short gets while its comments are open: as tall as the room above them, the same shape.
     private var shrunk: CGFloat {
         let window = windowHeight()
-        guard pageFrame.height > 0, window > 0 else { return 1 }
-        let room = window * (1 - shortCommentsShare) - pageFrame.minY
-        return min(1, max(0.1, room / pageFrame.height))
+        guard place.frame.height > 0, window > 0 else { return 1 }
+        let room = window * (1 - shortCommentsShare) - place.frame.minY
+        return min(1, max(0.1, room / place.frame.height))
     }
 
     /// Where the shrunk short is on its page while the comments are open: at the top, in the middle across.
     private var shrunkPicture: CGRect {
         let scale = shrunk
-        let width = pageFrame.width * scale
-        return CGRect(x: (pageFrame.width - width) / 2, y: 0, width: width, height: pageFrame.height * scale)
+        let width = place.frame.width * scale
+        return CGRect(x: (place.frame.width - width) / 2, y: 0, width: width, height: place.frame.height * scale)
     }
 
     /// Likes the short, here and on the account when signed in; a short already liked stays liked.
@@ -1155,6 +1162,11 @@ private struct ShortsSkeleton: View {
 /// How far a short video has played, a thin line along its foot, which can be tapped or dragged to go back or on,
 /// as the main player's bar is: the room to grab it is a finger tall above the line, the line thickens while it is
 /// dragged, and the time shows above it.
+/// Where a short's page is on the screen, kept without drawing anything again as it changes.
+private final class PagePlace {
+    var frame: CGRect = .zero
+}
+
 /// The seek line of the short playing. It observes the playback clock itself, so only the line is drawn again as the
 /// short plays, not its whole page, with its words and buttons, four times a second.
 private struct ShortPlayedLine: View {
