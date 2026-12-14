@@ -501,6 +501,7 @@ private fun KeysDialog(onClose: () -> Unit) {
         "0 to 9" to "Jump to the start, or to 10% to 90%",
         "Home and End" to "The start and the end",
         "↑ and ↓" to "Louder and quieter",
+        "↑ and ↓ in Shorts" to "The previous and the next short",
         "Shift + N, Shift + P" to "The next video and the one before",
         "F" to "Full screen",
         "T" to "Theater mode",
