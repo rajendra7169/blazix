@@ -93,6 +93,26 @@ class BlazixApplication : Application() {
         state
     }
 
+    /**
+     * Whether the network in use may cost money, as mobile data, followed as networks come and go, so asking is a
+     * glance rather than a question to the system each time a screen is drawn.
+     */
+    val metered: StateFlow<Boolean> by lazy {
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        val state = MutableStateFlow(connectivity?.isActiveNetworkMetered ?: false)
+        connectivity?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            // Asked of the system only as the network changes, the same question as before.
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                state.value = connectivity.isActiveNetworkMetered
+            }
+
+            override fun onLost(network: Network) {
+                state.value = connectivity.isActiveNetworkMetered
+            }
+        })
+        state
+    }
+
     /** What videos fetched over mobile data this month, for the data budget. */
     val dataUsage by lazy { DataUsageStore { java.time.YearMonth.now().toString() } }
 

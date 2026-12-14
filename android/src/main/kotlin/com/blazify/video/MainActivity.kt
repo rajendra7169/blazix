@@ -21,7 +21,6 @@ import android.content.res.Configuration
 import android.graphics.Rect
 import android.media.AudioManager
 import android.media.MediaRouter2
-import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -234,7 +233,7 @@ class MainActivity : ComponentActivity() {
                                 if (on) lifecycleScope.launch { OfflinePicksWork.refresh(this@MainActivity) }
                             },
                             refreshPicks = { lifecycleScope.launch { OfflinePicksWork.refresh(this@MainActivity) } },
-                            meteredNetwork = { (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered },
+                            meteredNetwork = { app.metered.value },
                             connected = app.connected,
                             showing = onScreen,
                             deviceAbout = ::deviceAbout,
