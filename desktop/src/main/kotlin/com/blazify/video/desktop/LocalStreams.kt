@@ -18,6 +18,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
@@ -58,6 +60,30 @@ object LocalStreams {
 
         /** The piece playing at [ms] of the video. */
         fun indexAt(ms: Long): Int = endsMs.indexOfFirst { it > ms }.coerceAtLeast(0)
+
+        companion object {
+            /** The pieces of the video's list [text], from [base], with where each ends; null for a list with none. */
+            fun read(text: String, base: String, userAgent: String): Run? {
+                val keys = mutableListOf<String>()
+                val urls = mutableListOf<String>()
+                val ends = mutableListOf<Long>()
+                var header: String? = null
+                var at = 0.0
+                for (line in text.lineSequence()) {
+                    when {
+                        line.startsWith("#EXTINF:") -> at += line.removePrefix("#EXTINF:").substringBefore(',').toDoubleOrNull() ?: 0.0
+                        line.startsWith("#EXT-X-MAP") -> header = URI_ATTRIBUTE.find(line)?.groupValues?.get(1)?.let { URI(base).resolve(it.trim()).toString() }
+                        line.isNotBlank() && !line.startsWith("#") -> {
+                            val url = URI(base).resolve(line.trim()).toString()
+                            urls += url
+                            keys += pieceKey(url, null)
+                            ends += (at * 1000).toLong()
+                        }
+                    }
+                }
+                return if (keys.isEmpty()) null else Run(keys, urls, ends.toLongArray(), header, userAgent)
+            }
+        }
     }
 
     /** The lists of the video playing, its picture's and its sound's, that have an end. */
@@ -68,6 +94,9 @@ object LocalStreams {
 
     /** The lists VLC is about to ask for, fetched as soon as the video is known. */
     private val listsAhead = ConcurrentHashMap<String, CompletableFuture<String?>>()
+
+    /** The lists of pieces of videos got ready before they play, by address, for when they do or are come back to. */
+    private val warmLists = Recent<String>(WARM_LISTS_KEPT)
 
     /** The pieces on their way here. */
     private val fetches = ConcurrentHashMap<String, Fetch>()
@@ -145,28 +174,81 @@ object LocalStreams {
      * picture's list and its sound's, what each starts with, and the piece each plays first, at [atMs].
      */
     private fun startAhead(text: String, base: String, userAgent: String, atMs: Long) {
-        val lines = text.lines()
-        val top = lines.indices.filter { lines[it].startsWith("#EXT-X-STREAM-INF") && it + 1 < lines.size }
-            .maxByOrNull { BANDWIDTH.find(lines[it])?.groupValues?.get(1)?.toLongOrNull() ?: 0 } ?: return
-        val group = AUDIO_GROUP.find(lines[top])?.groupValues?.get(1)
-        val sound = lines.firstOrNull { it.startsWith("#EXT-X-MEDIA") && "TYPE=AUDIO" in it && group != null && "GROUP-ID=\"$group\"" in it }
-            ?.let { URI_ATTRIBUTE.find(it)?.groupValues?.get(1) }
         val now = turn.get()
-        listOfNotNull(lines[top + 1], sound).map { URI(base).resolve(it.trim()).toString() }.forEach { address ->
+        playedFrom(text, base).forEach { address ->
             val coming = CompletableFuture<String?>()
             listsAhead[address] = coming
             fetchers.execute {
-                val list = runCatching { fetch(address, userAgent) }.getOrNull()
+                // A video got ready before it played has its lists here already.
+                val list = warmLists[address] ?: runCatching { fetch(address, userAgent) }.getOrNull()
                 if (turn.get() == now && list != null && "#EXT-X-ENDLIST" in list) noteRun(list, address, userAgent)
                 coming.complete(list)
                 val run = runs[address]
                 if (turn.get() == now && run != null) {
                     run.at = run.indexAt(atMs)
-                    run.header?.let { fetchOf(it, it, userAgent, null) }
+                    // What it starts with may be here already, got ready before it played.
+                    run.header?.let { header -> if (!KeptPieces.has(header)) fetchOf(header, header, userAgent, null) }
                     keepAhead(run)
                 }
             }
         }
+    }
+
+    /** The lists VLC plays from the list of qualities [text], from [base]: the sharpest picture's, and its sound's. */
+    private fun playedFrom(text: String, base: String): List<String> {
+        val lines = text.lines()
+        val top = lines.indices.filter { lines[it].startsWith("#EXT-X-STREAM-INF") && it + 1 < lines.size }
+            .maxByOrNull { BANDWIDTH.find(lines[it])?.groupValues?.get(1)?.toLongOrNull() ?: 0 } ?: return emptyList()
+        val group = AUDIO_GROUP.find(lines[top])?.groupValues?.get(1)
+        val sound = lines.firstOrNull { it.startsWith("#EXT-X-MEDIA") && "TYPE=AUDIO" in it && group != null && "GROUP-ID=\"$group\"" in it }
+            ?.let { URI_ATTRIBUTE.find(it)?.groupValues?.get(1) }
+        return listOfNotNull(lines[top + 1], sound).map { URI(base).resolve(it.trim()).toString() }
+    }
+
+    /**
+     * Gets the video of the list of qualities at [url] ready to start the moment it plays, as the next short videos are:
+     * the lists VLC will play from it, cut as [list] cuts them to [maxQuality] and [codecs], what each starts with and
+     * their first pieces, all kept here for VLC to find. What plays comes first: [spare] says how much of it is here to
+     * play on from, below nothing while that can't be told, and each of these waits until that is enough to share the
+     * connection, and gives way should it run short while one comes. Letting go of what plays, as a swipe does, leaves
+     * them be, since the short swiped to is about to want them. Blocks on the network; cancelled, it stops before the
+     * next piece.
+     */
+    suspend fun warm(url: String, userAgent: String, maxQuality: Int, codecs: List<String>, spare: () -> Long) {
+        if (!awaitSpare(spare)) return
+        fetchAhead(url, userAgent)
+        val text = fetched[url] ?: return
+        val (cut, _) = cutList(text, maxQuality, codecs) ?: return
+        val ready = mutableListOf<Run>()
+        for (address in playedFrom(cut, url)) {
+            if (!awaitSpare(spare)) return
+            val list = warmLists[address] ?: fetch(address, userAgent)?.also { warmLists[address] = it } ?: continue
+            if ("#EXT-X-ENDLIST" in list) Run.read(list, address, userAgent)?.let { ready += it }
+        }
+        // What each starts with, then the first pieces in turn, the picture's and the sound's side by side, so that even
+        // if this stops partway both have their start here.
+        val pieces = ready.mapNotNull { it.header } + (0 until PIECES_WARMED).flatMap { index -> ready.mapNotNull { it.urls.getOrNull(index) } }
+        for (piece in pieces) {
+            if (KeptPieces.has(piece)) continue
+            if (!awaitSpare(spare)) return
+            val fetch = fetchOf(piece, piece, userAgent, null, early = true)
+            while (!fetch.ended && !fetch.cancelled) {
+                if (fetch.early && spare() in 0 until GIVES_BACK_BELOW_MS) return giveWay(fetch)
+                delay(SHARE_CHECK_MS)
+            }
+        }
+    }
+
+    /** Until what plays has enough here for another video to share the connection; false if that doesn't come within a minute. */
+    private suspend fun awaitSpare(spare: () -> Long): Boolean =
+        withTimeoutOrNull(SHARE_WAIT_MOST_MS) { while (spare() < SHARES_FROM_MS) delay(SHARE_CHECK_MS) } != null
+
+    /** Lets go of [fetch], a piece of a video still to come, as what plays needs the connection back. */
+    private fun giveWay(fetch: Fetch) {
+        if (!fetch.early) return
+        fetch.cancelled = true
+        fetch.changed()
+        fetchers.execute { runCatching { fetch.call?.cancel() } }
     }
 
     /**
@@ -192,7 +274,8 @@ object LocalStreams {
         turn.incrementAndGet()
         runs.clear()
         places.clear()
-        val going = fetches.values.toList()
+        // Not what is being got ready for videos still to come: the next short, swiped to, wants it.
+        val going = fetches.values.filter { !it.early }
         going.forEach { it.cancelled = true; it.changed() }
         if (going.isNotEmpty()) fetchers.execute { going.forEach { fetch -> runCatching { fetch.call?.cancel() } } }
     }
@@ -277,29 +360,11 @@ object LocalStreams {
         }
     }
 
-    /** Reads where each piece of the video's list [text], from [base], ends. */
+    /** Takes the video's list [text], from [base], as one of those playing, with where each of its pieces ends. */
     private fun noteRun(text: String, base: String, userAgent: String) {
-        val keys = mutableListOf<String>()
-        val urls = mutableListOf<String>()
-        val ends = mutableListOf<Long>()
-        var header: String? = null
-        var at = 0.0
-        for (line in text.lineSequence()) {
-            when {
-                line.startsWith("#EXTINF:") -> at += line.removePrefix("#EXTINF:").substringBefore(',').toDoubleOrNull() ?: 0.0
-                line.startsWith("#EXT-X-MAP") -> header = URI_ATTRIBUTE.find(line)?.groupValues?.get(1)?.let { URI(base).resolve(it.trim()).toString() }
-                line.isNotBlank() && !line.startsWith("#") -> {
-                    val url = URI(base).resolve(line.trim()).toString()
-                    urls += url
-                    keys += pieceKey(url, null)
-                    ends += (at * 1000).toLong()
-                }
-            }
-        }
-        if (keys.isEmpty()) return
-        val run = Run(keys, urls, ends.toLongArray(), header, userAgent)
+        val run = Run.read(text, base, userAgent) ?: return
         runs[base] = run
-        keys.forEachIndexed { index, key -> places[key] = run to index }
+        run.keys.forEachIndexed { index, key -> places[key] = run to index }
     }
 
     private fun pieceKey(url: String, range: String?) = if (range == null || range == "bytes=0-") url else "$url|$range"
@@ -359,12 +424,20 @@ object LocalStreams {
         }
     }
 
-    /** The piece under [key] being fetched, started now if it isn't. One let go a moment ago is finished with, though the same video may have just been asked for again. */
-    private fun fetchOf(key: String, url: String, userAgent: String, range: String?): Fetch {
+    /**
+     * The piece under [key] being fetched, started now if it isn't. One let go a moment ago is finished with, though the
+     * same video may have just been asked for again. [early] for a video still to come; one wanted by what plays is its
+     * own from then on, no longer giving way, and let go when it is.
+     */
+    private fun fetchOf(key: String, url: String, userAgent: String, range: String?, early: Boolean = false): Fetch {
         var fresh: Fetch? = null
         val fetch = fetches.compute(key) { _, going ->
-            going?.takeUnless { it.cancelled } ?: Fetch(key, KeptPieces.newFile(), url, userAgent, range).also { fresh = it }
+            going?.takeUnless { it.cancelled } ?: Fetch(key, KeptPieces.newFile(), url, userAgent, range).also {
+                it.early = early
+                fresh = it
+            }
         }!!
+        if (!early) fetch.early = false
         fresh?.let { fetchers.execute { fetchIn(it) } }
         return fetch
     }
@@ -426,10 +499,10 @@ object LocalStreams {
                     fetch.changed()
                     val answeredMs = response.receivedResponseAtMillis - response.sentRequestAtMillis
                     if (PLAY_LOG && (!response.isSuccessful || answeredMs >= SLOW_ANSWER_MS)) {
-                        println("PLAY piece answered ${response.code} after $answeredMs ms, ${fetch.length} bytes")
+                        println("PLAY piece answered ${response.code} after $answeredMs ms, ${fetch.length} bytes${if (fetch.early) ", for a video still to come" else ""}")
                     }
-                    // For Report a problem: a piece refused, or one a far server was slow to start sending.
-                    if (!response.isSuccessful || answeredMs >= NOTED_ANSWER_MS) {
+                    // For Report a problem: a piece of what plays refused, or one a far server was slow to start sending.
+                    if (!fetch.early && (!response.isSuccessful || answeredMs >= NOTED_ANSWER_MS)) {
                         Diagnostics.warn("video", "a piece of what plays answered ${response.code} after $answeredMs ms")
                     }
                     if (!response.isSuccessful || body == null) return
@@ -624,6 +697,14 @@ object LocalStreams {
     private const val CONNECTIONS_KEPT = 8
     /** How many pieces past the one VLC asked for are fetched before it asks. */
     private const val PIECES_AHEAD = 2
+    /** How many of a video's first pieces of each list are fetched before it plays: about what VLC wants to start. */
+    private const val PIECES_WARMED = 2
+    private const val WARM_LISTS_KEPT = 32
+    /** How much of what plays must be here before a video still to come shares the connection, and how little before it gives it back. */
+    private const val SHARES_FROM_MS = 10_000L
+    private const val GIVES_BACK_BELOW_MS = 4_000L
+    private const val SHARE_WAIT_MOST_MS = 60_000L
+    private const val SHARE_CHECK_MS = 100L
     /** How many videos' lists of qualities are kept: those found ahead, as for the next shorts and the cards pointed at. */
     private const val FOUND_LISTS_KEPT = 64
     private const val BAD_GATEWAY = 502
@@ -651,6 +732,9 @@ private class Fetch(val key: String, val file: File, val url: String, val userAg
     @Volatile var ended = false
     @Volatile var cancelled = false
     @Volatile var noRoom = false
+
+    /** Fetched for a video still to come, as the next short: it gives way to what plays, and isn't let go with it. */
+    @Volatile var early = false
     private val signal = Object()
 
     fun changed() = synchronized(signal) { signal.notifyAll() }

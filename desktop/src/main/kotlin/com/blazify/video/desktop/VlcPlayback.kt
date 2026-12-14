@@ -129,6 +129,9 @@ class VlcPlayback private constructor(
     /** What was found for each video lately, kept half an hour, so a video found ahead starts at once. */
     private val found = HashMap<String, Pair<Resolution.Playable, Long>>()
 
+    /** The videos being got ready to start at once, oldest first, as the next short videos are. Used on the window's thread. */
+    private val warming = LinkedHashMap<String, Job>()
+
     // The picture, as VLC hands it over on its own thread: drawn into one of two bitmaps in turn, the other shown
     // meanwhile. The screen picks up the newest at each of its own frames, so nothing on VLC's thread touches
     // the screens' state.
@@ -869,6 +872,41 @@ class VlcPlayback private constructor(
     }
 
     /**
+     * Gets [id] ready to start the moment it plays: its streams found, and the lists VLC will play and their first pieces
+     * fetched and kept on this computer, as for the next two short videos. Fetching those once a short was swiped to
+     * was nearly all of its wait, up to four seconds from a far server. They share the connection only while what plays
+     * can spare it.
+     */
+    override fun preload(id: String) {
+        if (soundOnly || asked?.id == id || onDevice(id) != null) return
+        warming.values.removeAll { !it.isActive }
+        if (id in warming) return
+        while (warming.size >= WARMING_MOST) warming.remove(warming.keys.first())?.cancel()
+        val wish = wishNow()
+        warming[id] = scope.launch {
+            val kept = found[id]?.takeIf { System.currentTimeMillis() - it.second < KEPT_MS }?.first
+            val resolution = kept
+                ?: withContext(Dispatchers.IO) { runCatching { engine.resolveStreaming(id, wish) }.getOrNull() } as? Resolution.Playable
+                ?: return@launch
+            if (kept == null) found[id] = resolution to System.currentTimeMillis()
+            val manifest = resolution.info.hlsManifestUrl ?: return@launch
+            // Cut as it will be when it plays, so what is got ready is what VLC asks for.
+            val most = listMost(resolution, wish)
+            val codecs = wish.videoCodecs.map { HLS_CODECS.getValue(it) }
+            withContext(Dispatchers.IO) { runCatching { LocalStreams.warm(manifest, resolution.userAgent, most, codecs, ::loadedAhead) } }
+        }
+    }
+
+    /**
+     * The next short video, got ready as [preload] does. Any other being got ready is no longer wanted next and stops,
+     * though what it has fetched stays kept, as the short before may be swiped back to.
+     */
+    override fun ready(id: String?) {
+        warming.keys.filter { it != id }.forEach { warming.remove(it)?.cancel() }
+        if (id != null) preload(id)
+    }
+
+    /**
      * How much of what plays now is here to play on from, for other videos to be fetched only while it can spare the line:
      * on a slow one, the next video's first pieces took it from the one that had just started, which froze for seconds on
      * end. Below nothing while that can't be told, as it starts or jumps; no limit when it has nothing left to wait for.
@@ -1085,6 +1123,8 @@ class VlcPlayback private constructor(
         /** The longest a jump shows as loading, should VLC never say it has moved on. */
         private const val JUMP_PATIENCE_MS = 20_000L
         private const val KEPT_MS = 30 * 60 * 1000L
+        /** How many videos are got ready at most: the next two shorts, and a little room for the cards pointed at. */
+        private const val WARMING_MOST = 4
         private const val CACHING_MS = 800
         /** Less for a list: its pieces are fetched ahead anyway, and VLC starts sooner on it. */
         private const val LIST_CACHING_MS = 300
