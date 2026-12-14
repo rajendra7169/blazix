@@ -153,7 +153,7 @@ fun PlayerOverlay(navigator: Navigator, bottomInset: Dp, modifier: Modifier = Mo
         // A link that names a moment starts there; otherwise where the person stopped, if they want that.
         val asked = sheet.startAt.also { sheet.startAt = null }
         playback.about(id, video.title, video.channelName)
-        playback.load(id, asked ?: if (prefs.resume) before?.takeIf { it.isUnfinished }?.let(::resumeAt) ?: 0 else 0, loop = sheet.looping)
+        playback.load(id, asked ?: if (prefs.resume) before?.takeIf { it.isUnfinished }?.let { resumeAt(it, video.lengthSeconds) } ?: 0 else 0, loop = sheet.looping)
         playback.setMuted(false)
         playback.setSpeed(prefs.speed)
     }
@@ -909,10 +909,14 @@ private fun DockBar(state: PlayerState, title: String, channel: String?, modifie
 
 /**
  * Where to pick a video up again: a little before where it was left, more the
- * longer ago that was, so the thread isn't lost after a break.
+ * longer ago that was, so the thread isn't lost after a break. Left in its last
+ * few seconds, it was as good as watched to the end, and starts again from the
+ * top, rather than ending as it starts and moving on to the next video.
  */
 @OptIn(kotlin.time.ExperimentalTime::class)
-private fun resumeAt(saved: SavedVideo): Long {
+private fun resumeAt(saved: SavedVideo, lengthSeconds: Long?): Long {
+    val length = lengthSeconds?.takeIf { it > 0 } ?: saved.lengthSeconds?.takeIf { it > 0 }
+    if (length != null && saved.positionSeconds >= length - FINISHED_WITHIN_SECONDS) return 0
     val away = kotlin.time.Clock.System.now().toEpochMilliseconds() - saved.at
     val back = when {
         away > 7 * DAY_MS -> 15
@@ -922,6 +926,9 @@ private fun resumeAt(saved: SavedVideo): Long {
     }
     return (saved.positionSeconds - back).coerceAtLeast(0)
 }
+
+/** Left this close to its end, a video counts as watched to the end, and plays again from the start. */
+private const val FINISHED_WITHIN_SECONDS = 10L
 
 private const val HOUR_MS = 3_600_000L
 private const val DAY_MS = 24 * HOUR_MS

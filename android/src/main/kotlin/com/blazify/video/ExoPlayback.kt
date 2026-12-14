@@ -309,7 +309,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
                         reopen(play = player.playWhenReady, why = error.errorCodeName)
                     } else {
                         current.value = PlayerState()
-                        open(ask.id, seconds, ask.loop, preview = isPreviewing)
+                        open(ask.id, seconds, ask.loop, preview = isPreviewing, again = true)
                     }
                     return
                 }
@@ -537,11 +537,20 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         onPreviewChanged?.invoke()
     }
 
-    private fun open(id: String, startSeconds: Long, loop: Boolean, preview: Boolean) {
+    /**
+     * [startSeconds], or the very start when that falls in the video's last seconds, where it would end as soon as it
+     * started and move on to the next; not for a video opened [again] where it stopped working.
+     */
+    private fun startAt(startSeconds: Long, lengthSeconds: Long?, again: Boolean): Long =
+        if (!again && startSeconds > 0 && lengthSeconds != null && lengthSeconds > 0 && startSeconds >= lengthSeconds - NEAR_END_S) 0 else startSeconds
+
+    private fun open(id: String, startSeconds: Long, loop: Boolean, preview: Boolean, again: Boolean = false) {
         previewing(preview)
         val now = current.value
         if (now.id == id && now.problem == null) {
             player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+            // Opened again after it played to its end, it starts again from the top rather than ending at once.
+            if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
             player.play()
             return
         }
@@ -567,7 +576,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         // Downloaded videos play from the device, with no connection.
         online = null
         context.app.downloads.local(id)?.let { local ->
-            playLocal(id, local, startSeconds * 1000)
+            playLocal(id, local, startAt(startSeconds, context.app.downloads.state(id)?.lengthSeconds, again) * 1000)
             // Online, the video's streams are found as well, quietly, for its other qualities.
             loading = scope.launch {
                 val found = runCatching { find(id).await() }.getOrNull() as? Resolution.Playable ?: return@launch
@@ -591,7 +600,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
                     playing = resolution
                     playingFoundAt = found[id]?.atMs ?: System.currentTimeMillis()
                     val choice = resolution.choice
-                    start(resolution, choice, startSeconds * 1000)
+                    start(resolution, choice, startAt(startSeconds, resolution.info.lengthSeconds, again) * 1000)
                     val menu = menuWish()
                     current.update {
                         it.copy(
@@ -1099,6 +1108,9 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         const val MAX_BUFFER_MS = 50_000
         const val START_BUFFER_MS = 1_000
         const val RESTART_BUFFER_MS = 2_000
+
+        /** Asked to start this close to its end, a video starts from the top instead. */
+        const val NEAR_END_S = 10L
 
         /** Stream links stay valid for hours; half an hour is well inside that. */
         const val KEEP_FOUND_MS = 30 * 60 * 1000L
