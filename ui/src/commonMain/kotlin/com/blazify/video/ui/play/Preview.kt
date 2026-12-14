@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
@@ -52,7 +53,9 @@ val LocalPreview = compositionLocalOf<String?> { null }
  * Which video in [list] to preview: when the list stops scrolling, the large
  * card nearest the middle plays silently in its picture. Opening it carries
  * on from that moment, with sound. Nothing previews while the player is open,
- * while scrolling, when previews are off, or on mobile data unless allowed.
+ * while scrolling, when previews are off, or on mobile data unless allowed;
+ * and a preview stops as the feed goes, for another tab or page, or the app
+ * goes out of sight, rather than playing on unseen to its end.
  */
 @Composable
 fun rememberPreview(list: LazyListState, navigator: Navigator): String? {
@@ -61,7 +64,8 @@ fun rememberPreview(list: LazyListState, navigator: Navigator): String? {
     var preview by remember { mutableStateOf<String?>(null) }
     // Not on a computer, which previews the card the pointer rests on instead: there the rows of the grid passed for
     // large cards, and a video started unseen each time a scroll stopped, then was stopped as the next one began.
-    val allowed = prefs.previews && (prefs.previewsOnMobile || !services.meteredNetwork()) && navigator.player.video == null && !LocalWide.current
+    val inFront by services.showing.collectAsState()
+    val allowed = prefs.previews && (prefs.previewsOnMobile || !services.meteredNetwork()) && navigator.player.video == null && !LocalWide.current && inFront
     LaunchedEffect(list, allowed) {
         if (!allowed) {
             preview = null
@@ -83,13 +87,27 @@ fun rememberPreview(list: LazyListState, navigator: Navigator): String? {
         }
     }
     var started by remember { mutableStateOf<String?>(null) }
+    val playback = services.playback.onThisDevice
+    // A preview that ended without being opened lets go of the player, its sound turned on or not.
+    fun letGo() {
+        if (navigator.player.video == null && started != null && playback.state.value.id == started) playback.stop()
+        started = null
+    }
+    // The feed gone, for another tab or a channel, its preview goes with it.
+    DisposableEffect(Unit) { onDispose { letGo() } }
+    // The app out of sight, the preview stops at once: the screen isn't drawn again until it comes back.
+    LaunchedEffect(Unit) {
+        services.showing.collect { showing ->
+            if (!showing) {
+                letGo()
+                preview = null
+            }
+        }
+    }
     LaunchedEffect(preview) {
         val id = preview
-        val playback = services.playback.onThisDevice
         if (id == null) {
-            // A preview that ended without being opened lets go of the player, its sound turned on or not.
-            if (navigator.player.video == null && started != null && playback.state.value.id == started) playback.stop()
-            started = null
+            letGo()
             return@LaunchedEffect
         }
         started = id
