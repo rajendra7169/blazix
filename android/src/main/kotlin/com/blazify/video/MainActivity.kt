@@ -606,6 +606,8 @@ class MainActivity : ComponentActivity() {
         // A new home screen icon goes on only once the app is out of sight, as changing it closes the app.
         if (!isChangingConfigurations && !isInPictureInPictureMode) app.appIcons.applyChosen()
         if (!isChangingConfigurations) AppShortcuts.refresh(this, app.library.current)
+        // The library is written away from the screen's thread; whatever is still waiting is written now.
+        if (!isChangingConfigurations) app.library.saveNow()
         // The home screen widgets show where the video was left, as the person goes back to them.
         if (!isChangingConfigurations) HomeWidgets.refresh(this)
         if (!isChangingConfigurations) Diagnostics.left()

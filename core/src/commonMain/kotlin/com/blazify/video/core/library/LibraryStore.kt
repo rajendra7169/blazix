@@ -112,7 +112,9 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
     @OptIn(ExperimentalTime::class)
     constructor() : this(appSettings(), { Clock.System.now().toEpochMilliseconds() })
 
-    private val kept = Kept(settings, KEY, LibraryState.serializer()) { LibraryState() }
+    // Saved away from the caller: where a video was left is noted every few seconds while it plays, and
+    // writing a long history each time held the screen's thread up.
+    private val kept = Kept(settings, KEY, LibraryState.serializer(), saveAway = true) { LibraryState() }
 
     /** The library as a flow, for platforms that collect flows. */
     val library: StateFlow<LibraryState> = kept.flow
@@ -450,6 +452,9 @@ class LibraryStore(settings: Settings, private val now: () -> Long) {
      * flows, such as the iPhone app.
      */
     fun watch(onChange: (LibraryState) -> Unit): AutoCloseable = kept.watch(onChange)
+
+    /** Writes any change still waiting to be saved, as the app goes into the background or closes. */
+    fun saveNow() = kept.saveNow()
 
     private fun change(edit: (LibraryState) -> LibraryState) = kept.change(edit)
 

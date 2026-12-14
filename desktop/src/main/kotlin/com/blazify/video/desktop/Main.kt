@@ -343,6 +343,8 @@ private fun blazix(args: Array<String>) = application {
         discord.stop()
         // VLC is given two seconds to let go: one whose sound output stopped answering would hold quitting too.
         playback?.let { vlc -> Thread(vlc::close, "vlc-close").apply { isDaemon = true; start() }.join(2_000) }
+        // The library is written away from the window's thread; whatever is still waiting is written now.
+        library.saveNow()
         engine.close()
         exitApplication()
     }

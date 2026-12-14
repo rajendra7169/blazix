@@ -65,6 +65,7 @@ class LibraryStoreTest {
         handle.clearHistory()
         assertEquals(listOf(0, 1, 0), heard)
         handle.watched(second)
+        handle.saveNow()
         assertEquals(listOf(second.id), store(settings).current.history.map { it.id })
     }
 
