@@ -21,9 +21,31 @@ final class DownloadsModel: ObservableObject {
         watchingProgress = downloads.watchProgress { [weak self] next in
             var copy: [String: Int64] = [:]
             for (key, value) in next { copy[key] = value.int64Value }
-            Task { @MainActor in self?.live = copy }
+            Task { @MainActor in
+                guard let self, self.showsDifferently(copy) else { return }
+                self.live = copy
+            }
         }
     }
+
+    /// Whether `next` changes what a download shows: one started or ended, a whole percent more, or, with its size
+    /// not known, another megabyte. The bytes came four times a second for each download, and every screen following
+    /// the downloads, the open video's page and short videos among them, was drawn again each time.
+    private func showsDifferently(_ next: [String: Int64]) -> Bool {
+        guard next.count == live.count else { return true }
+        for (id, bytes) in next {
+            guard let before = live[id] else { return true }
+            let total = item(id)?.bytesTotal ?? 0
+            if total > 0 {
+                if before * 100 / total != bytes * 100 / total { return true }
+            } else if abs(bytes - before) >= Self.unsizedStep {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static let unsizedStep: Int64 = 1_000_000
 
     deinit {
         watching?.close()
