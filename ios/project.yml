@@ -95,7 +95,7 @@ targets:
         # The home screen icon, from Sources/Assets.xcassets.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # The other looks of the icon, chosen in Look & feel under Theme.
-        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-Midnight AppIcon-Ember AppIcon-Mono AppIcon-YouTube"
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-Midnight AppIcon-Ember AppIcon-Mono"
         ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
         GENERATE_INFOPLIST_FILE: NO
         # Swift 5 language mode: the newest Xcode would otherwise apply Swift 6's

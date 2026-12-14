@@ -178,26 +178,44 @@ private struct ThemeChoices: View {
     }
 }
 
-/// The app icon's look, as the system has it, kept where the header can follow it: with YouTube, the header
-/// shows the service's own logo and name.
+/// The app icon's look, as the system has it.
 @MainActor
 final class AppIconLook: ObservableObject {
     static let shared = AppIconLook()
 
-    /// The look in use now: Classic when the system has no other icon set.
-    @Published var name: String = UIApplication.shared.alternateIconName.map { $0.replacingOccurrences(of: "AppIcon-", with: "") } ?? "Classic"
+    /// The looks on offer, in the order the page shows them; Classic is the app's own icon.
+    static let names = ["Classic", "Midnight", "Ember", "Mono"]
 
-    /// The look carrying the service's own logo.
-    static let youtube = "YouTube"
+    /// The look in use now: Classic when the system has no other icon set, or one the app no longer has.
+    @Published var name: String = AppIconLook.known(UIApplication.shared.alternateIconName) ?? "Classic"
+
+    /// The look an icon name stands for, if it is one of [names].
+    private static func known(_ iconName: String?) -> String? {
+        guard let look = iconName?.replacingOccurrences(of: "AppIcon-", with: "") else { return nil }
+        return names.contains(look) ? look : nil
+    }
+
+    /// Puts the app's own icon back when the system still has one set that an update has taken out of the app.
+    static func dropGoneIcon() async {
+        let app = UIApplication.shared
+        guard app.supportsAlternateIcons, let set = app.alternateIconName, known(set) == nil else { return }
+        do {
+            try await app.setAlternateIconName(nil)
+            shared.name = "Classic"
+            Diagnostics.shared.info(area: "look", text: "the app's icon \(set) is no longer in the app; it is Classic again")
+        } catch {
+            Diagnostics.shared.warn(area: "look", text: "the app's icon couldn't go back to Classic: \(error.localizedDescription)")
+        }
+    }
 }
 
-/// The app's icon on the home screen, as five tiles drawn as the icons look; the chosen one ringed. The choice
+/// The app's icon on the home screen, as four tiles drawn as the icons look; the chosen one ringed. The choice
 /// is the system's own, read back from it, so nothing else keeps it.
 private struct AppIconChoices: View {
     @Environment(\.colors) private var colors
     @ObservedObject private var look = AppIconLook.shared
 
-    private static let names = ["Classic", "Midnight", "Ember", "Mono", AppIconLook.youtube]
+    private static let names = AppIconLook.names
 
     private var chosen: String { look.name }
 
@@ -230,9 +248,7 @@ private struct AppIconChoices: View {
                         .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
-                Text(chosen == AppIconLook.youtube
-                     ? "The icon and the app's header now say YouTube. The name under the icon stays as it is: an iPhone app can't rename itself."
-                     : "The home screen shows the new icon at once.")
+                Text("The home screen shows the new icon at once.")
                     .font(TextStyle.caption).foregroundStyle(colors.muted)
             }
         }

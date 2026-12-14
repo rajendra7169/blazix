@@ -43,6 +43,8 @@ struct BlazixApp: App {
                     playback.library = library.store
                     // Titles as their makers wrote them, learnt as videos open, kept only while what is watched is.
                     OriginalTitlesModel.shared.start(preferences: prefs.store)
+                    // An icon picked before an update that has since been taken out of the app gives way to Classic.
+                    await AppIconLook.dropGoneIcon()
                     // The first video starts sooner when the one-time set-up is done already.
                     _ = try? await Services.engine.warmUp()
                 }

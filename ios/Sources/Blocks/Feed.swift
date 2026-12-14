@@ -401,28 +401,22 @@ final class ShelfRowsMemo {
     }
 }
 
-/// The flame and play, then the name with its accent dot; with the YouTube icon chosen, the service's own logo and name.
+/// The flame and play, then the name with its accent dot.
 struct Wordmark: View {
     @Environment(\.colors) private var colors
-    @ObservedObject private var look = AppIconLook.shared
 
     var body: some View {
-        if look.name == AppIconLook.youtube {
-            Image(colors.isDark ? "YTLogoDark" : "YTLogoLight").resizable().scaledToFit().frame(height: 22)
-                .accessibilityLabel("YouTube")
-        } else {
-            // The flame sized from the letters, so a bigger text size grows it too, and centred on their height;
-            // the picture's empty bands above and below it are cut away.
-            let size = 28 * Typeface.scale
-            HStack(alignment: .lastTextBaseline, spacing: 2) {
-                Image("BlazixMark").resizable().scaledToFill()
-                    .frame(width: size * 1.367, height: size).clipped()
-                    .alignmentGuide(.lastTextBaseline) { d in d.height - size * 0.14 }
-                    .padding(.trailing, 4)
-                    .accessibilityHidden(true)
-                Text("blazix").font(TextStyle.display).foregroundStyle(colors.text)
-                Circle().fill(colors.accent).frame(width: 8, height: 8)
-            }
+        // The flame sized from the letters, so a bigger text size grows it too, and centred on their height;
+        // the picture's empty bands above and below it are cut away.
+        let size = 28 * Typeface.scale
+        HStack(alignment: .lastTextBaseline, spacing: 2) {
+            Image("BlazixMark").resizable().scaledToFill()
+                .frame(width: size * 1.367, height: size).clipped()
+                .alignmentGuide(.lastTextBaseline) { d in d.height - size * 0.14 }
+                .padding(.trailing, 4)
+                .accessibilityHidden(true)
+            Text("blazix").font(TextStyle.display).foregroundStyle(colors.text)
+            Circle().fill(colors.accent).frame(width: 8, height: 8)
         }
     }
 }
