@@ -221,7 +221,7 @@ struct HomeView: View {
             }
         }
         }
-        SlidingHeader(slide: slide) { headerBlock }
+        headerBlock.modifier(SlidingHeader(slide: slide))
         }
         // Named here, not on the list, so the feed's top reads 0 at rest whatever room the list keeps for the status bar.
         .coordinateSpace(name: Self.feedSpace)
@@ -518,13 +518,13 @@ enum HomeChips {
     static let foldMs = 1_000
 }
 
-/// Home's header, moved by how far it has slid away.
-private struct SlidingHeader<Content: View>: View {
+/// Home's header, moved by how far it has slid away. A modifier, so as the feed scrolls only the move is made
+/// again: the header inside it, its buttons and chips, isn't built afresh on every frame of a scroll.
+private struct SlidingHeader: ViewModifier {
     @ObservedObject var slide: HeaderSlide
-    @ViewBuilder let content: () -> Content
 
-    var body: some View {
-        content().offset(y: slide.shift)
+    func body(content: Content) -> some View {
+        content.offset(y: slide.shift)
     }
 }
 
