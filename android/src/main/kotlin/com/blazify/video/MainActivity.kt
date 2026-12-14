@@ -336,12 +336,29 @@ class MainActivity : ComponentActivity() {
         if (!isInPictureInPictureMode) inPictureInPicture = false
         // The popup permission or the setting may have changed while away.
         refreshPictureInPicture()
-        if (turning.canDetectOrientation()) turning.enable()
+        takingTouches = true
+        followHolding()
     }
 
     override fun onPause() {
-        turning.disable()
+        takingTouches = false
+        followHolding()
         super.onPause()
+    }
+
+    /** Whether the app is in front and taking touches, between [onResume] and [onPause]. */
+    private var takingTouches = false
+    private var holdingFollowed = false
+
+    /**
+     * Follows how the phone is held only while it can change something: in full screen, or after full screen was
+     * left by hand while sideways ([held]). The rest of the time the motion sensor is left alone.
+     */
+    private fun followHolding() {
+        val wanted = takingTouches && (navigator.player.fullscreen || keepUpright) && turning.canDetectOrientation()
+        if (wanted == holdingFollowed) return
+        holdingFollowed = wanted
+        if (wanted) turning.enable() else turning.disable()
     }
 
     /** Tablets turn freely; phones stay upright outside a video, as the app is laid out for them. */
@@ -376,6 +393,7 @@ class MainActivity : ComponentActivity() {
             else -> ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
         }
         if (requestedOrientation != wanted) requestedOrientation = wanted
+        followHolding()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
