@@ -258,6 +258,9 @@ class VlcPlayback private constructor(
                         next = 1 - next
                         // Another video was asked for during the copy: this picture is of the one before.
                         if (!taking) return
+                        if (PLAY_LOG && before == null) {
+                            println("PLAY ${asked?.id} first picture ${target.shownWidth}x${target.shownHeight}, ${(System.nanoTime() - askedAtNs) / 1_000_000} ms after it was asked for")
+                        }
                         newest = target
                         pictures.value = ++count
                     }
@@ -379,8 +382,12 @@ class VlcPlayback private constructor(
         find(id, startSeconds * 1000)
     }
 
+    /** When the video playing was last asked for, for BLAZIX_PLAY_LOG to tell how long its first picture took. */
+    @Volatile private var askedAtNs = 0L
+
     /** Finds [id]'s streams, the ones found lately if any, and plays them from [atMs]. */
     private fun find(id: String, atMs: Long, fresh: Boolean = false) {
+        askedAtNs = System.nanoTime()
         loading?.cancel()
         taking = false
         stopVlc()
