@@ -528,6 +528,16 @@ private const val WIDE_SHAPE = 16f / 9f
 /** The gap between the floating mini player and the edges it rests against. */
 private val FloatMargin = 12.dp
 
+/** How wide the floating mini player is in a window [width] across, [wide] on a computer. */
+private fun floatingWidth(width: Dp, wide: Boolean): Dp =
+    if (wide) (width * WIDE_FLOAT_SHARE).coerceIn(WIDE_FLOAT_LEAST, WIDE_FLOAT_MOST) else (width * 0.46f).coerceIn(150.dp, 280.dp)
+
+/**
+ * How much of a page's foot the floating mini player covers while it rests at the bottom of a window [width] across:
+ * its height and the gap under it, so a page can leave that much room after its end and scroll it out from under it.
+ */
+fun floatingRoom(width: Dp, wide: Boolean): Dp = floatingWidth(width, wide) * 9f / 16f + FloatMargin
+
 /**
  * The player in whichever form it takes: the open page with the video on top,
  * full screen, the picture-in-picture window, or put away as a floating window
@@ -591,7 +601,7 @@ private fun Stage(
             Spot(0.dp, statusTop, width, width * 9f / 16f)
         }
         // On a computer the small player is the size the service's site gives its own, larger than a phone's.
-        val floatWidth = if (wide) (width * WIDE_FLOAT_SHARE).coerceIn(WIDE_FLOAT_LEAST, WIDE_FLOAT_MOST) else (width * 0.46f).coerceIn(150.dp, 280.dp)
+        val floatWidth = floatingWidth(width, wide)
         val floatHeight = floatWidth * 9f / 16f
         val floatSpot = Spot(
             if (sheet.floatAtStart) FloatMargin else width - floatWidth - FloatMargin,

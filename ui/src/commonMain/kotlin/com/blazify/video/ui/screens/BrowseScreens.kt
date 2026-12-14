@@ -51,6 +51,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.ReadOnlyComposable
+import com.blazify.video.ui.frame.LocalMiniRoom
 import coil3.compose.AsyncImage
 import com.blazify.video.core.browse.ChannelTab
 import com.blazify.video.core.browse.Item
@@ -98,8 +101,17 @@ import kotlinx.coroutines.launch
 
 // The pages opened from a feed: a channel, a playlist, a topic, and all of one shelf.
 
-/** The padding every scrolling page uses, so content lines up from screen to screen. */
-internal val PagePadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)
+/** The padding every scrolling page uses, so content lines up from screen to screen; its foot clears the floating mini player. */
+internal val PagePadding: PaddingValues
+    @Composable @ReadOnlyComposable get() = PaddingValues(start = 20.dp, end = 20.dp, bottom = footRoom())
+
+/**
+ * The room after the end of a scrolling page: [base], and while the floating mini player rests over the page's
+ * foot, its height too, so the last of the page can be scrolled out from under it.
+ */
+@Composable
+@ReadOnlyComposable
+internal fun footRoom(base: Dp = 32.dp): Dp = base + LocalMiniRoom.current
 
 /** The most videos downloaded from one playlist at once. */
 private const val MANY_AT_MOST = 300
@@ -280,7 +292,7 @@ fun PlaylistScreen(id: String, title: String?, navigator: Navigator) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { actions(playlist) }
                     }
                     CompositionLocalProvider(LocalItemMenu provides if (own) openOwnMenu else appMenu, LocalRowPictureShare provides PLAYLIST_PICTURE_SHARE) {
-                        LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = list, contentPadding = PaddingValues(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = list, contentPadding = PaddingValues(bottom = footRoom()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             pagedFeed(videos, CardLayout.List, open, keyPrefix = "videos:", empty = {
                                 if (own) EmptyState(BlazixIcons.Save, "Nothing here yet", "Tap Save under any video and pick this playlist.")
                             })

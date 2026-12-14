@@ -168,7 +168,7 @@ fun MusicScreen(navigator: Navigator) {
         LazyColumn(
             Modifier.weight(1f),
             state = list,
-            contentPadding = if (wide) PaddingValues(start = 28.dp, end = 28.dp, top = 20.dp, bottom = 32.dp) else PagePadding,
+            contentPadding = if (wide) PaddingValues(start = 28.dp, end = 28.dp, top = 20.dp, bottom = footRoom()) else PagePadding,
             verticalArrangement = Arrangement.spacedBy(if (wide) 30.dp else 18.dp),
         ) {
             if (wide) {
@@ -250,7 +250,7 @@ private fun MusicSearch(navigator: Navigator) {
         when (val state = results.state) {
             Load.Loading -> RowsSkeleton(6)
             Load.Failed -> ProblemState(results::retry)
-            is Load.Ready -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            is Load.Ready -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = footRoom()), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 if (state.value.shelves.isEmpty()) item("none") { EmptyState(BlazixIcons.Search, "Nothing found", "Try other words, or look for everything.") }
                 musicShelves(state.value.shelves, navigator, wholeLists = true)
             }
@@ -579,7 +579,7 @@ private fun MusicShelvesPage(title: String, state: Load<MusicPage>, retry: () ->
             Load.Loading -> RowsSkeleton(8, Modifier.padding(20.dp))
             Load.Failed -> ProblemState(retry)
             is Load.Ready -> LazyColumn(
-                contentPadding = if (wide) PaddingValues(start = 28.dp, end = 28.dp, top = 8.dp, bottom = 32.dp) else PagePadding,
+                contentPadding = if (wide) PaddingValues(start = 28.dp, end = 28.dp, top = 8.dp, bottom = footRoom()) else PagePadding,
                 verticalArrangement = Arrangement.spacedBy(if (wide) 30.dp else 18.dp),
             ) {
                 musicShelves(state.value.shelves, navigator, wholeLists = true, wide = wide)

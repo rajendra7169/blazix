@@ -1,6 +1,7 @@
 package com.blazify.video.ui.looks
 
 import androidx.compose.foundation.gestures.detectDragGestures
+import com.blazify.video.ui.screens.footRoom
 import androidx.compose.runtime.key
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.zIndex
@@ -221,7 +222,7 @@ fun LookAndFeel(store: AppearanceStore, wallpaperAvailable: Boolean, onBack: () 
                 Row(Modifier.fillMaxSize()) {
                     LaptopPreview(screen, Modifier.weight(1.35f).fillMaxHeight().padding(start = 40.dp, end = 24.dp, top = 8.dp, bottom = 40.dp).riseIn(1))
                     Column(
-                        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 40.dp, bottom = 32.dp),
+                        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 40.dp, bottom = footRoom()),
                         verticalArrangement = Arrangement.spacedBy(18.dp),
                     ) {
                         words()
@@ -234,7 +235,7 @@ fun LookAndFeel(store: AppearanceStore, wallpaperAvailable: Boolean, onBack: () 
                         PhonePreview(phone, screen, Modifier.riseIn(1))
                     }
                     Column(
-                        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = PAGE_EDGE, end = PAGE_EDGE, bottom = 32.dp),
+                        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = PAGE_EDGE, end = PAGE_EDGE, bottom = footRoom()),
                         verticalArrangement = Arrangement.spacedBy(18.dp),
                     ) {
                         words()
@@ -243,7 +244,7 @@ fun LookAndFeel(store: AppearanceStore, wallpaperAvailable: Boolean, onBack: () 
                 }
             } else {
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = PAGE_EDGE, end = PAGE_EDGE, bottom = 32.dp),
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = PAGE_EDGE, end = PAGE_EDGE, bottom = footRoom()),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     words()

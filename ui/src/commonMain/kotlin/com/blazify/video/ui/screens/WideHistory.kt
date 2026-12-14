@@ -103,7 +103,7 @@ internal fun WideHistory(navigator: Navigator) {
             LazyColumn(
                 Modifier.weight(1f).widthIn(max = HISTORY_LIST).fillMaxHeight(),
                 state = state,
-                contentPadding = PaddingValues(top = 24.dp, bottom = 40.dp),
+                contentPadding = PaddingValues(top = 24.dp, bottom = footRoom(40.dp)),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 item("title") { Text("Watch history", style = Blazix.type.display.copy(fontSize = 36.sp, lineHeight = 44.sp, fontWeight = FontWeight.Bold)) }

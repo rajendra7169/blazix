@@ -354,7 +354,7 @@ fun SavedScreen(list: SavedList, navigator: Navigator) {
             if (list == SavedList.Liked || list == SavedList.WatchLater) navigator.openFrom(item, shown, list.title) else navigator.open(item)
         }
         CompositionLocalProvider(LocalSelection provides selection.takeIf { pickable }) {
-        LazyColumn(Modifier.weight(1f), state = state, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        LazyColumn(Modifier.weight(1f), state = state, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = footRoom()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (split) {
                 item("switch") {
                     val shortCount = items.count { it is Item.Video && it.isShort }

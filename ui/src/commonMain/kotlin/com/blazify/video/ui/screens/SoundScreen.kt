@@ -115,7 +115,7 @@ fun SoundScreen(screen: Screen.Sound, navigator: Navigator) {
     LazyVerticalGrid(
         GridCells.Fixed(3),
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 24.dp),
+        contentPadding = PaddingValues(bottom = footRoom(24.dp)),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -223,7 +223,7 @@ fun SavedSoundsScreen(navigator: Navigator) {
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
             )
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = footRoom(24.dp))) {
             items(sounds, key = { it.key }) { sound ->
                 Row(
                     Modifier

@@ -151,7 +151,7 @@ private fun AlertList(alerts: List<InboxAlert>, navigator: Navigator) {
     val inbox = services.inbox
     val reminders = rememberReminders()
     val now = remember(alerts) { Clock.System.now().toEpochMilliseconds() }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = footRoom())) {
         // The premieres and lives asked about are told of here too, so the bell leads to them.
         // Those started over an hour ago are gone from the reminders' own list, so they don't bring the row either.
         val shownReminders = reminders.filter { it.startsAtSeconds * 1000 >= now - REMINDER_SHOWN_MS }
@@ -388,7 +388,7 @@ private fun ServiceList(navigator: Navigator) {
         pages.start { engine.notifications.first() }
         if (pages.failed) Diagnostics.info("screen", "the account's notifications didn't load")
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = footRoom())) {
         items(pages.items, key = { it.id }) { notification ->
             val read = notification.read || notification.id in openedHere || inbox?.openedOnService(notification.id) == true
             ServiceRow(notification, read) {

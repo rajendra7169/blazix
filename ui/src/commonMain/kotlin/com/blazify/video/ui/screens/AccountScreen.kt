@@ -173,7 +173,7 @@ fun AccountPage(accounts: AccountList, library: LibraryState, syncing: Sync, can
     Column(Modifier.fillMaxSize().background(Blazix.colors.ground).verticalScroll(rememberScrollState())) {
         ProfileHeader(inUse, canSignIn, onAction)
         Column(
-            Modifier.padding(horizontal = 20.dp).padding(top = 18.dp, bottom = 32.dp),
+            Modifier.padding(horizontal = 20.dp).padding(top = 18.dp, bottom = footRoom()),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Row(Modifier.fillMaxWidth().riseIn(1), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

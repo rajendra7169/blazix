@@ -218,7 +218,7 @@ fun PlaylistsScreen(navigator: Navigator) {
                 else -> GridCells.Fixed(1)
             },
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = footRoom()),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalArrangement = Arrangement.spacedBy(if (stacks) 18.dp else 14.dp),
         ) {

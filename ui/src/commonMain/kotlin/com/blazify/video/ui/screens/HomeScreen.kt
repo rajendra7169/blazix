@@ -309,7 +309,7 @@ fun HomeScreen(navigator: Navigator) {
         LazyColumn(
             Modifier.fillMaxSize(),
             state = list,
-            contentPadding = PaddingValues(start = 20.dp, top = with(density) { topHeight.toDp() } + 8.dp, end = 20.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(start = 20.dp, top = with(density) { topHeight.toDp() } + 8.dp, end = 20.dp, bottom = footRoom()),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             if (backOnline && online) {

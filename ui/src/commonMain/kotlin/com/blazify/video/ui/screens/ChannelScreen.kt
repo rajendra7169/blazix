@@ -213,7 +213,7 @@ fun ChannelScreen(id: String, name: String?, navigator: Navigator, startTab: Cha
             Modifier.weight(1f),
             state = list,
             // On a computer, as on the service's site: no bar of its own, the page running the window's width.
-            contentPadding = if (wide) PaddingValues(start = 32.dp, top = 16.dp, end = 32.dp, bottom = 32.dp) else PagePadding,
+            contentPadding = if (wide) PaddingValues(start = 32.dp, top = 16.dp, end = 32.dp, bottom = footRoom()) else PagePadding,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // The list reads where the load is itself: it can be laid out again before this screen is.

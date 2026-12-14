@@ -309,7 +309,7 @@ private fun Suggestions(text: String, recent: List<String>, onPick: (String) -> 
         value = services.engine.suggestions.of(text)
     }
     val mine = recent.filter { it.startsWith(text.trim(), ignoreCase = true) }.take(5)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = footRoom(24.dp))) {
         items(mine, key = { "mine:$it" }) { words -> SuggestionRow(BlazixIcons.History, words, { onPick(words) }, onForget = { onForget(words) }) }
         items(suggestions.filter { it !in mine }, key = { "suggested:$it" }) { words -> SuggestionRow(BlazixIcons.Search, words, { onPick(words) }) }
     }

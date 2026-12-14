@@ -125,6 +125,12 @@ import com.blazify.video.ui.blocks.picturesBlurred
 val LocalPictureInPicture = compositionLocalOf { false }
 
 /**
+ * How much of the foot of a page the floating mini player covers while it shows there, 0 when it doesn't: the
+ * scrolling pages leave this much more room after their end, so nothing stays out of reach under it.
+ */
+val LocalMiniRoom = compositionLocalOf { 0.dp }
+
+/**
  * Takes the person to the service's sign-in page, from wherever they were asked to sign in, such as a
  * comment's thumb: the player steps down to its small size, so the page shows. Null where the platform
  * has no sign-in page.
@@ -294,6 +300,11 @@ fun BlazixApp(
             val wideGrid = if (wide) wideColumns(maxWidth - (if (fullGuide) GUIDE_FULL else GUIDE_MINI) - 40.dp) else null
             LaunchedEffect(columns, wideGrid) { gridColumns.value = wideGrid ?: if (columns in 2..MAX_COLUMNS) columns else DEFAULT_COLUMNS }
             val look = Blazix.appearance
+            // The floating mini player rests over the foot of the page, unless it was moved to the top; on a computer
+            // a song goes to the music bar instead, which has its own room.
+            val away = navigator.player.video
+            val floatingOver = away != null && prefs.miniPlayer == MiniPlayer.Floating && !navigator.player.floatAtTop && !(wide && away.isSong)
+            val miniRoom = if (floatingOver) com.blazify.video.ui.play.floatingRoom(maxWidth, wide) else 0.dp
             val screens: @Composable (Modifier) -> Unit = { modifier ->
                 Box(modifier) {
                     AnimatedContent(
@@ -309,7 +320,7 @@ fun BlazixApp(
                         },
                         label = "screen",
                     ) { entry ->
-                        CompositionLocalProvider(LocalEntry provides entry) {
+                        CompositionLocalProvider(LocalEntry provides entry, LocalMiniRoom provides miniRoom) {
                             if (wide) WideRoute(entry.screen) { Route(entry.screen, navigator) } else Route(entry.screen, navigator)
                         }
                     }

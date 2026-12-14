@@ -79,7 +79,7 @@ internal fun WideYou(
     LazyColumn(
         Modifier.fillMaxSize(),
         state = list,
-        contentPadding = PaddingValues(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 40.dp),
+        contentPadding = PaddingValues(start = 24.dp, top = 24.dp, end = 24.dp, bottom = footRoom(40.dp)),
         verticalArrangement = Arrangement.spacedBy(36.dp),
     ) {
         item("head") { YouHead(account, navigator) }
