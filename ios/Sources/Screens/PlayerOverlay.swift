@@ -487,7 +487,8 @@ struct PlayerOverlay: View {
     private func open(_ video: VideoData) async {
         stopCountdown()
         let prefs = prefs.current
-        let before = library.state.history.first { $0.id == video.id }
+        // From the store itself: the place noted last, which the library on screen may not show yet.
+        let before = library.store.current.history.first { $0.id == video.id }
         if prefs.keepsHistory, let item = video.item {
             library.store.watched(video: SavedVideo.Companion.shared.from(video: item), positionSeconds: nil)
         }

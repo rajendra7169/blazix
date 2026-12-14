@@ -216,7 +216,7 @@ struct AppFrame: View {
             // Back after a while away, the player starts again whatever lost its connection meanwhile.
             if now == .background { models.playback?.leftApp() } else if now == .active { models.playback?.cameBack() }
             // The icon's Continue follows the video last left part way through.
-            if now == .background { AppShortcuts.refresh(library.state) }
+            if now == .background { AppShortcuts.refresh(library.store.current) }
             // Lock Blazix: away long enough, the app is covered again until it is unlocked.
             if now == .background { lock.left() } else if now == .active { lock.cameBack(prefs.current) }
             // Back in front, the account's history is looked at again, and everything is backed up when that is due.
@@ -281,7 +281,7 @@ struct AppFrame: View {
         .confirmDialog(
             "That's today's short videos",
             isPresented: asked(.shorts),
-            message: "You've watched \(watchedText(library.state.shortsOn(day: localDay()))) of short videos today, your limit of \(prefs.current.shortsLimitMinutes) min. Longer videos aren't counted.",
+            message: "You've watched \(watchedText(library.store.current.shortsOn(day: localDay()))) of short videos today, your limit of \(prefs.current.shortsLimitMinutes) min. Longer videos aren't counted.",
             confirm: "Keep watching",
             cancel: "Done for today"
         ) {
@@ -392,7 +392,7 @@ struct AppFrame: View {
     private func checkShorts() {
         let limit = Int64(prefs.current.shortsLimitMinutes)
         let today = localDay()
-        guard limit > 0, shortsAskedOn != today, shortPlaying(), library.state.shortsOn(day: today) >= limit * 60 else { return }
+        guard limit > 0, shortsAskedOn != today, shortPlaying(), library.store.current.shortsOn(day: today) >= limit * 60 else { return }
         shortsAskedOn = today
         pause(for: .shorts)
     }

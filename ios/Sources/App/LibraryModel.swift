@@ -30,13 +30,60 @@ final class LibraryModel: ObservableObject {
         watching = store.watch { [weak self] _ in
             // Told from whichever thread made the change, so the newest is read here rather than the one
             // told: two changes from two threads can't then arrive in the wrong order.
-            Task { @MainActor in
-                guard let self else { return }
-                let next = self.store.current
-                guard self.state != next else { return }
-                self.state = next
-            }
+            let playing = LibraryWrites.isCurrent
+            Task { @MainActor in self?.take(playing: playing) }
         }
+    }
+
+    /// Shows the library's newest state. The notes made again and again while a video plays, where it is every few
+    /// seconds and the time watched, are shown together at most every `heldSeconds`: each one shown drew every card
+    /// with a watched line, Home and the player again, mid-scroll. Anything else the person does shows at once, and
+    /// takes any note held back with it. What must be exact, as where to resume, reads the store itself.
+    private func take(playing: Bool) {
+        let next = store.current
+        guard state != next else {
+            holding?.cancel()
+            holding = nil
+            return
+        }
+        if playing && Self.onlyPlaces(from: state, to: next) {
+            guard holding == nil else { return }
+            holding = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(Self.heldSeconds))
+                guard let self, !Task.isCancelled else { return }
+                self.holding = nil
+                let latest = self.store.current
+                if self.state != latest { self.state = latest }
+            }
+            return
+        }
+        holding?.cancel()
+        holding = nil
+        state = next
+    }
+
+    /// The notes held back to be shown together.
+    private var holding: Task<Void, Never>?
+    private static let heldSeconds: Double = 20
+
+    /// Whether `after` differs from `before` only where a playing video's notes go: the places kept in the history,
+    /// in the same order, and the time watched. Lists compared here are mostly the very same ones, which compare at once.
+    private static func onlyPlaces(from before: LibraryState, to after: LibraryState) -> Bool {
+        let saved: Bool = before.liked == after.liked && before.watchLater == after.watchLater && before.playlists == after.playlists
+        guard saved else { return false }
+        let followed: Bool = before.subscriptions == after.subscriptions && before.groups == after.groups
+        guard followed else { return false }
+        let own: Bool = before.myPlaylists == after.myPlaylists && before.moments == after.moments && before.sounds == after.sounds
+        guard own else { return false }
+        let hidden: Bool = before.hiddenVideos == after.hiddenVideos && before.hiddenChannels == after.hiddenChannels
+        guard hidden else { return false }
+        let rest: Bool = before.searches == after.searches && before.accountHistoryHead == after.accountHistoryHead
+        guard rest else { return false }
+        let was = before.history
+        let now = after.history
+        guard was.count == now.count else { return false }
+        for index in was.indices where was[index].id != now[index].id { return false }
+        return true
     }
 
     /// Whether a feed leaves `item` out: hidden, blocked by the settings, or watched to the end when that is asked.
@@ -72,9 +119,17 @@ final class LibraryModel: ObservableObject {
 /// watched: each saves the whole library, written out in full, which took long enough on the main thread to
 /// make a list scrolled meanwhile stutter every few seconds. They are made here, one after another, instead.
 enum LibraryWrites {
-    private static let queue = DispatchQueue(label: "library-writes", qos: .utility)
+    private static let queue: DispatchQueue = {
+        let made = DispatchQueue(label: "library-writes", qos: .utility)
+        made.setSpecific(key: mark, value: true)
+        return made
+    }()
+    private static let mark = DispatchSpecificKey<Bool>()
 
     static func run(_ change: @escaping () -> Void) { queue.async(execute: change) }
+
+    /// True on this queue: the change being told is one of these, made while a video plays.
+    static var isCurrent: Bool { DispatchQueue.getSpecific(key: mark) == true }
 }
 
 /// Brings the signed-in account's library to the phone's, as Android does: the whole of it as the app
