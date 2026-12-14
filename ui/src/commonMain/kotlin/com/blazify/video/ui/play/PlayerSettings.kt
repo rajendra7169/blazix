@@ -403,7 +403,11 @@ private fun Pick(title: String, help: String?, chosen: Boolean, onClick: () -> U
 }
 
 private fun qualityText(state: PlayerState): String {
-    val now = state.quality?.let { height -> state.qualityLabels[height]?.takeIf { state.hdr } ?: "${height}p" } ?: "…"
+    // A name with HDR in it only while HDR plays; one with the frame rate, such as "1080p60", once that quality is
+    // picked, as the menu's pick plays at it, where Auto may keep to a lower rate.
+    val now = state.quality?.let { height ->
+        state.qualityLabels[height]?.takeIf { if (it.endsWith(" HDR")) state.hdr else state.qualityPicked } ?: "${height}p"
+    } ?: "…"
     return if (state.qualityPicked) now else "Auto · $now"
 }
 

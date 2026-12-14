@@ -92,11 +92,13 @@ class FormatChoiceTest {
         val list = listOf(vp9at2160, hdrAt2160, vp9at1080fast, hdrAt1080, h264at1080, opus)
         val wish = PlaybackWish(allowHdr = true, hdrCodecs = listOf(VideoCodec.VP9))
         assertEquals(mapOf(2160 to "2160p60 HDR", 1080 to "1080p HDR"), hdrLabelsFor(list, wish))
-        assertEquals(emptyMap(), hdrLabelsFor(list, wish.copy(allowHdr = false)))
-        assertEquals(emptyMap(), hdrLabelsFor(list, PlaybackWish(allowHdr = true)))
+        // Without HDR, only the high frame rate is named.
+        assertEquals(mapOf(1080 to "1080p60"), hdrLabelsFor(list, wish.copy(allowHdr = false)))
+        assertEquals(mapOf(1080 to "1080p60"), hdrLabelsFor(list, PlaybackWish(allowHdr = true)))
         assertEquals(listOf(2160, 1080), qualitiesFor(list, wish), "the same qualities, HDR or not")
         assertEquals(listOf(2160, 1080), qualitiesFor(list, wish.copy(allowHdr = false)))
-        assertEquals("1080p", qualityLabel(1080, 60, hdr = false))
+        assertEquals("1080p60", qualityLabel(1080, 60, hdr = false))
+        assertEquals("720p", qualityLabel(720, 30, hdr = false))
         assertEquals("2160p60 HDR", qualityLabel(2160, 60, hdr = true))
         assertEquals("1440p HDR", qualityLabel(1440, 24, hdr = true))
         assertTrue(chooseFormats(list, wish)!!.isHdr)
@@ -225,8 +227,8 @@ class FormatChoiceTest {
         // A screen without HDR: Auto's wish has no HDR codecs, the menu's has the decoder's.
         val auto = PlaybackWish(videoCodecs = listOf(VideoCodec.VP9, VideoCodec.H264), allowHdr = true)
         val menu = auto.copy(hdrCodecs = listOf(VideoCodec.VP9))
-        assertEquals(emptyMap(), hdrLabelsFor(all, auto))
-        assertEquals(mapOf(2160 to "2160p60 HDR"), hdrLabelsFor(all, menu))
+        assertEquals(mapOf(1080 to "1080p60"), hdrLabelsFor(all, auto))
+        assertEquals(mapOf(2160 to "2160p60 HDR", 1080 to "1080p60"), hdrLabelsFor(all, menu))
         assertFalse(assertIs<FormatChoice.Separate>(chooseFormats(all, auto)).video.isHdr)
     }
 

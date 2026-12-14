@@ -181,20 +181,25 @@ fun qualitiesFor(streams: List<Stream>, wish: PlaybackWish): List<Int> =
     }
 
 /**
- * What the quality menu calls a picture [height] tall: "1080p", or for an HDR one its frame rate past
- * 30 and HDR, as "2160p60 HDR".
+ * What the quality menu calls a picture [height] tall: "1080p", with its frame rate past 30, as "1080p60",
+ * and HDR, as "2160p60 HDR".
  */
 fun qualityLabel(height: Int, fps: Int, hdr: Boolean): String =
-    if (hdr) "${height}p${if (fps > 30) fps.toString() else ""} HDR" else "${height}p"
+    "${height}p${if (fps > 30) fps.toString() else ""}${if (hdr) " HDR" else ""}"
 
 /**
- * The menu's names for the qualities [streams] play at in HDR for [wish], by height, such as 2160 to
- * "2160p60 HDR"; the others go by their plain height. Empty where no HDR plays here.
+ * The menu's names for the qualities [streams] play at for [wish] that say more than their height, by
+ * height: a high frame rate, such as 1080 to "1080p60", or HDR, such as 2160 to "2160p60 HDR". The others
+ * go by their plain height. (Named when only HDR was named.)
  */
 fun hdrLabelsFor(streams: List<Stream>, wish: PlaybackWish): Map<Int, String> =
     allQualitiesFor(streams, wish).mapNotNull { height ->
-        val video = (chooseFormats(streams, wish.anySize().copy(maxHeight = height)) as? FormatChoice.Separate)?.video
-        video?.takeIf { it.isHdr && it.quality == height }?.let { height to qualityLabel(height, it.fps ?: 30, hdr = true) }
+        val video = when (val choice = chooseFormats(streams, wish.anySize().copy(maxHeight = height))) {
+            is FormatChoice.Separate -> choice.video
+            is FormatChoice.Combined -> choice.stream
+            else -> null
+        }
+        video?.takeIf { it.quality == height && (it.isHdr || (it.fps ?: 30) > 30) }?.let { height to qualityLabel(height, it.fps ?: 30, it.isHdr) }
     }.toMap()
 
 /** Whether what this plays is an HDR picture. */
