@@ -74,6 +74,10 @@ struct CastSheet: View {
     /// The loudness the slider shows, which follows the TV's except while a finger moves it.
     @State private var level: Double = 100
     @State private var sliding = false
+    /// Each look around the Wi-Fi, and whether it has gone on long enough to say nothing answered; a TV that
+    /// answers later still shows.
+    @State private var round = 0
+    @State private var gaveUp = false
 
     var body: some View {
         FitScroll {
@@ -91,6 +95,12 @@ struct CastSheet: View {
         // Rises only as high as what it holds, as every sheet does.
         .fitsSheet(colors.surface)
         .task { try? await cast.casting.checkLinked() }
+        .task(id: round) {
+            gaveUp = false
+            if round > 0 { cast.lookAgain() }
+            try? await Task.sleep(nanoseconds: 9_000_000_000)
+            if !Task.isCancelled { gaveUp = true }
+        }
         .fullScreenCover(isPresented: $linking) {
             TvCodeDialog(casting: cast.casting, onLinked: { id in
                 quietly { linking = false }
@@ -175,12 +185,14 @@ struct CastSheet: View {
         if let problem = cast.connection?.problem {
             Text(problem).font(TextStyle.caption).foregroundStyle(colors.accent).padding(.bottom, 6)
         }
-        if cast.targets.isEmpty {
+        if cast.targets.isEmpty && !gaveUp {
             HStack(spacing: 12) {
                 LogoLoader(size: 20)
                 Text("Looking for TVs and speakers on this Wi-Fi…").font(TextStyle.body).foregroundStyle(colors.muted)
             }
             .padding(.vertical, 10)
+        } else if cast.targets.isEmpty {
+            nothingFound
         }
         ForEach(cast.targets, id: \.id) { target in targetRow(target) }
         actionRow(.plus, "Link with TV code", "For a TV with YouTube anywhere, even on another network") {
@@ -196,6 +208,28 @@ struct CastSheet: View {
             .font(TextStyle.caption)
             .foregroundStyle(colors.faint)
             .padding(.top, 10)
+    }
+
+    /// Said once the look has gone on a while with no answer, with the usual reasons and a way to look again.
+    private var nothingFound: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("No TV or speaker found").font(TextStyle.title).foregroundStyle(colors.text)
+            Text("Check that it's switched on and on the same Wi-Fi as this phone, and that Blazix may use the local network in Settings, then look again.")
+                .font(TextStyle.caption)
+                .foregroundStyle(colors.muted)
+            Button { round += 1 } label: {
+                Text("Look again")
+                    .font(Typeface.sans(14, weight: 700))
+                    .foregroundStyle(colors.text)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 46)
+                    .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(colors.accent, lineWidth: 2))
+                    .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            }
+            .buttonStyle(PressStyle())
+            .padding(.top, 8)
+        }
+        .padding(.vertical, 6)
     }
 
     private func targetRow(_ target: CastTarget) -> some View {

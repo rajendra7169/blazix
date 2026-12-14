@@ -58,6 +58,11 @@ final class CastModel: ObservableObject {
         chooserOpen = true
     }
 
+    /// Looks on the network again after nothing was found, starting afresh if the last look failed.
+    func lookAgain() {
+        finder.start()
+    }
+
     /// The app came to the front or went away. TVs and speakers are looked for only while it is in
     /// front, and only once the person has opened the list, so the phone asks to look on the
     /// network when it is wanted, not at the first launch.
