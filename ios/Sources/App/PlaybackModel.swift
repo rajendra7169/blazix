@@ -47,6 +47,8 @@ final class PlaybackModel: NSObject, ObservableObject {
     private var lookingAtPlayer: Task<Void, Never>?
     private let network = NWPathMonitor()
     private var expensive = false
+    /// Low Data Mode is on for the network in use.
+    private var constrained = false
     private var pip: AVPictureInPictureController?
 
     var downloads: Downloads?
@@ -223,14 +225,19 @@ final class PlaybackModel: NSObject, ObservableObject {
         }
         network.pathUpdateHandler = { [weak self] path in
             let costly = path.isExpensive
-            Task { @MainActor in self?.expensive = costly }
+            let saving = path.isConstrained
+            Task { @MainActor in
+                self?.expensive = costly
+                self?.constrained = saving
+            }
         }
         network.start(queue: DispatchQueue(label: "network"))
         setUpRemoteControls()
     }
 
-    /// True on a network that may cost money, such as mobile data.
-    var meteredNetwork: Bool { expensive }
+    /// True on a network that may cost money, such as mobile data, or with Low Data Mode on: previews and what is
+    /// fetched ahead of time hold back as on mobile data. The quality asked for and the data counted follow mobile data alone.
+    var meteredNetwork: Bool { expensive || constrained }
 
     /// Reads where `watched` has got to, four times a second, while it is the one playing.
     private func watch(_ watched: AVPlayer) {
