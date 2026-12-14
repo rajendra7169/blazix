@@ -239,11 +239,13 @@ private struct ShowingKey: EnvironmentKey {
 final class ScreenFront {
     private(set) var tabShowing = false
     private(set) var onScreen = false
+    /// False while the app is in the background, as when the phone is locked; only screens that say so follow it.
+    private(set) var inApp = true
     private(set) var visit = 0
 
     nonisolated init() {}
 
-    var inFront: Bool { tabShowing && onScreen }
+    var inFront: Bool { tabShowing && onScreen && inApp }
 
     func set(tabShowing now: Bool) {
         if tabShowing && !now { visit &+= 1 }
@@ -253,6 +255,11 @@ final class ScreenFront {
     func set(onScreen now: Bool) {
         if onScreen && !now { visit &+= 1 }
         onScreen = now
+    }
+
+    func set(inApp now: Bool) {
+        if inApp && !now { visit &+= 1 }
+        inApp = now
     }
 
     /// True when a start begun at `visit` may still take the player.

@@ -58,6 +58,7 @@ struct HomeView: View {
     @Environment(\.open) private var open
     @Environment(\.search) private var search
     @Environment(\.tabShowing) private var showing
+    @Environment(\.scenePhase) private var phase
     /// Whether Home is in front now, read again when the feed has stood still, before a preview takes the player.
     @State private var front = ScreenFront()
     /// The player and its sheet, without observing them: Home was drawn again many times a second while
@@ -253,6 +254,19 @@ struct HomeView: View {
             if !now { middle.restart() }
         }
         .onChange(of: preview) { _, id in showPreview(id) }
+        // The app left for the background, as when the phone locks: the preview stops, rather than fetching the
+        // video on, silent and unseen, until it ends. Back in front, the card in the middle previews again.
+        .onChange(of: phase) { _, now in
+            if now == .background {
+                let shown = preview
+                front.set(inApp: false)
+                middle.restart()
+                if let shown, let playback = models.playback, playback.id == shown, models.sheet?.video == nil { playback.stop() }
+            } else if now == .active && !front.inApp {
+                front.set(inApp: true)
+                middle.restart()
+            }
+        }
         // Back online, Home loads afresh and says so for a moment.
         .onChange(of: network.online) { _, online in
             guard online else {
