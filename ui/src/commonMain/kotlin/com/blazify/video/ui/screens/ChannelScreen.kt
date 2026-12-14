@@ -606,7 +606,7 @@ private fun LazyListScope.shortsGrid(content: com.blazify.video.ui.blocks.Paged,
     }
     item("shorts-footer") {
         val scope = rememberCoroutineScope()
-        LaunchedEffect(content, content.items.size, content.hasMore) {
+        LaunchedEffect(content, content.pagesRead) {
             if (content.hasMore && !content.failed) content.loadMore()
         }
         when {

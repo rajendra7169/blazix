@@ -112,6 +112,11 @@ class Paged internal constructor(private val first: suspend () -> Page?, private
         private set
     private var next: String? = null
     private var firstDone = false
+    /** How many pages have been read, so a list's foot asks for the next even when one brought nothing new to show. */
+    var pagesRead by mutableIntStateOf(0)
+        private set
+    /** Pages in a row that brought nothing new; past a few, the list is taken to have ended. */
+    private var quietPages = 0
 
     val hasMore: Boolean get() = next != null
 
@@ -125,7 +130,7 @@ class Paged internal constructor(private val first: suspend () -> Page?, private
     suspend fun loadMore() {
         val key = next ?: return
         if (loading) return
-        load { more(key) }
+        load(key) { more(key) }
     }
 
     /** Takes [item] out of the list as shown, as when it was taken out of the playlist; where it was, for [putBack]. */
@@ -151,7 +156,7 @@ class Paged internal constructor(private val first: suspend () -> Page?, private
     }
 
     // A load cut short, as when its screen is left, leaves no half state behind.
-    private suspend fun load(fetch: suspend () -> Page?) {
+    private suspend fun load(key: String? = null, fetch: suspend () -> Page?) {
         loading = true
         failed = false
         val started = TimeSource.Monotonic.markNow()
@@ -162,14 +167,21 @@ class Paged internal constructor(private val first: suspend () -> Page?, private
                 noteEmpty(name, started.elapsedNow().inWholeMilliseconds)
             } else {
                 val known = items.map { it.key }.toSet()
-                items = items + page.items.filter { it.key !in known }
-                next = page.next
+                val fresh = page.items.filter { it.key !in known }
+                items = items + fresh
+                // A page of nothing new, as a channel's list sometimes sends, is followed by the next, a few at most,
+                // and never the same one again: without that the loading mark ran at the list's foot for good.
+                quietPages = if (fresh.isEmpty()) quietPages + 1 else 0
+                next = page.next?.takeIf { it != key && quietPages < QUIET_PAGES_MOST }
             }
         } finally {
             loading = false
+            pagesRead++
         }
     }
 }
+
+private const val QUIET_PAGES_MOST = 3
 
 /** A paged list for [key], kept with the screen, starting at once. */
 @Composable
@@ -197,7 +209,7 @@ fun LazyListScope.pagedFeed(
     feed(arrange(paged.items), layout, onOpen, keyPrefix, withShorts, oneLineOfShorts)
     item(keyPrefix + "footer") {
         val scope = rememberCoroutineScope()
-        LaunchedEffect(paged, paged.items.size, paged.hasMore) {
+        LaunchedEffect(paged, paged.pagesRead) {
             if (paged.hasMore && !paged.failed) paged.loadMore()
         }
         when {
