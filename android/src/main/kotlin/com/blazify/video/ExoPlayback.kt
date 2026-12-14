@@ -191,6 +191,13 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     private val current = MutableStateFlow(PlayerState())
     private var loading: Job? = null
     private var asked: Ask? = null
+
+    /**
+     * Whether the person wants the video to play, as they last said: by opening it, Play or Pause, in the app or
+     * from the notification, headphones or a watch. A video found or opened again later plays only if they still do,
+     * so a pause from anywhere is never undone by the app itself.
+     */
+    private var wantsPlay = true
     private var askedAt = 0L
 
     /** When playing stopped to wait for data partway through, for the problem report. */
@@ -308,6 +315,8 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
                     if (playing != null) {
                         reopen(play = player.playWhenReady, why = error.errorCodeName)
                     } else {
+                        // Opened again as it was: a video paused stays paused.
+                        wantsPlay = player.playWhenReady
                         current.value = PlayerState()
                         open(ask.id, seconds, ask.loop, preview = isPreviewing, again = true)
                     }
@@ -546,6 +555,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
 
     private fun open(id: String, startSeconds: Long, loop: Boolean, preview: Boolean, again: Boolean = false) {
         previewing(preview)
+        if (!again) wantsPlay = true
         val now = current.value
         if (now.id == id && now.problem == null) {
             player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
@@ -634,7 +644,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         level(resolution.info.loudnessDb)
         player.setMediaSource(sourceFor(resolution, choice), positionMs)
         player.prepare()
-        player.playWhenReady = true
+        player.playWhenReady = wantsPlay
         if (askedAt > 0) Log.i(LOG_TAG, "streams set after ${System.currentTimeMillis() - askedAt} ms: ${choice.describe()}")
     }
 
@@ -686,6 +696,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     /** Plays the short video standing by: the two players change places, the one that played left to stand by next. */
     private fun swapIn(ready: Standby, loop: Boolean) {
         previewing(false)
+        wantsPlay = true
         val before = current.value
         val gone = player
         loading?.cancel()
@@ -749,7 +760,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         level(info.loudnessDb)
         player.setMediaSource(HlsMediaSource.Factory(http).createMediaSource(item))
         player.prepare()
-        player.playWhenReady = true
+        player.playWhenReady = wantsPlay
         if (askedAt > 0) Log.i(LOG_TAG, "live stream set after ${System.currentTimeMillis() - askedAt} ms")
     }
 
@@ -776,7 +787,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         level(null)
         player.setMediaSource(source, positionMs)
         player.prepare()
-        player.playWhenReady = true
+        player.playWhenReady = wantsPlay
         current.update {
             it.copy(
                 title = item?.title,
@@ -889,6 +900,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     }
 
     override fun toggle() {
+        wantsPlay = !player.isPlaying
         when {
             player.isPlaying -> player.pause()
             linksTooOld() -> reopen(play = true, why = "Play on links too old to count on")
@@ -902,6 +914,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     }
 
     override fun play() {
+        wantsPlay = true
         if (linksTooOld()) return reopen(play = true, why = "Play on links too old to count on")
         player.play()
         readPlayer()
@@ -932,6 +945,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         val state = current.value
         val picked = state.quality.takeIf { state.qualityPicked }
         Diagnostics.info("playback", "${ask.id}: opened again at ${positionMs / 1000} s, ${if (play) "playing" else "paused"}: $why")
+        wantsPlay = play
         found.remove(ask.id)
         loading?.cancel()
         player.playWhenReady = false
@@ -947,14 +961,15 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
             playingFoundAt = found[ask.id]?.atMs ?: System.currentTimeMillis()
             val wish = wishNow().copy(audioTrackId = audioPicked).let { if (picked != null) it.anySize().copy(maxHeight = picked, hdrCodecs = hdrDecoders) else it }
             val choice = chooseFormats(fresh.info.streams, wish) ?: fresh.choice
+            // Paused meanwhile, from anywhere, it stays paused.
             start(fresh, choice, positionMs)
-            player.playWhenReady = play
             current.update { it.copy(quality = choice.quality, hdr = choice.isHdr, qualityPicked = picked != null) }
         }
         readPlayer()
     }
 
     override fun pause() {
+        wantsPlay = false
         player.pause()
         readPlayer()
     }

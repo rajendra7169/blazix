@@ -129,6 +129,14 @@ class PlaybackService : MediaSessionService() {
 
         override fun isCommandAvailable(command: Int): Boolean = availableCommands.contains(command)
 
+        // Play and pause from the notification, the lock screen, headphones or a watch go through the app's own
+        // player, so they count as the person's own: a video paused there is never played again by the app itself.
+        override fun play() = app.playback.play()
+
+        override fun pause() = app.playback.pause()
+
+        override fun setPlayWhenReady(playWhenReady: Boolean) = if (playWhenReady) app.playback.play() else app.playback.pause()
+
         override fun hasNextMediaItem(): Boolean = app.playback.skips.value.next != null
 
         override fun hasPreviousMediaItem(): Boolean = app.playback.skips.value.previous != null
