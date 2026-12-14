@@ -100,6 +100,8 @@ import com.blazify.video.core.browse.Item
 import com.blazify.video.core.browse.ShortDetails
 import com.blazify.video.core.browse.ShortsPage
 import com.blazify.video.core.browse.VideoPage
+import com.blazify.video.core.browse.Votes
+import com.blazify.video.core.browse.compactCount
 import com.blazify.video.core.library.LibraryState
 import com.blazify.video.core.library.SavedChannel
 import com.blazify.video.core.library.SavedVideo
@@ -125,6 +127,7 @@ import com.blazify.video.ui.frame.services
 import com.blazify.video.ui.icons.BlazixIcons
 import com.blazify.video.ui.play.CommentList
 import com.blazify.video.ui.play.CommentsSheet
+import com.blazify.video.ui.play.shownLikes
 import com.blazify.video.ui.play.Playback
 import com.blazify.video.ui.play.PlayerState
 import com.blazify.video.ui.play.RoundButton
@@ -562,6 +565,10 @@ private fun ShortPage(
     val page by produceState<VideoPage?>(null, id) { value = offScreen { services.engine.videoPage(id) } }
     // Who made it, with their picture, and its sound, as the service shows them over the short.
     val details by produceState<ShortDetails?>(null, id) { value = offScreen { services.engine.shorts.details(id) } }
+    // How many disliked, as the open project estimates it, when that is asked for and counts aren't hidden.
+    val settings = services.preferences.preferences.collectAsState()
+    val showVotes by remember { derivedStateOf { settings.value.dislikes && !settings.value.hideCounts } }
+    val votes by produceState<Votes?>(null, id, showVotes) { value = if (showVotes) offScreen { services.engine.community.votes(id) } else null }
     val kept = rememberDownloads().firstOrNull { it.id == id }
     val comments = remember(page?.commentsKey) { page?.commentsKey?.let { CommentList(services.engine.comments, it) } }
     // While the comments are open the short shrinks into the room above them, still playing, and its
@@ -627,8 +634,8 @@ private fun ShortPage(
     // service's site has them.
     val wide = LocalWide.current
     val actions: @Composable () -> Unit = {
-        ShortAction(if (liked) BlazixIcons.HeartFilled else BlazixIcons.Heart, if (liked) "Liked" else "Like", page?.likesText ?: "Like", lit = liked) { setLiked(!liked) }
-        ShortAction(if (disliked) BlazixIcons.ThumbDownFilled else BlazixIcons.ThumbDown, if (disliked) "Disliked" else "Dislike", "Dislike") {
+        ShortAction(if (liked) BlazixIcons.HeartFilled else BlazixIcons.Heart, if (liked) "Liked" else "Like", shownLikes(page?.likesText, votes) ?: "Like", lit = liked) { setLiked(!liked) }
+        ShortAction(if (disliked) BlazixIcons.ThumbDownFilled else BlazixIcons.ThumbDown, if (disliked) "Disliked" else "Dislike", votes?.let { compactCount(it.dislikes) } ?: "Dislike") {
             disliked = !disliked
             if (disliked && liked) services.library.toggleLike(saved)
             if (services.engine.signedIn) scope.launch { if (disliked) services.engine.actions.dislike(id) else services.engine.actions.unrate(id) }

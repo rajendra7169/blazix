@@ -135,6 +135,7 @@ import com.blazify.video.ui.play.ChatFeed
 import com.blazify.video.ui.play.ChatTeaser
 import com.blazify.video.ui.play.LiveChatPanel
 import com.blazify.video.ui.play.DescriptionSheet
+import com.blazify.video.ui.play.shownLikes
 import com.blazify.video.ui.play.PlayerSheet
 import com.blazify.video.ui.play.TranscriptSheet
 import com.blazify.video.ui.play.hasBlockedWord
@@ -362,7 +363,7 @@ fun WatchPage(
                     Shimmer(Modifier.fillMaxWidth(0.5f).height(40.dp).clip(BlazixShapes.pill))
                 } else {
                     val followed = owner.id in followedIds
-                    val likes = votes?.let { compactCount(it.likes) } ?: loaded.likesText
+                    val likes = shownLikes(loaded.likesText, votes)
                     WideChannelRow(
                         owner,
                         followed,
@@ -399,12 +400,15 @@ fun WatchPage(
             val owner = loaded?.channel
             Column(Modifier.clip(BlazixShapes.small).clickable(enabled = loaded != null) { describing = true }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(shownTitle(video.id.value, loaded?.title ?: video.title), style = Blazix.type.title.copy(fontSize = Blazix.type.heading.fontSize * 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val likes = votes?.let { compactCount(it.likes) } ?: loaded?.likesText
+                val likes = shownLikes(loaded?.likesText, votes)
+                // How many disliked, as the open project estimates it, beside the likes as the wide page has it in its pill.
+                val dislikes = votes?.let { compactCount(it.dislikes) }
                 val parts = if (loaded == null) {
                     listOf(video.metaLine(withChannel = true))
                 } else {
                     listOfNotNull(
                         likes?.takeIf { !prefs.hideCounts }?.let { "$it likes" },
+                        dislikes?.takeIf { !prefs.hideCounts }?.let { "$it dislikes" },
                         loaded.viewsText?.takeIf { !prefs.hideCounts }?.let(::shortViews),
                         loaded.relativeDateText,
                     )
@@ -664,7 +668,7 @@ fun WatchPage(
         })
     }
     if (describing && loaded != null) {
-        DescriptionSheet(loaded, votes?.let { compactCount(it.likes) }, onClose = { describing = false }, onTime = jumpTo, onLink = follow)
+        DescriptionSheet(loaded, shownLikes(loaded.likesText, votes), votes?.let { compactCount(it.dislikes) }?.takeIf { !prefs.hideCounts }, onClose = { describing = false }, onTime = jumpTo, onLink = follow)
     }
 }
 

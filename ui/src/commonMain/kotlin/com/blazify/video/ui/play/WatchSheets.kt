@@ -85,6 +85,8 @@ import com.blazify.video.core.browse.Comment
 import com.blazify.video.core.browse.CommentOrder
 import com.blazify.video.core.browse.Comments
 import com.blazify.video.core.browse.VideoPage
+import com.blazify.video.core.browse.Votes
+import com.blazify.video.core.browse.compactCount
 import com.blazify.video.core.net.Diagnostics
 import com.blazify.video.ui.blocks.Chip
 import com.blazify.video.ui.blocks.EmptyState
@@ -684,7 +686,7 @@ private fun CommentSkeleton() {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DescriptionSheet(page: VideoPage, likes: String?, onClose: () -> Unit, onTime: (Long) -> Unit = {}, onLink: (String) -> Unit = {}) {
+fun DescriptionSheet(page: VideoPage, likes: String?, dislikes: String? = null, onClose: () -> Unit, onTime: (Long) -> Unit = {}, onLink: (String) -> Unit = {}) {
     ModalBottomSheet(onDismissRequest = onClose, containerColor = Blazix.colors.surface) {
         Column(
             Modifier.fillMaxWidth().fillMaxHeight(0.9f).navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
@@ -693,6 +695,7 @@ fun DescriptionSheet(page: VideoPage, likes: String?, onClose: () -> Unit, onTim
             Text(shownTitle(page.id.value, page.title), style = Blazix.type.heading)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 Stat(likes ?: page.likesText ?: "–", "Likes")
+                dislikes?.let { Stat(it, "Dislikes") }
                 Stat(page.viewsText?.substringBefore(' ') ?: "–", "Views")
                 Stat(page.dateText?.removePrefix("Premiered ")?.removePrefix("Streamed live on ") ?: page.relativeDateText ?: "–", "Published")
             }
@@ -707,6 +710,13 @@ fun DescriptionSheet(page: VideoPage, likes: String?, onClose: () -> Unit, onTim
         }
     }
 }
+
+/**
+ * How many liked a video: the service's own count when it gives one, and the open project's estimate only when it
+ * gives none, as that estimate lags behind and showed a fresh video with 0 likes.
+ */
+fun shownLikes(likesText: String?, votes: Votes?): String? =
+    likesText?.takeIf { text -> text.any(Char::isDigit) } ?: votes?.let { compactCount(it.likes) } ?: likesText
 
 @Composable
 private fun Stat(value: String, label: String) {
