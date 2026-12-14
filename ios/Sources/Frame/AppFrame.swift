@@ -342,10 +342,11 @@ struct AppFrame: View {
     /// Points the lasting router at this frame as it is now, so every tab's actions reach it.
     private func wire() {
         router.open = { route, at in open(route, in: at ?? tab) }
-        // Search lives in Explore; with Explore out of the bar, it opens as a screen instead.
+        // Search lives in Explore; from Home, or with Explore out of the bar, it opens as a screen over the tab instead,
+        // so Home stays lit in the bar and Back comes back to it.
         router.search = { from in
             SearchAsk.shared.ask()
-            if AppTab.shown(hiding: appearance.hiddenTabs).contains(.explore) {
+            if from != .home && AppTab.shown(hiding: appearance.hiddenTabs).contains(.explore) {
                 // Explore's way back returns here.
                 if from != .explore { SearchAsk.shared.cameFrom = from }
                 tab = .explore
