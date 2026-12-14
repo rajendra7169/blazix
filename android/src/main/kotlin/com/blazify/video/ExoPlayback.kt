@@ -160,6 +160,9 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         val rules = StandbyLoading(
             DefaultLoadControl.Builder()
                 .setBufferDurationsMs(MIN_BUFFER_MS, MAX_BUFFER_MS, START_BUFFER_MS, RESTART_BUFFER_MS)
+                // What was just played is kept a little while, from the picture it starts from, so a jump back, or on
+                // to a moment already loaded, plays from memory at once instead of throwing it away and loading again.
+                .setBackBuffer(BACK_BUFFER_MS, true)
                 .build(),
         )
         return ExoPlayer.Builder(context)
@@ -1123,6 +1126,12 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         const val MAX_BUFFER_MS = 50_000
         const val START_BUFFER_MS = 1_000
         const val RESTART_BUFFER_MS = 2_000
+
+        /**
+         * How much already played is kept for jumping back to: about 5 to 10 MB at 1080p. It shares the player's one
+         * memory limit with what is loaded ahead, so the most the player holds doesn't grow.
+         */
+        const val BACK_BUFFER_MS = 20_000
 
         /** Asked to start this close to its end, a video starts from the top instead. */
         const val NEAR_END_S = 10L
