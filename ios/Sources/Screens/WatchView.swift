@@ -232,7 +232,7 @@ struct WatchPage: View {
         let dislikes = votes.map { CommunityKt.compactCount(count: $0.dislikes) }
         // No likes or views while Focus hides counts.
         let counts = !prefs.current.hideCounts
-        let parts = [counts ? likes.map { "\($0) likes" } : nil, counts ? dislikes.map { "\($0) dislikes" } : nil, counts ? loaded.viewsText.map(shortViews) : nil, loaded.relativeDateText].compactMap { $0 }
+        let parts = [counts ? likes.map { $0 == "1" ? "1 like" : "\($0) likes" } : nil, counts ? dislikes.map { $0 == "1" ? "1 dislike" : "\($0) dislikes" } : nil, counts ? loaded.viewsText.map(shortViews) : nil, loaded.relativeDateText].compactMap { $0 }
         var line = Text("")
         if let who = loaded.channel?.handle ?? loaded.channel?.name {
             line = Text(who).foregroundColor(colors.text) + Text(spaced)
