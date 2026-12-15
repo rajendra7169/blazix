@@ -58,6 +58,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -177,6 +178,8 @@ fun HomeScreen(navigator: Navigator) {
             .forEach { lookAhead(services, it.id.value) }
     }
     val list = rememberKept("list", topic) { LazyListState() }
+    // A reload Home starts by itself (back online, or trying an unreachable feed again) opens at the top like a pull.
+    val reloadToTop = remember { booleanArrayOf(false) }
     // Home opening keeps to its very top while its first rows arrive: rows landing above the one it showed as the
     // feed came in left it opened partway down, its first pictures cut under the chips. A scroll of the person's
     // own ends this at once, and a Home come back to keeps its place.
@@ -196,8 +199,9 @@ fun HomeScreen(navigator: Navigator) {
         if (shelves.state !is Load.Loading && !feed.loading && latest.state !is Load.Loading) {
             // A Home built afresh opens at its top. The list keeps to the video that was first before, and
             // when the new feed has that video further down it would open partway down, beside it.
-            if (refreshing) list.scrollToItem(0)
+            if (refreshing || reloadToTop[0]) list.scrollToItem(0)
             refreshing = false
+            reloadToTop[0] = false
         }
     }
     CompositionLocalProvider(LocalPreview provides preview) {
@@ -229,6 +233,7 @@ fun HomeScreen(navigator: Navigator) {
     var backOnline by remember { mutableStateOf(false) }
     var wasOffline by remember { mutableStateOf(!online) }
     fun reload() {
+        reloadToTop[0] = true
         snapshot = services.library.current
         if (own || local) round++ else shelves.retry()
     }
@@ -243,6 +248,17 @@ fun HomeScreen(navigator: Navigator) {
         backOnline = true
         delay(BACK_ONLINE_MS)
         backOnline = false
+    }
+    // When the offline page ("Can't reach YouTube", Ready to watch) gives way to the online feed, the list kept the
+    // old page's place and opened partway down the new one, its first picture cut under the chips. Unless the person
+    // had scrolled down themselves, the new feed starts at its top.
+    val wasUnreachable = remember { booleanArrayOf(unreachable) }
+    LaunchedEffect(unreachable) {
+        val switched = wasUnreachable[0] && !unreachable
+        wasUnreachable[0] = unreachable
+        if (!switched) return@LaunchedEffect
+        withFrameNanos { }
+        if (list.firstVisibleItemIndex <= 2) list.scrollToItem(0)
     }
     LaunchedEffect(unreachable, online) {
         if (!unreachable || !online) return@LaunchedEffect
