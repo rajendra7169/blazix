@@ -407,8 +407,8 @@ fun WatchPage(
                     listOf(video.metaLine(withChannel = true))
                 } else {
                     listOfNotNull(
-                        likes?.takeIf { !prefs.hideCounts }?.let { "$it likes" },
-                        dislikes?.takeIf { !prefs.hideCounts }?.let { "$it dislikes" },
+                        likes?.takeIf { !prefs.hideCounts }?.let { if (it == "1") "1 like" else "$it likes" },
+                        dislikes?.takeIf { !prefs.hideCounts }?.let { if (it == "1") "1 dislike" else "$it dislikes" },
                         loaded.viewsText?.takeIf { !prefs.hideCounts }?.let(::shortViews),
                         loaded.relativeDateText,
                     )
