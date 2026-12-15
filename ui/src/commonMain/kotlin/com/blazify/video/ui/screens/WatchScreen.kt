@@ -431,11 +431,13 @@ fun WatchPage(
         }
         item("channel") {
             val owner = loaded?.channel
-            if (owner == null) {
+            if (loaded == null) {
                 Shimmer(Modifier.fillMaxWidth().height(40.dp).clip(BlazixShapes.small))
             } else {
-                val followed = owner.id in followedIds
+                // A page whose owner couldn't be read still has its buttons, rather than a row loading for ever.
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (owner != null) {
+                    val followed = owner.id in followedIds
                     Box(
                         Modifier.size(38.dp).clip(CircleShape).clickable { navigator.open(Screen.Channel(owner.id, owner.name)); sheet.minimize() },
                     ) {
@@ -444,6 +446,7 @@ fun WatchPage(
                     }
                     Spacer(Modifier.width(10.dp))
                     SubscribeButton(followed) { subscribe(owner, followed) }
+                    }
                     // The icons share what room is left, each up to its full size, so all fit on a narrow phone.
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                     PageIcon(if (liked) BlazixIcons.ThumbUpFilled else BlazixIcons.ThumbUp, if (liked) "Liked" else "Like", ::like, on = liked)
