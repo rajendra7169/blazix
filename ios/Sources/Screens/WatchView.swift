@@ -188,12 +188,8 @@ struct WatchPage: View {
             let found = await videos(for: chip)
             if !Task.isCancelled { chosen = found }
         }
-        .onChange(of: related.items.count) { _, _ in
-            // Videos not watched yet come first, so autoplay doesn't go round in circles.
-            let seen = Set(library.state.history.map { $0.id })
-            let fresh = related.items.compactMap { $0 as? ItemVideo }.filter { !$0.isShort && "\($0.id)" != video.id }.map(VideoData.init)
-            sheet.upNext = fresh.filter { !seen.contains($0.id) } + fresh.filter { seen.contains($0.id) }
-        }
+        .onChange(of: related.items.count) { _, _ in fillUpNext() }
+        .onChange(of: fromDevice) { _, _ in fillUpNext() }
         // What plays next is found while this one plays, so autoplay and Next start at once.
         .onChange(of: sheet.next?.id) { _, id in
             guard let id else { return }
@@ -441,8 +437,34 @@ struct WatchPage: View {
     private static let writtenFromComments = 20
 
     /// Up next: its chips, and the related videos or what the chip picked.
+    /// What plays next: the related videos, those not watched yet first so autoplay doesn't go round in circles; or,
+    /// with no connection, the other downloaded videos.
+    private func fillUpNext() {
+        if fromDevice {
+            sheet.upNext = offlineNext.map(VideoData.init)
+            return
+        }
+        let seen = Set(library.state.history.map { $0.id })
+        let fresh = related.items.compactMap { $0 as? ItemVideo }.filter { !$0.isShort && "\($0.id)" != video.id }.map(VideoData.init)
+        sheet.upNext = fresh.filter { !seen.contains($0.id) } + fresh.filter { seen.contains($0.id) }
+    }
+
+    /// The other downloaded videos, down the Offline list after this one and then from its top.
+    private var offlineNext: [ItemVideo] { DownloadsKt.offlineUpNext(items: downloads.items, id: video.id) }
+
+    /// With no connection, the videos on the phone are what can play next: Up next, autoplay and Next go on down the
+    /// Offline list rather than to related videos that can't load, or to Try again. Back online, related ones return.
+    private var fromDevice: Bool {
+        var failed = false
+        if case .failed = page { failed = true }
+        return (!network.online || (failed && related.items.isEmpty)) && !offlineNext.isEmpty
+    }
+
     @ViewBuilder private var upNextList: some View {
-        if chip == .all {
+        if fromDevice {
+            Text("Downloaded, to watch with no connection").font(TextStyle.caption).foregroundStyle(colors.muted)
+            FeedView(items: offlineNext)
+        } else if chip == .all {
             switch page {
             case .loading: FeedSkeleton(count: 2)
             case .failed: ProblemView { Task { await loadPage() } }
