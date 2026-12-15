@@ -13,6 +13,9 @@ struct AccountView: View {
     @State private var leaving = false
     @State private var removing: Account?
     @State private var syncing = SyncState.idle
+    @ObservedObject private var updates = UpdateModel.shared
+    /// The version found shows under its row once the row is tapped.
+    @State private var updateOpen = false
 
     var body: some View {
         let state = library.state
@@ -69,8 +72,13 @@ struct AccountView: View {
                         linkRow(.timer, "Time watched", "Each day and week, breaks and bedtime") { open(.settingsPage("wellbeing")) }
                     }
                     .riseIn(4)
+                    // Above Sign out, or at the foot when signed out: the version running and a look for a newer one.
+                    updateRow.riseIn(5)
+                    if updateOpen, updates.found != nil {
+                        UpdateBanner(always: true)
+                    }
                     if let inUse {
-                        signOutRow(inUse).riseIn(5)
+                        signOutRow(inUse).riseIn(6)
                     }
                 }
                 .padding(.horizontal, 20)
@@ -250,6 +258,42 @@ struct AccountView: View {
             .multilineTextAlignment(.leading)
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle(pressed: 0.98))
+    }
+
+    /// What the update row says: the version running, a newer one found, or how the look went.
+    private var updateHelp: String {
+        if updates.step == .checking { return "Looking…" }
+        if let found = updates.found { return "Blazix \(found.versionName) is available" }
+        if updates.step == .failed { return "Couldn't check. Try again later" }
+        return "Blazix \(updates.installed) · up to date"
+    }
+
+    /// Check for updates: looks now, and shows the version found, with a small dot in the accent while there is one.
+    private var updateRow: some View {
+        Button {
+            updateOpen = true
+            if updates.found == nil { updates.checkNow() }
+        } label: {
+            HStack(spacing: 12) {
+                SettingIcon(glyph: .refresh)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Check for updates").font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text)
+                    Text(updateHelp).font(TextStyle.caption).foregroundStyle(colors.muted).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                if updates.step == .checking {
+                    Spinner(size: 18, line: 2)
+                } else if updates.found != nil {
+                    Circle().fill(colors.accent).frame(width: 8, height: 8).accessibilityLabel("Update available")
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(colors.surface, in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle(pressed: 0.98))
