@@ -82,17 +82,20 @@ internal fun WideTitle(title: String) {
     )
 }
 
-/** The channel, its subscribers and Subscribe, then [actions] at the far end, or under it when there's no room. */
+/**
+ * The channel, its subscribers and Subscribe, then [actions] at the far end, or under it when there's no room. With
+ * no [owner], as when the page names none that can be read, the actions alone, at the far end.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun WideChannelRow(owner: ChannelSummary, followed: Boolean, hideCounts: Boolean, onChannel: () -> Unit, onSubscribe: () -> Unit, actions: @Composable () -> Unit) {
+internal fun WideChannelRow(owner: ChannelSummary?, followed: Boolean, hideCounts: Boolean, onChannel: () -> Unit, onSubscribe: () -> Unit, actions: @Composable () -> Unit) {
     FlowRow(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = if (owner == null) Arrangement.End else Arrangement.SpaceBetween,
         verticalArrangement = Arrangement.spacedBy(12.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        if (owner != null) Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onChannel)) {
                 Initial(owner.name, Modifier.size(40.dp))
                 AsyncImage(owner.thumbnails.lastOrNull()?.url, owner.name, Modifier.size(40.dp).clip(CircleShape))

@@ -357,19 +357,20 @@ fun WatchPage(
             }
             item("channel") {
                 val owner = loaded?.channel
-                if (owner == null && page.state is Load.Failed) {
+                if (loaded == null && page.state is Load.Failed) {
                     ProblemState(page::retry, message = "This video's details didn't load. Check the connection and try again.")
-                } else if (owner == null) {
+                } else if (loaded == null) {
                     Shimmer(Modifier.fillMaxWidth(0.5f).height(40.dp).clip(BlazixShapes.pill))
                 } else {
-                    val followed = owner.id in followedIds
+                    // A page whose owner couldn't be read still has its buttons, rather than a row loading for ever.
+                    val followed = owner != null && owner.id in followedIds
                     val likes = shownLikes(loaded.likesText, votes)
                     WideChannelRow(
                         owner,
                         followed,
                         prefs.hideCounts,
-                        onChannel = { navigator.open(Screen.Channel(owner.id, owner.name)); sheet.minimize() },
-                        onSubscribe = { subscribe(owner, followed) },
+                        onChannel = { owner?.let { navigator.open(Screen.Channel(it.id, it.name)); sheet.minimize() } },
+                        onSubscribe = { owner?.let { subscribe(it, followed) } },
                     ) {
                         // How many disliked comes from the open project that estimates it, as the service shows no count.
                         val dislikes = votes?.let { compactCount(it.dislikes) }
