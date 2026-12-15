@@ -47,6 +47,9 @@ struct BlazixApp: App {
                     await AppIconLook.dropGoneIcon()
                     // The first video starts sooner when the one-time set-up is done already.
                     _ = try? await Services.engine.warmUp()
+                    // A newer Blazix, looked for once a day, a little after opening so it never slows the first screen.
+                    try? await Task.sleep(nanoseconds: 8_000_000_000)
+                    UpdateModel.shared.lookIfDue()
                 }
         }
         // The iPhone's turn, now and then in the background, to look for new videos from the channels followed.

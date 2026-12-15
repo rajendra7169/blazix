@@ -455,6 +455,7 @@ struct SettingsView: View {
             open(.lookAndFeel)
         case "Account": open(.account)
         case "Report a problem": reporting = true
+        case "Check for updates": UpdateModel.shared.checkNow()
         default: open(.settingsPage(entry.section))
         }
     }
@@ -488,6 +489,8 @@ struct SettingsView: View {
                 reporting = true
             }
         }
+        SectionHeader(title: "About").padding(.top, 8)
+        AboutRows()
         SectionHeader(title: "Know about the developer").padding(.top, 8)
         DeveloperCard()
     }
@@ -576,6 +579,7 @@ struct SettingsView: View {
             SettingEntry("more", "Look & feel", "Theme, colours, player, seek bar, layout and text", words: "theme dark light colour color accent captions tabs"),
             SettingEntry("more", "Account"),
             SettingEntry("more", "Report a problem", "Copy everything that went wrong in the app, to send when you want; nothing is ever sent by itself", words: "bug log diagnostics crash error copy"),
+            SettingEntry("more", "Check for updates", "Looks for a newer Blazix now", words: "update new version release upgrade download about"),
         ]
         return all
     }
@@ -674,6 +678,31 @@ private let miniPlayers: [Choice<MiniPlayer>] = [
     Choice(value: MiniPlayer.floating, title: "Floating", help: "A small window you can move anywhere; drop it on the tabs to close it"),
     Choice(value: MiniPlayer.docked, title: "Above the tabs", help: "A bar with the title, play and close"),
 ]
+
+/// Settings › About: the version running, and a look for a newer one now, with the version found under it; Home
+/// stops offering a version after Later, but here it always shows.
+private struct AboutRows: View {
+    @ObservedObject private var updates = UpdateModel.shared
+
+    var body: some View {
+        VStack(spacing: 12) {
+            CardGroup {
+                ValueRow(glyph: .refresh, title: "Check for updates", value: "Blazix \(updates.installed)", help: help) { updates.checkNow() }
+            }
+            UpdateBanner(always: true)
+        }
+    }
+
+    private var help: String {
+        if let found = updates.found { return "Blazix \(found.versionName) is available" }
+        switch updates.step {
+        case .checking: return "Looking…"
+        case .upToDate: return "You have the newest version"
+        case .failed: return "Couldn't reach the website or GitHub. Try again later"
+        case .idle: return "Blazix looks once a day by itself"
+        }
+    }
+}
 
 /// A setting that opens a choice: its name, and its current value on the right.
 private struct ValueRow: View {
