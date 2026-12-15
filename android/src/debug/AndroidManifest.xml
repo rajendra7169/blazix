@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Only in debug builds: screens drawn with made-up data, opened from adb to check a layout. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application>
+    <!-- Plain http too, so a test of the updater can read a note and an APK served from the desk (docs/UPDATES.md). -->
+    <application android:usesCleartextTraffic="true">
         <activity
             android:name=".AccountPreviewActivity"
             android:exported="true" />

@@ -130,6 +130,13 @@ class MainActivity : ComponentActivity() {
         AppLock.opened(app.preferences.current)
         val app = app
         lifecycleScope.launch(Dispatchers.Default) { app.engine.warmUp() }
+        // A newer Blazix, looked for once a day, a little after opening so it never slows the first screen.
+        app.updater?.let { updater ->
+            lifecycleScope.launch {
+                delay(UPDATE_LOOK_DELAY_MS)
+                updater.lookIfDue()
+            }
+        }
         // Whether leaving opens the picture-in-picture window depends on something playing.
         lifecycleScope.launch { playback.state.map { it.playing }.distinctUntilChanged().collect { refreshPictureInPicture() } }
         // The screen stays on while a video plays with its sound, as it should for watching; a silent preview doesn't hold it.
@@ -237,6 +244,7 @@ class MainActivity : ComponentActivity() {
                             connected = app.connected,
                             showing = onScreen,
                             deviceAbout = ::deviceAbout,
+                            updates = app.updater,
                         )
                     }
                     // In the system's floating window only the video shows: the same one, so it never goes black.
@@ -335,6 +343,8 @@ class MainActivity : ComponentActivity() {
         if (!isInPictureInPictureMode) inPictureInPicture = false
         // The popup permission or the setting may have changed while away.
         refreshPictureInPicture()
+        // Back from letting Blazix install apps, the update carries on.
+        app.updater?.cameBack()
         takingTouches = true
         followHolding()
     }
@@ -934,3 +944,6 @@ private val ELSEWHERE = setOf(
     AudioDeviceInfo.TYPE_HEARING_AID, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER,
     AudioDeviceInfo.TYPE_BLE_BROADCAST,
 )
+
+/** How long after opening the app looks for a newer version, once the first screen and its feed are in. */
+private const val UPDATE_LOOK_DELAY_MS = 8_000L

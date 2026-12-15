@@ -115,6 +115,9 @@ class BlazixApplication : Application() {
         state
     }
 
+    /** Newer versions of Blazix, looked for once a day and installed when the person says so; null in a build without the updater. */
+    val updater: AppUpdater? by lazy { if (BuildConfig.UPDATER) AppUpdater(this) else null }
+
     /** What videos fetched over mobile data this month, for the data budget. */
     val dataUsage by lazy { DataUsageStore { java.time.YearMonth.now().toString() } }
 
