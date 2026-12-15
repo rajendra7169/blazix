@@ -1,84 +1,97 @@
+<div align="center">
+
+<img src="docs/assets/logo.png" width="112" alt="Blazix logo: a flame running into a play button" />
+
 # Blazix
 
-**A free, open-source video player for Android, iPhone, Windows and Linux.**
-No ads, offline viewing inside the app at any quality, and a popup player. No
-account needed.
+**A free, open-source video player. No ads, no tracking, no account needed.**
 
-*Blazix is a working name. The app ID is `com.blazify.video` on every platform,
-so the name can change without anyone reinstalling.*
+<a href="https://github.com/rajendra7169/blazix/releases/latest"><img src="docs/assets/buttons/get-android.png" width="150" alt="Download for Android" /></a> <a href="https://github.com/rajendra7169/blazix/releases/latest"><img src="docs/assets/buttons/get-linux.png" width="150" alt="Download for Linux" /></a>
 
-Downloads come with the first beta, from
-[rajendrapandey.info.np](https://rajendrapandey.info.np).
+[![Release](https://img.shields.io/github/v/release/rajendra7169/blazix?color=FF7A1A&label=release)](https://github.com/rajendra7169/blazix/releases/latest)
+[![License](https://img.shields.io/badge/license-GPL--3.0-FF7A1A.svg)](LICENSE)
+![Android](https://img.shields.io/badge/Android-8.0%2B-FF7A1A)
+![Linux](https://img.shields.io/badge/Linux-Ubuntu%2024.04%2B%20%2F%20Debian%2013%2B-FF7A1A)
 
----
+</div>
+
+<p align="center">
+<img src="docs/assets/screens/1-home.png" width="24%" alt="Home with videos picked for you" />
+<img src="docs/assets/screens/2-watch.png" width="24%" alt="A video playing, with its channel and Up next" />
+<img src="docs/assets/screens/3-shorts.png" width="24%" alt="Shorts in a feed of their own" />
+<img src="docs/assets/screens/4-music.png" width="24%" alt="Music with new releases, charts and moods" />
+</p>
+<p align="center">
+<img src="docs/assets/screens/5-channel.png" width="24%" alt="A channel's page" />
+<img src="docs/assets/screens/6-library.png" width="24%" alt="Library with history, playlists and downloads" />
+<img src="docs/assets/screens/7-look.png" width="24%" alt="Look and feel with a live preview" />
+<img src="docs/assets/screens/8-settings.png" width="24%" alt="Settings" />
+</p>
 
 ## Features
 
-### Watching
-- **Any quality the video has**, up to 4K, 60 fps and HDR, with a separate
-  default for Wi-Fi and mobile data
-- **Popup player and picture in picture**: keep watching while you use other apps
-- **Background play**, with a sleep timer
-- **One player over the whole app**: browse with the video in the mini player,
-  and opening a video never loses your place
-- **Chapters, captions and live streams** with live chat
-- **Practice loop**: repeat any part of a video
+**Watching**
+- Any quality the video has, up to 4K, 60 fps and HDR, with separate defaults for Wi-Fi and mobile data
+- Popup player and picture in picture, background play and a sleep timer
+- One player over the whole app: browse with the video in the mini player without losing your place
+- Chapters, captions, live streams with live chat, and a practice loop for any part of a video
 
-### Offline
-- **Downloads at any quality**, kept inside the app and played from there
-- **Offline Shorts and offline picks** for when you have no connection
+**Offline**
+- Downloads at any quality, kept inside the app and played from there
+- Offline picks and offline Shorts, ready for when you have no connection
 
-### Shorts, your way
-- **Their own tab**, with a daily limit, or hide them everywhere with one switch
-- **Wellbeing**: time watched as charts, a break reminder and a bedtime reminder
+**Shorts, your way**
+- Their own tab with a daily limit, or hidden everywhere with one switch
+- Time watched as charts, a break reminder and a bedtime reminder
 
-### Help from the community, both optional
-- **Sponsor skipping** with data from [SponsorBlock](https://sponsor.ajay.app)
-- **Dislike counts** from [Return YouTube Dislike](https://returnyoutubedislike.com)
+**Yours**
+- Look & feel: light, dark or system, pure black, colour from what's playing or an accent you pick, and a style for every part of the player
+- Signing in is optional. History, likes, playlists and follows live on your device; signing in adds your own recommendations and subscriptions
+- New video alerts and reminders for the channels you follow
+- Watch together with a room code, and cast to a TV
+- What song is this? Recognise the music in a video or around you
+- Sponsor skipping from [SponsorBlock](https://sponsor.ajay.app) and dislike counts from [Return YouTube Dislike](https://returnyoutubedislike.com), both optional
+- Backups of everything you keep, in one file
 
-### Together and on the big screen
-- **Watch together**: a room code, and everyone plays in sync
-- **Cast to a TV** with a code from the TV, and AirPlay on iPhone
+## Download
 
-### Yours
-- **Look & Feel at the centre**: light, dark or system, pure black, colour from
-  what's playing or an accent you choose, and a style for every part of the player
-- **Signing in is optional**: history, likes, playlists and follows live on your
-  device. Signing in only adds your own recommendations and subscriptions
-- **New video alerts and reminders** for the channels you follow
-- **What song is this?**: recognise the music playing in a video or around you
-- **Backups** of everything you keep, in one file
+Every version is on the [Releases](https://github.com/rajendra7169/blazix/releases/latest) page.
 
----
-
-## Layout
-
-| Folder | What | Language |
+| Platform | File | Needs |
 |---|---|---|
-| `android/` | The Android app | Kotlin + Jetpack Compose |
-| `ios/` | The iPhone app | Swift + SwiftUI |
-| `desktop/` | One app for Windows and Linux | Kotlin + Compose Desktop |
-| `ui/` | Screens shared by Android and desktop | Kotlin + Compose Multiplatform |
-| `core/` | The engine: video service client, downloads and data, shared by every app | Kotlin Multiplatform |
-| `docs/` | Decisions and the feature list | Markdown |
+| Android | `blazix-<version>.apk` | Android 8.0 or newer |
+| Linux | `blazix_<version>_amd64.deb` | Ubuntu 24.04 or newer, Debian 13 or newer, or a system built on them (Linux Mint 22, Pop!_OS 24.04, Zorin OS 18) |
+
+On Linux, install it with `sudo apt install ./blazix_<version>_amd64.deb`, so apt also brings the VLC engine Blazix plays videos with.
+
+The apps check for new versions themselves and show what's new before you update. Nothing is ever forced.
+
+Found a problem? Open **Report a bug** on the account page or in Settings, copy the report, and add it to a new [issue](https://github.com/rajendra7169/blazix/issues).
 
 ## Building
 
-There are no CI workflows in this repository. Each package is built on our own
-machines:
+There are no CI workflows in this repository. Each package is built on our own machines with JDK 21:
 
-- **Android:** `./gradlew :android:assembleRelease`
-- **Linux:** `./gradlew :desktop:packageDeb` or `:desktop:packageRpm`
-- **Windows:** `tools\windows\build.ps1`, with Java 21
-- **iPhone:** on Codemagic, from `codemagic.yaml`
+| Package | Command |
+|---|---|
+| Android | `./gradlew :android:assembleRelease` |
+| Linux | `./gradlew :desktop:packageDeb` |
+| iPhone | on Codemagic, from `codemagic.yaml` |
 
----
+| Folder | What |
+|---|---|
+| `core/` | The engine shared by every app: the video service client, downloads and data (Kotlin Multiplatform) |
+| `ui/` | Screens shared by Android and computers (Compose Multiplatform) |
+| `android/` | The Android app |
+| `desktop/` | The computer app (Compose Desktop with libVLC) |
+| `ios/` | The iPhone app (SwiftUI) |
+| `docs/` | Decisions, the feature list and how updates work |
 
 ## Thank you
 
 | Project | Used for |
 |---|---|
-| [libVLC](https://www.videolan.org/vlc/libvlc.html) by VideoLAN and the VLC authors (LGPL-2.1) | Playing video on computers. The Windows package carries it unchanged, with its licences and where its source is |
+| [libVLC](https://www.videolan.org/vlc/libvlc.html) by VideoLAN and the VLC authors (LGPL-2.1) | Playing video on computers |
 | [SongRec](https://github.com/marin-m/SongRec) by Marin M. (GPL-3.0) | The song signature, ported to Kotlin |
 | [MusicRecognizer](https://github.com/aleksey-saenko/MusicRecognizer) by Aleksey Saenko (GPL-3.0) | The recognition flow, by way of the [Blazify](https://github.com/rajendra7169/blazify) music app |
 | [SponsorBlock](https://sponsor.ajay.app) (data under CC BY-NC-SA 4.0) | Sponsor segments to skip |
@@ -86,18 +99,17 @@ machines:
 | [LRCLIB](https://lrclib.net) | Song lyrics |
 | Bricolage Grotesque and Instrument Sans (SIL Open Font License) | The app's fonts, licences in `licenses/fonts` |
 
-And the open-source libraries the apps are built on: Jetpack Compose, Compose
-Multiplatform, Media3, Ktor, Coil, QuickJS and Kotlin itself.
+And the open-source libraries the apps are built on: Jetpack Compose, Compose Multiplatform, Media3, Ktor, Coil, QuickJS and Kotlin.
 
----
+## More from the developer
+
+- [Blazify](https://github.com/rajendra7169/blazify): music with no ads, and a YouTube Music client
+- [Blazbuds](https://github.com/rajendra7169/blazbuds): control your wireless earbuds
+- [Fitevo](https://github.com/rajendra7169/fitevo): fitness, food and workouts with AI
 
 ## Disclaimer
 
-Blazix is an independent project. It is not affiliated with, funded, authorized
-or endorsed by Google LLC, YouTube or any video service, and it uses none of
-their logos. All trademarks belong to their respective owners. Blazix stores no
-videos: everything is streamed from the service when you watch it, or kept
-inside the app on your own device when you download it.
+Blazix is an independent project. It is not affiliated with, funded, authorized or endorsed by Google LLC, YouTube or any video service, and it uses none of their logos. All trademarks belong to their respective owners. Blazix stores no videos: everything is streamed from the service when you watch it, or kept inside the app on your own device when you download it.
 
 ## Licence
 
