@@ -810,14 +810,18 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         player.setMediaSource(source, positionMs)
         player.prepare()
         player.playWhenReady = wantsPlay
+        val kept = item?.height?.takeIf { h -> h > 0 }
+        // Gone back to from streaming, the menu keeps the qualities found online beside the downloaded one.
+        val streams = online?.info?.streams
         current.update {
             it.copy(
                 title = item?.title,
                 channelName = item?.channelName,
                 durationMs = (item?.lengthSeconds ?: 0) * 1000,
-                qualities = listOfNotNull(item?.height?.takeIf { h -> h > 0 }),
-                quality = item?.height?.takeIf { h -> h > 0 },
+                qualities = ((streams?.let { found -> allQualitiesFor(found, menuWish()) } ?: emptyList()) + listOfNotNull(kept)).distinct().sortedDescending(),
+                quality = kept,
                 qualityPicked = true,
+                downloadedHeight = kept,
                 loading = false,
             )
         }
@@ -899,9 +903,21 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     }
 
     override fun setQuality(height: Int?) {
+        val id = current.value.id
+        val kept = id?.let { context.app.downloads.state(it)?.height }?.takeIf { it > 0 }
+        // Streaming a video that is also downloaded, its downloaded quality goes back to the copy on the device,
+        // from the same moment, playing or paused as it was.
+        if (playing != null && height != null && height == kept) {
+            val local = context.app.downloads.local(id) ?: return
+            val position = player.currentPosition.coerceAtLeast(0)
+            wantsPlay = player.playWhenReady
+            online = playing
+            playing = null
+            playLocal(id, local, position)
+            return
+        }
         // Playing the downloaded copy, its own quality stays on it; any other streams from where it is.
         if (playing == null) {
-            val kept = current.value.id?.let { context.app.downloads.state(it)?.height }
             if (height == null || height == kept) return
             online?.let { found ->
                 playing = found

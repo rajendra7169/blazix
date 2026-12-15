@@ -190,7 +190,9 @@ fun PlayerSettingsSheet(
                     }
                     state.qualities.forEach { height ->
                         val strained = state.smoothUpTo?.let { height > it } == true
-                        val help = listOfNotNull(qualityName(height), "May not play smoothly on this phone".takeIf { strained }).joinToString(" · ").ifEmpty { null }
+                        // The downloaded copy says so: picked, it plays from the device again, the others stream.
+                        val kept = height == state.downloadedHeight
+                        val help = listOfNotNull("Downloaded".takeIf { kept }, qualityName(height), "May not play smoothly on this phone".takeIf { strained && !kept }).joinToString(" · ").ifEmpty { null }
                         Pick(state.qualityLabels[height] ?: "${height}p", help, state.qualityPicked && state.quality == height) {
                             playback.setQuality(height)
                             onClose()
