@@ -713,7 +713,7 @@ struct DescriptionSheet: View {
                 HStack {
                     // No likes or views while Focus hides counts.
                     if !Focus.countsHidden {
-                        stat(likes ?? page.likesText ?? "–", "Likes")
+                        stat(likes ?? "–", "Likes")
                         if let dislikes { stat(dislikes, "Dislikes") }
                         stat(page.viewsText?.components(separatedBy: " ").first ?? "–", "Views")
                     }
@@ -743,10 +743,11 @@ struct DescriptionSheet: View {
 }
 
 /// How many liked a video: the service's own count when it gives one, and the open project's estimate only when it
-/// gives none, as that estimate lags behind and showed a fresh video with 0 likes.
+/// gives none, as that estimate lags behind and showed a fresh video with 0 likes. With neither, nothing: the
+/// service's text then is only the button's name, "Like", which read "Like likes" beside the views.
 func shownLikes(_ likesText: String?, _ votes: Votes?) -> String? {
     if let text = likesText, text.contains(where: \.isNumber) { return text }
-    return votes.map { CommunityKt.compactCount(count: $0.likes) } ?? likesText
+    return votes.map { CommunityKt.compactCount(count: $0.likes) }
 }
 
 /// Everything said in the video, line by line with its time, in the captions' language: searchable,
