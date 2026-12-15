@@ -67,7 +67,7 @@ enum DeviceAbout {
 /// The whole problem report: what the device is, what the app holds and how it is set, then everything
 /// noted. No cookies, account names, search words or blocked words.
 @MainActor
-func problemReport(prefs: Preferences, appearance: Appearance, library: LibraryState, downloads: [DownloadItem], signedIn: Bool) -> String {
+func problemReport(prefs: Preferences, appearance: Appearance, library: LibraryState, downloads: [DownloadItem], signedIn: Bool, kind: String?, happened: String) -> String {
     var about = DeviceAbout.lines()
     let network = NetworkState.shared
     about.append(("Connection now", !network.online ? "offline" : network.expensive ? "mobile data or a metered network" : "Wi-Fi or unmetered"))
@@ -77,7 +77,7 @@ func problemReport(prefs: Preferences, appearance: Appearance, library: LibraryS
     about.append(("Library", ReportAbout.shared.library(library: library)))
     about.append(("Downloads", ReportAbout.shared.downloads(items: downloads)))
     about.append(("Casting", ReportAbout.shared.casting(casting: CastModel.shared.casting)))
-    let text = Diagnostics.shared.report(about: Dictionary(about, uniquingKeysWith: { first, _ in first }))
+    let text = Diagnostics.shared.report(about: Dictionary(about, uniquingKeysWith: { first, _ in first }), kind: kind, happened: happened)
     return inOrder(text, about)
 }
 
@@ -97,8 +97,11 @@ func noteCounts(_ report: String) -> (all: Int, problems: Int) {
     return (all, problems)
 }
 
-/// Report a problem: how much is noted, and the whole report to copy at once or share, or the notes to
-/// clear. Everything stays on the phone until the person sends it themselves.
+/// The one-tap answers to "what's wrong?": the same words as the engine's Diagnostics.PROBLEM_KINDS.
+private let problemKinds = ["Video won't play", "No sound", "Stops or buffers", "A page won't load", "App closes or freezes", "Something else"]
+
+/// Report a bug: what went wrong (picked and optional words), how much is noted, and the whole report to copy at
+/// once or share, or the notes to clear. Everything stays on the phone until the person sends it themselves.
 struct ReportSheet: View {
     @EnvironmentObject private var prefs: PreferencesModel
     @EnvironmentObject private var library: LibraryModel
@@ -107,16 +110,44 @@ struct ReportSheet: View {
     @EnvironmentObject private var theme: ThemeModel
     @Environment(\.colors) private var colors
     @State private var copied = false
+    @State private var kind: String?
+    @State private var happened = ""
     @State private var counts: (all: Int, problems: Int) = (0, 0)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Report a problem").font(TextStyle.heading).foregroundStyle(colors.text)
-            Text("Everything that goes wrong in the app is noted on this device: slow or failed requests, how each video started, playback errors, screens that couldn't load, downloads, casting and crashes. \(counts.all) notes, \(counts.problems) of them problems. Nothing is ever sent by itself, and nothing private is in it.")
+            Text("Report a bug").font(TextStyle.heading).foregroundStyle(colors.text)
+            Text("Pick what went wrong, then say what happened if you like. The report also holds the app and phone versions, the language, what the app was doing, and the recent log: \(counts.all) notes, \(counts.problems) of them problems. Nothing is ever sent by itself, and nothing private is in it.")
                 .font(TextStyle.caption)
                 .foregroundStyle(colors.muted)
                 .fixedSize(horizontal: false, vertical: true)
-            PrimaryButton(label: copied ? "Copied" : "Copy everything") {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(problemKinds, id: \.self) { label in
+                        let on = kind == label
+                        Button {
+                            kind = on ? nil : label
+                            copied = false
+                        } label: {
+                            Text(label)
+                                .font(TextStyle.label)
+                                .foregroundStyle(on ? colors.accent : colors.muted)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .overlay(Capsule().strokeBorder(on ? colors.accent : colors.muted.opacity(0.5), lineWidth: 1))
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(PressStyle())
+                    }
+                }
+            }
+            TextField("What were you doing when it happened? (optional)", text: $happened, axis: .vertical)
+                .lineLimit(3...6)
+                .font(TextStyle.body)
+                .foregroundStyle(colors.text)
+                .padding(14)
+                .background(colors.raised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            PrimaryButton(label: copied ? "Copied" : "Copy report") {
                 UIPasteboard.general.string = report()
                 copied = true
             }
@@ -140,10 +171,10 @@ struct ReportSheet: View {
     }
 
     private func report() -> String {
-        problemReport(prefs: prefs.current, appearance: theme.appearance, library: library.state, downloads: downloads.items, signedIn: account.account != nil)
+        problemReport(prefs: prefs.current, appearance: theme.appearance, library: library.state, downloads: downloads.items, signedIn: account.account != nil, kind: kind, happened: happened)
     }
 
     private func recount() {
-        counts = noteCounts(Diagnostics.shared.report(about: [:]))
+        counts = noteCounts(Diagnostics.shared.report(about: [:], kind: nil, happened: ""))
     }
 }

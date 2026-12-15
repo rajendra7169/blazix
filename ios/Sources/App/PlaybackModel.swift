@@ -1118,7 +1118,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         return heard?.audioTrack?.id
     }
 
-    // MARK: What happened, for Report a problem
+    // MARK: What happened, for Report a bug
 
     /// When the video playing was asked for, to time its steps from.
     private var askedAt = Date()

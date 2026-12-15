@@ -11,6 +11,7 @@ struct AccountView: View {
     @Environment(\.open) private var open
     @Environment(\.dismiss) private var dismiss
     @State private var leaving = false
+    @State private var reporting = false
     @State private var removing: Account?
     @State private var syncing = SyncState.idle
     @ObservedObject private var updates = UpdateModel.shared
@@ -71,6 +72,7 @@ struct AccountView: View {
                     }
                     .riseIn(4)
                     // Above Sign out, or at the foot when signed out: the version running and a look for a newer one.
+                    reportRow.riseIn(5)
                     updateRow.riseIn(5)
                     if let inUse {
                         signOutRow(inUse).riseIn(6)
@@ -88,6 +90,7 @@ struct AccountView: View {
                 _ = try? await Services.engine.describeAccount()
             }
         }
+        .sheet(isPresented: $reporting) { ReportSheet() }
         .confirmDialog(
             "Sign out?",
             isPresented: $leaving,
@@ -264,6 +267,26 @@ struct AccountView: View {
         if let found = updates.found { return "Blazix \(found.versionName) is available" }
         if updates.step == .failed { return "Couldn't check. Try again later" }
         return "Blazix \(updates.installed) · up to date"
+    }
+
+    /// Report a bug, above Check for updates: what went wrong, with the app, the phone and the recent log.
+    private var reportRow: some View {
+        Button { reporting = true } label: {
+            HStack(spacing: 12) {
+                SettingIcon(glyph: .info)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Report a bug").font(Typeface.sans(14, weight: 600)).foregroundStyle(colors.text)
+                    Text("Copy what went wrong, with the app, the phone and the recent log").font(TextStyle.caption).foregroundStyle(colors.muted).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(colors.surface, in: RoundedRectangle(cornerRadius: Corners.card, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle(pressed: 0.98))
     }
 
     /// Check for updates: looks now and opens the update card for the version found, marked with a small dot in the

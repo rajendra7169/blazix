@@ -27,7 +27,7 @@ private struct Picking: Identifiable {
 /// Every setting, grouped by what it is about, each row saying what it does
 /// and showing its current value. Changes are kept at once.
 /// Settings in pages, as on Android: the first page finds a setting and leads to each part of them, Account,
-/// Look & feel and Report a problem; each page holds one part's settings.
+/// Look & feel and Report a bug; each page holds one part's settings.
 struct SettingsView: View {
     /// The page shown: one part's settings, by the name its section goes by; nil for the first page.
     var page: String? = nil
@@ -454,7 +454,7 @@ struct SettingsView: View {
             LookAndFeelView.opening()
             open(.lookAndFeel)
         case "Account": open(.account)
-        case "Report a problem": reporting = true
+        case "Report a bug": reporting = true
         case "Check for updates": UpdateModel.shared.checkNow()
         default: open(.settingsPage(entry.section))
         }
@@ -485,14 +485,18 @@ struct SettingsView: View {
                 LookAndFeelView.opening()
                 open(.lookAndFeel)
             }
-            ValueRow(glyph: .info, title: "Report a problem", value: nil, help: "Copy everything that went wrong in the app, to send when you want; nothing is ever sent by itself") {
-                reporting = true
-            }
         }
         SectionHeader(title: "About").padding(.top, 8)
         AboutRows()
         SectionHeader(title: "Know about the developer").padding(.top, 8)
         DeveloperCard()
+        DeveloperApps().padding(.top, 4)
+        SectionHeader(title: "Help").padding(.top, 8)
+        CardGroup {
+            ValueRow(glyph: .info, title: "Report a bug", value: nil, help: "Copy what went wrong, with the app, the phone and the recent log, to send when you want; nothing is ever sent by itself") {
+                reporting = true
+            }
+        }
     }
 
     /// The sections' titles, by the name each header goes by.
@@ -578,7 +582,7 @@ struct SettingsView: View {
             SettingEntry("data", "Follow channels by link", "Paste channel links or @handles"),
             SettingEntry("more", "Look & feel", "Theme, colours, player, seek bar, layout and text", words: "theme dark light colour color accent captions tabs"),
             SettingEntry("more", "Account"),
-            SettingEntry("more", "Report a problem", "Copy everything that went wrong in the app, to send when you want; nothing is ever sent by itself", words: "bug log diagnostics crash error copy"),
+            SettingEntry("more", "Report a bug", "Copy what went wrong, with the app, the phone and the recent log, to send when you want; nothing is ever sent by itself", words: "bug problem report log diagnostics crash error copy"),
             SettingEntry("more", "Check for updates", "Looks for a newer Blazix now", words: "update new version release upgrade download about"),
         ]
         return all

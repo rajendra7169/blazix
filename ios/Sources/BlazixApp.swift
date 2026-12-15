@@ -16,7 +16,7 @@ struct BlazixApp: App {
     @StateObject private var sheet = PlayerSheetModel()
 
     init() {
-        // Everything that goes wrong is noted from here on, for Settings, Report a problem.
+        // Everything that goes wrong is noted from here on, for Settings, Report a bug.
         DeviceAbout.startNotes()
         // A picture store large enough for a long feed, before anything is fetched.
         Pictures.setUp()
