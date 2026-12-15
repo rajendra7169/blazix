@@ -91,6 +91,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.blazify.video.core.browse.Chapter
 import com.blazify.video.core.browse.Item
+import com.blazify.video.core.download.offlineUpNext
 import com.blazify.video.core.browse.Page
 import com.blazify.video.core.browse.Upcoming
 import com.blazify.video.core.browse.Votes
@@ -123,6 +124,7 @@ import com.blazify.video.ui.blocks.rememberPress
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Screen
 import com.blazify.video.ui.frame.rememberConnected
+import com.blazify.video.ui.frame.rememberDownloads
 import com.blazify.video.ui.frame.rememberKept
 import com.blazify.video.ui.frame.rememberLibraryPart
 import com.blazify.video.ui.frame.rememberPreferences
@@ -225,6 +227,11 @@ fun WatchPage(
         more = { services.engine.videos.moreRelated(it) },
     )
     FetchPicturesAhead(related.items)
+    // With no connection, the videos on the device are what can play next: Up next, autoplay and Next go on down the
+    // Offline list rather than to related videos that can't load, or to Try again. Back online, related ones return.
+    val downloads = rememberDownloads()
+    val offlineNext = remember(downloads, id) { offlineUpNext(downloads, id) }
+    val fromDevice = offlineNext.isNotEmpty() && (!online || (page.state is Load.Failed && related.items.isEmpty()))
     LaunchedEffect(loaded) {
         // A video opened from a link starts with no title; its page says what it is, for the player and the library.
         loaded?.let { page ->
@@ -263,7 +270,11 @@ fun WatchPage(
             NextChip.Watched -> relatedVideos.filter { it.id.value in seenIds }
         }
     }
-    LaunchedEffect(related.items) {
+    LaunchedEffect(related.items, fromDevice, offlineNext) {
+        if (fromDevice) {
+            sheet.upNext = offlineNext
+            return@LaunchedEffect
+        }
         // Videos not watched yet come first, so autoplay doesn't go round in circles.
         val seen = services.library.current.history.mapTo(HashSet()) { it.id }
         sheet.upNext = related.items.filterIsInstance<Item.Video>().filter { !it.isShort && it.id != video.id }.sortedBy { it.id.value in seen }
@@ -579,7 +590,10 @@ fun WatchPage(
         // The chips stay under the video as the list scrolls, as in the service's app, across the page's whole width;
         // beside the page on a computer they lead the column and scroll with it, over the video's glow.
         if (beside) item("next-chips") { chipRow() } else stickyHeader("next-chips") { chipRow() }
-        if (chip == NextChip.All) {
+        if (fromDevice) {
+            item("from-device") { Text("Downloaded, to watch with no connection", style = Blazix.type.caption) }
+            feed(offlineNext, nextLayout, navigator::open, keyPrefix = "kept:", withShorts = false)
+        } else if (chip == NextChip.All) {
             // The videos to watch next come with the page; until it does, rows shaped like them stand in.
             if (page.state is Load.Loading) item("related-loading") { RowsSkeleton(6) }
             if (page.state is Load.Failed && !wide) item("related-failed") { ProblemState(page::retry, message = "The videos to watch next didn't load.") }

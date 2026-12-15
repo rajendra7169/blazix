@@ -298,4 +298,19 @@ class DownloadsTest {
             assertTrue(filesOf(folder).isNotEmpty())
         }
     }
+
+    @Test
+    fun offlineUpNextGoesOnDownTheOfflineListThenFromItsTop() {
+        fun kept(id: String, at: Long, state: DownloadState = DownloadState.Done, short: Boolean = false) =
+            DownloadItem(id = id, title = id, state = state, at = at, isShort = short)
+        val items = listOf(
+            kept("Aa1_bB2-cC3", at = 5),
+            kept("Dd4_eE5-fF6", at = 4),
+            kept("Gg7_hH8-iI9", at = 3, state = DownloadState.Downloading),
+            kept("Jj0_kK1-lL2", at = 2, short = true),
+            kept("Mm3_nN4-oO5", at = 1),
+        )
+        assertEquals(listOf("Mm3_nN4-oO5", "Aa1_bB2-cC3"), offlineUpNext(items, "Dd4_eE5-fF6").map { it.id.value })
+        assertEquals(listOf("Aa1_bB2-cC3", "Dd4_eE5-fF6", "Mm3_nN4-oO5"), offlineUpNext(items, "Zz9_yY8-xX7").map { it.id.value })
+    }
 }

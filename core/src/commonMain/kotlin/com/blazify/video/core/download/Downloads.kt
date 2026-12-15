@@ -62,6 +62,18 @@ import kotlinx.io.readByteArray
 
 enum class DownloadState { Queued, Downloading, Paused, Done, Failed }
 
+/**
+ * What plays next after [id] with no connection to find related videos: the other downloaded videos, finished and not
+ * short ones, newest first as the Offline list has them, the ones after [id] in that list first and then from its top,
+ * so Up next and autoplay go on from what is on the device.
+ */
+fun offlineUpNext(items: List<DownloadItem>, id: String): List<Item.Video> {
+    val list = items.filter { it.isDone && !it.isShort && !it.audioOnly }.sortedByDescending { it.at }
+    val at = list.indexOfFirst { it.id == id }
+    val ordered = if (at < 0) list else list.drop(at + 1) + list.take(at)
+    return ordered.mapNotNull { it.toItem() }
+}
+
 /** A video downloaded, or being downloaded, to watch without a connection. */
 @Serializable
 data class DownloadItem(
