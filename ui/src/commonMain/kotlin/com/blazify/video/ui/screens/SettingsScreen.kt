@@ -105,6 +105,7 @@ import androidx.compose.ui.text.style.TextAlign
 import org.jetbrains.compose.resources.painterResource
 import com.blazify.video.ui.resources.Res
 import com.blazify.video.ui.resources.developer_photo
+import com.blazify.video.ui.blocks.DeveloperApps
 
 /** A choice with several answers, picked in a sheet. */
 private class Picker<T>(val title: String, val options: List<Choice<T>>, val selected: T, val onPick: (T) -> Unit)
@@ -170,9 +171,6 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                     Card {
                         ValueRow(BlazixIcons.Palette, "Look & feel", null, help = "Theme, colours, player, seek bar, layout and text") { navigator.open(Screen.LookAndFeel) }
                         services.linkSettings?.let { open -> ValueRow(BlazixIcons.Link, "Open video links here", null, help = "Let links from other apps play in Blazix", onClick = open) }
-                        ValueRow(BlazixIcons.Info, "Report a problem", null, help = "Copy everything that went wrong in the app, to send when you want; nothing is ever sent by itself") {
-                            reporting = true
-                        }
                     }
                 }
                 services.updates?.let { updates ->
@@ -200,6 +198,15 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                 }
                 item("developer") { SectionHeader("Know about the developer", Modifier.padding(top = 8.dp)) }
                 item("developer-card") { DeveloperCard() }
+                item("developer-apps") { DeveloperApps() }
+                item("help") { SectionHeader("Help", Modifier.padding(top = 8.dp)) }
+                item("help-rows") {
+                    Card {
+                        ValueRow(BlazixIcons.Info, "Report a bug", null, help = "Copy what went wrong, with the app, the phone and the recent log, to send when you want; nothing is ever sent by itself") {
+                            reporting = true
+                        }
+                    }
+                }
             }
             if (section == null && query.isNotBlank()) {
                 val found = SETTINGS.filter { it.matches(query) && (it.title != CHECK_UPDATES || services.updates != null) }
@@ -898,15 +905,14 @@ private fun HiddenRow(picture: String?, name: String?, onShow: () -> Unit) {
     }
 }
 
-/** What went wrong lately, as words to share with whoever can help. */
 /**
- * The whole problem report: what the platform says about the device, what the app holds and how it is set,
- * then everything noted, from Diagnostics. No cookies, account names, search words or blocked words.
+ * The whole bug report: what the person picked and wrote, the app and the phone, what went wrong by area, the
+ * important notes, then the recent log. From Diagnostics, with no cookies, account names, search words or blocked words.
  */
 @Composable
-internal fun rememberProblemReport(): () -> String {
+internal fun rememberProblemReport(): (kind: String?, happened: String) -> String {
     val services = services
-    return {
+    return { kind, happened ->
         val prefs = services.preferences.current
         val library = services.library.current
         val downloads = services.downloads?.current.orEmpty()
@@ -924,40 +930,76 @@ internal fun rememberProblemReport(): () -> String {
         about["Library"] = ReportAbout.library(library)
         about["Downloads"] = ReportAbout.downloads(downloads)
         casting?.let { about["Casting"] = ReportAbout.casting(it) }
-        Diagnostics.report(about)
+        Diagnostics.report(about, kind, happened)
     }
 }
 
 /**
- * Report a problem: how much is noted, and the whole report to copy at once or share, or the notes to clear.
- * Everything stays on the device until the person sends it themselves.
+ * Report a bug: what the person picked and wrote, how much is noted, and the whole report to copy at once or share,
+ * or the notes to clear. Everything stays on the device until the person sends it themselves.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun ReportSheet(onClose: () -> Unit) {
+internal fun ReportSheet(onClose: () -> Unit) {
     val services = services
     val report = rememberProblemReport()
     val clipboard = LocalClipboardManager.current
     val notes by Diagnostics.entries.collectAsState()
     val problems = notes.count { it.level != Diagnostics.Level.Info }
+    var kind by remember { mutableStateOf<String?>(null) }
+    var happened by remember { mutableStateOf("") }
     var copied by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Blazix.colors.surface) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("Report a problem", style = Blazix.type.heading)
+            Text("Report a bug", style = Blazix.type.heading)
             Text(
-                "Everything that goes wrong in the app is noted on this device: slow or failed requests, how each video started, " +
-                    "playback errors, screens that couldn't load, downloads, casting and crashes. ${notes.size} notes, $problems of them problems. " +
+                "Pick what went wrong, then say what happened if you like. The report also holds the app and phone versions, " +
+                    "the language, what the app was doing, and the recent log: ${notes.size} notes, $problems of them problems. " +
                     "Nothing is ever sent by itself, and nothing private is in it.",
                 style = Blazix.type.caption,
             )
-            PrimaryButton(if (copied) "Copied" else "Copy everything", {
-                clipboard.setText(AnnotatedString(report()))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Diagnostics.PROBLEM_KINDS.forEach { label ->
+                    val on = kind == label
+                    Text(
+                        label,
+                        style = Blazix.type.label.copy(color = if (on) Blazix.colors.accent else Blazix.colors.muted),
+                        modifier = Modifier
+                            .clip(BlazixShapes.pill)
+                            .border(1.dp, if (on) Blazix.colors.accent else Blazix.colors.line, BlazixShapes.pill)
+                            .clickable {
+                                kind = if (on) null else label
+                                copied = false
+                            }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+            }
+            BasicTextField(
+                value = happened,
+                onValueChange = {
+                    happened = it
+                    copied = false
+                },
+                textStyle = Blazix.type.body,
+                cursorBrush = SolidColor(Blazix.colors.accent),
+                minLines = 3,
+                modifier = Modifier.keepsTypedKeys().fillMaxWidth().clip(BlazixShapes.card).background(Blazix.colors.raised).padding(14.dp),
+                decorationBox = { field ->
+                    Box {
+                        if (happened.isEmpty()) Text("What were you doing when it happened? (optional)", style = Blazix.type.body.copy(color = Blazix.colors.faint))
+                        field()
+                    }
+                },
+            )
+            PrimaryButton(if (copied) "Copied" else "Copy report", {
+                clipboard.setText(AnnotatedString(report(kind, happened)))
                 copied = true
             })
             Text(
                 "Share the report",
                 style = Blazix.type.label.copy(color = Blazix.colors.accent),
-                modifier = Modifier.clip(BlazixShapes.pill).clickable { services.share(report()) }.padding(vertical = 6.dp),
+                modifier = Modifier.clip(BlazixShapes.pill).clickable { services.share(report(kind, happened)) }.padding(vertical = 6.dp),
             )
             Text(
                 "Clear the notes",
@@ -1104,7 +1146,7 @@ private val SETTINGS = listOf(
     SettingEntry("more", "Look & feel", "Theme, colours, player, seek bar, layout and text", "theme dark light colour color accent captions tabs"),
     SettingEntry("more", "Open video links here", "Let links from other apps play in Blazix", ""),
     SettingEntry("more", "Account", "", ""),
-    SettingEntry("more", "Report a problem", "Copy everything that went wrong in the app, to send when you want; nothing is ever sent by itself", "bug log diagnostics crash error copy"),
+    SettingEntry("more", "Report a bug", "Copy what went wrong, with the app, the phone and the recent log, to send when you want; nothing is ever sent by itself", "bug problem report log diagnostics crash error copy"),
     SettingEntry("more", CHECK_UPDATES, "Looks for a newer Blazix now", "update new version release upgrade download about"),
 )
 

@@ -260,6 +260,8 @@ private fun blazix(args: Array<String>) = application {
             },
             openElsewhere = { url, title -> if (!OtherPlayers.open(url, title)) said = "No other video player is installed, such as mpv or VLC" },
             canPopOut = playback != null,
+            // What the computer says about the app, for the problem report: the same lines as the phones give.
+            deviceAbout = ::computerAbout,
             linkSettings = { linksShown = true },
             outputPicker = playback?.let { { pickingOutput = true } },
             openFile = DesktopFiles::open,
@@ -742,3 +744,13 @@ private object WithoutVlc : Playback by NoPlayback {
         Box(modifier, contentAlignment = Alignment.Center) { Text(missing.value.problem.orEmpty(), textAlign = TextAlign.Center) }
     }
 }
+
+/** The app, the computer and the language, for the problem report. */
+private fun computerAbout(): Map<String, String> =
+    linkedMapOf(
+        "App" to "Blazix ${System.getProperty("jpackage.app-version") ?: "from source"} (computer)",
+        "Device" to "${System.getProperty("os.name")} ${System.getProperty("os.version")} (${System.getProperty("os.arch")})",
+        "Java" to System.getProperty("java.version"),
+        "Memory" to "${Runtime.getRuntime().maxMemory() shr 20} MB for Blazix",
+        "Language and region" to java.util.Locale.getDefault().toString(),
+    )

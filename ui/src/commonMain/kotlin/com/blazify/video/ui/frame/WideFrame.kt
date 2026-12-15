@@ -447,7 +447,7 @@ private fun AccountMenu(open: Boolean, navigator: Navigator, onClose: () -> Unit
         }
         HorizontalDivider(color = Blazix.colors.line)
         MenuLine(BlazixIcons.Settings, "Settings") { go(Screen.Settings) }
-        MenuLine(BlazixIcons.Info, "Help and report a problem") { go(Screen.Settings) }
+        MenuLine(BlazixIcons.Info, "Help and report a bug") { go(Screen.Settings) }
     }
 }
 

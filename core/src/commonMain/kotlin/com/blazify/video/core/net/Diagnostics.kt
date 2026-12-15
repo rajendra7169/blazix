@@ -165,13 +165,17 @@ object Diagnostics {
     }
 
     /**
-     * Everything noted as one text to copy: [about] (the app, the device, the network and the settings,
-     * from the platform), a count of what went wrong where, then every note, newest first.
+     * The bug report as one text to copy or share: what the person said went wrong ([kind] and [happened], both
+     * optional), the app and the phone ([about], from the platform), a count of what went wrong where, the
+     * important notes (problems and warnings, newest first, with each crash's stack), then the recent log.
      */
-    fun report(about: Map<String, String>): String {
+    fun report(about: Map<String, String>, kind: String? = null, happened: String = ""): String {
         val all = noted.value
         val out = StringBuilder()
-        out.append("Blazix problem report, ").append(clock(nowMs())).append("\n\n")
+        out.append("Blazix bug report, ").append(clock(nowMs())).append('\n')
+        kind?.takeIf { it.isNotBlank() }?.let { out.append("Problem: ").append(it).append('\n') }
+        happened.replace('\n', ' ').trim().take(HAPPENED).takeIf { it.isNotEmpty() }?.let { out.append("What happened: ").append(it).append('\n') }
+        out.append('\n')
         about.forEach { (key, value) -> out.append(key).append(": ").append(value).append('\n') }
         val (sent, failed, slow) = requests.value
         out.append("\nSince the app opened: ").append(sent).append(" requests to the service, ").append(failed).append(" failed, ").append(slow).append(" slow\n")
@@ -182,12 +186,18 @@ object Diagnostics {
             val worst = list.count { it.level == Level.Problem }
             out.append("  ").append(area).append(": ").append(list.size).append(if (worst > 0) " ($worst serious)" else "").append('\n')
         }
-        out.append("\nEverything noted, newest first:\n")
-        all.asReversed().forEach { entry ->
-            out.append(clock(entry.atMs)).append(' ').append(MARK.getValue(entry.level)).append(' ').append(entry.area).append(": ").append(entry.text).append('\n')
-        }
+        val important = problems.takeLast(IMPORTANT)
+        out.append("\nImportant, newest first (").append(important.size).append(" of ").append(problems.size).append(" problems and warnings):\n")
+        if (important.isEmpty()) out.append("  nothing\n")
+        important.asReversed().forEach { out.append(line(it)) }
+        val recent = all.takeLast(RECENT)
+        out.append("\nRecent log, newest first (").append(recent.size).append(" of ").append(all.size).append(" notes):\n")
+        recent.asReversed().forEach { out.append(line(it)) }
         return out.toString()
     }
+
+    private fun line(entry: Entry): String =
+        clock(entry.atMs) + ' ' + MARK.getValue(entry.level) + ' ' + entry.area + ": " + entry.text + '\n'
 
     private fun add(area: String, level: Level, text: String) {
         val entry = Entry(nowMs(), area, level, text.replace('\n', ' ').take(ENTRY_TEXT))
@@ -227,11 +237,19 @@ object Diagnostics {
     /** A time as "2026-10-19 19:41:05", in UTC, the same on every device. */
     private fun clock(ms: Long): String = kotlin.time.Instant.fromEpochMilliseconds(ms).toString().substringBefore('.').replace('T', ' ') + " UTC"
 
+    /** The one-tap answers to "what's wrong?", the same words on every platform. */
+    val PROBLEM_KINDS: List<String> = listOf("Video won't play", "No sound", "Stops or buffers", "A page won't load", "App closes or freezes", "Something else")
+
     /** Services that answer 404 when they simply have nothing for a video. */
     private val NOTHING_THERE = listOf("sponsor.ajay.app", "lrclib.net", "returnyoutubedislikeapi.com")
 
     private const val FILE_NAME = "diagnostics.log"
     private const val KEPT = 800
+    /** The newest problems and warnings the report puts first, and the newest notes of the log it ends with. */
+    private const val IMPORTANT = 60
+    /** The longest of what the person wrote about what happened, kept to one line in the report. */
+    private const val HAPPENED = 1000
+    private const val RECENT = 200
     private const val ENTRY_TEXT = 600
     private const val CRASH_TEXT = 4000
     private const val SLOW_MS = 4_000L

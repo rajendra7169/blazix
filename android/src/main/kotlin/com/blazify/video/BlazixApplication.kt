@@ -186,6 +186,9 @@ class BlazixApplication : Application() {
         if (level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_COMPLETE) Diagnostics.warn("app", "the phone is short of memory (level $level)")
     }
 
+    /** This build's version code, for the problem report. */
+    fun versionCode(): Long = runCatching { packageManager.getPackageInfo(packageName, 0).longVersionCode }.getOrDefault(0L)
+
     /** This build's version name, for the problem report. */
     fun versionName(): String = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
 }

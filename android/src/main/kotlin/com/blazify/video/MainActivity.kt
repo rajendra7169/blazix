@@ -616,7 +616,7 @@ class MainActivity : ComponentActivity() {
         val stat = android.os.StatFs(filesDir.path)
         val memory = android.app.ActivityManager.MemoryInfo().also { getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(it) }
         return linkedMapOf(
-            "App" to "Blazix ${app.versionName()} (${packageName})",
+            "App" to "Blazix ${app.versionName()} (build ${app.versionCode()}, ${packageName})",
             "Device" to "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
             "Screen" to "${metrics.widthPixels}×${metrics.heightPixels} px at ${metrics.densityDpi} dpi",
             "Storage free" to "${stat.availableBytes shr 20} MB",

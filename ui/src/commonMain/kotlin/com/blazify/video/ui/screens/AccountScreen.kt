@@ -180,6 +180,7 @@ fun AccountPage(
 ) {
     val inUse = accounts.current
     var leaving by remember { mutableStateOf(false) }
+    var reporting by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<Account?>(null) }
     Column(Modifier.fillMaxSize().background(Blazix.colors.ground).verticalScroll(rememberScrollState())) {
         ProfileHeader(inUse, canSignIn, onAction)
@@ -250,12 +251,14 @@ fun AccountPage(
                 LinkRow(BlazixIcons.Timer, "Time watched", "Each day and week, breaks and bedtime") { onAction(AccountAction.Open(Screen.SettingsPage("wellbeing"))) }
             }
             // Above signing out, at the foot of the page, signed in or not.
+            ReportRow(Modifier.riseIn(5)) { reporting = true }
             updates?.let { UpdateRow(it, Modifier.riseIn(5)) }
             if (inUse != null) {
                 SignOutRow(inUse, Modifier.riseIn(5)) { leaving = true }
             }
         }
     }
+    if (reporting) ReportSheet { reporting = false }
     if (leaving) {
         ConfirmDialog(
             "Sign out?",
@@ -465,6 +468,31 @@ private fun SignOutRow(account: Account, modifier: Modifier = Modifier, onClick:
             Text("Sign out", style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize, color = Blazix.colors.accent))
             Text("Signs ${account.name ?: "this account"} out on this device", style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+/** Report a bug, above Check for updates: what went wrong, with the app, the phone and the recent log, to send when the person wants. */
+@Composable
+private fun ReportRow(modifier: Modifier = Modifier, onOpen: () -> Unit) {
+    val press = rememberPress()
+    Row(
+        modifier
+            .fillMaxWidth()
+            .pressScale(press, 0.98f)
+            .clip(BlazixShapes.card)
+            .background(Blazix.colors.surface)
+            .clickable(interactionSource = press, indication = null, onClick = onOpen)
+            .semantics(mergeDescendants = true) { role = Role.Button }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        SettingIcon(BlazixIcons.Info)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Report a bug", style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize))
+            Text("Copy what went wrong, with the app, the phone and the recent log", style = Blazix.type.caption.copy(color = Blazix.colors.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(BlazixIcons.Forward, null, tint = Blazix.colors.faint, modifier = Modifier.size(18.dp))
     }
 }
 

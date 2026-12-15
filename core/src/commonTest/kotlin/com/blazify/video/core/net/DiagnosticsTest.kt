@@ -24,7 +24,7 @@ class DiagnosticsTest {
         assertTrue("What went wrong, by area (2 of 3 notes)" in report)
         assertTrue("  downloads: 1 (1 serious)" in report)
         assertTrue("  playback: 1\n" in report)
-        val lines = report.substringAfter("Everything noted, newest first:\n").lines().filter { it.isNotBlank() }
+        val lines = report.substringAfter("Recent log, newest first (3 of 3 notes):\n").lines().filter { it.isNotBlank() }
         assertEquals(listOf("✗ downloads", "! playback", "· playback"), lines.map { it.substringAfter("UTC ").substringBefore(':') })
     }
 
@@ -62,5 +62,19 @@ class DiagnosticsTest {
         val text = Diagnostics.entries.value.single().text
         assertTrue('\n' !in text)
         assertEquals(600, text.length)
+    }
+
+    @Test
+    fun theBugReportNamesTheProblemAndWhatHappenedAndPutsTheImportantNotesFirst() {
+        Diagnostics.info("playback", "first picture after 900 ms")
+        Diagnostics.problem("playback", "the player failed: codec")
+        val report = Diagnostics.report(mapOf("App" to "Blazix 1.0.0 (build 10000)"), "No sound", "It stops at 0:30\n")
+        assertTrue(report.startsWith("Blazix bug report, "))
+        assertTrue("\nProblem: No sound\nWhat happened: It stops at 0:30\n\nApp: Blazix 1.0.0 (build 10000)\n" in report)
+        assertTrue("Important, newest first (1 of 1 problems and warnings):\n" in report)
+        val important = report.substringAfter("Important, newest first").substringBefore("Recent log")
+        assertTrue(important.contains("✗ playback: the player failed: codec"))
+        assertTrue(!important.contains("first picture"))
+        assertTrue("Recent log, newest first (2 of 2 notes):" in report)
     }
 }
