@@ -39,7 +39,7 @@ class UpdateFeedsTest {
         assertEquals("https://rajendrapandey.info.np/blazix/android.json", website.url)
         assertEquals("https://rajendrapandey.info.np/blazix/ios.json", UpdateFeeds.sources(UpdatePlatform.Iphone, null)[0].url)
         assertEquals("https://api.github.com/repos/${UpdateFeeds.GITHUB_REPO}/releases/latest", github.url)
-        assertEquals("https://gitlab.com/api/v4/projects/hackerraja7169%2Fblazix/releases/permalink/latest", gitlab.url)
+        assertEquals("https://gitlab.com/api/v4/projects/rajendra7169%2Fblazix/releases/permalink/latest", gitlab.url)
         assertEquals("https://codeberg.org/api/v1/repos/rajaindra7169/blazix/releases/latest", codeberg.url)
         // A test note stands in for the website only.
         assertEquals("http://127.0.0.1:8000/android.json", UpdateFeeds.sources(UpdatePlatform.Android, "http://127.0.0.1:8000/android.json")[0].url)
