@@ -43,7 +43,7 @@ object UpdateFeeds {
     const val GITHUB_REPO = "rajendra7169/blazix"
 
     /** The copies of the repository elsewhere, with their releases. Codeberg's "rajaindra" is spelt so on purpose. */
-    const val GITLAB_REPO = "hackerraja7169/blazix"
+    const val GITLAB_REPO = "rajendra7169/blazix"
     const val CODEBERG_REPO = "rajaindra7169/blazix"
 
     /** The releases page on GitHub, for a link where nothing better is known. */
