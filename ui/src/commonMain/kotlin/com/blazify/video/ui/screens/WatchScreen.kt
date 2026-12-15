@@ -72,6 +72,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -121,6 +122,7 @@ import com.blazify.video.ui.blocks.rememberPaged
 import com.blazify.video.ui.blocks.rememberPress
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Screen
+import com.blazify.video.ui.frame.rememberConnected
 import com.blazify.video.ui.frame.rememberKept
 import com.blazify.video.ui.frame.rememberLibraryPart
 import com.blazify.video.ui.frame.rememberPreferences
@@ -193,7 +195,24 @@ fun WatchPage(
     val liveNow by remember(id) { derivedStateOf { playing.value.id == id && playing.value.live } }
     val refused by remember(id) { derivedStateOf { playing.value.id == id && playing.value.problem != null } }
     val loaded = (page.state as? Load.Ready)?.value
-    val votes by produceState<Votes?>(null, id, prefs.dislikes) { value = if (prefs.dislikes) offScreen { services.engine.community.votes(id) } else null }
+    var votesAgain by remember(id) { mutableIntStateOf(0) }
+    val votes by produceState<Votes?>(null, id, prefs.dislikes, votesAgain) { value = if (prefs.dislikes) offScreen { services.engine.community.votes(id) } else null }
+    // Opened, or failed, with no connection: once it is back, the page, the video and its dislikes are asked for
+    // again by themselves, once, rather than leaving their messages up until Try again is pressed.
+    val online = rememberConnected()
+    var wasOffline by remember(id) { mutableStateOf(!online) }
+    LaunchedEffect(online) {
+        if (!online) {
+            wasOffline = true
+            return@LaunchedEffect
+        }
+        if (!wasOffline) return@LaunchedEffect
+        wasOffline = false
+        if (page.state is Load.Failed) page.retry()
+        val now = playing.value
+        if (now.id == id && now.problem != null) services.playback.retry()
+        if (votes == null && prefs.dislikes) votesAgain++
+    }
     val related = rememberPaged(
         "related",
         loaded?.id,
