@@ -95,6 +95,8 @@ struct HomeView: View {
     @State private var ownFailed = false
     /// Back online, Home says so for a moment.
     @State private var backOnline = false
+    /// Bumped when Home reloads by itself (back online, or an unreachable feed tried again): the list goes to its top.
+    @State private var topRequest = 0
     @State private var wasOffline = !NetworkState.shared.online
 
     private var own: Bool { account.account != nil && topic == nil }
@@ -209,6 +211,15 @@ struct HomeView: View {
             await refresh()
             scroller.scrollTo(Self.top, anchor: .top)
         }
+        // Home that reloads by itself opens at its top, as on Android: the offline page gives way to the feed, which
+        // would otherwise open partway down, its first pictures under the header.
+        .onChange(of: topRequest) { _, _ in
+            Task { @MainActor in
+                // The new feed lays out first, then the list goes to its top.
+                try? await Task.sleep(for: .milliseconds(150))
+                scroller.scrollTo(Self.top, anchor: .top)
+            }
+        }
         // Home's tab tapped again on Home: to the top, and built afresh, with a spinner as pulling down shows.
         .onChange(of: refreshes.count) { _, _ in
             withAnimation(.easeOut(duration: 0.3)) { scroller.scrollTo(Self.top, anchor: .top) }
@@ -276,6 +287,7 @@ struct HomeView: View {
             guard wasOffline else { return }
             wasOffline = false
             reload()
+            topRequest += 1
             withAnimation { backOnline = true }
         }
         .task(id: backOnline) {
@@ -287,7 +299,10 @@ struct HomeView: View {
         .task(id: "\(unreachable)|\(network.online)") {
             guard unreachable, network.online else { return }
             try? await Task.sleep(for: .seconds(Self.retryUnreachableSeconds))
-            if !Task.isCancelled { reload() }
+            if !Task.isCancelled {
+                reload()
+                topRequest += 1
+            }
         }
     }
 
