@@ -82,7 +82,7 @@ object UpdateFeeds {
      *
      * "version" is read as well as "versionName", and "url" as well as "urls", as the desktop's note has them.
      */
-    fun website(root: JsonObject, language: String, allowHttp: Boolean): AppRelease? {
+    internal fun website(root: JsonObject, language: String, allowHttp: Boolean): AppRelease? {
         val name = (root.text("versionName") ?: root.text("version"))?.let(::cleanVersion) ?: return null
         val files = (root["files"] as? JsonArray).orEmpty().mapNotNull { element ->
             val file = element as? JsonObject ?: return@mapNotNull null
@@ -102,7 +102,7 @@ object UpdateFeeds {
     }
 
     /** A release as GitHub's API, and Codeberg's, give it. GitHub adds each file's checksum as its "digest". */
-    fun github(root: JsonObject, source: String, allowHttp: Boolean): AppRelease? {
+    internal fun github(root: JsonObject, source: String, allowHttp: Boolean): AppRelease? {
         if (root.flag("draft") || root.flag("prerelease")) return null
         val name = root.text("tag_name")?.let(::cleanVersion)?.takeIf { it.isNotEmpty() } ?: return null
         val files = (root["assets"] as? JsonArray).orEmpty().mapNotNull { element ->
@@ -115,7 +115,7 @@ object UpdateFeeds {
     }
 
     /** A release as GitLab's API gives it: its files are links, often to the project's package registry. */
-    fun gitlab(root: JsonObject, allowHttp: Boolean): AppRelease? {
+    internal fun gitlab(root: JsonObject, allowHttp: Boolean): AppRelease? {
         val name = root.text("tag_name")?.let(::cleanVersion)?.takeIf { it.isNotEmpty() } ?: return null
         if (root.flag("upcoming_release")) return null
         val links = ((root["assets"] as? JsonObject)?.get("links") as? JsonArray).orEmpty()
@@ -154,7 +154,7 @@ object UpdateFeeds {
     }.getOrNull()
 
     /** What's new: plain words, or words by language, picked as [language], then its main language, then English, then any. */
-    fun notesIn(notes: JsonElement?, language: String): String = when (notes) {
+    internal fun notesIn(notes: JsonElement?, language: String): String = when (notes) {
         is JsonPrimitive -> notes.takeIf { it.isString }?.content.orEmpty().trim()
         is JsonObject -> {
             val asked = language.replace('_', '-')
