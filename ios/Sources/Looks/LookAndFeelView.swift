@@ -918,9 +918,11 @@ private struct HomeMock: View {
                     VideoFeed(videos: Samples.videos + Samples.moreVideos)
                 }
                 .padding(.horizontal, 20)
-                // At its own height, running on past the tabs as a feed does, so no picture is squeezed to fit.
+                // At its own height, running on past the tabs as a feed does, so no picture is squeezed to fit. The frame
+                // under it needs its minimum of 0: with only a maximum, a frame takes its content's height when that is
+                // taller, and the whole screen grew to the feed's length with only its middle showing on the phone.
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
                 .clipped()
                 if let mini { miniPlayer(mini) }
             }
@@ -1094,7 +1096,7 @@ private struct WatchMock: View {
                 }
                 .padding(EdgeInsets(top: 12, leading: 16, bottom: 0, trailing: 16))
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
                 .clipped()
                 .allowsHitTesting(false)
                 HomeIndicator(ground: colors.ground)
