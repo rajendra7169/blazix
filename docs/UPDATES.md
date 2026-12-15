@@ -43,7 +43,7 @@ The website is ours, so it keeps working whatever happens to a code host.
 - `notes`: what's new. Either plain text, or text per language code
   (`en`, `ne`, `pt-BR`…). The app uses the phone's language, then its main
   language, then `en`, then any.
-- `page`: a web page for the version. The iPhone opens it from the banner, so
+- `page`: a web page for the version. The iPhone opens it from the update popup, so
   for `ios.json` point it at the download or IPA page.
 - `files`: the version's files. Each has `name`, `urls` (the same file on
   several hosts, tried in order; `url` with one address is read too), and
@@ -57,15 +57,17 @@ name. A single universal `blazix-<version>.apk` is the simplest choice.
 
 ## Android
 
-- The check is a few kilobytes. Nothing downloads until the person taps
-  Update. On mobile data, the banner shows the size first.
+- The check is a few kilobytes. A newer version shows in a popup as the app
+  opens (held back while a video fills the screen). Nothing downloads until
+  the person taps Update. On mobile data, the popup shows the size first.
 - The download goes to the app's cache. It is tried at each address in turn,
   and a dropped connection carries on from the bytes already saved.
 - Before the system installer opens, the app checks the file's SHA-256 (when
   given) and that the APK is signed with the same key as the installed app. A
   file that fails either check is deleted and never offered to the installer.
 - No update is ever forced. Later hides that version until a newer one comes
-  out. Settings › About › Check for updates always shows it again.
+  out. Settings › About › Check for updates and the account page's Check for
+  updates row always show it again.
 - Builds for stores that update apps themselves turn the updater off:
   `./gradlew -Pblazix.updater=false …` (`BuildConfig.UPDATER`).
 - The version is the `appVersion` constant at the top of
@@ -91,6 +93,6 @@ installed app and carry a higher version code.
 
 ## iPhone
 
-The iPhone can't install an update itself. It shows "Blazix X is available"
-with what's new, and a button that opens the note's `page`, or the GitHub
-releases page if there is no `page`.
+The iPhone can't install an update itself. It shows "Blazix X is here" in a
+popup with what's new, and an Update button that opens the note's `page`, or
+the GitHub releases page if there is no `page`.

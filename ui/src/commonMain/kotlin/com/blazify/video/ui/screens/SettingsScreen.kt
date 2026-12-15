@@ -84,8 +84,8 @@ import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Screen
 import com.blazify.video.ui.frame.Services
 import com.blazify.video.ui.frame.AppUpdates
-import com.blazify.video.ui.frame.UpdateStep
-import com.blazify.video.ui.blocks.UpdateCard
+import com.blazify.video.ui.blocks.UpdatePrompt
+import com.blazify.video.ui.blocks.updateHelp
 import com.blazify.video.ui.frame.rememberKept
 import com.blazify.video.ui.frame.rememberLibrary
 import com.blazify.video.ui.frame.rememberPreferences
@@ -1111,25 +1111,14 @@ private val SETTINGS = listOf(
 private const val CHECK_UPDATES = "Check for updates"
 
 /**
- * Settings › About: the version running, and a look for a newer one now, with the version found and its
- * download under it; Home stops offering a version after Later, but here it always shows.
+ * Settings › About: the version running, and a look for a newer one now. A version found opens in the update popup,
+ * which shows here even after Later.
  */
 @Composable
 private fun AboutRows(updates: AppUpdates) {
     val status by updates.status.collectAsState()
-    val services = services
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Card {
-            val help = when {
-                status.offering -> "Blazix ${status.release?.versionName} is available"
-                status.step == UpdateStep.Checking -> "Looking…"
-                status.step == UpdateStep.UpToDate -> "You have the newest version"
-                status.step == UpdateStep.CheckFailed -> "Couldn't reach the website or GitHub. Try again later"
-                else -> "Blazix looks once a day by itself"
-            }
-            ValueRow(BlazixIcons.Refresh, CHECK_UPDATES, "Blazix ${updates.installed}", help = help) { updates.checkNow() }
-        }
-        if (status.offering) UpdateCard(updates, status, services.meteredNetwork())
+    Card {
+        ValueRow(BlazixIcons.Refresh, CHECK_UPDATES, "Blazix ${updates.installed}", help = updateHelp(status)) { UpdatePrompt.open(updates) }
     }
 }
 

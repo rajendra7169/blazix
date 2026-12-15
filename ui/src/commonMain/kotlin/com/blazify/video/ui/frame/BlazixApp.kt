@@ -377,6 +377,12 @@ fun BlazixApp(
         // Outside the frame's own layout, so told whether the window is wide: a computer's menu opens beside the pointer.
         menu?.let { video -> CompositionLocalProvider(LocalWide provides menuWide) { ItemMenu(video, navigator, onClose = { menu = null }) } }
         com.blazify.video.ui.play.CastChooserHost()
+        // A newer version, offered in a popup as the app finds it; held back while a video fills the screen, behind the
+        // lock and in the picture-in-picture window, and shown once the person is back.
+        services.updates?.let { updates ->
+            val watching = navigator.player.video != null && navigator.player.expanded
+            com.blazify.video.ui.blocks.UpdatePromptHost(updates, services.meteredNetwork, hold = watching || AppLock.locked || pictureInPicture)
+        }
         com.blazify.video.ui.screens.ShortsAheadLoader(navigator)
         }
     }

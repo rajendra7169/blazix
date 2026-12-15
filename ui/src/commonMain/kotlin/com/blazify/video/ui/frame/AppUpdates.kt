@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Newer versions of the app, where the platform can fetch and install them itself: looked for once a day and
- * from Settings, offered on Home until the person says Later to that version, and never forced.
+ * from Settings, offered in a popup as the app opens until the person says Later to that version, and never forced.
  */
 interface AppUpdates {
     /** The version running now, such as 1.0.0. */
@@ -63,7 +63,7 @@ data class UpdateStatus(
     val step: UpdateStep = UpdateStep.Idle,
     /** The newer version found, while there is one. */
     val release: AppRelease? = null,
-    /** True after Later: Home doesn't show it, Settings still does. */
+    /** True after Later: the popup no longer opens by itself, but Settings and the account page still offer it. */
     val hidden: Boolean = false,
     /** How much is fetched and of how much, in bytes; [total] 0 while unknown. */
     val done: Long = 0,
