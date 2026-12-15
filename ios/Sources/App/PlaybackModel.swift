@@ -97,6 +97,8 @@ final class PlaybackModel: NSObject, ObservableObject {
     @Published private(set) var muted = false
     /// The heights this video can play at here, best first.
     @Published private(set) var qualities: [Int] = []
+    /// For a video kept on the phone, the height of its downloaded copy, which the quality menu goes back to.
+    @Published private(set) var downloadedHeight: Int?
     /// Words beside a quality in the menu, such as one this iPhone may not keep up with, by height.
     @Published private(set) var qualityNotes: [Int: String] = [:]
     /// The menu's names for the qualities that play in HDR here, by height, such as "2160p60 HDR"; the rest
@@ -563,6 +565,7 @@ final class PlaybackModel: NSObject, ObservableObject {
         duration = 0
         localEnd = nil
         qualities = []
+        downloadedHeight = nil
         quality = nil
         qualityPicked = false
         audioTracks = []
@@ -701,8 +704,11 @@ final class PlaybackModel: NSObject, ObservableObject {
         duration = Double(item?.lengthSeconds ?? 0)
         localEnd = duration > 0 ? duration + Self.lengthRounding : nil
         if let height = item?.height, height > 0 {
-            qualities = [Int(height)]
+            // Gone back to from streaming, the menu keeps the qualities found online beside the downloaded one.
+            let streamed = online.map { FormatChoiceKt.qualitiesFor(streams: $0.info.streams, wish: baseWish).map { $0.intValue } } ?? []
+            qualities = Array(Set(streamed + [Int(height)])).sorted(by: >)
             quality = Int(height)
+            downloadedHeight = Int(height)
         }
         qualityPicked = true
         finding = Task { @MainActor in
@@ -897,10 +903,19 @@ final class PlaybackModel: NSObject, ObservableObject {
 
     /// Online, a downloaded video's streams are found as well, quietly, for its other qualities: the list
     /// becomes the service's qualities and the downloaded one, while it plays on from the phone.
+    /// Playing a downloaded copy whose other qualities weren't found when it opened, as with no connection then,
+    /// they are looked for now: for the quality menu, and when the connection comes back.
+    func lookOnline() {
+        guard let id, nowPlaying == nil, online == nil, downloads?.local(id: id) != nil else { return }
+        if let finding = findingOnline, !finding.isCancelled { return }
+        findOnline(id)
+    }
+
     private func findOnline(_ id: String) {
         guard NetworkState.shared.online else { return }
         let search = find(id)
         findingOnline = Task { @MainActor in
+            defer { findingOnline = nil }
             guard let found = await search.value as? ResolutionPlayable, !Task.isCancelled, self.id == id, nowPlaying == nil else { return }
             online = found
             readStream(found)
@@ -917,8 +932,21 @@ final class PlaybackModel: NSObject, ObservableObject {
     /// False when nothing was started.
     @discardableResult
     func setQuality(_ height: Int?, going: Bool? = nil) -> Bool {
+        let kept = id.flatMap { downloads?.state(id: $0)?.height }.map { Int($0) }.flatMap { $0 > 0 ? $0 : nil }
+        // Streaming a video that is also downloaded, its downloaded quality goes back to the copy on the phone,
+        // from the same moment, playing or paused as it was.
+        if let playable = nowPlaying, let height, height == kept, let id, let local = downloads?.local(id: id) {
+            mark("back to the downloaded copy at \(height)p")
+            let at = position
+            let paused = !playing
+            online = playable
+            nowPlaying = nil
+            streaming = nil
+            forgetStream()
+            playLocal(id, local, start: at, paused: paused)
+            return true
+        }
         if nowPlaying == nil {
-            let kept = id.flatMap { downloads?.state(id: $0)?.height }.map { Int($0) }
             guard let height, height != kept, let found = online else { return false }
             mark("streaming \(height)p in place of the downloaded copy")
             nowPlaying = found

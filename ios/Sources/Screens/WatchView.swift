@@ -160,6 +160,7 @@ struct WatchPage: View {
             wasOffline = false
             if case .failed = page { Task { await loadPage() } }
             if playback.id == video.id, playback.problem != nil { playback.retry() }
+            if playback.id == video.id { playback.lookOnline() }
             if votes == nil, page.value != nil, prefs.current.dislikes {
                 let id = video.id
                 Task { @MainActor in

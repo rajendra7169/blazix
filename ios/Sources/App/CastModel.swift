@@ -389,6 +389,8 @@ final class PagePlayer: ObservableObject {
     var player: AVPlayer { local.player }
     var meteredNetwork: Bool { local.meteredNetwork }
     var qualities: [Int] { local.qualities }
+    var downloadedHeight: Int? { local.downloadedHeight }
+    func lookOnline() { local.lookOnline() }
     var quality: Int? { local.quality }
     var qualityPicked: Bool { local.qualityPicked }
     var qualityNotes: [Int: String] { local.qualityNotes }

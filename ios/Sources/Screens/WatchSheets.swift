@@ -1112,10 +1112,14 @@ struct PlayerSettingsSheet: View {
                     choiceRow(.chart, "Stats for nerds") { page = .stats }
                 case .quality:
                     header("Quality")
+                        // A downloaded video opened with no connection finds its other qualities now, if it can.
+                        .onAppear { playback.lookOnline() }
                     pick("Auto", help: "Follows your settings for Wi-Fi and mobile data", chosen: !playback.qualityPicked) { playback.setQuality(nil) }
                     ForEach(playback.qualities, id: \.self) { height in
-                        // A quality this iPhone may not keep up with says so, as on Android.
-                        let help = [qualityName(height), playback.qualityNotes[height]].compactMap { $0 }.joined(separator: " · ")
+                        // A quality this iPhone may not keep up with says so, as on Android; the downloaded copy says so
+                        // too: picked, it plays from the phone again, the others stream.
+                        let kept = height == playback.downloadedHeight
+                        let help = [kept ? "Downloaded" : nil, qualityName(height), kept ? nil : playback.qualityNotes[height]].compactMap { $0 }.joined(separator: " · ")
                         pick(playback.qualityLabels[height] ?? "\(height)p", help: help.isEmpty ? nil : help, chosen: playback.qualityPicked && playback.quality == height) { playback.setQuality(height) }
                     }
                 case .speed:
