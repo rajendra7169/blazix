@@ -694,7 +694,7 @@ fun DescriptionSheet(page: VideoPage, likes: String?, dislikes: String? = null, 
         ) {
             Text(shownTitle(page.id.value, page.title), style = Blazix.type.heading)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                Stat(likes ?: page.likesText ?: "–", "Likes")
+                Stat(likes ?: "–", "Likes")
                 dislikes?.let { Stat(it, "Dislikes") }
                 Stat(page.viewsText?.substringBefore(' ') ?: "–", "Views")
                 Stat(page.dateText?.removePrefix("Premiered ")?.removePrefix("Streamed live on ") ?: page.relativeDateText ?: "–", "Published")
@@ -713,10 +713,11 @@ fun DescriptionSheet(page: VideoPage, likes: String?, dislikes: String? = null, 
 
 /**
  * How many liked a video: the service's own count when it gives one, and the open project's estimate only when it
- * gives none, as that estimate lags behind and showed a fresh video with 0 likes.
+ * gives none, as that estimate lags behind and showed a fresh video with 0 likes. With neither, nothing: the
+ * service's text then is only the button's name, "Like", which read "Like likes" beside the views.
  */
 fun shownLikes(likesText: String?, votes: Votes?): String? =
-    likesText?.takeIf { text -> text.any(Char::isDigit) } ?: votes?.let { compactCount(it.likes) } ?: likesText
+    likesText?.takeIf { text -> text.any(Char::isDigit) } ?: votes?.let { compactCount(it.likes) }
 
 @Composable
 private fun Stat(value: String, label: String) {
