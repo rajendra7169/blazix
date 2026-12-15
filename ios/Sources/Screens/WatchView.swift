@@ -207,16 +207,30 @@ struct WatchPage: View {
         }
     }
 
+    /// Why the player was refused this video, while it shows it.
+    private var whyGone: String? { playback.id == video.id ? playback.problem : nil }
+
+    /// A page that came back with neither a title nor a channel, for a video the player was refused, is for one that
+    /// isn't there any more, or never was: it says why, as the player does, rather than an empty title over 0 likes
+    /// and 0 dislikes and buttons for a video that can't be had.
+    private var gone: Bool {
+        guard let loaded = page.value else { return false }
+        return loaded.title.isEmpty && loaded.channel == nil && whyGone != nil
+    }
+
     private var details: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(shownTitle(video.id, page.value?.title ?? video.title, prefs.current, branding)).font(Typeface.sans(17, weight: 600)).foregroundStyle(colors.text).lineLimit(1)
-            metaLine
-                .font(TextStyle.caption)
-                .lineLimit(1)
+            let title = gone ? (video.title.isEmpty ? whyGone ?? "" : video.title) : page.value?.title ?? video.title
+            Text(shownTitle(video.id, title, prefs.current, branding)).font(Typeface.sans(17, weight: 600)).foregroundStyle(colors.text).lineLimit(1)
+            if !gone {
+                metaLine
+                    .font(TextStyle.caption)
+                    .lineLimit(1)
+            }
             WholeVideoLabels(id: video.id)
         }
         .contentShape(Rectangle())
-        .onTapGesture { if page.value != nil { describing = true } }
+        .onTapGesture { if page.value != nil && !gone { describing = true } }
         .findsBranding(video.id, on: prefs.current.dearrow, into: $branding)
     }
 
@@ -242,7 +256,7 @@ struct WatchPage: View {
 
     @ViewBuilder private var channel: some View {
         // A page whose owner couldn't be read still has its buttons, rather than none at all.
-        if page.value != nil {
+        if page.value != nil && !gone {
             let owner = page.value?.channel
             let liked = library.state.isLiked(id: video.id)
             let liveNow = video.item?.isLive == true || (playback.id == video.id && playback.live)

@@ -1160,9 +1160,19 @@ final class PlaybackModel: NSObject, ObservableObject {
                 let at = position > 0 ? position : seconds
                 await start(playable, choice, at: at, play: play)
             } else {
-                fail("This video can't be played right now.")
+                // Before saying only that it can't play, the service is asked once more, so a video taken down,
+                // made private or kept from this country says so, as it would have on opening.
+                let why = await refusal(video)
+                guard id == video else { return }
+                fail(why ?? "This video can't be played right now.")
             }
         }
+    }
+
+    /// What the service says when it won't give `id` now, such as that it is private, or nil when it isn't refused.
+    private func refusal(_ id: String) async -> String? {
+        found[id] = nil
+        return (await find(id).value as? ResolutionRefused)?.reason
     }
 
     func retry() {
