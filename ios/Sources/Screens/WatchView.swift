@@ -241,13 +241,16 @@ struct WatchPage: View {
     }
 
     @ViewBuilder private var channel: some View {
-        if let owner = page.value?.channel {
-            let followed = library.state.isSubscribed(channelId: owner.id)
+        // A page whose owner couldn't be read still has its buttons, rather than none at all.
+        if page.value != nil {
+            let owner = page.value?.channel
             let liked = library.state.isLiked(id: video.id)
             let liveNow = video.item?.isLive == true || (playback.id == video.id && playback.live)
             // One still to come has nothing to keep or read yet.
             let comingUp = upcoming != nil
             HStack(spacing: 0) {
+                if let owner {
+                let followed = library.state.isSubscribed(channelId: owner.id)
                 Button {
                     sheet.minimize()
                     open(.channel(id: owner.id, name: owner.name))
@@ -285,6 +288,7 @@ struct WatchPage: View {
                         .background(followed ? colors.surface : colors.text, in: Capsule())
                 }
                 .buttonStyle(PressStyle())
+                }
                 Spacer(minLength: 0)
                 PageIcon(liked ? .thumbUpFilled : .thumbUp, label: liked ? "Liked" : "Like", on: liked, action: like)
                 PageIcon(sheet.disliked ? .thumbDownFilled : .thumbDown, label: sheet.disliked ? "Disliked" : "Dislike", on: sheet.disliked, action: dislike)
