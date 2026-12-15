@@ -172,6 +172,8 @@ struct AppFrame: View {
         }
         // A short word over the app for a moment, from wherever it is said.
         .overlay(alignment: .top) { ToastLayer() }
+        // A newer version, or a star asked for, on a card over everything.
+        .overlay { PromptLayer() }
         // The screen turns only on a video's page and in full screen, as on Android.
         .background {
             GeometryReader { box in

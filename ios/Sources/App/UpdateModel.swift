@@ -12,9 +12,16 @@ final class UpdateModel: ObservableObject {
 
     /// The newer version found, while there is one.
     @Published private(set) var found: AppRelease?
-    /// True after Later: Home doesn't show it, Settings still does.
+    /// True after Later: it doesn't pop up by itself, Settings and the account page still show it.
     @Published private(set) var hidden = false
     @Published private(set) var step: Step = .idle
+    /// True once the account page asked to see the version found: its card shows even after Later.
+    @Published private(set) var asked = false
+    /// True once Update opened the version's page: the card waits for the next time the app opens.
+    @Published private(set) var pageOpened = false
+
+    /// Whether the update card is on screen: a version found, not put off with Later, or asked for.
+    var prompting: Bool { found != nil && (asked || (!hidden && !pageOpened)) }
 
     /// The version running now, such as 1.0.0, and its build number.
     let installed: String
@@ -37,11 +44,25 @@ final class UpdateModel: ObservableObject {
         }
     }
 
-    /// Looks by itself, as the app opens, at most once a day.
-    func lookIfDue() {
+    /// Looks by itself, as the app opens, at most once a day; the look, to wait for, when one started.
+    @discardableResult
+    func lookIfDue() -> Task<Void, Never>? {
         let last = Int64(defaults.double(forKey: Self.lastLookKey))
-        guard UpdateRules.shared.due(lastCheckedMs: last, nowMs: Self.nowMs) else { return }
-        Task { await look(manual: false) }
+        guard UpdateRules.shared.due(lastCheckedMs: last, nowMs: Self.nowMs) else { return nil }
+        return Task { await look(manual: false) }
+    }
+
+    /// From the account page: shows the card for the version found, or looks now and shows it if one is found.
+    func ask() {
+        asked = true
+        pageOpened = false
+        if found == nil { checkNow() }
+    }
+
+    /// Update opened the version's page: the card goes until the app opens again.
+    func openedPage() {
+        asked = false
+        pageOpened = true
     }
 
     /// Looks now, from Settings: a version found shows again even after Later.
@@ -54,6 +75,7 @@ final class UpdateModel: ObservableObject {
         guard let found else { return }
         defaults.set(found.versionName, forKey: Self.laterKey)
         hidden = true
+        asked = false
     }
 
     /// The download page of the version found: its own page, or the releases page.
@@ -71,6 +93,7 @@ final class UpdateModel: ObservableObject {
         defaults.set(Double(release != nil ? now : now - UpdateRules.shared.CHECK_EVERY_MS + Self.retryMs), forKey: Self.lastLookKey)
         guard let release else {
             step = manual && found == nil ? .failed : .idle
+            if found == nil { asked = false }
             return
         }
         if UpdateRules.shared.isNewer(release: release, installedName: installed, installedCode: build) {
@@ -81,6 +104,7 @@ final class UpdateModel: ObservableObject {
         } else {
             defaults.removeObject(forKey: Self.keptKey)
             found = nil
+            asked = false
             step = manual ? .upToDate : .idle
         }
     }

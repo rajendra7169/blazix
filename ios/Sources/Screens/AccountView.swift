@@ -14,8 +14,6 @@ struct AccountView: View {
     @State private var removing: Account?
     @State private var syncing = SyncState.idle
     @ObservedObject private var updates = UpdateModel.shared
-    /// The version found shows under its row once the row is tapped.
-    @State private var updateOpen = false
 
     var body: some View {
         let state = library.state
@@ -74,9 +72,6 @@ struct AccountView: View {
                     .riseIn(4)
                     // Above Sign out, or at the foot when signed out: the version running and a look for a newer one.
                     updateRow.riseIn(5)
-                    if updateOpen, updates.found != nil {
-                        UpdateBanner(always: true)
-                    }
                     if let inUse {
                         signOutRow(inUse).riseIn(6)
                     }
@@ -271,12 +266,10 @@ struct AccountView: View {
         return "Blazix \(updates.installed) · up to date"
     }
 
-    /// Check for updates: looks now, and shows the version found, with a small dot in the accent while there is one.
+    /// Check for updates: looks now and opens the update card for the version found, marked with a small dot in the
+    /// accent while there is one.
     private var updateRow: some View {
-        Button {
-            updateOpen = true
-            if updates.found == nil { updates.checkNow() }
-        } label: {
+        Button { updates.ask() } label: {
             HStack(spacing: 12) {
                 SettingIcon(glyph: .refresh)
                 VStack(alignment: .leading, spacing: 2) {

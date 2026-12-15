@@ -151,8 +151,6 @@ struct HomeView: View {
                     .background(colors.accent.opacity(0.14), in: Capsule())
                     .transition(.opacity)
                 }
-                // A newer version of the app, offered at the top until the person says Later to it.
-                UpdateBanner()
                 // With no connection, or when Home can't be reached, Home says so and shows what is on the
                 // phone, the way it shows a feed.
                 if !network.online || unreachable {
