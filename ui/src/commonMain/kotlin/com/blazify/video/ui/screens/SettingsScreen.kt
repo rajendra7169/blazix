@@ -83,6 +83,9 @@ import com.blazify.video.ui.frame.hourText
 import com.blazify.video.ui.frame.Navigator
 import com.blazify.video.ui.frame.Screen
 import com.blazify.video.ui.frame.Services
+import com.blazify.video.ui.frame.AppUpdates
+import com.blazify.video.ui.frame.UpdateStep
+import com.blazify.video.ui.blocks.UpdateCard
 import com.blazify.video.ui.frame.rememberKept
 import com.blazify.video.ui.frame.rememberLibrary
 import com.blazify.video.ui.frame.rememberPreferences
@@ -172,6 +175,10 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                         }
                     }
                 }
+                services.updates?.let { updates ->
+                    item("about") { SectionHeader("About", Modifier.padding(top = 8.dp)) }
+                    item("about-rows") { AboutRows(updates) }
+                }
                 if (services.computerSettings.isNotEmpty()) {
                     item("computer") { SectionHeader("This computer", Modifier.padding(top = 8.dp)) }
                     item("computer-rows") {
@@ -195,7 +202,7 @@ fun SettingsScreen(navigator: Navigator, section: String? = null) {
                 item("developer-card") { DeveloperCard() }
             }
             if (section == null && query.isNotBlank()) {
-                val found = SETTINGS.filter { it.matches(query) }
+                val found = SETTINGS.filter { it.matches(query) && (it.title != CHECK_UPDATES || services.updates != null) }
                 if (found.isEmpty()) {
                     item("found:none") { Text("No setting matches \u201c${query.trim()}\u201d.", style = Blazix.type.caption, modifier = Modifier.padding(4.dp)) }
                 }
@@ -1098,7 +1105,33 @@ private val SETTINGS = listOf(
     SettingEntry("more", "Open video links here", "Let links from other apps play in Blazix", ""),
     SettingEntry("more", "Account", "", ""),
     SettingEntry("more", "Report a problem", "Copy everything that went wrong in the app, to send when you want; nothing is ever sent by itself", "bug log diagnostics crash error copy"),
+    SettingEntry("more", CHECK_UPDATES, "Looks for a newer Blazix now", "update new version release upgrade download about"),
 )
+
+private const val CHECK_UPDATES = "Check for updates"
+
+/**
+ * Settings › About: the version running, and a look for a newer one now, with the version found and its
+ * download under it; Home stops offering a version after Later, but here it always shows.
+ */
+@Composable
+private fun AboutRows(updates: AppUpdates) {
+    val status by updates.status.collectAsState()
+    val services = services
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card {
+            val help = when {
+                status.offering -> "Blazix ${status.release?.versionName} is available"
+                status.step == UpdateStep.Checking -> "Looking…"
+                status.step == UpdateStep.UpToDate -> "You have the newest version"
+                status.step == UpdateStep.CheckFailed -> "Couldn't reach the website or GitHub. Try again later"
+                else -> "Blazix looks once a day by itself"
+            }
+            ValueRow(BlazixIcons.Refresh, CHECK_UPDATES, "Blazix ${updates.installed}", help = help) { updates.checkNow() }
+        }
+        if (status.offering) UpdateCard(updates, status, services.meteredNetwork())
+    }
+}
 
 /** What happens to a kind of marked part. */
 private const val SKIP_AUTO = 0

@@ -146,6 +146,8 @@ class Services(
     val together: WatchTogether? = null,
     /** Settings only a computer has, such as starting with it, shown together under This computer. */
     val computerSettings: List<ComputerSetting> = emptyList(),
+    /** Newer versions, fetched and installed by the app itself, where the platform can; null where it can't. */
+    val updates: AppUpdates? = null,
 )
 
 /** A setting only a computer has, shown under This computer in Settings. */

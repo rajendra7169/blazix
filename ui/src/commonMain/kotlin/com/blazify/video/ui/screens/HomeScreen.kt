@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import com.blazify.video.ui.blocks.UpdateCard
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -223,6 +224,11 @@ fun HomeScreen(navigator: Navigator) {
         },
     ) {
     val online = rememberConnected()
+    // A newer version of the app, offered at the top until the person says Later to it.
+    val updates = services.updates
+    // Only whether it shows is read here: the card alone redraws as the download moves, not the whole of Home.
+    val updateState = (updates?.status ?: NoUpdates).collectAsState()
+    val updateShown by remember(updateState) { derivedStateOf { updateState.value.offering && !updateState.value.hidden } }
     // Home couldn't be reached: its feed failed, as when Wi-Fi has just gone and the phone hasn't said so yet.
     val unreachable = (own && feed.failed && feed.items.isEmpty()) || (!own && !local && shelves.state is Load.Failed)
     // Back online, Home loads afresh and says so for a moment; a feed that failed while online is tried again.
@@ -322,6 +328,9 @@ fun HomeScreen(navigator: Navigator) {
                         Text("Back online", style = Blazix.type.label.copy(color = Blazix.colors.accent))
                     }
                 }
+            }
+            if (updates != null && updateShown) {
+                item("update") { UpdateCard(updates, updateState.value, services.meteredNetwork()) }
             }
             // With no connection, or when Home can't be reached, Home says so and shows what is on the
             // device, the way it shows a feed.
@@ -539,3 +548,6 @@ private const val CHIPS_FOLD_MS = 1_000L
 
 /** How long Home keeps to its top as it first fills, unless the person scrolls first. */
 private const val SETTLE_MS = 8_000L
+
+/** Where the platform has no updater: nothing to offer, ever. */
+private val NoUpdates = kotlinx.coroutines.flow.MutableStateFlow(com.blazify.video.ui.frame.UpdateStatus())
