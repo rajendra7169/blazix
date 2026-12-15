@@ -184,4 +184,28 @@ class VideoPagesTest {
         assertNull(video.chatKey)
         assertEquals(false, video.waiting)
     }
+
+    @Test
+    fun aVideoBySeveralChannelsIsOwnedByTheFirstOneListed() {
+        val answer = """{"contents":{"twoColumnWatchNextResults":{"results":{"results":{"contents":[
+          {"videoPrimaryInfoRenderer":{"title":{"runs":[{"text":"Made together"}]}}},
+          {"videoSecondaryInfoRenderer":{"owner":{"videoOwnerRenderer":{
+            "attributedTitle":{"content":"First Maker and 2 more"},
+            "navigationEndpoint":{"showDialogCommand":{"panelLoadingStrategy":{"inlineContent":{"dialogViewModel":{
+              "customContent":{"listViewModel":{"listItems":[
+                {"listItemViewModel":{
+                  "title":{"content":"First Maker","commandRuns":[{"startIndex":0,"length":11,
+                    "onTap":{"innertubeCommand":{"browseEndpoint":{"browseId":"UC_first_maker"}}}}]},
+                  "subtitle":{"content":"\u200e\u2068@firstmaker\u2069 \u2022 \u20681.2M subscribers\u2069"},
+                  "leadingAccessory":{"avatarViewModel":{"image":{"sources":[{"url":"https://example.com/first.jpg"}]}}}}},
+                {"listItemViewModel":{"title":{"content":"Second Maker"}}}
+              ]}}}}}}}}}}}
+        ]}}}}}"""
+        val channel = assertNotNull(assertNotNull(readVideoPage(id, Json.parseToJsonElement(answer))).channel)
+        assertEquals("UC_first_maker", channel.id)
+        assertEquals("First Maker", channel.name)
+        assertEquals("@firstmaker", channel.handle)
+        assertEquals("1.2M subscribers", channel.subscribersText)
+        assertEquals("https://example.com/first.jpg", channel.thumbnails.single().url)
+    }
 }

@@ -89,6 +89,27 @@ class VideoPages(private val api: WebApi, now: () -> Long = { 0 }, private val h
         api.call("next") { put("continuation", next) }?.let(::readRelatedMore)
 }
 
+/**
+ * A video made by several channels names its owner "A and 4 more", and a tap lists them all; the first one listed
+ * stands for the video, as on the service's own page.
+ */
+private fun readFirstCollaborator(owner: JsonObject): ChannelSummary? {
+    val first = owner.obj("navigationEndpoint", "showDialogCommand", "panelLoadingStrategy", "inlineContent", "dialogViewModel")
+        .obj("customContent", "listViewModel").arr("listItems")?.firstOrNull().obj("listItemViewModel") ?: return null
+    val title = first.obj("title")
+    val channelId = title.arr("commandRuns")?.firstOrNull().str("onTap", "innertubeCommand", "browseEndpoint", "browseId") ?: return null
+    // "@handle • 33.4M subscribers", wrapped in the marks that keep the direction of the writing.
+    val subtitle = first.obj("subtitle").text().orEmpty().filterNot { it in "\u200e\u200f\u2066\u2067\u2068\u2069" }
+    val parts = subtitle.split("•").map { it.trim() }
+    return ChannelSummary(
+        id = channelId,
+        name = title.text().orEmpty(),
+        subscribersText = parts.firstOrNull { "subscriber" in it },
+        thumbnails = readImages(first.arr("leadingAccessory", "avatarViewModel", "image", "sources")),
+        handle = parts.firstOrNull { it.startsWith("@") },
+    )
+}
+
 internal fun readVideoPage(id: VideoId, answer: JsonElement): VideoPage? {
     val watch = answer.obj("contents", "twoColumnWatchNextResults") ?: return null
     val blocks = watch.arr("results", "results", "contents").orEmpty()
@@ -110,7 +131,7 @@ internal fun readVideoPage(id: VideoId, answer: JsonElement): VideoPage? {
         description = secondary.obj("attributedDescription").text()
             ?: secondary.obj("description").text().orEmpty(),
         channel = owner?.let { node ->
-            val name = node.obj("title")
+            val name = node.obj("title") ?: return@let readFirstCollaborator(node)
             val channelId = name.arr("runs")?.firstOrNull().str("navigationEndpoint", "browseEndpoint", "browseId")
                 ?: return@let null
             ChannelSummary(
