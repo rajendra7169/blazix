@@ -383,6 +383,11 @@ fun BlazixApp(
             val watching = navigator.player.video != null && navigator.player.expanded
             com.blazify.video.ui.blocks.UpdatePromptHost(updates, services.meteredNetwork, hold = watching || AppLock.locked || pictureInPicture)
         }
+        // Now and then a star on GitHub is asked for, never over a video.
+        services.starPrompt?.let { ask ->
+            val watching = navigator.player.video != null && navigator.player.expanded
+            com.blazify.video.ui.blocks.StarPromptHost(ask, services.updates, { services.playback.state.value.playing }, hold = watching || AppLock.locked || pictureInPicture)
+        }
         com.blazify.video.ui.screens.ShortsAheadLoader(navigator)
         }
     }

@@ -148,6 +148,8 @@ class Services(
     val computerSettings: List<ComputerSetting> = emptyList(),
     /** Newer versions, fetched and installed by the app itself, where the platform can; null where it can't. */
     val updates: AppUpdates? = null,
+    /** Asking for a star on GitHub now and then, where the platform keeps count of the asks; null where it never asks. */
+    val starPrompt: StarAsk? = null,
 )
 
 /** A setting only a computer has, shown under This computer in Settings. */

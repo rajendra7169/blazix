@@ -245,6 +245,7 @@ class MainActivity : ComponentActivity() {
                             showing = onScreen,
                             deviceAbout = ::deviceAbout,
                             updates = app.updater,
+                            starPrompt = app.starPrompt,
                         )
                     }
                     // In the system's floating window only the video shows: the same one, so it never goes black.
