@@ -11,7 +11,7 @@
 [![Release](https://img.shields.io/github/v/release/rajendra7169/blazix?color=FF7A1A&label=release)](https://github.com/rajendra7169/blazix/releases/latest)
 [![License](https://img.shields.io/badge/license-GPL--3.0-FF7A1A.svg)](LICENSE)
 ![Android](https://img.shields.io/badge/Android-8.0%2B-FF7A1A)
-![Linux](https://img.shields.io/badge/Linux-Ubuntu%2024.04%2B%20%2F%20Debian%2013%2B-FF7A1A)
+![Linux](https://img.shields.io/badge/Linux-deb%20%7C%20AppImage-FF7A1A)
 
 </div>
 
@@ -61,8 +61,9 @@ Every version is on the [Releases](https://github.com/rajendra7169/blazix/releas
 |---|---|---|
 | Android | `blazix-<version>.apk` | Android 8.0 or newer |
 | Linux | `blazix_<version>_amd64.deb` | Ubuntu 24.04 or newer, Debian 13 or newer, or a system built on them (Linux Mint 22, Pop!_OS 24.04, Zorin OS 18) |
+| Linux | `blazix-<version>-linux-x86_64.AppImage` | Fedora 39 or newer, Arch, openSUSE Tumbleweed and other Linux systems from 2023 on, with VLC installed |
 
-On Linux, install it with `sudo apt install ./blazix_<version>_amd64.deb`, so apt also brings the VLC engine Blazix plays videos with.
+On Ubuntu and Debian, install it with `sudo apt install ./blazix_<version>_amd64.deb`, so apt also brings the VLC engine Blazix plays videos with. Elsewhere, install VLC from your system's packages, then make the AppImage runnable (`chmod +x`) and open it.
 
 The apps check for new versions themselves and show what's new before you update. Nothing is ever forced.
 
