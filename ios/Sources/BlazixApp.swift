@@ -49,7 +49,10 @@ struct BlazixApp: App {
                     _ = try? await Services.engine.warmUp()
                     // A newer Blazix, looked for once a day, a little after opening so it never slows the first screen.
                     try? await Task.sleep(nanoseconds: 8_000_000_000)
-                    UpdateModel.shared.lookIfDue()
+                    await UpdateModel.shared.lookIfDue()?.value
+                    // One ask per launch: a newer version first; the star only when none is on offer, and never
+                    // while a video plays.
+                    StarPrompt.shared.onOpened(somethingIsPlaying: playback.playing, offeringUpdate: UpdateModel.shared.prompting)
                 }
         }
         // The iPhone's turn, now and then in the background, to look for new videos from the channels followed.

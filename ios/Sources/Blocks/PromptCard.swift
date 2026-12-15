@@ -436,17 +436,41 @@ struct UpdatePromptCard: View {
     private static let notesMax: CGFloat = 220
 }
 
+/// The star card: a gold star with a play mark engraved in it, asking for a star on GitHub.
+struct StarPromptCard: View {
+    @ObservedObject private var star = StarPrompt.shared
+
+    var body: some View {
+        PromptCard(
+            art: .star,
+            title: "Enjoying Blazix?",
+            primary: "Star it",
+            secondary: "Already starred",
+            onPrimary: { star.open() },
+            onSecondary: { star.stop() },
+            onDismiss: { star.dismiss() }
+        ) {
+            PromptBody(text: "A star on GitHub helps others find it. It's free, with no ads.")
+        }
+    }
+}
+
 /// The cards the app asks things with, over everything: a newer version first, then the star.
 struct PromptLayer: View {
     @ObservedObject private var updates = UpdateModel.shared
+    @ObservedObject private var star = StarPrompt.shared
 
     var body: some View {
         ZStack {
             if let release = updates.found, updates.prompting {
                 UpdatePromptCard(release: release)
                     .transition(.opacity)
+            } else if star.showing {
+                StarPromptCard()
+                    .transition(.opacity)
             }
         }
         .animation(.easeOut(duration: 0.2), value: updates.prompting)
+        .animation(.easeOut(duration: 0.2), value: star.showing)
     }
 }
