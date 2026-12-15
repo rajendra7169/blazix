@@ -54,42 +54,6 @@
 - Sponsor skipping from [SponsorBlock](https://sponsor.ajay.app) and dislike counts from [Return YouTube Dislike](https://returnyoutubedislike.com), both optional
 - Backups of everything you keep, in one file
 
-## Download
-
-Every version is on the [Releases](https://github.com/rajendra7169/blazix/releases/latest) page.
-
-| Platform | File | Needs |
-|---|---|---|
-| Android | `blazix-<version>.apk` | Android 8.0 or newer |
-| iPhone and iPad | `blazix-<version>.ipa` | iOS 17 or newer, installed with SideStore, AltStore or another sideloading app |
-| Linux | `blazix_<version>_amd64.deb` | Ubuntu 24.04 or newer, Debian 13 or newer, or a system built on them (Linux Mint 22, Pop!_OS 24.04, Zorin OS 18) |
-| Linux | `blazix-<version>-linux-x86_64.AppImage` | Fedora 39 or newer, Arch, openSUSE Tumbleweed and other Linux systems from 2023 on, with VLC installed |
-
-On Ubuntu and Debian, install it with `sudo apt install ./blazix_<version>_amd64.deb`, so apt also brings the VLC engine Blazix plays videos with. Elsewhere, install VLC from your system's packages, then make the AppImage runnable (`chmod +x`) and open it.
-
-The apps check for new versions themselves and show what's new before you update. Nothing is ever forced.
-
-Found a problem? Open **Report a bug** on the account page or in Settings, copy the report, and add it to a new [issue](https://github.com/rajendra7169/blazix/issues).
-
-## Building
-
-There are no CI workflows in this repository. Each package is built on our own machines with JDK 21:
-
-| Package | Command |
-|---|---|
-| Android | `./gradlew :android:assembleRelease` |
-| Linux | `./gradlew :desktop:packageDeb` |
-| iPhone | on Codemagic, from `codemagic.yaml` |
-
-| Folder | What |
-|---|---|
-| `core/` | The engine shared by every app: the video service client, downloads and data (Kotlin Multiplatform) |
-| `ui/` | Screens shared by Android and computers (Compose Multiplatform) |
-| `android/` | The Android app |
-| `desktop/` | The computer app (Compose Desktop with libVLC) |
-| `ios/` | The iPhone app (SwiftUI) |
-| `docs/` | Decisions, the feature list and how updates work |
-
 ## Thank you
 
 | Project | Used for |
@@ -106,9 +70,20 @@ And the open-source libraries the apps are built on: Jetpack Compose, Compose Mu
 
 ## More from the developer
 
-- [Blazify](https://github.com/rajendra7169/blazify): music with no ads, and a YouTube Music client
-- [Blazbuds](https://github.com/rajendra7169/blazbuds): control your wireless earbuds
-- [Fitevo](https://github.com/rajendra7169/fitevo): fitness, food and workouts with AI
+<table>
+<tr>
+<td><a href="https://github.com/rajendra7169/blazify"><img src="docs/assets/apps/blazify.png" width="64" alt="Blazify" /></a></td>
+<td><b><a href="https://github.com/rajendra7169/blazify">Blazify</a></b><br />Music with no ads, and a YouTube Music client<br /><a href="https://github.com/rajendra7169/blazify">github.com/rajendra7169/blazify</a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/rajendra7169/blazbuds"><img src="docs/assets/apps/blazbuds.png" width="64" alt="Blazbuds" /></a></td>
+<td><b><a href="https://github.com/rajendra7169/blazbuds">Blazbuds</a></b><br />Control your wireless earbuds<br /><a href="https://github.com/rajendra7169/blazbuds">github.com/rajendra7169/blazbuds</a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/rajendra7169/fitevo"><img src="docs/assets/apps/fitevo.png" width="64" alt="Fitevo" /></a></td>
+<td><b><a href="https://github.com/rajendra7169/fitevo">Fitevo</a></b><br />Fitness, food and workouts with AI<br /><a href="https://github.com/rajendra7169/fitevo">github.com/rajendra7169/fitevo</a></td>
+</tr>
+</table>
 
 ## Disclaimer
 
