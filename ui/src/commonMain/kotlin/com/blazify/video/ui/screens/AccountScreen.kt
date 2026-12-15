@@ -65,6 +65,9 @@ import com.blazify.video.core.net.Diagnostics
 import com.blazify.video.ui.blocks.ActionPill
 import com.blazify.video.ui.blocks.SettingIcon
 import com.blazify.video.ui.blocks.Spinner
+import com.blazify.video.ui.blocks.UpdatePrompt
+import com.blazify.video.ui.frame.AppUpdates
+import com.blazify.video.ui.frame.UpdateStep
 import com.blazify.video.ui.frame.SavedList
 import com.blazify.video.ui.frame.Services
 import com.blazify.video.ui.frame.Tab
@@ -93,6 +96,7 @@ fun AccountScreen(navigator: Navigator) {
         library = library,
         syncing = syncing,
         canSignIn = services.signInPage != null,
+        updates = services.updates,
         onAction = { action ->
             when (action) {
                 AccountAction.Back -> navigator.back()
@@ -166,7 +170,14 @@ private fun syncText(state: Sync) = when (state) {
  * too. Everything tapped is handed to [onAction].
  */
 @Composable
-fun AccountPage(accounts: AccountList, library: LibraryState, syncing: Sync, canSignIn: Boolean, onAction: (AccountAction) -> Unit) {
+fun AccountPage(
+    accounts: AccountList,
+    library: LibraryState,
+    syncing: Sync,
+    canSignIn: Boolean,
+    updates: AppUpdates? = null,
+    onAction: (AccountAction) -> Unit,
+) {
     val inUse = accounts.current
     var leaving by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<Account?>(null) }
@@ -238,6 +249,8 @@ fun AccountPage(accounts: AccountList, library: LibraryState, syncing: Sync, can
                 Divider()
                 LinkRow(BlazixIcons.Timer, "Time watched", "Each day and week, breaks and bedtime") { onAction(AccountAction.Open(Screen.SettingsPage("wellbeing"))) }
             }
+            // Above signing out, at the foot of the page, signed in or not.
+            updates?.let { UpdateRow(it, Modifier.riseIn(5)) }
             if (inUse != null) {
                 SignOutRow(inUse, Modifier.riseIn(5)) { leaving = true }
             }
@@ -452,6 +465,51 @@ private fun SignOutRow(account: Account, modifier: Modifier = Modifier, onClick:
             Text("Sign out", style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize, color = Blazix.colors.accent))
             Text("Signs ${account.name ?: "this account"} out on this device", style = Blazix.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+/**
+ * Check for updates, on the profile as in Settings: the version running and whether a newer one is out. Tapping it
+ * opens the update popup with the version found, or looks now and opens it if one turns up.
+ */
+@Composable
+private fun UpdateRow(updates: AppUpdates, modifier: Modifier = Modifier) {
+    val status by updates.status.collectAsState()
+    val found = status.release?.versionName?.takeIf { status.offering }
+    val line = when {
+        status.step == UpdateStep.Checking -> "Looking…"
+        found != null -> "Blazix $found is available"
+        status.step == UpdateStep.CheckFailed -> "Couldn't check. Try again later"
+        else -> "Blazix ${updates.installed} · up to date"
+    }
+    val press = rememberPress()
+    Row(
+        modifier
+            .fillMaxWidth()
+            .pressScale(press, 0.98f)
+            .clip(BlazixShapes.card)
+            .background(Blazix.colors.surface)
+            .clickable(interactionSource = press, indication = null) { UpdatePrompt.open(updates) }
+            .semantics(mergeDescendants = true) { role = Role.Button }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        SettingIcon(BlazixIcons.Refresh)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Check for updates", style = Blazix.type.title.copy(fontSize = Blazix.type.body.fontSize))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (found != null) Box(Modifier.size(8.dp).clip(BlazixShapes.pill).background(Blazix.colors.accent))
+                Text(
+                    line,
+                    style = Blazix.type.caption.copy(color = if (found != null) Blazix.colors.accent else Blazix.colors.muted),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (status.step == UpdateStep.Checking) Spinner(size = 18.dp, stroke = 2.dp)
+        else Icon(BlazixIcons.Forward, null, tint = Blazix.colors.faint, modifier = Modifier.size(18.dp))
     }
 }
 
