@@ -87,7 +87,9 @@ class BlazixApplication : Application() {
             }
 
             override fun onLost(network: Network) {
-                state.value = online()
+                // Asked as the network goes, the system can still name it as the one in use, which left the app
+                // thinking it was online with Wi-Fi turned off: the network lost never counts.
+                state.value = connectivity.activeNetwork?.takeIf { it != network } != null && online()
             }
         })
         state
