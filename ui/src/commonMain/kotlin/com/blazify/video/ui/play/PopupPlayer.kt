@@ -1,6 +1,7 @@
 package com.blazify.video.ui.play
 
 import androidx.compose.animation.AnimatedVisibility
+import com.blazify.video.ui.blocks.playedLine
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -126,9 +127,7 @@ fun PopupPlayer(
                 drawArc(accent, -90f, 360f * part, false, inset, ring, style = Stroke(width, cap = StrokeCap.Round))
             }
         } else if (state.durationMs > 0) {
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.25f))) {
-                Box(Modifier.fillMaxWidth((state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)).fillMaxHeight().background(Blazix.colors.accent))
-            }
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).playedLine(Color.White.copy(alpha = 0.25f), Blazix.colors.accent) { state.positionMs.toFloat() / state.durationMs })
         }
     }
 }

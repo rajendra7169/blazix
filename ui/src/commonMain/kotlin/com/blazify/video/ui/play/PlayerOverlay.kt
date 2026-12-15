@@ -2,6 +2,7 @@ package com.blazify.video.ui.play
 
 import androidx.compose.ui.window.Popup
 import com.blazify.video.ui.blocks.pointingHand
+import com.blazify.video.ui.blocks.playedLine
 import androidx.compose.ui.window.PopupProperties
 import com.blazify.video.ui.blocks.BesidePointer
 import com.blazify.video.ui.blocks.MenuRow
@@ -880,9 +881,7 @@ private fun BoxScope.FloatControls(state: PlayerState, onToggle: () -> Unit, onC
         Icon(if (state.playing) BlazixIcons.Pause else BlazixIcons.Play, if (state.playing) "Pause" else "Play", tint = Color.White, modifier = Modifier.size(14.dp))
     }
     if (state.durationMs > 0) {
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = 0.3f))) {
-            Box(Modifier.fillMaxWidth((state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)).fillMaxHeight().background(Blazix.colors.accent))
-        }
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).playedLine(Color.White.copy(alpha = 0.3f), Blazix.colors.accent) { state.positionMs.toFloat() / state.durationMs })
     }
 }
 
@@ -900,9 +899,7 @@ private fun DockBar(state: PlayerState, title: String, channel: String?, modifie
             IconButton(BlazixIcons.Close, "Close", onClose, tint = Blazix.colors.muted)
         }
         if (state.durationMs > 0) {
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).background(Blazix.colors.line)) {
-                Box(Modifier.fillMaxWidth((state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)).fillMaxHeight().background(Blazix.colors.accent))
-            }
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).playedLine(Blazix.colors.line, Blazix.colors.accent) { state.positionMs.toFloat() / state.durationMs })
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.blazify.video.ui.screens
 
 import com.blazify.video.ui.blocks.PictureLoader
+import com.blazify.video.ui.blocks.playedLine
 import com.blazify.video.ui.play.ShortCommentsPanel
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.draw.clipToBounds
@@ -1095,17 +1096,16 @@ private const val PRELOAD = 2
  */
 @Composable
 private fun ShortSeekBarFor(state: State<PlayerState>, id: String, durationMs: Long, modifier: Modifier = Modifier, onSeek: (Long) -> Unit) {
-    // Read here, so only the seek bar follows the short as it plays.
-    val positionMs = state.value.takeIf { it.id == id }?.positionMs ?: 0L
-    ShortSeekBar(positionMs, durationMs, modifier, onSeek)
+    // Read only while the line is drawn, so as the short plays nothing is composed or laid out again: the line is
+    // drawn again and that is all, and a screen reader isn't told the page changed four times a second.
+    ShortSeekBar({ state.value.takeIf { it.id == id }?.positionMs ?: 0L }, durationMs, modifier, onSeek)
 }
 
 @Composable
-private fun ShortSeekBar(positionMs: Long, durationMs: Long, modifier: Modifier = Modifier, onSeek: (Long) -> Unit) {
+private fun ShortSeekBar(positionMs: () -> Long, durationMs: Long, modifier: Modifier = Modifier, onSeek: (Long) -> Unit) {
     var dragging by remember { mutableStateOf<Float?>(null) }
     var pressed by remember { mutableStateOf(false) }
     var width by remember { mutableStateOf(1) }
-    val shown = dragging ?: (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
     val held = dragging != null || pressed
     Box(
         modifier
@@ -1147,9 +1147,7 @@ private fun ShortSeekBar(positionMs: Long, durationMs: Long, modifier: Modifier 
             )
         }
         val thick = if (held) 6.dp else 3.dp
-        Box(Modifier.fillMaxWidth().height(thick).background(WHITE.copy(alpha = 0.25f))) {
-            Box(Modifier.fillMaxWidth(shown).height(thick).background(Blazix.colors.accent))
-        }
+        Box(Modifier.fillMaxWidth().height(thick).playedLine(WHITE.copy(alpha = 0.25f), Blazix.colors.accent) { dragging ?: (positionMs().toFloat() / durationMs) })
     }
 }
 

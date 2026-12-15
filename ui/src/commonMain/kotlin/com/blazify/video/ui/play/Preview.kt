@@ -45,6 +45,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.offset
 import com.blazify.video.ui.blocks.durationText
+import com.blazify.video.ui.blocks.playedLine
+import androidx.compose.runtime.derivedStateOf
 
 /** The video previewing in a feed right now, by id, for its card to show it playing. */
 val LocalPreview = compositionLocalOf<String?> { null }
@@ -158,8 +160,13 @@ private fun previewId(key: String): String? = key.substringAfterLast("v:", "").t
 @Composable
 fun BoxScope.PreviewLayer(id: String) {
     val playback = services.playback.onThisDevice
-    val state by playback.state.collectAsState()
-    if (state.id != id || !(state.playing || state.positionMs > 0)) return
+    // The state is read whole only for the moment it changes how the preview looks; how far it has got is read while
+    // drawing its line, so as it plays nothing here is composed or laid out again, four times a second.
+    val now = playback.state.collectAsState()
+    val showing by remember(now, id) { derivedStateOf { now.value.id == id && (now.value.playing || now.value.positionMs > 0) } }
+    if (!showing) return
+    val muted by remember(now) { derivedStateOf { now.value.muted } }
+    val length by remember(now) { derivedStateOf { now.value.durationMs } }
     playback.Picture(Modifier.fillMaxSize(), fill = true)
     if (LocalWide.current) {
         // On a computer, the site's round speaker button in the corner.
@@ -170,31 +177,29 @@ fun BoxScope.PreviewLayer(id: String) {
                 .size(34.dp)
                 .clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.55f))
-                .clickable { playback.setMuted(!state.muted) },
+                .clickable { playback.setMuted(!muted) },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(if (state.muted) BlazixIcons.VolumeOff else BlazixIcons.Volume, if (state.muted) "Sound on" else "Sound off", tint = Color.White, modifier = Modifier.size(20.dp))
+            Icon(if (muted) BlazixIcons.VolumeOff else BlazixIcons.Volume, if (muted) "Sound on" else "Sound off", tint = Color.White, modifier = Modifier.size(20.dp))
         }
     } else {
         Text(
-            if (state.muted) "Sound off" else "Sound on",
+            if (muted) "Sound off" else "Sound on",
             style = Blazix.type.label.copy(color = Color.White),
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(10.dp)
                 .clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.55f))
-                .clickable { playback.setMuted(!state.muted) }
+                .clickable { playback.setMuted(!muted) }
                 .padding(horizontal = 12.dp, vertical = 6.dp),
         )
     }
-    if (state.durationMs > 0) {
+    if (length > 0) {
         // The line along the foot can be dragged or tapped to move through the preview, as in the service's
         // app; its touch strip is taller than the line, and a sideways drag on it neither opens the video
         // nor scrolls the feed.
-        val length = state.durationMs
         var dragged by remember(id) { mutableStateOf<Float?>(null) }
-        val shown = dragged ?: (state.positionMs.toFloat() / length).coerceIn(0f, 1f)
         dragged?.let { at ->
             Text(
                 "${durationText((at * length).toLong() / 1000)} / ${durationText(length / 1000)}",
@@ -224,10 +229,13 @@ fun BoxScope.PreviewLayer(id: String) {
                 },
             contentAlignment = Alignment.BottomStart,
         ) {
-            Box(Modifier.fillMaxWidth().height(if (dragged != null) 5.dp else 3.dp).background(Color.White.copy(alpha = 0.25f))) {
-                Box(Modifier.fillMaxWidth(shown).fillMaxHeight().background(Blazix.colors.accent))
-            }
-            if (dragged != null) {
+            val accent = Blazix.colors.accent
+            Box(
+                Modifier.fillMaxWidth().height(if (dragged != null) 5.dp else 3.dp).playedLine(Color.White.copy(alpha = 0.25f), accent) {
+                    dragged ?: (now.value.positionMs.toFloat() / length)
+                },
+            )
+            dragged?.let { shown ->
                 Box(Modifier.fillMaxWidth(shown).padding(bottom = 0.dp), contentAlignment = Alignment.BottomEnd) {
                     Box(Modifier.offset(x = 6.dp, y = 4.dp).size(12.dp).clip(CircleShape).background(Blazix.colors.accent))
                 }

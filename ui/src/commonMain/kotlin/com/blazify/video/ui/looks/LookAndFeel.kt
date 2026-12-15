@@ -26,6 +26,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import com.blazify.video.ui.blocks.clickable
+import com.blazify.video.ui.blocks.playedLine
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -954,9 +955,7 @@ private fun FloatingButton(icon: ImageVector, size: Int, modifier: Modifier) {
 /** How far the video has got, along the mini player's foot. */
 @Composable
 private fun BoxScope.PlayedLine(played: Float, track: Color) {
-    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).background(track)) {
-        Box(Modifier.fillMaxWidth(played.coerceIn(0f, 1f)).fillMaxHeight().background(Blazix.colors.accent))
-    }
+    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).playedLine(track, Blazix.colors.accent) { played })
 }
 
 /**
