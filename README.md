@@ -6,11 +6,12 @@
 
 **A free, open-source video player. No ads, no tracking, no account needed.**
 
-<a href="https://github.com/rajendra7169/blazix/releases/latest"><img src="docs/assets/buttons/get-android.png" width="150" alt="Download for Android" /></a> <a href="https://github.com/rajendra7169/blazix/releases/latest"><img src="docs/assets/buttons/get-linux.png" width="150" alt="Download for Linux" /></a>
+<a href="https://github.com/rajendra7169/blazix/releases/latest"><img src="docs/assets/buttons/get-android.png" width="150" alt="Download for Android" /></a> <a href="https://github.com/rajendra7169/blazix/releases/latest"><img src="docs/assets/buttons/get-iphone.png" width="150" alt="Download for iPhone" /></a> <a href="https://github.com/rajendra7169/blazix/releases/latest"><img src="docs/assets/buttons/get-linux.png" width="150" alt="Download for Linux" /></a>
 
 [![Release](https://img.shields.io/github/v/release/rajendra7169/blazix?color=FF7A1A&label=release)](https://github.com/rajendra7169/blazix/releases/latest)
 [![License](https://img.shields.io/badge/license-GPL--3.0-FF7A1A.svg)](LICENSE)
 ![Android](https://img.shields.io/badge/Android-8.0%2B-FF7A1A)
+![iPhone](https://img.shields.io/badge/iPhone-iOS%2017%2B-FF7A1A)
 ![Linux](https://img.shields.io/badge/Linux-deb%20%7C%20AppImage-FF7A1A)
 
 </div>
@@ -60,6 +61,7 @@ Every version is on the [Releases](https://github.com/rajendra7169/blazix/releas
 | Platform | File | Needs |
 |---|---|---|
 | Android | `blazix-<version>.apk` | Android 8.0 or newer |
+| iPhone and iPad | `blazix-<version>.ipa` | iOS 17 or newer, installed with SideStore, AltStore or another sideloading app |
 | Linux | `blazix_<version>_amd64.deb` | Ubuntu 24.04 or newer, Debian 13 or newer, or a system built on them (Linux Mint 22, Pop!_OS 24.04, Zorin OS 18) |
 | Linux | `blazix-<version>-linux-x86_64.AppImage` | Fedora 39 or newer, Arch, openSUSE Tumbleweed and other Linux systems from 2023 on, with VLC installed |
 
