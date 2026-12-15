@@ -16,6 +16,9 @@ struct WatchPage: View {
     @Environment(\.colors) private var colors
     @Environment(\.appearance) private var appearance
     @Environment(\.open) private var open
+    @ObservedObject private var network = NetworkState.shared
+    /// Whether the connection was lost since the page opened, so its coming back asks for what failed again.
+    @State private var wasOffline = !NetworkState.shared.online
     let video: VideoData
     /// Ambient mode's glow lies behind the page's top, which lets it through and fades to the ground below it.
     var ambient = false
@@ -146,6 +149,25 @@ struct WatchPage: View {
             }
         }
         .task(id: video.id) { await loadPage() }
+        // Opened, or failed, with no connection: once it is back, the page, the video and its dislikes are asked for
+        // again by themselves, once, rather than leaving their messages up until Try again is pressed.
+        .onChange(of: network.online) { _, online in
+            guard online else {
+                wasOffline = true
+                return
+            }
+            guard wasOffline else { return }
+            wasOffline = false
+            if case .failed = page { Task { await loadPage() } }
+            if playback.id == video.id, playback.problem != nil { playback.retry() }
+            if votes == nil, page.value != nil, prefs.current.dislikes {
+                let id = video.id
+                Task { @MainActor in
+                    let found = (try? await Services.engine.community.votes(videoId: id)) ?? nil
+                    if video.id == id { votes = found }
+                }
+            }
+        }
         .onChange(of: video.id) { _, _ in
             chip = .all
             upcoming = nil
