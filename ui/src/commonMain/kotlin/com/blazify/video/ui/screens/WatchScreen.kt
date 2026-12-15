@@ -195,6 +195,11 @@ fun WatchPage(
     val liveNow by remember(id) { derivedStateOf { playing.value.id == id && playing.value.live } }
     val refused by remember(id) { derivedStateOf { playing.value.id == id && playing.value.problem != null } }
     val loaded = (page.state as? Load.Ready)?.value
+    // A page that came back with neither a title nor a channel, for a video the player was refused, is for one that
+    // isn't there any more, or never was: it says why, as the player does, rather than an empty title over 0 likes
+    // and 0 dislikes and buttons for a video that can't be had.
+    val whyGone by remember(id) { derivedStateOf { playing.value.takeIf { it.id == id }?.problem } }
+    val gone = loaded != null && loaded.title.isBlank() && loaded.channel == null && whyGone != null
     var votesAgain by remember(id) { mutableIntStateOf(0) }
     val votes by produceState<Votes?>(null, id, prefs.dislikes, votesAgain) { value = if (prefs.dislikes) offScreen { services.engine.community.votes(id) } else null }
     // Opened, or failed, with no connection: once it is back, the page, the video and its dislikes are asked for
@@ -369,12 +374,12 @@ fun WatchPage(
         if (wide) {
             item("title") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val title = shownTitle(video.id.value, loaded?.title ?: video.title)
+                    val title = shownTitle(video.id.value, if (gone) video.title.ifBlank { whyGone.orEmpty() } else loaded?.title ?: video.title)
                     if (title.isBlank()) Shimmer(Modifier.fillMaxWidth(0.7f).height(24.dp).clip(BlazixShapes.pill)) else WideTitle(title)
                     WholeVideoLabels(id)
                 }
             }
-            item("channel") {
+            if (!gone) item("channel") {
                 val owner = loaded?.channel
                 if (loaded == null && page.state is Load.Failed) {
                     ProblemState(page::retry, message = "This video's details didn't load. Check the connection and try again.")
@@ -418,13 +423,16 @@ fun WatchPage(
         } else {
         item("title") {
             val owner = loaded?.channel
-            Column(Modifier.clip(BlazixShapes.small).clickable(enabled = loaded != null) { describing = true }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(shownTitle(video.id.value, loaded?.title ?: video.title), style = Blazix.type.title.copy(fontSize = Blazix.type.heading.fontSize * 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.clip(BlazixShapes.small).clickable(enabled = loaded != null && !gone) { describing = true }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val title = if (gone) video.title.ifBlank { whyGone.orEmpty() } else loaded?.title ?: video.title
+                Text(shownTitle(video.id.value, title), style = Blazix.type.title.copy(fontSize = Blazix.type.heading.fontSize * 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val likes = shownLikes(loaded?.likesText, votes)
                 // How many disliked, as the open project estimates it, beside the likes as the wide page has it in its pill.
                 val dislikes = votes?.let { compactCount(it.dislikes) }
                 val parts = if (loaded == null) {
                     listOf(video.metaLine(withChannel = true))
+                } else if (gone) {
+                    emptyList()
                 } else {
                     listOfNotNull(
                         likes?.takeIf { !prefs.hideCounts }?.let { if (it == "1") "1 like" else "$it likes" },
@@ -433,7 +441,7 @@ fun WatchPage(
                         loaded.relativeDateText,
                     )
                 }
-                Text(
+                if (!gone) Text(
                     buildAnnotatedString {
                         (owner?.handle ?: owner?.name)?.let {
                             withStyle(SpanStyle(color = Blazix.colors.text)) { append(it) }
@@ -449,7 +457,7 @@ fun WatchPage(
                 WholeVideoLabels(id)
             }
         }
-        item("channel") {
+        if (!gone) item("channel") {
             val owner = loaded?.channel
             if (loaded == null) {
                 Shimmer(Modifier.fillMaxWidth().height(40.dp).clip(BlazixShapes.small))

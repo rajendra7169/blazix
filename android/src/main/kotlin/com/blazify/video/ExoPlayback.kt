@@ -325,9 +325,24 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
                     }
                     return
                 }
-                current.update { it.copy(problem = "This video stopped playing.", playing = false, loading = false) }
+                // Before saying only that it stopped, the service is asked once more, so a video taken down, made
+                // private or kept from this country while it played says so, as it would have on opening.
+                current.update { it.copy(playing = false, loading = true) }
+                val stopped = ask?.id ?: current.value.id
+                loading?.cancel()
+                loading = scope.launch {
+                    val why = stopped?.let { refusal(it) }
+                    if (current.value.id != stopped) return@launch
+                    current.update { it.copy(problem = why ?: "This video stopped playing.", playing = false, loading = false) }
+                }
             }
         })
+    }
+
+    /** What the service says when it won't give [id] now, such as that it is private, or null when it isn't refused. */
+    private suspend fun refusal(id: String): String? {
+        found.remove(id)
+        return (runCatching { find(id).await() }.getOrNull() as? Resolution.Refused)?.reason
     }
 
     init {
@@ -958,10 +973,13 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
         player.playWhenReady = false
         current.update { it.copy(loading = true, playing = false) }
         loading = scope.launch {
-            val fresh = find(ask.id).await() as? Resolution.Playable
+            val answer = find(ask.id).await()
             if (asked?.id != ask.id) return@launch
+            val fresh = answer as? Resolution.Playable
             if (fresh == null) {
-                current.update { it.copy(problem = "This video stopped playing.", playing = false, loading = false) }
+                // Refused now, as when it was taken down or made private while it played: the service's words.
+                val why = (answer as? Resolution.Refused)?.reason ?: "This video stopped playing."
+                current.update { it.copy(problem = why, playing = false, loading = false) }
                 return@launch
             }
             playing = fresh
