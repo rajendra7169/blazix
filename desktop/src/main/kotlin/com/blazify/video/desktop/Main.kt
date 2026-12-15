@@ -275,7 +275,7 @@ private fun blazix(args: Array<String>) = application {
                     add(ComputerToggle("Start with the computer", "Blazix waits in the tray from the moment you sign in, ready to play", BlazixIcons.Bolt, startsWithComputer, ::startWithComputer))
                 }
                 add(ComputerToggle("Show what you watch on Discord", "Friends see the video's title, channel and picture under your name while Discord is open; never in incognito", BlazixIcons.Share, discord.on, discord::set))
-                add(ComputerToggle("Look for updates", "Says when a new Blazix is out, from the website, and opens its download", BlazixIcons.Refresh, updates.on, updates::set))
+                add(ComputerToggle("Look for updates", "Says when a new Blazix is out, from the website or wherever else it is published, and opens its download", BlazixIcons.Refresh, updates.on, updates::set))
                 add(
                     ComputerText(
                         "Proxy",
