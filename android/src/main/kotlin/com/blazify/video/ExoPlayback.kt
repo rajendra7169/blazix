@@ -526,7 +526,7 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     /**
      * What a media file is kept under: the file, not the link to it. A link is made afresh every time a video is
      * opened, so under the link nothing kept was ever found again and a second watch fetched the whole video once
-     * more (the same 40 seconds watched twice: 21 MB, then 21 MB again; now 21 MB, then 9 MB). The format, its size and the moment it was last changed name one file whichever link leads to it.
+     * more (with this, the same 40 seconds watched twice took 21 MB, then 9 MB). The format, its size and the moment it was last changed name one file whichever link leads to it.
      */
     private fun fileKey(spec: DataSpec): String {
         spec.key?.let { return it }
