@@ -164,6 +164,9 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
                 // to a moment already loaded, plays from memory at once instead of throwing it away and loading again.
                 .setBackBuffer(BACK_BUFFER_MS, true)
                 .build(),
+            metered = {
+                (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
+            },
         )
         return ExoPlayer.Builder(context)
             .setLoadControl(rules)
@@ -516,8 +519,23 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
     /** Media through the cache, fetched in ranges with [userAgent] where the cache doesn't have it. */
     private fun cached(userAgent: String): CacheDataSource.Factory = CacheDataSource.Factory()
         .setCache(cache)
+        .setCacheKeyFactory(::fileKey)
         .setUpstreamDataSourceFactory(ChunkedDataSource.Factory(OkHttpDataSource.Factory(media).setUserAgent(userAgent).setTransferListener(meter)))
         .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+
+    /**
+     * What a media file is kept under: the file, not the link to it. A link is made afresh every time a video is
+     * opened, so under the link nothing kept was ever found again and a second watch fetched the whole video once
+     * more (the same 40 seconds watched twice: 21 MB, then 21 MB again; now 21 MB, then 9 MB). The format, its size and the moment it was last changed name one file whichever link leads to it.
+     */
+    private fun fileKey(spec: DataSpec): String {
+        spec.key?.let { return it }
+        val uri = spec.uri
+        val format = uri.getQueryParameter("itag")
+        val size = uri.getQueryParameter("clen")
+        val changed = uri.getQueryParameter("lmt")
+        return if (format != null && size != null && changed != null) "file/$format/$size/$changed/${uri.getQueryParameter("xtags").orEmpty()}" else uri.toString()
+    }
 
     private val preloaded = mutableSetOf<String>()
 
@@ -1188,11 +1206,38 @@ class ExoPlayback(private val context: Context, private val engine: Engine, priv
  */
 @OptIn(UnstableApi::class)
 @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
-private class StandbyLoading(private val rules: LoadControl) : LoadControl {
+private class StandbyLoading(private val rules: LoadControl, private val metered: () -> Boolean) : LoadControl {
     var standingBy = false
 
-    override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean =
-        rules.shouldContinueLoading(parameters) && (!standingBy || parameters.bufferedDurationUs < STANDBY_BUFFER_US)
+    // On mobile data less is loaded ahead: what is ahead is thrown away by a jump to somewhere else, and at
+    // 50 seconds a viewer who skipped about paid for far more than they watched (720p, fifteen long jumps:
+    // 136 MB with it, 123 MB at 25 seconds). Loading rests at
+    // METERED_BUFFER_US and starts again at METERED_RESUME_US, in one run, so the phone's radio is not kept
+    // awake by a trickle.
+    private var resting = false
+    private var meteredNow = false
+    private var meteredAskedAt = 0L
+
+    private fun onMobileData(): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - meteredAskedAt > METERED_ASK_MS) {
+            meteredNow = runCatching(metered).getOrDefault(false)
+            meteredAskedAt = now
+        }
+        return meteredNow
+    }
+
+    override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {
+        if (!rules.shouldContinueLoading(parameters)) return false
+        if (standingBy && parameters.bufferedDurationUs >= STANDBY_BUFFER_US) return false
+        if (!onMobileData()) {
+            resting = false
+            return true
+        }
+        if (parameters.bufferedDurationUs >= METERED_BUFFER_US) resting = true
+        else if (parameters.bufferedDurationUs < METERED_RESUME_US) resting = false
+        return !resting
+    }
 
     override fun getAllocator(playerId: PlayerId): Allocator = rules.getAllocator(playerId)
     override fun onPrepared(playerId: PlayerId) = rules.onPrepared(playerId)
@@ -1243,6 +1288,9 @@ private class StandbyLoading(private val rules: LoadControl) : LoadControl {
 
 /** How much of a short video standing by is fetched: a little more than playing starts with. */
 private const val STANDBY_BUFFER_US = 4_000_000L
+private const val METERED_BUFFER_US = 25_000_000L
+private const val METERED_RESUME_US = 12_000_000L
+private const val METERED_ASK_MS = 5_000L
 
 /** Which streams were chosen, for the log. */
 private fun FormatChoice.describe(): String = when (this) {
